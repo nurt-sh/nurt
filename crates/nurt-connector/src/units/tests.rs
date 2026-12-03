@@ -5,7 +5,7 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{SizeText, SpanText, size, sized, span, spanned};
+use super::{DurationText, SizeText, parse_duration, parse_size, render_duration, render_size};
 
 #[test]
 fn sizes_and_spans_read_their_units_and_refuse_anything_else() {
@@ -17,7 +17,7 @@ fn sizes_and_spans_read_their_units_and_refuse_anything_else() {
         ("3GiB", 3 << 30),
         ("2TiB", 2 << 40),
     ] {
-        assert_eq!(size(text), Some(bytes), "{text}");
+        assert_eq!(parse_size(text), Some(bytes), "{text}");
     }
     for text in [
         "",
@@ -32,7 +32,7 @@ fn sizes_and_spans_read_their_units_and_refuse_anything_else() {
         "1.5GiB",
         "16777216TiB",
     ] {
-        assert_eq!(size(text), None, "{text}");
+        assert_eq!(parse_size(text), None, "{text}");
     }
     for (text, duration) in [
         ("10s", Duration::from_secs(10)),
@@ -42,7 +42,7 @@ fn sizes_and_spans_read_their_units_and_refuse_anything_else() {
         ("2h", Duration::from_secs(7_200)),
         ("7ns", Duration::from_nanos(7)),
     ] {
-        assert_eq!(span(text), Some(duration), "{text}");
+        assert_eq!(parse_duration(text), Some(duration), "{text}");
     }
     for text in [
         "10",
@@ -54,26 +54,26 @@ fn sizes_and_spans_read_their_units_and_refuse_anything_else() {
         "+1s",
         "99999999999999999999999h",
     ] {
-        assert_eq!(span(text), None, "{text}");
+        assert_eq!(parse_duration(text), None, "{text}");
     }
 }
 
 #[test]
 fn a_size_and_a_span_are_written_in_the_largest_unit_that_holds_them() {
-    assert_eq!(sized(0), "0B");
-    assert_eq!(sized(512 << 20), "512MiB");
-    assert_eq!(sized((1 << 30) + 1), "1073741825B");
-    assert_eq!(sized(3 << 40), "3TiB");
-    assert_eq!(spanned(Duration::ZERO), "0s");
-    assert_eq!(spanned(Duration::from_secs(600)), "10m");
-    assert_eq!(spanned(Duration::from_millis(1_500)), "1500ms");
-    assert_eq!(spanned(Duration::from_secs(7_200)), "2h");
+    assert_eq!(render_size(0), "0B");
+    assert_eq!(render_size(512 << 20), "512MiB");
+    assert_eq!(render_size((1 << 30) + 1), "1073741825B");
+    assert_eq!(render_size(3 << 40), "3TiB");
+    assert_eq!(render_duration(Duration::ZERO), "0s");
+    assert_eq!(render_duration(Duration::from_secs(600)), "10m");
+    assert_eq!(render_duration(Duration::from_millis(1_500)), "1500ms");
+    assert_eq!(render_duration(Duration::from_secs(7_200)), "2h");
 }
 
 proptest! {
     #[test]
     fn a_size_reads_back_as_it_was_written(bytes in any::<u64>()) {
-        prop_assert_eq!(size(&sized(bytes)), Some(bytes));
+        prop_assert_eq!(parse_size(&render_size(bytes)), Some(bytes));
     }
 
     #[test]
@@ -82,7 +82,7 @@ proptest! {
         nanos in 0..1_000_000_000_u32,
     ) {
         let duration = Duration::new(secs, nanos);
-        prop_assert_eq!(span(&spanned(duration)), Some(duration));
+        prop_assert_eq!(parse_duration(&render_duration(duration)), Some(duration));
     }
 }
 
@@ -90,15 +90,15 @@ proptest! {
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 struct Config {
     #[serde(with = "super::duration")]
-    #[schemars(with = "SpanText")]
+    #[schemars(with = "DurationText")]
     connect: Duration,
-    #[serde(with = "super::bytes")]
+    #[serde(with = "super::size")]
     #[schemars(with = "SizeText")]
     buffer: u64,
     #[serde(default, with = "super::duration::option")]
-    #[schemars(with = "Option<SpanText>")]
+    #[schemars(with = "Option<DurationText>")]
     idle: Option<Duration>,
-    #[serde(default, with = "super::bytes::option")]
+    #[serde(default, with = "super::size::option")]
     #[schemars(with = "Option<SizeText>")]
     cap: Option<u64>,
 }
@@ -145,26 +145,30 @@ fn a_configuration_refuses_what_a_document_refuses_without_quoting_it() {
             "invalid value: text, expected a duration such as 10s"
         );
     }
-    for refused in [json!(10), json!(true), json!(1.5), json!(null)] {
-        config(&refused).expect_err("not text");
+    let expected = "expected a duration such as 10s";
+    for (refused, found) in [
+        (json!(10), "invalid type: an integer"),
+        (json!(-1), "invalid type: an integer"),
+        (json!(true), "invalid type: a boolean"),
+        (json!(1.5), "invalid type: a fraction"),
+        (json!(null), "invalid type: null"),
+    ] {
+        let message = config(&refused).expect_err("not text");
+        assert_eq!(message, format!("{found}, {expected}"));
     }
-    let message = config(&json!(10)).expect_err("a bare number");
-    assert!(
-        message.starts_with("invalid type: an integer, expected a duration"),
-        "{message}"
-    );
 
-    let value = json!({ "connect": "1s", "buffer": "1 KiB" });
-    let message = serde_json::from_value::<Config>(value).expect_err("a spaced size");
-    assert!(
-        message
-            .to_string()
-            .starts_with("invalid value: text, expected a size such as 512MiB"),
-        "{message}"
-    );
-    for refused in [json!(-1), json!(1.5), json!(true)] {
+    let expected = "expected a size such as 512MiB";
+    for (refused, found) in [
+        (json!("1 KiB"), "invalid value: text"),
+        (json!("5mib"), "invalid value: text"),
+        (json!(-1), "invalid value: a negative number"),
+        (json!(1.5), "invalid type: a fraction"),
+        (json!(true), "invalid type: a boolean"),
+        (json!(null), "invalid type: null"),
+    ] {
         let value = json!({ "connect": "1s", "buffer": refused });
-        serde_json::from_value::<Config>(value).expect_err("not a size");
+        let message = serde_json::from_value::<Config>(value).expect_err("not a size");
+        assert_eq!(message.to_string(), format!("{found}, {expected}"));
     }
 }
 

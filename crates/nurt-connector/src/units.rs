@@ -7,14 +7,14 @@
 //! ```
 //! use std::time::Duration;
 //!
-//! use nurt_connector::units::{SpanText, SizeText};
+//! use nurt_connector::units::{DurationText, SizeText};
 //!
 //! #[derive(serde::Deserialize, schemars::JsonSchema)]
 //! struct Config {
 //!     #[serde(with = "nurt_connector::units::duration")]
-//!     #[schemars(with = "SpanText")]
+//!     #[schemars(with = "DurationText")]
 //!     connect: Duration,
-//!     #[serde(with = "nurt_connector::units::bytes")]
+//!     #[serde(with = "nurt_connector::units::size")]
 //!     #[schemars(with = "SizeText")]
 //!     buffer: u64,
 //! }
@@ -115,7 +115,7 @@ fn split(text: &str) -> (&str, &str) {
 /// Digits alone are bytes. Nothing else is read: no sign, no fraction, no space, no other case of
 /// a unit, and a size beyond `u64` is none.
 #[must_use]
-pub fn size(text: &str) -> Option<u64> {
+pub fn parse_size(text: &str) -> Option<u64> {
     let (digits, unit) = split(text);
     let scale = match unit {
         "" => 1,
@@ -124,9 +124,9 @@ pub fn size(text: &str) -> Option<u64> {
     digits.parse::<u64>().ok()?.checked_mul(scale)
 }
 
-/// `bytes` in the largest binary unit that holds it exactly, which [`size`] reads back.
+/// `bytes` in the largest binary unit that holds it exactly, which [`parse_size`] reads back.
 #[must_use]
-pub fn sized(bytes: u64) -> String {
+pub fn render_size(bytes: u64) -> String {
     let (name, scale) = SIZES
         .iter()
         .find(|(_, scale)| bytes != 0 && bytes.is_multiple_of(*scale))
@@ -140,7 +140,7 @@ pub fn sized(bytes: u64) -> String {
 /// A unit is required: nothing else is read, no sign, no fraction, no space, no other case of a
 /// unit, and a duration beyond what [`Duration`] holds is none.
 #[must_use]
-pub fn span(text: &str) -> Option<Duration> {
+pub fn parse_duration(text: &str) -> Option<Duration> {
     let (digits, unit) = split(text);
     let scale = SPANS.iter().find(|(name, _)| *name == unit)?.1;
     let nanos = digits.parse::<u128>().ok()?.checked_mul(scale)?;
@@ -149,9 +149,9 @@ pub fn span(text: &str) -> Option<Duration> {
     Some(Duration::new(secs, rest))
 }
 
-/// `duration` in the largest unit that holds it exactly, which [`span`] reads back.
+/// `duration` in the largest unit that holds it exactly, which [`parse_duration`] reads back.
 #[must_use]
-pub fn spanned(duration: Duration) -> String {
+pub fn render_duration(duration: Duration) -> String {
     let nanos = duration.as_nanos();
     let (name, scale) = SPANS
         .iter()
@@ -182,11 +182,11 @@ impl JsonSchema for SizeText {
     }
 }
 
-/// The JSON Schema of a duration, for `#[schemars(with = "SpanText")]`: digits and a unit.
+/// The JSON Schema of a duration, for `#[schemars(with = "DurationText")]`: digits and a unit.
 #[derive(Clone, Copy, Debug)]
-pub struct SpanText;
+pub struct DurationText;
 
-impl JsonSchema for SpanText {
+impl JsonSchema for DurationText {
     fn schema_name() -> Cow<'static, str> {
         "Duration".into()
     }
@@ -220,7 +220,7 @@ impl Visitor<'_> for Sized {
     }
 
     fn visit_str<E: de::Error>(self, text: &str) -> Result<u64, E> {
-        size(text).ok_or_else(|| E::invalid_value(Unexpected::Other("text"), &self))
+        parse_size(text).ok_or_else(|| E::invalid_value(Unexpected::Other("text"), &self))
     }
 
     refuse!(bool wide fraction);
@@ -237,24 +237,24 @@ impl Visitor<'_> for Spanned {
     }
 
     fn visit_str<E: de::Error>(self, text: &str) -> Result<Duration, E> {
-        span(text).ok_or_else(|| E::invalid_value(Unexpected::Other("text"), &self))
+        parse_duration(text).ok_or_else(|| E::invalid_value(Unexpected::Other("text"), &self))
     }
 
     refuse!(bool int fraction);
 }
 
-/// A size as a document writes it, for `#[serde(with = "nurt_connector::units::bytes")]` on a
+/// A size as a document writes it, for `#[serde(with = "nurt_connector::units::size")]` on a
 /// `u64` of bytes.
 ///
-/// Reads a whole number of bytes or the text [`size`] reads, and writes the text [`sized`] makes.
-/// Pair it with `#[schemars(with = "SizeText")]`.
+/// Reads a whole number of bytes or the text [`parse_size`] reads, and writes the text
+/// [`render_size`] makes. Pair it with `#[schemars(with = "SizeText")]`.
 ///
 /// A refusal says what was expected and the kind of what was found (`text`, `a negative number`,
-/// `a fraction`), never the value. [`bytes::option`] is the form for an `Option<u64>`.
-pub mod bytes {
+/// `a fraction`), never the value. [`size::option`] is the form for an `Option<u64>`.
+pub mod size {
     use serde::{Deserialize, Deserializer, Serialize as _, Serializer};
 
-    use super::{Sized, sized};
+    use super::{Sized, render_size};
 
     /// A size a document holds.
     struct Size(u64);
@@ -265,16 +265,16 @@ pub mod bytes {
         }
     }
 
-    /// Writes `value` as the text [`sized`] makes.
+    /// Writes `value` as the text [`render_size`] makes.
     ///
     /// # Errors
     ///
     /// The serializer's own.
     pub fn serialize<S: Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
-        sized(*value).serialize(serializer)
+        render_size(*value).serialize(serializer)
     }
 
-    /// Reads a whole number of bytes or the text [`size`](super::size) reads.
+    /// Reads a whole number of bytes or the text [`parse_size`](super::parse_size) reads.
     ///
     /// # Errors
     ///
@@ -283,14 +283,14 @@ pub mod bytes {
         Size::deserialize(deserializer).map(|Size(bytes)| bytes)
     }
 
-    /// An optional size, for `#[serde(default, with = "nurt_connector::units::bytes::option")]`
+    /// An optional size, for `#[serde(default, with = "nurt_connector::units::size::option")]`
     /// on an `Option<u64>`: an absent or null field is `None`.
     pub mod option {
         use serde::{Deserialize, Deserializer, Serialize as _, Serializer};
 
-        use super::{Size, sized};
+        use super::{Size, render_size};
 
-        /// Writes `value` as the text [`sized`] makes, or null for none.
+        /// Writes `value` as the text [`render_size`] makes, or null for none.
         ///
         /// # Errors
         ///
@@ -299,7 +299,7 @@ pub mod bytes {
             value: &Option<u64>,
             serializer: S,
         ) -> Result<S::Ok, S::Error> {
-            value.map(sized).serialize(serializer)
+            value.map(render_size).serialize(serializer)
         }
 
         /// Reads a size as [`deserialize`](super::deserialize) does, or null for none.
@@ -319,9 +319,9 @@ pub mod bytes {
 /// A duration as a document writes it, for `#[serde(with = "nurt_connector::units::duration")]`
 /// on a [`Duration`].
 ///
-/// Reads the text [`span`] reads, and writes the text [`spanned`] makes. A number is refused, as
-/// is a boolean: a duration always carries its unit. Pair it with
-/// `#[schemars(with = "SpanText")]`.
+/// Reads the text [`parse_duration`] reads, and writes the text [`render_duration`] makes. A number
+/// is refused, as is a boolean: a duration always carries its unit. Pair it with
+/// `#[schemars(with = "DurationText")]`.
 ///
 /// A refusal says what was expected and the kind of what was found, never the value.
 /// [`duration::option`] is the form for an `Option<Duration>`.
@@ -330,7 +330,7 @@ pub mod duration {
 
     use serde::{Deserialize, Deserializer, Serialize as _, Serializer};
 
-    use super::{Spanned, spanned};
+    use super::{Spanned, render_duration};
 
     /// A duration a document holds.
     struct Span(Duration);
@@ -341,16 +341,16 @@ pub mod duration {
         }
     }
 
-    /// Writes `value` as the text [`spanned`] makes.
+    /// Writes `value` as the text [`render_duration`] makes.
     ///
     /// # Errors
     ///
     /// The serializer's own.
     pub fn serialize<S: Serializer>(value: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
-        spanned(*value).serialize(serializer)
+        render_duration(*value).serialize(serializer)
     }
 
-    /// Reads the text [`span`](super::span) reads.
+    /// Reads the text [`parse_duration`](super::parse_duration) reads.
     ///
     /// # Errors
     ///
@@ -367,9 +367,9 @@ pub mod duration {
 
         use serde::{Deserialize, Deserializer, Serialize as _, Serializer};
 
-        use super::{Span, spanned};
+        use super::{Span, render_duration};
 
-        /// Writes `value` as the text [`spanned`] makes, or null for none.
+        /// Writes `value` as the text [`render_duration`] makes, or null for none.
         ///
         /// # Errors
         ///
@@ -378,7 +378,7 @@ pub mod duration {
             value: &Option<Duration>,
             serializer: S,
         ) -> Result<S::Ok, S::Error> {
-            value.map(spanned).serialize(serializer)
+            value.map(render_duration).serialize(serializer)
         }
 
         /// Reads a duration as [`deserialize`](super::deserialize) does, or null for none.

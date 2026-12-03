@@ -2,10 +2,9 @@
 
 use std::time::Duration;
 
+use nurt_connector::units::{self, DurationText, SizeText};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-
-use nurt_connector::units::{self, SizeText, SpanText};
 
 use super::read;
 
@@ -26,7 +25,7 @@ pub struct Commit {
         with = "units::duration::option",
         skip_serializing_if = "Option::is_none"
     )]
-    #[schemars(with = "Option<SpanText>")]
+    #[schemars(with = "Option<DurationText>")]
     pub every: Option<Duration>,
     /// Rows after which a commit is due.
     #[serde(
@@ -39,7 +38,7 @@ pub struct Commit {
     /// Bytes after which a commit is due.
     #[serde(
         default,
-        with = "units::bytes::option",
+        with = "units::size::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SizeText>")]
@@ -82,7 +81,7 @@ pub struct Resources {
     /// Bytes: the memory budget.
     #[serde(
         default,
-        with = "units::bytes::option",
+        with = "units::size::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SizeText>")]
@@ -156,7 +155,7 @@ pub struct Retry {
         with = "units::duration::option",
         skip_serializing_if = "Option::is_none"
     )]
-    #[schemars(with = "Option<SpanText>")]
+    #[schemars(with = "Option<DurationText>")]
     pub initial: Option<Duration>,
     /// The longest delay after any failure.
     #[serde(
@@ -164,7 +163,7 @@ pub struct Retry {
         with = "units::duration::option",
         skip_serializing_if = "Option::is_none"
     )]
-    #[schemars(with = "Option<SpanText>")]
+    #[schemars(with = "Option<DurationText>")]
     pub max_delay: Option<Duration>,
 }
 
