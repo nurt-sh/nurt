@@ -648,9 +648,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
 }
 
 /// An in-memory SQLite that reads a double-quoted name as a name alone, never as the text of a
-/// string where no column has it, as the SQLite destination's own connection does.
+/// string where no column has it, as the SQLite destination's own connection does, and whose
+/// `MAX` and `MIN` refuse bytes, as PostgreSQL 15's have no form for them.
 pub(super) fn connection() -> Connection {
     use rusqlite::config::DbConfig;
+    use rusqlite::functions::FunctionFlags;
     let connection = Connection::open_in_memory().unwrap();
     for setting in [
         DbConfig::SQLITE_DBCONFIG_DQS_DML,
@@ -658,7 +660,135 @@ pub(super) fn connection() -> Connection {
     ] {
         connection.set_db_config(setting, false).unwrap();
     }
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    for (name, extreme) in [
+        ("max", Extreme(std::cmp::Ordering::Greater)),
+        ("min", Extreme(std::cmp::Ordering::Less)),
+    ] {
+        connection
+            .create_window_function(name, 1, flags, extreme)
+            .unwrap();
+    }
     connection
+}
+
+/// `MAX` or `MIN` of integers or text, as SQLite's, the greatest where it holds
+/// [`Ordering::Greater`](std::cmp::Ordering::Greater): an error for bytes or any other value.
+struct Extreme(std::cmp::Ordering);
+
+/// The values an [`Extreme`] has taken, oldest first, and the greatest or least of them.
+#[derive(Default)]
+struct Taken {
+    values: std::collections::VecDeque<Value>,
+    kept: Option<Value>,
+}
+
+impl Extreme {
+    /// Whether `value` is past `kept`, the greatest or least so far, at the extreme's end.
+    fn beats(&self, value: &Value, kept: Option<&Value>) -> rusqlite::Result<bool> {
+        let ordering = match (value, kept) {
+            (_, None) => return Ok(true),
+            (Value::Integer(value), Some(Value::Integer(kept))) => value.cmp(kept),
+            (Value::Text(value), Some(Value::Text(kept))) => value.as_bytes().cmp(kept.as_bytes()),
+            (Value::Integer(_), Some(Value::Text(_))) => std::cmp::Ordering::Less,
+            (Value::Text(_), Some(Value::Integer(_))) => std::cmp::Ordering::Greater,
+            (value, kept) => {
+                return Err(rusqlite::Error::UserFunctionError(
+                    format!("no greatest or least of {value:?} and {kept:?}").into(),
+                ));
+            }
+        };
+        Ok(ordering == self.0)
+    }
+
+    /// Keeps `value` where it beats what `taken` keeps; nulls are passed over.
+    fn keep(&self, taken: &mut Taken, value: &Value) -> rusqlite::Result<()> {
+        if let Value::Blob(_) = value {
+            return Err(rusqlite::Error::UserFunctionError(
+                "no greatest or least of bytes".into(),
+            ));
+        }
+        if *value != Value::Null && self.beats(value, taken.kept.as_ref())? {
+            taken.kept = Some(value.clone());
+        }
+        Ok(())
+    }
+}
+
+impl rusqlite::functions::Aggregate<Taken, Value> for Extreme {
+    fn init(&self, _: &mut rusqlite::functions::Context<'_>) -> rusqlite::Result<Taken> {
+        Ok(Taken::default())
+    }
+
+    fn step(
+        &self,
+        context: &mut rusqlite::functions::Context<'_>,
+        taken: &mut Taken,
+    ) -> rusqlite::Result<()> {
+        let value: Value = context.get(0)?;
+        self.keep(taken, &value)?;
+        taken.values.push_back(value);
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        _: &mut rusqlite::functions::Context<'_>,
+        taken: Option<Taken>,
+    ) -> rusqlite::Result<Value> {
+        Ok(taken.and_then(|taken| taken.kept).unwrap_or(Value::Null))
+    }
+}
+
+impl rusqlite::functions::WindowAggregate<Taken, Value> for Extreme {
+    fn value(&self, taken: Option<&mut Taken>) -> rusqlite::Result<Value> {
+        Ok(taken
+            .and_then(|taken| taken.kept.clone())
+            .unwrap_or(Value::Null))
+    }
+
+    fn inverse(
+        &self,
+        _: &mut rusqlite::functions::Context<'_>,
+        taken: &mut Taken,
+    ) -> rusqlite::Result<()> {
+        // A frame drops its rows in the order it took them.
+        taken.values.pop_front();
+        let values = std::mem::take(&mut taken.values);
+        taken.kept = None;
+        for value in &values {
+            self.keep(taken, value)?;
+        }
+        taken.values = values;
+        Ok(())
+    }
+}
+
+#[test]
+fn the_test_database_takes_the_greatest_and_least_of_no_bytes() {
+    let (connection, _) = database();
+    let extremes = |sql: &str| connection.query_row(sql, [], |row| row.get::<_, Value>(0));
+    let values = "(VALUES (2), (NULL), (7), (3)) _v";
+    assert_eq!(
+        extremes(&format!("SELECT MAX(column1) FROM {values}")).unwrap(),
+        Value::Integer(7)
+    );
+    assert_eq!(
+        extremes(&format!("SELECT MIN(column1) FROM {values}")).unwrap(),
+        Value::Integer(2)
+    );
+    let windowed = format!(
+        "SELECT MAX(column1) OVER (ORDER BY column1 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS \
+         _m FROM {values} ORDER BY _m DESC"
+    );
+    assert_eq!(extremes(&windowed).unwrap(), Value::Integer(7));
+    for sql in [
+        "SELECT MAX(x'01')",
+        "SELECT MIN(column1) FROM (VALUES (x'01'), (x'02'))",
+        "SELECT MAX(column1) OVER () FROM (VALUES (x'01'))",
+    ] {
+        assert!(extremes(sql).is_err(), "{sql}");
+    }
 }
 
 #[test]

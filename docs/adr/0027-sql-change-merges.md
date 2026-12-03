@@ -54,7 +54,9 @@ commits, beside merges by key.
     staging each changed key's row, each key removed, and the bound; the statements after it only
     move those rows. Staged duplicates of one key and sequence land once. The SQL uses common table
     expressions, window functions and correlated subqueries: no `ON CONFLICT`, no row values, no
-    `LIMIT`, no DDL, so it runs on any SQL database the planner targets.
+    `LIMIT`, no DDL, no literal of bytes, no aggregate of a sequence or of a row's data, and
+    no placeholder or null a union selects without its type (ADR 0028), so it runs on any SQL
+    database the planner targets.
   - A change table, its staging and its tombstones are indexed by the key, where rows are
     staged, and a commit finds every row its changes touch by the key: it reads the table whole
     only to apply a truncate. That holds where deletes are soft too, and a commit meets its

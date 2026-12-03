@@ -7,6 +7,7 @@
 //! buried.
 
 use super::super::super::{Sql, SqlDialect, SqlPlanner};
+use super::super::ranked::{End, ended};
 use super::{BOUND, BURIED, Changed, MERGED};
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -16,23 +17,25 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let Changed {
             op, seq, q, keys, ..
         } = changed;
-        let keys = keys.join(", ");
+        let names = [q.as_str(), changed.rank.as_str()];
+        let greatest = |keys: &[String], from: &str| ended(keys, seq, from, End::Greatest, names);
         let mut sql = self.computing(changed);
         sql.push(&format!(
-            ", _nurt_cut AS (SELECT MAX({seq}) AS {q} FROM _nurt_admitted WHERE {op} = 3), \
+            ", _nurt_cut AS ({cut}), \
              _nurt_live AS (SELECT _nurt_a.* FROM _nurt_admitted _nurt_a WHERE _nurt_a.{op} <> 3 \
              AND NOT EXISTS (SELECT 1 FROM _nurt_cut _nurt_c WHERE _nurt_a.{seq} < _nurt_c.{q})), \
-             _nurt_deleted AS (SELECT {keys}, MAX({seq}) AS {q} FROM _nurt_live WHERE {op} = 2 \
-             GROUP BY {keys}), \
+             _nurt_deleted AS ({deleted}), \
              _nurt_upserts AS (SELECT _nurt_l.* FROM _nurt_live _nurt_l WHERE _nurt_l.{op} IN (0, 1) \
              AND NOT EXISTS (SELECT 1 FROM _nurt_deleted _nurt_d WHERE {on_dl} AND \
              _nurt_l.{seq} < _nurt_d.{q})), \
-             _nurt_last AS (SELECT {keys}, MAX({seq}) AS {q} FROM _nurt_upserts GROUP BY {keys})\
-             {flags} SELECT ",
+             _nurt_last AS ({last}){flags} SELECT ",
+            cut = greatest(&[], &format!("_nurt_admitted WHERE {op} = 3")),
+            deleted = greatest(keys, &format!("_nurt_live WHERE {op} = 2")),
+            last = greatest(keys, "_nurt_upserts"),
             on_dl = changed.on("_nurt_d", "_nurt_l"),
             flags = kept(changed),
         ));
-        let staged = changed.of.staged_by(&mut sql, "NULL");
+        let staged = self.computed_by(&mut sql, changed.of, None);
         sql.push(&format!(
             "{staged}, {}, {MERGED} FROM _nurt_last _nurt_m JOIN _nurt_upserts _nurt_u ON {} AND \
              _nurt_u.{seq} = _nurt_m.{q}{} UNION ALL SELECT ",
@@ -50,16 +53,16 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 String::new()
             },
         ));
-        let staged = changed.of.staged_by(&mut sql, "NULL");
+        let staged = self.computed_by(&mut sql, changed.of, None);
         sql.push(&format!(
             "{staged}, {}, {BURIED} FROM _nurt_deleted _nurt_d WHERE NOT EXISTS (SELECT 1 FROM \
              _nurt_upserts _nurt_u WHERE {}) UNION ALL SELECT ",
             removed(changed, Some("_nurt_d")),
             changed.on("_nurt_u", "_nurt_d"),
         ));
-        let staged = changed.of.staged_by(&mut sql, "NULL");
+        let staged = self.computed_by(&mut sql, changed.of, None);
         sql.push(&format!(
-            "{staged}, {}, {BOUND} FROM _nurt_cut _nurt_c WHERE _nurt_c.{q} IS NOT NULL",
+            "{staged}, {}, {BOUND} FROM _nurt_cut _nurt_c",
             removed(changed, None),
         ));
         sql
@@ -119,7 +122,7 @@ fn removed(changed: &Changed<'_>, removed: Option<&str>) -> String {
                 format!("{}.{}", removed.unwrap_or("_nurt_c"), changed.q)
             }
             Some(alias) if changed.keys.contains(column) => format!("{alias}.{column}"),
-            _ => "NULL".to_owned(),
+            _ => changed.nulls.of(column).to_owned(),
         })
         .collect();
     columns.join(", ")

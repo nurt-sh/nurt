@@ -19,22 +19,81 @@ pub(super) struct Of<'a> {
     pub(super) segments: &'a SegmentSet,
 }
 
-impl Of<'_> {
-    /// The values of the staging columns of a row the commit computes, `code` the expression of
-    /// its last: who staged the commit's rows, in one of its segments, bound to `sql`.
-    pub(super) fn staged_by<D: SqlDialect>(&self, sql: &mut Sql<'_, D>, code: &str) -> String {
-        let segment = self
+/// Each column of a table as a null of the type the dialect declares it with: what a row a commit
+/// computes holds where it has no value, so that each branch of a union states its columns' types.
+pub(super) struct Nulls {
+    /// Each column, quoted, and its null.
+    of: Vec<(String, String)>,
+}
+
+impl Nulls {
+    /// The null of the column `quoted` names.
+    ///
+    /// # Panics
+    ///
+    /// `quoted` names no column of the table, which no merge key checked against the table does.
+    pub(super) fn of(&self, quoted: &str) -> &str {
+        let (_, null) = self
+            .of
+            .iter()
+            .find(|(column, _)| column == quoted)
+            .expect("a merge key names columns its table holds");
+        null
+    }
+
+    /// The nulls of the columns `quoted` names, listed.
+    ///
+    /// # Panics
+    ///
+    /// One of `quoted` names no column of the table, as [`Nulls::of`] says.
+    pub(super) fn listed(&self, quoted: &[String]) -> String {
+        let nulls: Vec<&str> = quoted.iter().map(|column| self.of(column)).collect();
+        nulls.join(", ")
+    }
+}
+
+impl<D: SqlDialect> SqlPlanner<D> {
+    /// The values of the staging columns of a row the commit `of` names computes, each of its
+    /// column's type: who staged the commit's rows, in one of its segments, bound to `sql`, and
+    /// `code`, the expression of its last, or none.
+    ///
+    /// A database typing a union's columns from its branches, as PostgreSQL does, reads a bare
+    /// placeholder or null as text, which no staging column but the pipeline's holds.
+    pub(super) fn computed_by(
+        &self,
+        sql: &mut Sql<'_, D>,
+        of: &Of<'_>,
+        code: Option<&str>,
+    ) -> String {
+        let segment = of
             .segments
             .ranges()
             .first()
             .map_or(0, |range| range.first.0);
         let values = [
-            SqlValue::Text(self.pipeline.to_string()),
-            integer(self.epoch.0),
-            integer(segment),
+            (SqlValue::Text(of.pipeline.to_string()), &self.text),
+            (integer(of.epoch.0), &self.integer),
+            (integer(segment), &self.integer),
         ]
-        .map(|value| sql.bind(value));
+        .map(|(value, declared)| format!("CAST({} AS {declared})", sql.bind(value)));
+        let code = code.map_or_else(|| format!("CAST(NULL AS {})", self.integer), str::to_owned);
         format!("{}, {code}", values.join(", "))
+    }
+
+    /// The null of each of `columns`, the columns of the table `table`, of the type the dialect
+    /// declares it with; a type it does not declare is a `Data` error coded `schema_conflict`.
+    pub(super) fn nulls(&self, table: &str, columns: &[Column]) -> Result<Nulls> {
+        let of = columns
+            .iter()
+            .map(|column| {
+                let declared = self.rendered(table, column)?;
+                Ok((
+                    self.quote(&column.name),
+                    format!("CAST(NULL AS {declared})"),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Nulls { of })
     }
 }
 

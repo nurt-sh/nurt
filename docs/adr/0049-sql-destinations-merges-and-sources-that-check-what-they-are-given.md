@@ -270,8 +270,9 @@ generated sources each take something as given unless they check it:
   - In SQL a window over a key's events gives each row the first truncate past it, the table is
     read whole only by a commit that truncates, and the bound a truncate leaves is deleted by
     its own statement so that the keyed delete uses the index. A row's flags are staged as
-    bytes, one a column, read at a position (`SqlDialect::byte_at`), and two aggregate passes
-    over a key's upserts find what each column was last set to: a commit of flagged updates
+    bytes, one a column, read at a position (`SqlDialect::byte_at`); a pass over a key's
+    upserts, numbered in sequence order, finds the number of the last that set each column, and
+    a window over them takes each column's value at that number: a commit of flagged updates
     costs its rows times its columns.
 - **The landed key is kept in the fence row.** A SQL destination keeps the key, time, rows and
   bytes of the last commit that landed beside the pipeline's epoch in `_nurt_epochs`. A commit

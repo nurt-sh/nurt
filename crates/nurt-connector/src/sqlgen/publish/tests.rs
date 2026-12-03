@@ -8,7 +8,7 @@ use super::super::{
 };
 use crate::commit::ChildTable;
 use crate::destination::{ChangeColumns, Deletion, HistoryColumns, MergeKey, RootKey};
-use crate::error::{COLUMN_MISSING, ConnectorErrorKind, Result};
+use crate::error::{COLUMN_MISSING, ConnectorErrorKind, Result, SCHEMA_CONFLICT};
 use crate::id::{Epoch, GenerationId, SegmentId};
 use crate::types::LogicalType;
 
@@ -78,6 +78,10 @@ fn ways() -> Vec<(&'static str, Option<MergeKey>)> {
         (
             "changes' history",
             keyed(changes(soft(), None), history(), None),
+        ),
+        (
+            "hard changes' history",
+            keyed(changes(Deletion::Hard, None), history(), None),
         ),
         ("child", keyed(None, None, root)),
     ]
@@ -422,4 +426,242 @@ fn a_bulk_stage_refuses_a_table_yet_to_be_created() {
         .stage_bulk(&claiming, &table("orders"), Epoch(1), SegmentId(1), &["id"])
         .unwrap_err();
     assert_eq!(error.kind(), ConnectorErrorKind::Internal);
+}
+
+/// `HELD` as `orders` declares them: its sequence and hash bytes, its nickname text, whether a
+/// version is current a boolean, and the rest integers.
+fn declared() -> Vec<Column> {
+    HELD.iter()
+        .map(|name| Column {
+            name: (*name).to_owned(),
+            declared: match *name {
+                "seq" | "row_hash" => "BLOB",
+                "nickname" => "TEXT",
+                "is_current" => "BOOLEAN",
+                _ => "INTEGER",
+            }
+            .to_owned(),
+        })
+        .collect()
+}
+
+/// The plan publishing `orders`, declared as [`declared`] says, written by `merge`.
+fn publishing_declared(way: &str, merge: Option<&MergeKey>) -> Vec<Statement> {
+    let written = written(&HELD, merge);
+    published(merge, None, &declared(), &written).unwrap_or_else(|error| panic!("{way}: {error}"))
+}
+
+#[test]
+fn no_plan_writes_a_literal_of_bytes() {
+    // Standard SQL reads `X'01'` as bytes, and PostgreSQL as a string of bits.
+    for (way, merge) in ways() {
+        for statement in publishing_declared(way, merge.as_ref()) {
+            let sql = &statement.sql;
+            assert!(!sql.contains("X'") && !sql.contains("x'"), "{way}: {sql}");
+        }
+    }
+}
+
+#[test]
+fn every_placeholder_and_null_a_union_selects_is_cast_to_its_column_s_type() {
+    // A database typing a union's columns from its branches, as PostgreSQL does, types a value
+    // whose type no branch states as text.
+    let declared = declared();
+    let staging = [
+        ("_nurt_pipeline", "TEXT"),
+        ("_nurt_epoch", "INTEGER"),
+        ("_nurt_segment", "INTEGER"),
+        ("_nurt_generation", "INTEGER"),
+        ("op", "INTEGER"),
+    ];
+    let type_of = |column: &str| {
+        let held = declared.iter().find(|held| held.name == column);
+        let staged = staging.iter().find(|(name, _)| *name == column);
+        held.map(|held| held.declared.as_str())
+            .or(staged.map(|(_, declared)| *declared))
+    };
+    let mut united = 0;
+    for (way, merge) in ways() {
+        for statement in publishing_declared(way, merge.as_ref()) {
+            for (item, column) in union_items(&statement.sql) {
+                united += 1;
+                let Some(value) = untyped(&item) else {
+                    continue;
+                };
+                let wanted = column.as_deref().and_then(type_of);
+                let cast = wanted.map(|wanted| format!("CAST({value} AS {wanted})"));
+                assert_eq!(
+                    Some(&item),
+                    cast.as_ref(),
+                    "{way}: {item}, filling {column:?}: {}",
+                    statement.sql
+                );
+            }
+        }
+    }
+    assert!(united > 0, "no plan selects a union");
+}
+
+#[test]
+fn a_plan_computing_rows_of_a_column_of_a_type_the_dialect_does_not_declare_is_refused() {
+    // A change merge's and a history's computed rows hold a null of each column's type, which
+    // the planner writes only as the dialect renders it.
+    let target: Vec<Column> = declared()
+        .into_iter()
+        .map(|column| match column.name.as_str() {
+            "price" => Column {
+                declared: "VARCHAR(7)".to_owned(),
+                ..column
+            },
+            _ => column,
+        })
+        .collect();
+    for (way, merge) in ways() {
+        let computes = merge
+            .as_ref()
+            .is_some_and(|key| key.changes.is_some() || key.history.is_some());
+        let written = written(&HELD, merge.as_ref());
+        let outcome = published(merge.as_ref(), None, &target, &written);
+        if computes {
+            let error = outcome.unwrap_err();
+            assert_eq!(
+                (error.kind(), error.code()),
+                (ConnectorErrorKind::Data, Some(SCHEMA_CONFLICT)),
+                "{way}: {error}"
+            );
+        } else {
+            outcome.unwrap_or_else(|error| panic!("{way}: {error}"));
+        }
+    }
+}
+
+/// The placeholder or `NULL` that `item`, a select list's item without its alias, selects, bare or
+/// cast; `None` for any other item.
+fn untyped(item: &str) -> Option<&str> {
+    let value = item
+        .strip_prefix("CAST(")
+        .and_then(|cast| cast.split_once(" AS "))
+        .map_or(item, |(value, _)| value);
+    let placeholder = value
+        .strip_prefix('?')
+        .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()));
+    (placeholder || value == "NULL").then_some(value)
+}
+
+/// Each item of the select list of each branch of each union in `sql`, without its alias, beside
+/// the column it fills: the insert's, where the union is what the statement inserts, or else the
+/// column the union's first branch selects there, where it selects one.
+fn union_items(sql: &str) -> Vec<(String, Option<String>)> {
+    let groups = groups(sql);
+    let words = regex::Regex::new(r"\b(SELECT|UNION|FROM)\b").unwrap();
+    let marks: Vec<(usize, &str, usize)> = words
+        .find_iter(sql)
+        .filter_map(|word| Some((groups[word.start()]?, word.as_str(), word.start())))
+        .collect();
+    let united: std::collections::BTreeSet<usize> = marks
+        .iter()
+        .filter(|(_, word, _)| *word == "UNION")
+        .map(|(group, ..)| *group)
+        .collect();
+    let mut items = Vec::new();
+    for group in united {
+        let marked: Vec<&(usize, &str, usize)> =
+            marks.iter().filter(|(of, ..)| *of == group).collect();
+        let end = if group == 0 {
+            sql.len()
+        } else {
+            groups.iter().rposition(|of| *of == Some(group)).unwrap()
+        };
+        let mut branches: Vec<Vec<String>> = Vec::new();
+        for (index, (_, word, start)) in marked.iter().enumerate() {
+            if *word != "SELECT" {
+                continue;
+            }
+            let ends = marked[index + 1..]
+                .iter()
+                .find(|(_, word, _)| *word != "SELECT");
+            let listed = (start + "SELECT".len())..ends.map_or(end, |(_, _, at)| *at);
+            branches.push(split(sql, &groups, group, listed));
+        }
+        let filled: Vec<Option<String>> = if group == 0 && sql.starts_with("INSERT") {
+            let open = sql.find('(').unwrap();
+            let inserted = groups[open].unwrap();
+            let close = groups.iter().rposition(|of| *of == Some(inserted)).unwrap();
+            split(sql, &groups, inserted, open + 1..close)
+                .iter()
+                .map(|name| named(name))
+                .collect()
+        } else {
+            branches[0].iter().map(|item| named(item)).collect()
+        };
+        for branch in branches {
+            items.extend(branch.into_iter().zip(filled.iter().cloned()));
+        }
+    }
+    items
+}
+
+/// The paren group each byte of `sql` is in, numbered as they open, the statement's own `0`;
+/// `None` within a quoted name or a string.
+fn groups(sql: &str) -> Vec<Option<usize>> {
+    let (mut open, mut opened, mut quote) = (vec![0], 0, None);
+    sql.bytes()
+        .map(|byte| {
+            if let Some(quoting) = quote {
+                if byte == quoting {
+                    quote = None;
+                }
+                return None;
+            }
+            match byte {
+                b'"' | b'\'' => {
+                    quote = Some(byte);
+                    None
+                }
+                b'(' => {
+                    opened += 1;
+                    open.push(opened);
+                    Some(opened)
+                }
+                b')' => open.pop(),
+                _ => open.last().copied(),
+            }
+        })
+        .collect()
+}
+
+/// The items `listed`, a range of `sql`, holds, split at the commas of `group`, each without its
+/// alias.
+fn split(
+    sql: &str,
+    groups: &[Option<usize>],
+    group: usize,
+    listed: std::ops::Range<usize>,
+) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut from = listed.start;
+    for at in listed.clone() {
+        if sql.as_bytes()[at] == b',' && groups[at] == Some(group) {
+            items.push(sql[from..at].to_owned());
+            from = at + 1;
+        }
+    }
+    items.push(sql[from..listed.end].to_owned());
+    items
+        .iter()
+        .map(|item| {
+            let item = item.trim();
+            match item.rfind(" AS \"") {
+                Some(at) if item.ends_with('"') => item[..at].to_owned(),
+                _ => item.to_owned(),
+            }
+        })
+        .collect()
+}
+
+/// The column `item` names last, where it names one.
+fn named(item: &str) -> Option<String> {
+    let quoted = regex::Regex::new(r#""((?:[^"]|"")*)""#).unwrap();
+    let last = quoted.captures_iter(item).last()?;
+    Some(last[1].replace("\"\"", "\""))
 }

@@ -87,7 +87,7 @@ proptest.workspace = true
 nurt-testkit.workspace = true
 regex.workspace = true
 prost.workspace = true
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["window"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
