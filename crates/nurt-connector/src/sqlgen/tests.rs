@@ -339,6 +339,9 @@ fn no_statement_is_planned_for_a_table_from_the_owner_check_of_another() {
             .stage(&orders, &users, epoch, segment, &["id"])
             .map(drop),
         planner
+            .stage_bulk(&orders, &users, epoch, segment, &["id"])
+            .map(drop),
+        planner
             .record_segment(&orders, &users, epoch, segment, [1, 1])
             .map(drop),
         planner
