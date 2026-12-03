@@ -45,20 +45,28 @@ what it plans must not lean on what only some databases have, nor on names that 
 - **A statement states the type of every value it computes rows from.**
   - No statement holds a literal of bytes: a change merge compares a row's unchanged flags with
     the byte of a set flag, bound once into a common table expression of one row, cast to the
-    dialect's type of bytes.
+    dialect's type of bytes, and joined to the rows whose flags are read, so that the byte is a
+    column: SQL Server aggregates no expression that holds a subquery.
   - Each placeholder and null a union selects is cast to its column's type, as the dialect
     renders it (`CAST(? AS …)`, `CAST(NULL AS …)`): the staging columns a computed row holds, and
     the nulls of the columns a removal or a truncate leaves empty. A column of a type the dialect
     does not declare fails the commit as `schema_conflict` (ADR 0049).
-  - No aggregate takes a sequence or a row's data. A key's greatest or least
-    sequence is its first row ranked by sequence (`ROW_NUMBER() … = 1`); the first truncate past a
-    row is the first of the run of rows its truncate starts, counted in sequence order
-    (`COUNT … OVER`, `FIRST_VALUE`); a flagged column's last value is the value at the number of
-    the upsert that last set it (`NTH_VALUE`), the number an aggregate of integers. What is
-    aggregated is integers and a history's validity times, whose types every database orders.
+  - No aggregate takes a sequence or a row's data. A key's greatest or least sequence is its
+    first row ranked by sequence (`ROW_NUMBER() … = 1`); the first truncate past a row is the
+    first of the run of rows its truncate starts, counted in sequence order (`COUNT … OVER`,
+    `FIRST_VALUE`); a flagged column's last value is the value in the upsert that last set it,
+    found by its number among the key's upserts, an aggregate of integers. What is aggregated is
+    integers and a history's validity times, whose types every database orders.
+  - A dialect says how it reads that value (`SqlDialect::value_at`): by default in standard SQL,
+    `FIRST_VALUE` over the key's upserts ordered with that one first, a sort for each column a
+    row may flag; or `NTH_VALUE` at the number, one pass for every column, where the database
+    reads the number from each row, as SQLite, which declares it, and PostgreSQL do. Standard SQL
+    takes only a constant there, MySQL a literal, and SQL Server has no `NTH_VALUE`.
   - SQLite takes each of these forms. The planner's tests run every plan on a SQLite whose `MAX`
-    and `MIN` refuse bytes, as PostgreSQL 15's do, and check that no plan holds a literal of
-    bytes and that each placeholder and null a union selects is cast to its column's type.
+    and `MIN` refuse bytes, as PostgreSQL 15's do, run change merges in both ways of reading a
+    flagged value, and check that no plan holds a literal of bytes, that each placeholder and
+    null a union selects is cast to its column's type, and that no `MAX` or `MIN` reads a row's
+    data or holds a subquery.
 - **Keys are compared a column at a time**, in correlated `EXISTS`: a merge's delete of the
   published rows its staged keys replace, and a child table's children of each root's winning row.
   The merge's delete also takes the rows whose first key column is among the staged rows', which
@@ -100,10 +108,16 @@ what it plans must not lean on what only some databases have, nor on names that 
 
 - A dialect for a database without `ON CONFLICT` or row values plans the writes, merges and
   change merges `sqlgen` makes; one without transactional schema changes loads every write mode
-  but replace. PostgreSQL runs every plan from its version 15, as the Postgres destination's
-  tests in `nurt-connectors` check on 15 and 18. Statements still written in one form for every
-  dialect, as a swap's `ALTER TABLE … RENAME TO` and `DROP TABLE IF EXISTS`, are standard SQL
-  that some databases spell otherwise; a dialect for one of those needs a hook for them.
+  but replace. The Postgres destination's tests in `nurt-connectors` run the planner's plans on
+  PostgreSQL 15 and 18: appends, merges, child tables, change merges with hard and soft deletes,
+  truncates and partial updates of boolean, JSON, UUID and bytes columns, histories plain and of
+  hard and soft changes with truncates, generations, discards, drops and state. Statements still
+  written in one form for every dialect, as a swap's `ALTER TABLE … RENAME TO` and
+  `DROP TABLE IF EXISTS`, are standard SQL that some databases spell otherwise; a dialect for
+  one of those needs a hook for them.
+- A dialect that reads `NTH_VALUE`'s number from each row declares it (`ValueAt::NthValue`); one
+  that does not pays a sort for each column a change stream's rows may flag, wherever a commit
+  holds partial updates.
 - Implementing `SqlDialect` requires `transactional_ddl`.
 - A claim is no call of its own: creating a table plans it (ADR 0049).
 - A second table whose derived tables would take a first's name fails its first load, where it

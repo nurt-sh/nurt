@@ -1,9 +1,10 @@
 use super::super::super::tests::{
-    apply, columns, counting, create, database, digits, pipeline, planned, run_all, segments, table,
+    apply, columns, connection, counting, create, database, digits, pipeline, planned, run_all,
+    segments, table,
 };
 use rusqlite::Connection;
 
-use super::super::super::{SqlPlanner, Sqlite, Statement};
+use super::super::super::{SqlDialect, SqlPlanner, Sqlite, Statement, Upserts};
 use super::super::Staged;
 use crate::destination::{ChangeColumns, Deletion, MergeKey};
 use crate::error::ConnectorErrorKind;
@@ -114,9 +115,9 @@ fn orders(deletion: Deletion) -> (Connection, SqlPlanner<Sqlite>, Staged) {
 }
 
 /// The plan publishing one staged segment of `orders`.
-fn committing(
+fn committing<D: SqlDialect>(
     connection: &Connection,
-    planner: &SqlPlanner<Sqlite>,
+    planner: &SqlPlanner<D>,
     staged: &Staged,
     segment: u64,
 ) -> Vec<Statement> {
@@ -248,16 +249,20 @@ fn wide_orders(width: usize, hard: bool) -> (Connection, SqlPlanner<Sqlite>, Sta
         .iter()
         .map(|name| (name.as_str(), LogicalType::Int64))
         .collect();
-    flagging_orders(&fields, hard)
+    flagging_orders(Sqlite, &fields, hard)
 }
 
 /// A database holding `orders` with the nullable columns `data` beside its key, sequence and
-/// deletion time, whose changes may flag columns unchanged and whose deletes are `hard` or soft.
-fn flagging_orders(
+/// deletion time, whose changes may flag columns unchanged and whose deletes are `hard` or soft,
+/// planned for `dialect`.
+fn flagging_orders<D: SqlDialect>(
+    dialect: D,
     data: &[(&str, LogicalType)],
     hard: bool,
-) -> (Connection, SqlPlanner<Sqlite>, Staged) {
-    let (connection, planner) = database();
+) -> (Connection, SqlPlanner<D>, Staged) {
+    let connection = connection();
+    let planner = SqlPlanner::try_new(dialect).unwrap();
+    run_all(&connection, &planner.bootstrap());
     let mut merge = key(if hard {
         Deletion::Hard
     } else {
@@ -366,41 +371,117 @@ fn flagged_updates_cost_their_rows_and_columns_not_the_columns_squared() {
     }
 }
 
+/// SQLite reading a flagged column's value in standard SQL, and selecting bound values from the
+/// table `dual`, as Oracle does.
+#[derive(Debug)]
+struct Standard;
+
+impl SqlDialect for Standard {
+    fn placeholder(&self, index: usize) -> String {
+        Sqlite.placeholder(index)
+    }
+
+    fn column_type(&self, logical: &LogicalType) -> Option<String> {
+        Sqlite.column_type(logical)
+    }
+
+    fn columns(&self, table: &str) -> Statement {
+        Sqlite.columns(table)
+    }
+
+    fn resolves(&self, name: &str) -> Statement {
+        Sqlite.resolves(name)
+    }
+
+    fn folds(&self, name: &str) -> String {
+        Sqlite.folds(name)
+    }
+
+    fn byte_at(&self, bytes: &str, position: usize) -> String {
+        Sqlite.byte_at(bytes, position)
+    }
+
+    fn transactional_ddl(&self) -> bool {
+        Sqlite.transactional_ddl()
+    }
+
+    fn lock_clause(&self) -> &'static str {
+        Sqlite.lock_clause()
+    }
+
+    fn values_table(&self) -> Option<&str> {
+        Some("dual")
+    }
+
+    fn upserts(&self) -> Upserts {
+        Sqlite.upserts()
+    }
+}
+
 #[test]
 fn a_flagged_column_of_bytes_keeps_what_was_last_set_in_it() {
     for hard in [true, false] {
-        let data = [("photo", LogicalType::Binary), ("qty", LogicalType::Int64)];
-        let (connection, planner, staged) = flagging_orders(&data, hard);
-        let staging = planner.staging_table("orders");
-        // The flags of a change leaving `photo`, the fourth column, unchanged.
-        let unchanged = "X'00000001'";
-        let filled = format!(
-            "INSERT INTO orders (id, seq, photo, qty) VALUES (1, {one}, X'aa', 1); \
-             INSERT INTO \"{staging}\" (_nurt_pipeline, _nurt_epoch, _nurt_segment, id, seq, op, \
-             unchanged, photo, qty) VALUES ('mine', 1, 1, 1, {two}, 1, {unchanged}, NULL, 2), \
-             ('mine', 1, 1, 2, {three}, 0, NULL, X'bb', 3), \
-             ('mine', 1, 1, 2, {four}, 1, {unchanged}, NULL, 4)",
-            one = digits("1"),
-            two = digits("2"),
-            three = digits("3"),
-            four = digits("4"),
-        );
-        connection.execute_batch(&filled).unwrap();
-        run_all(&connection, &committing(&connection, &planner, &staged, 1));
-        let mut read = connection
-            .prepare("SELECT id, photo, qty FROM orders ORDER BY id")
-            .unwrap();
-        let rows: Vec<(i64, Vec<u8>, i64)> = read
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
+        // SQLite reads the value with `NTH_VALUE`, standard SQL with `FIRST_VALUE`, selecting the
+        // byte of a set flag from its values table.
+        let sqlite = flagged_bytes(Sqlite, hard);
+        assert!(sqlite.sql.contains("NTH_VALUE("), "{}", sqlite.sql);
+        let standard = flagged_bytes(Standard, hard);
+        let forms = ["FIRST_VALUE(", "FROM dual)"];
+        for form in forms {
+            assert!(standard.sql.contains(form), "{form}: {}", standard.sql);
+        }
+        assert!(!standard.sql.contains("NTH_VALUE("), "{}", standard.sql);
         // The row the table held keeps its photo; a key whose insert set one keeps that.
-        assert_eq!(
-            rows,
-            [(1, vec![0xaa], 2), (2, vec![0xbb], 4)],
-            "hard: {hard}"
-        );
+        let kept = [(1, vec![0xaa], 2), (2, vec![0xbb], 4)];
+        for (dialect, rows) in [("sqlite", sqlite.rows), ("standard", standard.rows)] {
+            assert_eq!(rows, kept, "{dialect}, hard: {hard}");
+        }
+    }
+}
+
+/// The compute statement of a commit of `orders` and its rows after it.
+struct Flagged {
+    sql: String,
+    rows: Vec<(i64, Vec<u8>, i64)>,
+}
+
+/// A commit, planned for `dialect`, of changes to `orders`, with a column of bytes, `photo`,
+/// that two of them flag unchanged: of a key the table holds, and of a key an earlier change of
+/// the commit inserted.
+fn flagged_bytes<D: SqlDialect>(dialect: D, hard: bool) -> Flagged {
+    let data = [("photo", LogicalType::Binary), ("qty", LogicalType::Int64)];
+    let (connection, planner, staged) = flagging_orders(dialect, &data, hard);
+    connection
+        .execute_batch("CREATE TABLE dual (x INTEGER); INSERT INTO dual VALUES (1)")
+        .unwrap();
+    let staging = planner.staging_table("orders");
+    // The flags of a change leaving `photo`, the fourth column, unchanged.
+    let unchanged = "X'00000001'";
+    let filled = format!(
+        "INSERT INTO orders (id, seq, photo, qty) VALUES (1, {one}, X'aa', 1); \
+         INSERT INTO \"{staging}\" (_nurt_pipeline, _nurt_epoch, _nurt_segment, id, seq, op, \
+         unchanged, photo, qty) VALUES ('mine', 1, 1, 1, {two}, 1, {unchanged}, NULL, 2), \
+         ('mine', 1, 1, 2, {three}, 0, NULL, X'bb', 3), \
+         ('mine', 1, 1, 2, {four}, 1, {unchanged}, NULL, 4)",
+        one = digits("1"),
+        two = digits("2"),
+        three = digits("3"),
+        four = digits("4"),
+    );
+    connection.execute_batch(&filled).unwrap();
+    let plan = committing(&connection, &planner, &staged, 1);
+    run_all(&connection, &plan);
+    let mut read = connection
+        .prepare("SELECT id, photo, qty FROM orders ORDER BY id")
+        .unwrap();
+    let rows: Vec<(i64, Vec<u8>, i64)> = read
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    Flagged {
+        sql: plan[0].sql.clone(),
+        rows,
     }
 }
 

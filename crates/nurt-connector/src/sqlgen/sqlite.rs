@@ -1,6 +1,6 @@
 //! The SQLite dialect.
 
-use super::{SqlDialect, SqlValue, Statement, Upserts};
+use super::{SqlDialect, SqlValue, Statement, Upserts, ValueAt};
 use crate::types::LogicalType;
 
 /// SQLite: numbered `?` placeholders and one declared type per storage class.
@@ -51,6 +51,11 @@ impl SqlDialect for Sqlite {
 
     fn upserts(&self) -> Upserts {
         Upserts::OnConflict
+    }
+
+    fn value_at(&self) -> ValueAt {
+        // SQLite reads `NTH_VALUE`'s number from each row.
+        ValueAt::NthValue
     }
 
     fn reserves_table(&self, name: &str) -> bool {

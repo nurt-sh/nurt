@@ -535,6 +535,62 @@ fn a_plan_computing_rows_of_a_column_of_a_type_the_dialect_does_not_declare_is_r
     }
 }
 
+#[test]
+fn no_plan_takes_the_greatest_or_least_of_a_row_s_data() {
+    // Not every database has `MAX` and `MIN` of every type: PostgreSQL has none of a boolean, a
+    // `json` or a `uuid`, nor of bytes before 16. A history's validity times are ordered.
+    let ordered = ["valid_from", "valid_to"];
+    let data: Vec<&str> = HELD
+        .iter()
+        .copied()
+        .filter(|name| !ordered.contains(name))
+        .collect();
+    let quoted = regex::Regex::new(r#""((?:[^"]|"")*)""#).unwrap();
+    let mut aggregates = 0;
+    for (way, merge) in ways() {
+        for statement in publishing_declared(way, merge.as_ref()) {
+            for argument in aggregated(&statement.sql) {
+                aggregates += 1;
+                let read = quoted
+                    .captures_iter(argument)
+                    .find(|name| data.contains(&&name[1]));
+                assert!(read.is_none(), "{way}: {argument}: {}", statement.sql);
+            }
+        }
+    }
+    assert!(aggregates > 0, "no plan takes a greatest or least");
+}
+
+#[test]
+fn no_plan_aggregates_an_expression_holding_a_subquery() {
+    // SQL Server refuses one, as error 130.
+    for (way, merge) in ways() {
+        for statement in publishing_declared(way, merge.as_ref()) {
+            for argument in aggregated(&statement.sql) {
+                assert!(!argument.contains("SELECT"), "{way}: {argument}");
+            }
+        }
+    }
+}
+
+/// The argument of each `MAX` and `MIN` in `sql`.
+fn aggregated(sql: &str) -> Vec<&str> {
+    let groups = groups(sql);
+    let calls = regex::Regex::new(r"\b(MAX|MIN)\(").unwrap();
+    calls
+        .find_iter(sql)
+        .filter(|call| groups[call.start()].is_some())
+        .map(|call| {
+            let open = call.end() - 1;
+            let group = groups[open];
+            let close = (open + 1..sql.len())
+                .find(|at| sql.as_bytes()[*at] == b')' && groups[*at] == group)
+                .unwrap();
+            &sql[open + 1..close]
+        })
+        .collect()
+}
+
 /// The placeholder or `NULL` that `item`, a select list's item without its alias, selects, bare or
 /// cast; `None` for any other item.
 fn untyped(item: &str) -> Option<&str> {

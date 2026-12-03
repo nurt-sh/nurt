@@ -71,6 +71,19 @@ pub struct Column {
     pub declared: String,
 }
 
+/// How a dialect reads, of each key's rows numbered in order, the value a column holds in the row
+/// at a number its key's rows state, a number that differs from column to column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueAt {
+    /// Standard SQL: `FIRST_VALUE` over the key's rows ordered with that row first, a sort for
+    /// each column.
+    FirstValue,
+    /// `NTH_VALUE` at the number, which the database reads from each row, as SQLite and
+    /// PostgreSQL do and standard SQL, which takes a constant there, does not: one pass for every
+    /// column.
+    NthValue,
+}
+
 /// What differs between SQL databases: quoting, placeholders, column types and catalog queries.
 pub trait SqlDialect: Send + Sync {
     /// `name` quoted as an identifier.
@@ -197,6 +210,13 @@ pub trait SqlDialect: Send + Sync {
     /// says otherwise.
     fn upserts(&self) -> Upserts {
         Upserts::Guarded
+    }
+
+    /// How the dialect reads the value a column holds in one of a key's rows, which a change
+    /// stream's partial updates read each flagged column's value with: in standard SQL unless
+    /// it says otherwise.
+    fn value_at(&self) -> ValueAt {
+        ValueAt::FirstValue
     }
 
     /// The most bytes an identifier may have, where the database limits them, at least

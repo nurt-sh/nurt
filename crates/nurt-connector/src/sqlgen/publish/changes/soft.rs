@@ -87,7 +87,8 @@ fn marking(changed: &Changed<'_>, at: &str, at_ordinal: usize) -> String {
         last = ends("_nurt_upserts", End::Greatest),
         assigned = ends(
             &format!(
-                "_nurt_upserts _nurt_v WHERE NOT {}",
+                "{} WHERE NOT {}",
+                changed.flagging("_nurt_upserts _nurt_v"),
                 changed.flagged("_nurt_v", at_ordinal)
             ),
             End::Greatest,
