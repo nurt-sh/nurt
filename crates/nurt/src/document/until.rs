@@ -3,12 +3,12 @@
 use std::borrow::Cow;
 use std::time::Duration;
 
+use nurt_connector::units::{self, SpanText};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Unexpected};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::read::Text;
-use super::units::{self, SpanText};
 
 /// How long a run reads: `exhausted`, `forever`, or a duration such as `10m`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

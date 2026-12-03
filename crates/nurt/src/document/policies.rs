@@ -5,8 +5,9 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use nurt_connector::units::{self, SizeText, SpanText};
+
 use super::read;
-use super::units::{self, SizeText, SpanText};
 
 /// When a run commits: whichever threshold it reaches first.
 ///
@@ -22,7 +23,7 @@ pub struct Commit {
     /// How long after the last commit the next is due.
     #[serde(
         default,
-        with = "units::duration",
+        with = "units::duration::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SpanText>")]
@@ -38,7 +39,7 @@ pub struct Commit {
     /// Bytes after which a commit is due.
     #[serde(
         default,
-        with = "units::bytes",
+        with = "units::bytes::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SizeText>")]
@@ -81,7 +82,7 @@ pub struct Resources {
     /// Bytes: the memory budget.
     #[serde(
         default,
-        with = "units::bytes",
+        with = "units::bytes::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SizeText>")]
@@ -152,7 +153,7 @@ pub struct Retry {
     /// The longest delay after the first failure.
     #[serde(
         default,
-        with = "units::duration",
+        with = "units::duration::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SpanText>")]
@@ -160,7 +161,7 @@ pub struct Retry {
     /// The longest delay after any failure.
     #[serde(
         default,
-        with = "units::duration",
+        with = "units::duration::option",
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(with = "Option<SpanText>")]
