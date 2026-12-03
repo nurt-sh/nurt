@@ -31,6 +31,10 @@ landed key must hold across a database's transactions and a file system's operat
   against 2.05 s for a million rows; docs/perf/sqlite.md). A keyed table writer drops the index
   (ADR 0028): a keyed commit scans its staging and finds each key's rows by its key index, a
   lookup an index by who staged a row would take.
+- **A destination that copies rows in asks the planner where.** A destination that stages with
+  the database's bulk statement, as PostgreSQL's `COPY`, asks the planner for the staging table,
+  its columns in order and who staged them, and gets the refusals of a one-row stage: another
+  table's witness and a column named as a staging column.
 - **A publish keeps every column its rows were written with, or publishes nothing.** A column
   the rows a commit publishes were written with that the table lacks, as one dropped outside the
   pipeline, fails the commit with a `Data` error coded `column_missing` that names it, rather

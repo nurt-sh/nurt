@@ -35,7 +35,7 @@ use crate::types::LogicalType;
 pub use catalog::{micros, receipt};
 pub use changes::staged_batch;
 pub use owned::{Check, Owned, Standing};
-pub use publish::{Staged, merge_key};
+pub use publish::{BulkStage, Staged, merge_key};
 pub use sqlite::Sqlite;
 pub use tables::{STAGING_COLUMNS, TABLE_PREFIX};
 pub use upsert::Upserts;
