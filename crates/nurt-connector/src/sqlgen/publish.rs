@@ -40,6 +40,20 @@ pub struct Staged {
     pub rows: u64,
 }
 
+/// Where and how a table writer stages many rows in one statement of the database's own, as
+/// PostgreSQL's `COPY`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BulkStage {
+    /// The staging table's identifier, unquoted.
+    pub table: String,
+    /// Every column a staged row holds, unquoted, in order: the staging columns, then `columns` as
+    /// given.
+    pub columns: Vec<String>,
+    /// The values of the staging columns, which every row of the statement repeats: pipeline,
+    /// epoch, segment, generation.
+    pub leading: [SqlValue; 4],
+}
+
 impl<D: SqlDialect> SqlPlanner<D> {
     /// The statement staging one row of `columns` for `table`, which `owned` names, as part of
     /// `segment`.
@@ -55,36 +69,57 @@ impl<D: SqlDialect> SqlPlanner<D> {
         segment: SegmentId,
         columns: &[&str],
     ) -> Result<Statement> {
-        owned.is(&table.name)?;
-        self.unreserved(columns.iter().copied())?;
-        let pipeline = owned.pipeline();
+        let bulk = self.stage_bulk(owned, table, epoch, segment, columns)?;
         let mut sql = self.sql();
-        let generation = table
-            .generation
-            .map_or(SqlValue::Null, |generation| integer(generation.0));
-        let mut values: Vec<String> = [
-            SqlValue::Text(pipeline.to_string()),
-            integer(epoch.0),
-            integer(segment.0),
-            generation,
-        ]
-        .into_iter()
-        .map(|value| sql.bind(value))
-        .collect();
+        let mut values: Vec<String> = bulk
+            .leading
+            .into_iter()
+            .map(|value| sql.bind(value))
+            .collect();
         let first = values.len() + 1;
         values.extend((first..first + columns.len()).map(|index| self.dialect.placeholder(index)));
-        let names: Vec<String> = STAGING_COLUMNS
-            .iter()
-            .chain(columns)
-            .map(|name| self.quote(name))
-            .collect();
+        let names: Vec<String> = bulk.columns.iter().map(|name| self.quote(name)).collect();
         sql.push(&format!(
             "INSERT INTO {} ({}) VALUES ({})",
-            self.quote(&self.staging_table(&table.name)),
+            self.quote(&bulk.table),
             names.join(", "),
             values.join(", ")
         ));
         Ok(sql.finish())
+    }
+
+    /// Where `segment`'s rows of `columns` for `table`, which `owned` names, are staged by a
+    /// statement of the database's own that writes many rows at once.
+    ///
+    /// It refuses what [`SqlPlanner::stage`] refuses, as a column named as a staging column, a
+    /// `Config` error coded `column_name_reserved`.
+    pub fn stage_bulk(
+        &self,
+        owned: &Owned<'_>,
+        table: &TableRef,
+        epoch: Epoch,
+        segment: SegmentId,
+        columns: &[&str],
+    ) -> Result<BulkStage> {
+        owned.is(&table.name)?;
+        self.unreserved(columns.iter().copied())?;
+        let generation = table
+            .generation
+            .map_or(SqlValue::Null, |generation| integer(generation.0));
+        Ok(BulkStage {
+            table: self.staging_table(&table.name),
+            columns: STAGING_COLUMNS
+                .iter()
+                .chain(columns)
+                .map(|name| (*name).to_owned())
+                .collect(),
+            leading: [
+                SqlValue::Text(owned.pipeline().to_string()),
+                integer(epoch.0),
+                integer(segment.0),
+                generation,
+            ],
+        })
     }
 
     /// The statement recording that `rows` rows of `bytes` bytes were staged for `table`, which
