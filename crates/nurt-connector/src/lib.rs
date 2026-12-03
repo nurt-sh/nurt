@@ -106,6 +106,7 @@ pub mod strategy;
 pub mod testing;
 pub mod text;
 mod types;
+pub mod units;
 #[cfg(feature = "wire")]
 pub mod wire;
 
