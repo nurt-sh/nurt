@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::time::Duration;
 
-use nurt_connector::units::{self, SpanText};
+use nurt_connector::units::{self, DurationText};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Unexpected};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -36,7 +36,7 @@ impl<'de> Deserialize<'de> for Until {
         match text.as_str() {
             "exhausted" => Ok(Self::Exhausted),
             "forever" => Ok(Self::Forever),
-            text => units::span(text).map(Self::For).ok_or_else(|| {
+            text => units::parse_duration(text).map(Self::For).ok_or_else(|| {
                 let expected = &"exhausted, forever or a duration such as 10m";
                 de::Error::invalid_value(Unexpected::Other("text"), expected)
             }),
@@ -49,7 +49,7 @@ impl Serialize for Until {
         match self {
             Self::Exhausted => serializer.serialize_str("exhausted"),
             Self::Forever => serializer.serialize_str("forever"),
-            Self::For(duration) => serializer.serialize_str(&units::spanned(*duration)),
+            Self::For(duration) => serializer.serialize_str(&units::render_duration(*duration)),
         }
     }
 }
@@ -60,7 +60,7 @@ impl JsonSchema for Until {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        let span = generator.subschema_for::<SpanText>();
+        let span = generator.subschema_for::<DurationText>();
         json_schema!({
             "description": "How long a run reads.",
             "anyOf": [{ "enum": ["exhausted", "forever"] }, span]
