@@ -20,6 +20,9 @@ mod unsafe_code;
 mod unwinding;
 mod workspaces;
 
+#[cfg(test)]
+mod testing;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -37,8 +40,8 @@ enum Command {
     /// Check comments, structure and error style in every Rust file, where `unsafe` code is, and
     /// that ADRs state their decisions.
     Lint {
-        /// Lint the repository at this directory, none of whose crates is audited, instead of this
-        /// one.
+        /// Lint the repository at this directory instead of this one, which alone has an audited
+        /// crate; given this one's own directory, it is linted as this one.
         #[arg(long)]
         root: Option<PathBuf>,
     },
@@ -107,14 +110,10 @@ enum Command {
 fn main() -> anyhow::Result<ExitCode> {
     let root = workspace_root();
     match Cli::parse().command {
-        Command::Lint { root: other } => match other {
-            None => lint::run(&root, true),
-            Some(other) => {
-                let other = other.canonicalize()?;
-                let own = other == root.canonicalize()?;
-                lint::run(&other, own)
-            }
-        },
+        Command::Lint { root: given } => {
+            let (linted, own) = lint::target(given, &root)?;
+            lint::run(&linted, own)
+        }
         Command::Deps => deps::run(&root),
         Command::Deny => deny::run(&root),
         Command::Tools => tools::run(&root),
