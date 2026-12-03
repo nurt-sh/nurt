@@ -853,9 +853,9 @@ pub(super) fn query(connection: &Connection, statement: &Statement) -> Vec<Vec<V
         .collect()
 }
 
-pub(super) fn columns(
+pub(super) fn columns<D: SqlDialect>(
     connection: &Connection,
-    planner: &SqlPlanner<Sqlite>,
+    planner: &SqlPlanner<D>,
     table: &str,
 ) -> Vec<Column> {
     query(connection, &planner.dialect().columns(table))
@@ -919,9 +919,9 @@ pub(super) fn create(table: &TableRef, fields: &[(&str, LogicalType, bool)]) -> 
 }
 
 /// Applies `change` to the database's current tables, as a destination does.
-pub(super) fn apply(
+pub(super) fn apply<D: SqlDialect>(
     connection: &Connection,
-    planner: &SqlPlanner<Sqlite>,
+    planner: &SqlPlanner<D>,
     change: &TableChange,
 ) -> crate::error::Result<Vec<Statement>> {
     let target = columns(connection, planner, &planner.target(change.table()));

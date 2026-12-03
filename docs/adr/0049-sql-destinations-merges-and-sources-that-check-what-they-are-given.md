@@ -272,8 +272,9 @@ generated sources each take something as given unless they check it:
     its own statement so that the keyed delete uses the index. A row's flags are staged as
     bytes, one a column, read at a position (`SqlDialect::byte_at`); a pass over a key's
     upserts, numbered in sequence order, finds the number of the last that set each column, and
-    a window over them takes each column's value at that number: a commit of flagged updates
-    costs its rows times its columns.
+    a window over them takes each column's value at that number. Where the dialect reads it with
+    `NTH_VALUE` (`SqlDialect::value_at`), as SQLite's does, a commit of flagged updates costs its
+    rows times its columns; standard SQL's `FIRST_VALUE` sorts the upserts once for each column.
 - **The landed key is kept in the fence row.** A SQL destination keeps the key, time, rows and
   bytes of the last commit that landed beside the pipeline's epoch in `_nurt_epochs`. A commit
   reads the row under the transaction's write lock (`SqlDialect::lock_clause`: `FOR UPDATE`, or

@@ -14,10 +14,11 @@ mod tests;
 use bytes::Bytes;
 
 use super::super::tables::STAGING_COLUMNS;
-use super::super::{Column, Sql, SqlDialect, SqlPlanner, SqlValue, Statement};
+use super::super::{Column, Sql, SqlDialect, SqlPlanner, SqlValue, Statement, ValueAt};
 use super::keyed::{Nulls, Of, unused};
 use crate::destination::{ChangeColumns, Deletion, MergeKey};
 use crate::error::{ConnectorError, Result};
+use crate::types::LogicalType;
 
 /// A key's row once the commit's changes apply, with an applied insert or update among them.
 const MERGED: i8 = 4;
@@ -35,6 +36,10 @@ const FLAGGING: &str = "_nurt_flagging";
 /// statement that reads flags: standard SQL writes bytes as `X'01'`, which PostgreSQL reads as
 /// bits.
 const FLAG: &str = "_nurt_flag";
+
+/// The alias [`FLAG`]'s row is joined under where flags are read: a column, since not every
+/// database aggregates an expression holding a subquery.
+const SET: &str = "_nurt_f";
 
 /// The names one change table's commit shares across its statements, quoted.
 pub(super) struct Changed<'a> {
@@ -60,6 +65,10 @@ pub(super) struct Changed<'a> {
     pos: String,
     /// The aliases of what the ordered pass over keys and truncates computes of each key.
     pass: Pass,
+    /// How the dialect reads a flagged column's value in one of a key's upserts.
+    value_at: ValueAt,
+    /// The dialect's type of 32-bit integers, which `NTH_VALUE` reads a number of.
+    int32: Option<String>,
 }
 
 /// Names no column of the table has, for what a commit computes of each key it meets truncates
@@ -322,6 +331,8 @@ impl<'a> Changed<'a> {
             q: quote(&unused("_nurt_q", columns)),
             rank: quote(&unused("_nurt_rank", columns)),
             pos: quote(&unused("_nurt_pos", columns)),
+            value_at: planner.dialect.value_at(),
+            int32: planner.dialect.column_type(&LogicalType::Int32),
             pass: Pass {
                 low: quote(&unused("_nurt_low", columns)),
                 past: quote(&unused("_nurt_past", columns)),
@@ -385,14 +396,25 @@ impl Changed<'_> {
 
     /// The condition that the row `alias` flags the column at `ordinal` unchanged: the byte of
     /// its flags at the ordinal is a set flag's, read at its position, whatever the table's width.
+    ///
+    /// The rows it tests are read [`Changed::flagging`].
     fn flagged(&self, alias: &str, ordinal: usize) -> String {
         match (&self.unchanged, self.flag_bytes.get(ordinal)) {
             (Some(unchanged), Some(byte)) => format!(
-                "({alias}.{unchanged} IS NOT NULL AND {} = (SELECT {} FROM {FLAG}))",
+                "({alias}.{unchanged} IS NOT NULL AND {} = {SET}.{})",
                 byte.replace(FLAGGING, alias),
                 self.q,
             ),
             _ => "1 = 0".to_owned(),
+        }
+    }
+
+    /// `from`, a table and its alias, joined with the byte of a set flag where rows may flag
+    /// columns, so that [`Changed::flagged`] reads it.
+    fn flagging(&self, from: &str) -> String {
+        match self.unchanged {
+            Some(_) => format!("{from} CROSS JOIN {FLAG} {SET}"),
+            None => from.to_owned(),
         }
     }
 
@@ -415,9 +437,9 @@ impl Changed<'_> {
     /// value that upsert sets, under it too.
     ///
     /// A pass over the upserts finds each column's number, and a window over each key's upserts
-    /// takes each column's value at its number, every column at once: no search through a key's
-    /// upserts for each of its columns, and no aggregate of the values, which not every database
-    /// has for every type, as PostgreSQL has no `MAX` of a boolean.
+    /// takes each column's value at its number, as the dialect reads it (`SqlDialect::value_at`):
+    /// no search through a key's upserts for each of its columns, and no aggregate of the values,
+    /// which not every database has for every type, as PostgreSQL has no `MAX` of a boolean.
     fn settings(&self) -> String {
         let (seq, pos) = (&self.seq, &self.pos);
         let flaggable = || {
@@ -434,26 +456,46 @@ impl Changed<'_> {
             .collect();
         let keyed = self.keyed("_nurt_v");
         let values: Vec<String> = flaggable()
-            .map(|(_, column)| {
-                format!(
-                    "NTH_VALUE(_nurt_v.{column}, CAST(COALESCE(_nurt_s.{column}, 1) AS INTEGER)) \
-                     OVER (PARTITION BY {keyed} ORDER BY _nurt_v.{pos} ROWS BETWEEN UNBOUNDED \
-                     PRECEDING AND UNBOUNDED FOLLOWING) AS {column}"
-                )
-            })
+            .map(|(_, column)| format!("{} AS {column}", self.value_of(column)))
             .collect();
         let names: Vec<&str> = flaggable().map(|(_, column)| column.as_str()).collect();
         let keys = self.keys.join(", ");
         format!(
             "_nurt_numbered AS (SELECT _nurt_u.*, ROW_NUMBER() OVER (PARTITION BY {keys} ORDER BY \
              {seq}) AS {pos} FROM _nurt_upserts _nurt_u), \
-             _nurt_set AS (SELECT {keyed}, {} FROM _nurt_numbered _nurt_v GROUP BY {keyed}), \
+             _nurt_set AS (SELECT {keyed}, {} FROM {} GROUP BY {keyed}), \
              _nurt_vals AS (SELECT {keys}, {} FROM (SELECT {keyed}, _nurt_v.{pos}, {} FROM \
              _nurt_numbered _nurt_v JOIN _nurt_set _nurt_s ON {}) _nurt_w WHERE {pos} = 1)",
             set.join(", "),
+            self.flagging("_nurt_numbered _nurt_v"),
             names.join(", "),
             values.join(", "),
             self.on("_nurt_s", "_nurt_v"),
         )
+    }
+
+    /// The value `column` holds in the upsert of each key, `_nurt_v`'s, whose number `_nurt_s`
+    /// sets the column at, read over the key's upserts as the dialect reads it.
+    fn value_of(&self, column: &str) -> String {
+        let (keyed, pos) = (self.keyed("_nurt_v"), &self.pos);
+        let whole = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING";
+        match self.value_at {
+            ValueAt::FirstValue => format!(
+                "FIRST_VALUE(_nurt_v.{column}) OVER (PARTITION BY {keyed} ORDER BY CASE WHEN \
+                 _nurt_v.{pos} = _nurt_s.{column} THEN 0 ELSE 1 END {whole})"
+            ),
+            ValueAt::NthValue => {
+                // A key whose upserts all flag the column reads its first, which is not used.
+                let number = format!("COALESCE(_nurt_s.{column}, 1)");
+                let number = match &self.int32 {
+                    Some(int32) => format!("CAST({number} AS {int32})"),
+                    None => number,
+                };
+                format!(
+                    "NTH_VALUE(_nurt_v.{column}, {number}) OVER (PARTITION BY {keyed} ORDER BY \
+                     _nurt_v.{pos} {whole})"
+                )
+            }
+        }
     }
 }
