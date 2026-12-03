@@ -1,6 +1,6 @@
 # Rust style
 
-How Rust is written in rdlt. This adopts [Google's Rust style
+How Rust is written in nurt. This adopts [Google's Rust style
 guide](https://google.github.io/styleguide/rustguide.html), adapted to this codebase: an async
 engine on tokio that runs under deterministic simulation, takes untrusted input from connectors,
 and keeps `unsafe` in one audited crate. Where this document is silent, follow the official [Rust
@@ -9,7 +9,7 @@ Guidelines](https://rust-lang.github.io/api-guidelines/).
 
 `CONTRIBUTING.md` holds the rest of the code standard: vocabulary, comments, structure,
 constructor names, errors, async and determinism, API design and tests. This document points at
-those sections rather than repeating them. Where Google's guide and rdlt differ, the rdlt rule is
+those sections rather than repeating them. Where Google's guide and nurt differ, the nurt rule is
 stated here and wins.
 
 Most rules are enforced by a tool, named beside the rule: rustfmt, clippy (the workspace enables
@@ -17,13 +17,13 @@ Most rules are enforced by a tool, named beside the rule: rustfmt, clippy (the w
 
 ## Library and application code
 
-Google's API rules bind library code and guide application code. The library crates are `rdlt`,
-`rdlt-connector`, `rdlt-engine`, `rdlt-host`, `rdlt-wire`, `rdlt-adopt`, `rdlt-sql` and
-`rdlt-connector-macros`: connector authors and embedders build on their public items. The
-application and tooling crates are `rdlt-certify`, `rdlt-cli`, `rdlt-connector-reference`,
-`rdlt-sim`, `rdlt-testkit`, `xtask` and `fuzz`, which favor simplicity over generality.
+Google's API rules bind library code and guide application code. The library crates are `nurt`,
+`nurt-connector`, `nurt-engine`, `nurt-host`, `nurt-wire`, `nurt-adopt`, `nurt-sql` and
+`nurt-connector-macros`: connector authors and embedders build on their public items. The
+application and tooling crates are `nurt-certify`, `nurt-cli`, `nurt-connector-reference`,
+`nurt-sim`, `nurt-testkit`, `xtask` and `fuzz`, which favor simplicity over generality.
 
-rdlt keeps no compatibility promise: a public API changes when its design does, and its callers in
+nurt keeps no compatibility promise: a public API changes when its design does, and its callers in
 the workspace change with it. Google's rules whose reason is compatibility (`const fn` held
 forever, `#[non_exhaustive]` everywhere) are adapted below.
 
@@ -32,7 +32,7 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
 - **Modules.** `foo.rs` with a `foo/` directory, never `mod.rs`, one concept per module
   (CONTRIBUTING.md § Structure; `cargo xtask lint` rejects `mod.rs`).
 - **A parent module owns its concept.** Google keeps non-leaf modules to declarations and
-  re-exports; in rdlt a parent such as `table.rs` holds the concept's own types and the code that
+  re-exports; in nurt a parent such as `table.rs` holds the concept's own types and the code that
   ties its parts together, keeps its parts in private submodules, and re-exports what callers use
   (`pub(crate) use model::{Creation, Model};`), so callers write `table::Model`.
 - **File names.** A module is named after its primary item or concept in snake case
@@ -41,10 +41,10 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
   split for size alone.
 - **No glob imports**, with these exceptions:
   - `use proptest::prelude::*;` in property tests.
-  - `use rdlt_connector::prelude::*;` in connectors. It is the one prelude rdlt defines, for
+  - `use nurt_connector::prelude::*;` in connectors. It is the one prelude nurt defines, for
     connector authors; define no other.
   - `use super::*;` in an inline `mod` inside a test file.
-  - Generated code (`rdlt-wire/src/generated`).
+  - Generated code (`nurt-wire/src/generated`).
 - **One module per `use`.** Braces hold items of one module: `use std::sync::{Arc, LazyLock};`,
   never `use crate::{table::Model, error::Error};`. rustfmt's `imports_granularity = "Module"` is
   unstable, so reviewers hold it.
@@ -101,8 +101,8 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
   such as error messages and names taking `impl Into<String>`. Nowhere else.
 - **Enums, not booleans** (CONTRIBUTING.md § Naming).
 - **`Option`, `Result` or a panic.** `Option` when absence explains itself; `Result` when the
-  caller needs to know why (CONTRIBUTING.md § Errors); a panic only for a bug in rdlt. Anything a
-  connector, the wire or a file hands rdlt is untrusted: malformed or hostile input is an error,
+  caller needs to know why (CONTRIBUTING.md § Errors); a panic only for a bug in nurt. Anything a
+  connector, the wire or a file hands nurt is untrusted: malformed or hostile input is an error,
   never a panic (ADRs 0037 and 0050).
 
 ## Types
@@ -136,8 +136,8 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
 - **`Default`** for a struct of options whose all-default value is valid. A type that must be
   configured to be valid has no `Default`.
 - **Equality and order.** Derive `PartialEq` for data types (CONTRIBUTING.md § API design), `Eq`,
-  `Hash` and `Ord` when the type is a map key or sorted. Map keys in `rdlt-engine` and
-  `rdlt-testkit` go in `BTreeMap`, since a hash map's order breaks deterministic simulation
+  `Hash` and `Ord` when the type is a map key or sorted. Map keys in `nurt-engine` and
+  `nurt-testkit` go in `BTreeMap`, since a hash map's order breaks deterministic simulation
   (clippy `disallowed-types` there).
 
 ## Concurrency
@@ -145,15 +145,15 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
 - **Blocking locks are `parking_lot`'s** (`Mutex`, `RwLock`, `Condvar`). They do not poison, so no
   code reaches past a poisoned lock and no code handles `PoisonError`. `std::sync`'s `Mutex`,
   `RwLock` and `Condvar` are not used (clippy `disallowed-types`). Google's Fuchsia rule
-  (`fuchsia_sync::Mutex`) has this form in rdlt.
+  (`fuchsia_sync::Mutex`) has this form in nurt.
 - **A blocking lock is never held across `.await`** (clippy `await_holding_lock`). A lock a task
   must hold across `.await`, such as a destination session's, is `tokio::sync::Mutex`.
 - **A guard stays inside its type.** A method takes the lock, does the work and releases it;
   public APIs do not return guards.
 - **Async is the default for I/O**, on tokio, with the rules of CONTRIBUTING.md § Async,
   concurrency and determinism: every task owned, `biased;` in every `select!`, time and randomness
-  from `Env` inside `rdlt-engine`.
-- **Threads.** Inside `rdlt-engine`, CPU work runs on `Env::compute` and no thread is started
+  from `Env` inside `nurt-engine`.
+- **Threads.** Inside `nurt-engine`, CPU work runs on `Env::compute` and no thread is started
   (clippy `disallowed-methods`). Elsewhere a thread is started only for a blocking wait that has
   no async form, through `std::thread::Builder` with a name, and is owned and joined.
 - **`catch_unwind` only contains a panic at a boundary**, turning it into an error: a task in a
@@ -168,7 +168,7 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
 ## Macros
 
 Prefer, in order: functions, types and traits; `macro_rules!`; code generated by `cargo xtask
-codegen`; procedural macros. rdlt has one procedural-macro crate, `rdlt-connector-macros`, for
+codegen`; procedural macros. nurt has one procedural-macro crate, `nurt-connector-macros`, for
 the `#[source]` and `#[destination]` attributes connector authors use. A new macro must remove
 more repetition than it costs in tooling and readability. No macro body contains `unsafe`
 (`cargo xtask lint`).
@@ -177,7 +177,7 @@ more repetition than it costs in tooling and readability. No macro body contains
 
 - **Conversions:** `as_` (free, borrowed), `to_` (costly or owned), `into_` (consumes `self`)
   (clippy `wrong_self_convention`). Constructors are `new`, `try_new`, `parse`, `with_*` and
-  `from_*` (CONTRIBUTING.md § Naming). `with_*` is a builder setter in rdlt, never Google's
+  `from_*` (CONTRIBUTING.md § Naming). `with_*` is a builder setter in nurt, never Google's
   closure accessor.
 - **Accessors:** `foo()`, `foo_mut()`, `set_foo()`, `take_foo()` and `replace_foo()`. No `get_`
   prefix, except to implement a foreign trait that has one.
@@ -186,7 +186,7 @@ more repetition than it costs in tooling and readability. No macro body contains
   what it borrows. A type with more than two lifetimes names them for what they borrow.
 - **Generic parameters** are short and taken from their main bound: `S: SourceConnector`,
   `F: Future`. `T` and `U` are for unconstrained types.
-- **No abbreviations** that a reader outside rdlt would not know, and none made by dropping
+- **No abbreviations** that a reader outside nurt would not know, and none made by dropping
   letters: `index`, not `idx`; `config`, not `cfg`; `message`, not `msg`. Common abbreviations
   stay (`id`, `io`, `tls`, `url`, `sql`, `json`). Domain words come from CONTRIBUTING.md
   § Vocabulary.
@@ -206,7 +206,7 @@ no history. In addition:
 
 ## Other language features
 
-- **`unsafe`** lives in `rdlt-adopt` alone, every block under a `// SAFETY:` comment (clippy
+- **`unsafe`** lives in `nurt-adopt` alone, every block under a `// SAFETY:` comment (clippy
   `undocumented_unsafe_blocks`), and every other target root forbids it (AGENTS.md § Lints,
   ADR 0048).
 - **Stable Rust only.** The toolchain is fixed in `rust-toolchain.toml`; no `#![feature]`.
@@ -220,7 +220,7 @@ no history. In addition:
 - **`#[must_use]`** on functions whose result is the point of the call and on types that do
   nothing unless used: guards, builders (clippy `return_self_not_must_use`), lazily evaluated
   values. Clippy's `must_use_candidate` is off as too broad; reviewers judge the rest.
-- **`#[doc(hidden)]`** items of other crates are private: don't use them. rdlt hides one item,
+- **`#[doc(hidden)]`** items of other crates are private: don't use them. nurt hides one item,
   the engine's `Code::new`: the facade makes its own codes through it, and embedders read codes
   and never make them (CONTRIBUTING.md § API design).
 - **Nothing runs before `main`:** no `ctor`, `inventory` or `linkme`. Process-wide state is a
@@ -246,8 +246,8 @@ no history. In addition:
 
 ## Tests
 
-Google's rule is to use the codebase's framework. In rdlt that is `#[test]` and
+Google's rule is to use the codebase's framework. In nurt that is `#[test]` and
 `#[tokio::test(start_paused = true)]` for anything that waits, `proptest` for law-like code,
-`rdlt_sim::for_each_seed` for simulation, `rdlt_testkit::cancel::at_every_point` for cancellation,
+`nurt_sim::for_each_seed` for simulation, `nurt_testkit::cancel::at_every_point` for cancellation,
 and `insta` for output a person reads, all run under nextest (CONTRIBUTING.md § Tests). Tests may
 `unwrap` and print (`clippy.toml`).

@@ -17,7 +17,7 @@ from typing import Any, cast
 import pyarrow as pa
 import pyarrow.compute as pc
 
-import rdlt
+import nurt
 
 MIB = 1 << 20
 BATCHES = 10_000
@@ -28,7 +28,7 @@ CHECKPOINTS = 100
 """Batches between checkpoints, so what a run holds at once does not grow with its length."""
 
 
-class Upto(rdlt.connector.Cursor):
+class Upto(nurt.connector.Cursor):
     """The last batch read."""
 
     batch: int = -1
@@ -54,22 +54,22 @@ def settled() -> tuple[int, int]:
 
 
 def loaded(batches: int, connectors: Path, name: str) -> None:
-    @rdlt.connector.stream(name="numbers", cursor=Upto)
+    @nurt.connector.stream(name="numbers", cursor=Upto)
     def numbers(upto: Upto) -> Iterator[object]:
         for n in range(upto.batch + 1, batches):
             yield pa.record_batch({"n": pa.array([n] * ROWS, pa.int64())})
             if n % CHECKPOINTS == CHECKPOINTS - 1:
-                yield rdlt.connector.checkpoint(Upto(batch=n))
+                yield nurt.connector.checkpoint(Upto(batch=n))
 
-    @rdlt.transform()
+    @nurt.transform()
     def plus(batch: pa.RecordBatch) -> pa.RecordBatch:
         n = cast("pa.Array[Any]", batch.column("n"))
         return batch.append_column("m", pc.add(n, pa.scalar(1)))
 
-    host = rdlt.Host(connectors=connectors, trust_binaries=True)
-    memory = rdlt.Connector("io.rapidbyte.memory", config={"store": name})
-    streams = [rdlt.stream("numbers", transform=[plus])]
-    pipeline = rdlt.pipeline(name, source=numbers, destination=memory, streams=streams)
+    host = nurt.Host(connectors=connectors, trust_binaries=True)
+    memory = nurt.Connector("sh.nurt.memory", config={"store": name})
+    streams = [nurt.stream("numbers", transform=[plus])]
+    pipeline = nurt.pipeline(name, source=numbers, destination=memory, streams=streams)
     assert pipeline.build(host).run().report.rows == batches * ROWS
 
 

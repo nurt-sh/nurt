@@ -112,7 +112,7 @@ they are built apart.
 - **`S-ACK` probes incremental streams too:** the first stream read as changes, else the first
   read incrementally. An offset log's consumer group keeps its committed offsets outside the
   engine, as a slot keeps its position, so the clause certifies it. Its statement drops "change".
-- **The reference offset-log source** `io.rapidbyte.log`:
+- **The reference offset-log source** `sh.nurt.log`:
   - Each stream is a set of partitions `p0..`, and each partition is a log of seeded messages
     that grows by `per_second` from a process-wide origin on tokio's clock, so paused tests are
     deterministic.

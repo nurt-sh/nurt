@@ -1,4 +1,4 @@
-# Working on rdlt
+# Working on nurt
 
 Notes for coding agents. The code standard is in `CONTRIBUTING.md` and `STYLE.md` (how Rust is
 written: imports, ownership, traits, locks, panics, naming) and enforced by `just lint`;
@@ -40,7 +40,7 @@ decisions and their reasons are in `docs/adr/`. Read those before changing code.
 ## Engine code
 
 - Time, randomness, tasks and the count of cores come only from `Env` and `TaskScope`, so the
-  engine runs under deterministic simulation. Clippy bans the direct calls in `rdlt-engine`; do
+  engine runs under deterministic simulation. Clippy bans the direct calls in `nurt-engine`; do
   not work around it.
 - Tests that involve time run on tokio's paused clock and must fail rather than hang: bound every
   wait.
@@ -53,13 +53,13 @@ summaries, `biased;` in every `select!`, no `mod.rs`. The workspace's clippy lin
 `#[expect(.., reason = "..")]` instead of `allow`. Run `just lint` rather than guessing what they
 accept.
 
-`unsafe` code lives in `rdlt-adopt` alone, which holds its two audited files and nothing else
+`unsafe` code lives in `nurt-adopt` alone, which holds its two audited files and nothing else
 (ADR 0048). Two checks hold that, and neither is enough alone:
 
 - The compiler: every target's root file (a library's, a binary's, an example's, a test's, a
   bench's, a fuzz target's) starts with `#![forbid(unsafe_code)]`, and `cargo xtask lint` fails on
   one that does not. The compiler does not look inside a macro's definition, nor at what another
   crate's macro expands to.
-- The lint: `cargo xtask lint` fails on `unsafe` wherever it is a token outside `rdlt-adopt`, a
+- The lint: `cargo xtask lint` fails on `unsafe` wherever it is a token outside `nurt-adopt`, a
   `macro_rules!` or `quote!` body included, on `include!`, and on a `#[path]` that is not a `.rs`
   file beneath its crate, so no code comes from a file the lint did not read.

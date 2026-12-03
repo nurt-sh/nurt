@@ -6,12 +6,12 @@
 //! use pokeapi::PokeApi;
 //!
 //! // Compiled in and trusted, the connector runs in the host's own process.
-//! let host = rdlt::Host::new().source::<PokeApi>();
+//! let host = nurt::Host::new().source::<PokeApi>();
 //! ```
 
 mod client;
 
-use rdlt_connector::prelude::*;
+use nurt_connector::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{Client, Entry, Page};

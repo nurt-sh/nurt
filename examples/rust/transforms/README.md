@@ -59,7 +59,7 @@ id  quantity  total_cents  status    currency  email
 The program exits 0 once both loads are told, and 1, printing the error, where the first fails or
 its pipeline cannot be built: without `ORDERS_KEY`, the mask's key does not resolve, coded
 `secret_unresolved`. `sqlite3 /tmp/transforms-rust/orders.db .schema` shows the table's columns,
-what the steps made, and after them the engine's own, `_rdlt_load_epoch` and `_rdlt_loaded_at`.
+what the steps made, and after them the engine's own, `_nurt_load_epoch` and `_nurt_loaded_at`.
 
 ## Tests
 

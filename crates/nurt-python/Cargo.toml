@@ -1,0 +1,42 @@
+[package]
+name = "nurt-python"
+description = "The nurt Python package's native extension, imported as nurt._native."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "nurt_python"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arrow-array.workspace = true
+arrow-data.workspace = true
+arrow-pyarrow.workspace = true
+arrow-schema.workspace = true
+bytes.workspace = true
+parking_lot.workspace = true
+pyo3.workspace = true
+nurt = { workspace = true, features = ["remote", "sql"] }
+nurt-certify.workspace = true
+nurt-connector = { workspace = true, features = ["serve", "testing"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[build-dependencies]
+pyo3-build-config.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+nurt-connector-reference.workspace = true
+nurt-testkit.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

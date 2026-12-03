@@ -11,7 +11,7 @@ import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import closing
 
-from rdlt.connector import (
+from nurt.connector import (
     CURSOR_UNISSUED,
     Checkpointing,
     Config,

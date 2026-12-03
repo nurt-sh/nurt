@@ -1,0 +1,5 @@
+---
+source: crates/nurt-sql/src/sql/tests.rs
+expression: refused.to_string()
+---
+a nested query or a set operation: a SQL transform is a projection of input

@@ -29,7 +29,7 @@ the host can. ADR 0038 to ADR 0050 implement this decision.
 - **A connector cannot pass itself off as the engine.** Every engine error says who failed: the
   engine, for every error it builds, its wait for a connector's call among them, or the side
   whose connector or host raised it. The engine's codes, and those of the host and the facade above
-  it, are a closed set only the trusted computing base makes (`rdlt_engine::codes`,
+  it, are a closed set only the trusted computing base makes (`nurt_engine::codes`,
   `Code::new`); a code a connector's error carries is kept apart as the connector's, shown and
   bounded (`Error::connector_code`).
 - **Damage is confined to the connector's own pipeline.** A connector cannot read or change
@@ -40,7 +40,7 @@ the host can. ADR 0038 to ADR 0050 implement this decision.
   - Remote, over mutual TLS (ADR 0018): any connector. The container or machine it runs in is
     the isolation.
   - A local process: the host refuses to spawn a connector unless it is given a sandbox to spawn
-    it in, or the operator states that the binaries are trusted. rdlt provides a sandbox for
+    it in, or the operator states that the binaries are trusted. nurt provides a sandbox for
     Linux built on bubblewrap: the connector sees no file it was not granted, no network unless
     granted, no other process, a cleared environment, and dies with its host. macOS has no such
     sandbox, so untrusted connectors run remotely there.

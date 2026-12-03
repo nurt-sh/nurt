@@ -9,7 +9,7 @@ the engine (ADR 0053). Python users want the same pipelines, with their own func
 and transforms, and connector authors want to write connectors in Python without a second
 implementation of the protocol ADRs 0038 to 0050 harden.
 
-The `rdlt` Python package runs its users' code inside the engine's process: stream functions and
+The `nurt` Python package runs its users' code inside the engine's process: stream functions and
 sources read on threads they hold while they read, a secret store answers a build, and transforms
 take the engine's batches. CPython ends a thread that holds or wants the interpreter when the
 interpreter finishes exiting. On 3.11, 3.12 and 3.13.0 to 3.13.7 it does so with `pthread_exit`,
@@ -20,15 +20,15 @@ running is the ordinary end of a script that started a run and returned. Exit ha
 thread that ends runs its libraries' per-thread teardown, OpenSSL's thread state and malloc's caches
 among them, after its last Python instruction, and while the process exits that teardown races
 `exit()`'s handlers and corrupts the heap. An embedder that never finalizes the interpreter, as
-rdlt's own tests are, reaches those handlers moments after its last call.
+nurt's own tests are, reaches those handlers moments after its last call.
 
 ## Decision
 
-- **One wheel binds the facade.** `rdlt` is a mixed project: the extension `rdlt._native`
-  (`crates/rdlt-python`, PyO3), which builds the facade with its `local`, `remote` and `sql`
+- **One wheel binds the facade.** `nurt` is a mixed project: the extension `nurt._native`
+  (`crates/nurt-python`, PyO3), which builds the facade with its `local`, `remote` and `sql`
   features, so a document's SQL step runs from Python as from the command line, and the typed
-  package `python/rdlt`, which is the public API: the facade's words as keyword arguments, enums,
-  frozen dataclasses for events, reports and statuses, and `rdlt.Error` with one subclass per kind.
+  package `python/nurt`, which is the public API: the facade's words as keyword arguments, enums,
+  frozen dataclasses for events, reports and statuses, and `nurt.Error` with one subclass per kind.
   The extension passes JSON text, and Arrow through the C Data Interface; it holds no pipeline model
   of its own. A pipeline built in code is written as the document a file would hold, so code and
   documents meet one validation and one set of errors. The wheel is abi3, for CPython 3.11 and
@@ -82,13 +82,13 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   hold every library's stream to what the installed pyarrow can import.
 - **Exceptions cross whole.** A Python exception becomes the connector's or the transform's
   error: its type and message, shown and bounded as connector text, with its traceback as its
-  cause. A connector says what kind of failure it met by raising `rdlt.connector.ConnectorError`
+  cause. A connector says what kind of failure it met by raising `nurt.connector.ConnectorError`
   or one of its kinds (`Transient`, `RateLimited` with its `retry_after`, `InvalidConfig`,
   `Unauthorized`, `InvalidData`, `Unsupported`), whose message is said as written, with no
   traceback; `TimeoutError` and `ConnectionError` are transient, and any other exception is
   internal.
 - **The SDK is the Rust SDK.** A Python connector class, which `@source` or `@destination` makes, is
-  wrapped as an `rdlt-connector` source or destination described at run time, so barriers,
+  wrapped as an `nurt-connector` source or destination described at run time, so barriers,
   checkpoints, frame sizing, limits, credit, heartbeats and deadlines, and a destination's sessions,
   table writers and commits, are the Rust SDK's. A session's calls reach the class one at a time, in
   the order the Rust SDK gives them, and so do its table writers' where the destination runs one
@@ -112,15 +112,15 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   landed receipt saying what landed, and a session whose `close` is never made is let go, as one
   whose open was abandoned. What an older session's abandoned calls stage is the destination's to
   keep from a commit, by its fence and by publishing only its session's own epoch. A destination
-  merges as a Rust one does, with `rdlt.connector.merge`, `rdlt_connector::merge` run in Rust over
+  merges as a Rust one does, with `nurt.connector.merge`, `nurt_connector::merge` run in Rust over
   Arrow handed over through the C Data Interface, the GIL released while it merges. Its
   configuration is a pydantic model, whose refusals name the field, the fault and the kind of value,
   never the value.
-- **A method answers what its docs state, and nothing else reads as an answer.** rdlt calls each
+- **A method answers what its docs state, and nothing else reads as an answer.** nurt calls each
   method of a connector, its sessions and table writers, and each function of a stream on a daemon
   thread, where it may block, and reads what it answers as it returns: `None` where it is called for
   what it does, as a `check`, `committed`, `apply_schema`, `discard_staged`, `close` and `write`
-  are, and otherwise the type its docs and `rdlt.connector`'s `Session` and `TableWriter` name.
+  are, and otherwise the type its docs and `nurt.connector`'s `Session` and `TableWriter` name.
   Anything else fails the call, as the connector's internal error naming the method and what it
   answered: a coroutine or another awaitable, an async generator, and a generator where no iterable
   is stated, so a method written `async def` or with a stray `yield` never reads as one that ran,
@@ -128,15 +128,15 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   may be async: an async generator, run on an event loop of its own. A transform and a filter answer
   under the same rule. A host's secret store answers text, or `None` for a secret it does not hold,
   which Rust reads as it reads any store's answer: anything else is no text, said without the
-  store's message, which may hold the secret. What a session's `open` answers that rdlt cannot read
+  store's message, which may hold the secret. What a session's `open` answers that nurt cannot read
   closes the session, as the Rust SDK closes one whose open failed after it was made; a session
   whose open the engine stopped waiting for is let go, not closed, as a Rust session is dropped: its
   finalizers release what it holds, since no one would own or await a `close` made for it. A commit
   is a `CommitMeta`, its segment sets `SegmentSet`s, which `segment in segments` asks as the Rust
   SDK's `contains` does and which refuse what is no segment id, and it answers a `Receipt`;
-  `Fence.decide` decides by `rdlt_connector::answer` itself, which refuses a key or a receipt it
+  `Fence.decide` decides by `nurt_connector::answer` itself, which refuses a key or a receipt it
   cannot read.
-- **One way to write a source, in the Rust SDK's words.** `rdlt.connector` names what the Rust SDK
+- **One way to write a source, in the Rust SDK's words.** `nurt.connector` names what the Rust SDK
   names, in Python's case: `ConnectorError` and its kinds, `RateLimited`'s `retry_after`, a source's
   `streams()`, answering the `ReadStream`s its connection offers, and `discover()`, answering its
   catalog's `StreamSpec`s, each stream's spec with its `Checkpointing`, a `schema`, `read_modes`, a
@@ -149,7 +149,7 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   `TableWriter`, `WriteStats`, a commit's `CommitMeta`, `CommitKey`, `SegmentSet` and
   `SegmentRange`, its `Receipt` and `Fence`, a connector class as `SourceConnector` and
   `DestinationConnector` type it, a merge table's `MergeKey`, `ChangeColumns`, `RootKey` and
-  `HistoryColumns`, `to_arrow` of a table schema, the merge kit `rdlt.connector.merge` with
+  `HistoryColumns`, `to_arrow` of a table schema, the merge kit `nurt.connector.merge` with
   `Merged`, the failure codes, such as `COMMIT_STALE`, and `serve`'s `args`. Where Python differs,
   the language makes it: decorators for attributes, so `stream(...)` is called at run time to make a
   stream `streams()` answers, keywords for a builder's methods, a `ChangeOp` that is its code,
@@ -173,7 +173,7 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   rows land is the pipeline's to say, as for a Rust source. `@stream` makes a function a stream as
   it makes a method one, under the same rules, so a function moves into a `@source` class taking
   `self`, as its `partitions=`, `plan=` and `committed=` callables then do too. A pipeline reads its
-  stream functions in process, as the streams of one source, `io.rapidbyte.functions`, which has no
+  stream functions in process, as the streams of one source, `sh.nurt.functions`, which has no
   configuration, and is not served, installed or certified: a stream that needs those is a class's.
 - **A class's streams are one answer.** Its `@stream` methods are its `streams()` written as
   declarations, so a class has one or the other, and one with both is refused where it is
@@ -225,16 +225,16 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   source that says it tells where it stands asked through its streams' `acknowledged`, the kill
   clause spawning the installed launcher where one is given; a clause that applies and went
   unobserved fails its test, and one that does not apply skips; one more test is the report's
-  verdict, rdlt-certify's own, which fails where it is not `passed`, so a certification that
-  certified nothing, as one of a role the connector does not serve, fails, as `rdlt certify` exits 1
+  verdict, nurt-certify's own, which fails where it is not `passed`, so a certification that
+  certified nothing, as one of a role the connector does not serve, fails, as `nurt certify` exits 1
   for it (ADR 0020). Given a connector's id and endpoint and the host's TLS, they certify the
-  connector listening there over mutual TLS, as rdlt-certify's listening target does.
+  connector listening there over mutual TLS, as nurt-certify's listening target does.
   `certify_transform` is told the key and the change time of a stream the transform is given to, as
-  rdlt-certify's `TransformInputs` is, so `T-KEYS` holds it to pass them on as they arrived.
+  nurt-certify's `TransformInputs` is, so `T-KEYS` holds it to pass them on as they arrived.
 - **User Python has only Python beneath it.** Every function of a user's that Rust calls, a
   generator's `next`, a source's `check`, `streams` and `discover`, a stream's `partitions`, `plan`,
   `committed` and `acknowledged`, a destination's methods and its sessions' and table writers', a
-  secret store, a transform, runs on a daemon thread Python started, running `rdlt/_reading.py`,
+  secret store, a transform, runs on a daemon thread Python started, running `nurt/_reading.py`,
   never on a thread with Rust frames beneath the call. Each call, a partition's read among them, is
   made on one of the process's daemon threads: the one that went idle last, which has the call to
   itself, since a worker runs many tasks and one that never returns must not hold up the rest. Each
@@ -243,7 +243,7 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   calls, so the next call finds one idle. A daemon thread lets go of what a call held, goes
   back on the pool and then hands the answer over, and none ever ends, so none is tearing down when
   the process exits: a user's `SystemExit` or `KeyboardInterrupt` is its call's answer, and a thread
-  a bug of rdlt's own escapes answers the call it held and waits for good. Every daemon thread is a
+  a bug of nurt's own escapes answers the call it held and waits for good. Every daemon thread is a
   `threading.Thread`, never the dummy `threading` makes for a thread it did not start once that
   thread asks which it is, as `logging` does for each record: as the interpreter exits, it clears
   each thread's state, a dummy's finalizer then waits for `threading`'s lock, and a thread the exit
@@ -258,7 +258,7 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   transform answers and a destination reads back are imported and exported in Python, since pyarrow
   releases the GIL in both. The merge kit's arguments are exported in Python, each by its own
   `__arrow_c_array__`, `__arrow_c_stream__` or `__arrow_c_schema__`, so no method of the argument
-  itself runs beneath Rust there, though a Python-backed stream's reader does. `rdlt._reading` is
+  itself runs beneath Rust there, though a Python-backed stream's reader does. `nurt._reading` is
   imported when the package loads, so no thread imports under Rust.
 - **Five cases run under Rust, and are accepted.** Methods of what a generator yields run inside
   `push` with its Rust frames beneath them: a date's or a time's `__eq__` and `isoformat` and a
@@ -285,9 +285,9 @@ rdlt's own tests are, reaches those handlers moments after its last call.
   it ends. A connector's instances are kept by the placement of its class that the host or the
   builder holds, never by the class, which lives as long as its module.
 - **A Python connector a host spawns is a directory connector with an environment of its own.**
-  `rdlt connector install` makes one virtual environment per connector, its tree, with the
+  `nurt connector install` makes one virtual environment per connector, its tree, with the
   interpreter the operator names, in the first connector directory, and writes the launcher,
-  `bin/rdlt-connector`, which imports the wheel's one `rdlt.connectors` entry point and serves it,
+  `bin/nurt-connector`, which imports the wheel's one `nurt.connectors` entry point and serves it,
   run by the environment's interpreter with `-I`, so no `PYTHON*` variable, user site-packages or
   script directory reaches it. The tree holds the connector's packages and no pip. It is made
   beside the connectors, one install at a time under a lock that also lets the next sweep what a
@@ -345,14 +345,14 @@ rdlt's own tests are, reaches those handlers moments after its last call.
     letters, digits, `.` and `_`, the name starting with no `.`, the version PEP 440's, and its
     extension, as pip's `splitext` reads it with a `.tar` before taken in, in any case, `.whl`,
     since pip reads any other as a source to build. Its copy is named to pip by its `file:` URL,
-    which rdlt writes from the copy's absolute path, with no `..` in it, quoting every byte but
+    which nurt writes from the copy's absolute path, with no `..` in it, quoting every byte but
     letters, digits and `-._~`; the same check names it on pip's command line and in the
     requirements file. No other requirement holds a `/`: pip finds nothing of its text as a path
     in the install's own directory, where it runs, and reads it as that URL;
   - the wheel's metadata, read as data, is refused where it needs a package by a URL (an `@`
     before a requirement's markers), and what it needs comes from an index, whose packages pip
     refuses where they need one by a URL;
-  - a requirements file is read in rdlt's own grammar and written again as the file pip reads. A
+  - a requirements file is read in nurt's own grammar and written again as the file pip reads. A
     line names a wheel by its version, `name[extras]==version`, with its hash,
     `--hash=sha256:...` (or `sha384`, `sha512`), and markers where it needs them; or it names
     where wheels are found, `--index-url` (`-i`), `--extra-index-url`, `--find-links` (`-f`) or
@@ -366,20 +366,20 @@ rdlt's own tests are, reaches those handlers moments after its last call.
     variable is expanded, an index's credentials coming from `.netrc`. The file holds printable
     ASCII, spaces and tabs alone, its lines ending in `\n` or `\r\n`: pip breaks lines where
     Python's `splitlines` does, at `\r`, `\x1c` and `U+2028` among others, so any other
-    character is refused, naming it, lest one line rdlt checked be two pip reads. Each part is
+    character is refused, naming it, lest one line nurt checked be two pip reads. Each part is
     read in its own grammar: PEP 508's for names and extras, PEP 440's for versions, RFC 3986's
     for an option's URL, a SHA-2 digest of its length in hex for hashes, and PEP 508's for
     markers, a variable of the environment compared with a quoted value, joined by `and` and
     `or` and nested in parentheses, a value holding letters, digits and `._+*,!~<>=-` alone and
-    starting with no `-`. The file pip reads is written from what was read. No requirement rdlt
+    starting with no `-`. The file pip reads is written from what was read. No requirement nurt
     writes but the wheel's own holds a `/` or a `\`, nor ends, as pip's `splitext` reads it with
     a `.tar` before, in any case, in an archive's extension, so pip reads none as a path or an
     archive; each requirement's line splits, at its spaces as pip splits it, into the
     requirement and the hashes checked, no other word starting with `-`, and each option's line,
     as a shell splits it, into the option and the value checked, neither holding a `#` that
-    starts a comment or a `${` pip would expand. A test sends every line rdlt's tests write, and
+    starts a comment or a `${` pip would expand. A test sends every line nurt's tests write, and
     a few hundred drawn from its grammar, through pip's own parser and its reading of each
-    requirement, and holds it to what rdlt checked;
+    requirement, and holds it to what nurt checked;
   - with a requirements file, pip installs only the packages it hashes, the wheel among them, and
     refuses, before it builds or installs anything, a dependency the file does not hash, one a
     package found there needs by a URL among them, so every package in the tree is one the
@@ -447,9 +447,9 @@ Rejected:
   refuse: pip's own grammar reads further files, expands variables and takes options that let it
   build from source, so a connector's own requirements file would be a way to run its code.
 - **Running pip in the sandbox.** Only Linux has one, and the install is the same on macOS.
-- **A wheel named in a requirements file by its URL**, a URL rdlt would check: pip reads such a
+- **A wheel named in a requirements file by its URL**, a URL nurt would check: pip reads such a
   requirement's text as a path from its working directory, and decides a wheel by its own
-  reading of the URL's last segment, so a URL rdlt took could have pip build a source.
+  reading of the URL's last segment, so a URL nurt took could have pip build a source.
   `--find-links` leaves the choice to pip's own judgement of what it finds, which takes no
   source.
 - **Replacing a tree with two renames.** An install ended between them, by a signal or a crash,
@@ -459,7 +459,7 @@ Rejected:
 
 On Linux a connector cannot be installed with an interpreter outside the system's directories,
 such as uv, pyenv and mise install beneath a home directory: the sandbox would not show the base
-installation its environment links to, and `rdlt connector install` refuses it
+installation its environment links to, and `nurt connector install` refuses it
 (`interpreter_unreachable`). Such a connector is served without an install, `--listen` from an
 environment holding its wheel. An interpreter installed in the connector's own tree, a standalone
 install, would lift that refusal.
@@ -481,10 +481,10 @@ its first line names is held by its path, and the packages beside it are the ope
 An interpreter upgraded in place, or a package the operator changes in the tree, changes what
 runs under the same digest, as a native binary's shared libraries do.
 
-A process forked after the runtime started is refused in the child with `rdlt.InternalError`, which
+A process forked after the runtime started is refused in the child with `nurt.InternalError`, which
 names multiprocessing's spawn and forkserver methods. A caller waits for a call's answer through
 `parking_lot`, since std's waits park on a dispatch semaphore on macOS, which a forked child cannot
-use where its thread made one before the fork. The wheel carries rdlt-certify's code, and a served
+use where its thread made one before the fork. The wheel carries nurt-certify's code, and a served
 connector serves a probe only where its launcher's own code asks for it. The nightly workflow tests
 the wheel on CPython 3.11 to 3.15 and on free-threaded 3.14, on Linux and macOS.
 
@@ -509,13 +509,13 @@ A call costs a hand-off to an idle daemon thread. The process keeps as many daem
 calls it ever made at once, and one more, and the thread that started the first, which waits for
 good. pyarrow's own C++ takes no such care as this ADR does:
 a daemon thread building arrays from Python sequences when the interpreter exits can abort on
-CPython 3.11 and 3.12 with or without `rdlt` in the process, so a transform doing so at the
+CPython 3.11 and 3.12 with or without `nurt` in the process, so a transform doing so at the
 instant of exit can too. Exit is the price of an interpreter's own daemon-thread rules, the same
 as for any daemon thread, whatever the interpreter's version: on 3.11 to 3.13.7, a daemon thread
 running Python as the interpreter finalizes is ended by it, and its teardown runs then. A process
 holding dummies of its own, as another library's threads become, or as the thread that starts the
 first daemon thread becomes where an audit hook asks `threading` which it is, can still hang at
-exit where the exit freezes a daemon thread of rdlt's while it starts the next, holding
+exit where the exit freezes a daemon thread of nurt's while it starts the next, holding
 `threading`'s lock; a free-threaded build has a second such hang, where the exit freezes a thread
 while its thread state is made. Both are CPython's.
 

@@ -10,9 +10,9 @@ from typing import Any, cast
 import pyarrow as pa
 import pytest
 
-from rdlt import connector
-from rdlt.connector import ConnectorError, InvalidData
-from rdlt.model import Json
+from nurt import connector
+from nurt.connector import ConnectorError, InvalidData
+from nurt.model import Json
 
 SCHEMA = pa.schema([("id", pa.int64()), ("seq", pa.int64()), ("value", pa.utf8())])
 """A merge table's columns: its key, the sequence that orders its rows, and a value."""
@@ -175,7 +175,7 @@ def test_a_table_read_back_gives_each_batch_every_column_at_the_table_s_types() 
     assert [batch.column("value").to_pylist() for batch in read_back] == [[None], ["b"]]
 
 
-def test_a_table_schema_rdlt_cannot_read_is_refused() -> None:
+def test_a_table_schema_nurt_cannot_read_is_refused() -> None:
     with pytest.raises(ValueError, match="schema"):
         connector.to_arrow({"fields": [[{"name": "id", "nullable": False, "type": "int99"}]]})
 

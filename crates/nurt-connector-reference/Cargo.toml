@@ -1,0 +1,66 @@
+[package]
+name = "nurt-connector-reference"
+description = "Reference connectors for nurt: in-memory, SQLite and file connectors, and a data generator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# The destinations read back what they published, for certification: `ReadBack`, served only by
+# a binary that names `readable_destination_factory`. The binaries here never do.
+certify = ["nurt-connector/certify"]
+# The binaries of the test connectors, the generator and the memory connectors. They are no part
+# of a deployment: their sizes and their store are whatever a host asks.
+test-connectors = []
+
+[[bin]]
+name = "nurt-connector-generator"
+required-features = ["test-connectors"]
+
+[[bin]]
+name = "nurt-connector-memory"
+required-features = ["test-connectors"]
+
+[dependencies]
+arrow-array.workspace = true
+arrow-cast.workspace = true
+arrow-data.workspace = true
+arrow-ipc.workspace = true
+arrow-json.workspace = true
+arrow-schema.workspace = true
+arrow-select.workspace = true
+base64.workspace = true
+bytes.workspace = true
+flatbuffers.workspace = true
+getrandom.workspace = true
+parking_lot.workspace = true
+nurt-connector = { workspace = true, features = ["serve", "sqlgen", "merge"] }
+nurt-wire.workspace = true
+rusqlite.workspace = true
+rustix = { workspace = true, features = ["fs", "process"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+xxhash-rust.workspace = true
+
+[dev-dependencies]
+arrow-buffer.workspace = true
+proptest.workspace = true
+# The crate's own tests serve the test connectors' binaries and read back what the destinations
+# published: they turn both features on, whatever the command line asks for.
+nurt-connector-reference = { workspace = true, features = ["certify", "test-connectors"] }
+nurt-testkit.workspace = true
+nurt-connector = { workspace = true, features = ["serve", "sqlgen", "testing"] }
+nurt-host.workspace = true
+nurt-wire.workspace = true
+# The SQLite destination's tests count the statements a commit runs.
+rusqlite = { workspace = true, features = ["trace"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

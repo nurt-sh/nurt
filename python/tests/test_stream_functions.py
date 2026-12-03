@@ -1,4 +1,4 @@
-"""Functions `@rdlt.connector.stream` makes streams, read as a pipeline's in-process source."""
+"""Functions `@nurt.connector.stream` makes streams, read as a pipeline's in-process source."""
 
 from __future__ import annotations
 
@@ -26,9 +26,9 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-import rdlt
-from rdlt import _native, _reading
-from rdlt.connector import (
+import nurt
+from nurt import _native, _reading
+from nurt.connector import (
     Config,
     Cursor,
     Exclusion,
@@ -44,18 +44,18 @@ from rdlt.connector import (
     source,
     stream,
 )
-from rdlt.connector._streams import Stream
+from nurt.connector._streams import Stream
 
 
-def host(tmp_path: Path, connectors: Path) -> rdlt.Host:
-    return rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+def host(tmp_path: Path, connectors: Path) -> nurt.Host:
+    return nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
@@ -64,7 +64,7 @@ def rows_of(tmp_path: Path, table: str) -> list[tuple[object, ...]]:
         columns = [
             row[1]
             for row in database.execute(f'PRAGMA table_info("{table}")')
-            if not str(row[1]).startswith("_rdlt")
+            if not str(row[1]).startswith("_nurt")
         ]
         if not columns:
             # Rows of nothing but nulls land in a table of the engine's columns alone.
@@ -79,7 +79,7 @@ def test_a_stream_function_is_a_pipeline_s_source(tmp_path: Path, connectors: Pa
     def users() -> Iterator[object]:
         yield [{"id": n} for n in range(3)]
 
-    built = rdlt.pipeline("users", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("users", source=users, destination=into_sqlite(tmp_path))
     outcome = built.build(host(tmp_path, connectors)).run()
     assert outcome.report.rows == 3
     assert rows_of(tmp_path, "users") == [(0,), (1,), (2,)]
@@ -96,7 +96,7 @@ def test_a_sequence_of_stream_functions_is_a_pipeline_s_source(
     def orders() -> Iterator[object]:
         yield [{"id": 1}, {"id": 2}]
 
-    built = rdlt.pipeline("shop", source=[users, orders], destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("shop", source=[users, orders], destination=into_sqlite(tmp_path))
     built.build(host(tmp_path, connectors)).run()
     assert rows_of(tmp_path, "users") == [(1,)]
     assert rows_of(tmp_path, "orders") == [(1,), (2,)]
@@ -108,11 +108,11 @@ def _plain() -> Iterator[object]:
 
 @pytest.mark.parametrize("given", [_plain, [_plain]], ids=["function", "sequence"])
 def test_a_plain_function_as_a_source_is_refused_naming_the_decorator(given: object) -> None:
-    with pytest.raises(TypeError, match=r"@rdlt\.connector\.stream"):
-        rdlt.pipeline(
+    with pytest.raises(TypeError, match=r"@nurt\.connector\.stream"):
+        nurt.pipeline(
             "plain",
             source=given,  # pyright: ignore[reportArgumentType]
-            destination=rdlt.Connector("io.rapidbyte.sqlite"),
+            destination=nurt.Connector("sh.nurt.sqlite"),
         )
 
 
@@ -128,11 +128,11 @@ def two_runs(
     tmp_path: Path, connectors: Path, placed: object, available: list[int]
 ) -> list[tuple[object, ...]]:
     """Runs `placed` twice, with three more rows available for the second run."""
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "moved",
         source=placed,  # pyright: ignore[reportArgumentType]
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("users", write=rdlt.merge("id"))],
+        streams=[nurt.stream("users", write=nurt.merge("id"))],
     )
     every_host = host(tmp_path, connectors)
     built.build(every_host).run()
@@ -170,7 +170,7 @@ def as_method(available: list[int], started: Started) -> object:
                 if n % 3 == 2 or n == available[0] - 1:
                     yield checkpoint(_Since(after=n))
 
-    return rdlt.local(Moved, config={})
+    return nurt.local(Moved, config={})
 
 
 Made = Callable[..., object]
@@ -197,7 +197,7 @@ def test_a_stream_without_a_cursor_is_read_whole_every_run(
         reads.append(1)
         yield [{"id": n} for n in range(3)]
 
-    built = rdlt.pipeline("whole", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("whole", source=users, destination=into_sqlite(tmp_path))
     every_host = host(tmp_path, connectors)
     assert built.build(every_host).run().report.rows == 3
     assert built.build(every_host).run().report.rows == 3
@@ -228,7 +228,7 @@ def test_partitions_answer_ids_and_partitions_alike(tmp_path: Path, connectors: 
     def users(ctx: StreamContext) -> Iterator[object]:
         yield {"id": ctx.partition.id}
 
-    built = rdlt.pipeline("users", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("users", source=users, destination=into_sqlite(tmp_path))
     built.build(host(tmp_path, connectors)).run()
     assert rows_of(tmp_path, "users") == [("eu",), ("us",)]
 
@@ -250,7 +250,7 @@ def test_partitions_that_name_state_are_told_where_each_partition_stands(
             if ctx.partition.id == "us":
                 yield checkpoint(_Since(after=7))
 
-    built = rdlt.pipeline("planned", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("planned", source=users, destination=into_sqlite(tmp_path))
     built.build(host(tmp_path, connectors)).run()
     assert told, "the first run planned the stream"
     assert set(told) == {StreamState()}
@@ -287,18 +287,18 @@ def test_a_plan_is_told_the_full_read_in_progress_and_the_full_reads_completed(
             message = "interrupted"
             raise RuntimeError(message)
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "generations",
         source=users,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("users", read="full", write=rdlt.replace())],
-        commit=rdlt.Commit(rows=1),
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("users", read="full", write=nurt.replace())],
+        commit=nurt.Commit(rows=1),
+        retry=nurt.Retry(max_attempts=1),
     )
     built.build(host(tmp_path, connectors)).run()
     committed.clear()
     interrupted[0] = True
-    with pytest.raises(rdlt.SourceError):
+    with pytest.raises(nurt.SourceError):
         built.build(host(tmp_path, connectors)).run()
     interrupted[0] = False
     built.build(host(tmp_path, connectors)).run()
@@ -340,8 +340,8 @@ def test_a_class_s_partitions_method_is_told_the_state_where_it_names_it(
             del ctx
             yield {"id": since.after}
 
-    built = rdlt.pipeline(
-        "planned", source=rdlt.local(Planned, config={}), destination=into_sqlite(tmp_path)
+    built = nurt.pipeline(
+        "planned", source=nurt.local(Planned, config={}), destination=into_sqlite(tmp_path)
     )
     built.build(host(tmp_path, connectors)).run()
     assert told, "the stream's partitions were planned"
@@ -365,8 +365,8 @@ def test_a_read_is_told_the_columns_its_stream_excludes_and_the_limits_it_keeps_
             row["phone"] = "555 0100"
         yield row
 
-    excluding = rdlt.stream("users", exclude="phone")
-    built = rdlt.pipeline(
+    excluding = nurt.stream("users", exclude="phone")
+    built = nurt.pipeline(
         "excluded", source=users, destination=into_sqlite(tmp_path), streams=[excluding]
     )
     built.build(host(tmp_path, connectors)).run()
@@ -378,7 +378,7 @@ def test_a_read_is_told_the_columns_its_stream_excludes_and_the_limits_it_keeps_
     assert rows_of(tmp_path, "users") == [(1, "ada")]
     whole = tmp_path / "whole"
     whole.mkdir()
-    rdlt.pipeline("whole", source=users, destination=into_sqlite(whole)).build(
+    nurt.pipeline("whole", source=users, destination=into_sqlite(whole)).build(
         host(tmp_path, connectors)
     ).run()
     assert told[-1][0].is_empty()
@@ -398,7 +398,7 @@ def test_a_following_read_that_waits_for_data_ends_once_it_is_asked_to_stop(
             time.sleep(0.005)
         ended.set()
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "following", source=users, destination=into_sqlite(tmp_path), until=timedelta(seconds=1)
     )
     built.build(host(tmp_path, connectors)).run()
@@ -421,7 +421,7 @@ def test_an_async_read_waiting_for_data_is_cancelled_where_its_read_ends(
         finally:
             ended.set()
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "idle", source=users, destination=into_sqlite(tmp_path), until=timedelta(seconds=1)
     )
     built.build(host(tmp_path, connectors)).run()
@@ -441,7 +441,7 @@ def test_an_async_read_s_lag_goes_through_its_router_and_is_totalled_in_the_repo
         ctx.behind(5, Headroom(bytes=500))
         yield {"id": 1}
 
-    built = rdlt.pipeline("routed", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("routed", source=users, destination=into_sqlite(tmp_path))
     streams = built.build(host(tmp_path, connectors)).run().report.streams
     assert routed == [True]
     assert streams["users"].raw["behind"] == 5
@@ -463,7 +463,7 @@ def test_a_report_totals_how_far_behind_its_source_each_stream_s_reads_last_were
     def quiet() -> Iterator[object]:
         yield {"id": 1}
 
-    built = rdlt.pipeline("lagged", source=[users, quiet], destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("lagged", source=[users, quiet], destination=into_sqlite(tmp_path))
     streams = built.build(host(tmp_path, connectors)).run().report.streams
     assert streams["users"].raw["behind"] == 7
     headroom = cast("dict[str, object]", streams["users"].raw["headroom"])
@@ -493,7 +493,7 @@ def test_a_following_run_plans_again_as_soon_as_a_read_says_its_partitions_chang
         while not ctx.stopped():
             time.sleep(0.005)
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "replanned", source=users, destination=into_sqlite(tmp_path), until=timedelta(seconds=3)
     )
     built.build(host(tmp_path, connectors)).run()
@@ -516,7 +516,7 @@ def test_a_stream_that_is_not_split_is_told_it_reads_its_single_partition(
         yield {"id": since.after + 1}
         yield checkpoint(_Since(after=since.after + 1))
 
-    built = rdlt.pipeline("single", source=[whole, resumed], destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("single", source=[whole, resumed], destination=into_sqlite(tmp_path))
     built.build(host(tmp_path, connectors)).run()
     assert told == [Partition.single(), Partition.single()]
     assert Partition.single() == Partition("whole", unbounded=True)
@@ -547,8 +547,8 @@ def test_a_stream_function_is_told_which_cursors_are_committed(
             if n % 3 == 2:
                 yield checkpoint(_Since(after=n))
 
-    built = rdlt.pipeline(
-        "told", source=users, destination=into_sqlite(tmp_path), commit=rdlt.Commit(rows=1)
+    built = nurt.pipeline(
+        "told", source=users, destination=into_sqlite(tmp_path), commit=nurt.Commit(rows=1)
     )
     built.build(host(tmp_path, connectors)).run()
     assert told, "the stream was told of its commits"
@@ -600,8 +600,8 @@ def test_a_source_class_s_stream_is_told_which_cursors_are_committed_through_a_m
                 yield {"id": n}
             yield checkpoint(_Since(after=2))
 
-    placed = rdlt.local(Told, config={})
-    rdlt.pipeline("told", source=placed, destination=into_sqlite(tmp_path)).build(
+    placed = nurt.local(Told, config={})
+    nurt.pipeline("told", source=placed, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     ).run()
     assert told == [("eu", 2)]
@@ -661,13 +661,13 @@ def test_a_cursor_committed_in_another_format_fails_the_read_coded_cursor_versio
     tmp_path: Path, connectors: Path
 ) -> None:
     placed = host(tmp_path, connectors)
-    first = rdlt.pipeline("formats", source=_users_in_format(1), destination=into_sqlite(tmp_path))
+    first = nurt.pipeline("formats", source=_users_in_format(1), destination=into_sqlite(tmp_path))
     first.build(placed).run()
-    again = rdlt.pipeline("formats", source=_users_in_format(1), destination=into_sqlite(tmp_path))
+    again = nurt.pipeline("formats", source=_users_in_format(1), destination=into_sqlite(tmp_path))
     assert again.build(placed).run().report.rows == 0
-    bumped = rdlt.pipeline("formats", source=_users_in_format(2), destination=into_sqlite(tmp_path))
+    bumped = nurt.pipeline("formats", source=_users_in_format(2), destination=into_sqlite(tmp_path))
     # A cursor in another format is the Rust SDK's `Config` failure.
-    with pytest.raises(rdlt.ConfigError) as raised:
+    with pytest.raises(nurt.ConfigError) as raised:
         bumped.build(placed).run()
     assert raised.value.report().connector_code == "cursor_version"
     assert rows_of(tmp_path, "users") == [(0,), (1,), (2,)]
@@ -692,13 +692,13 @@ def test_a_checkpoint_of_another_cursor_type_fails_its_read_and_commits_nothing(
 ) -> None:
     placed = host(tmp_path, connectors)
     slipped = _users_checkpointing(lambda n: _Offset(next=n + 1))
-    first = rdlt.pipeline("slipped", source=slipped, destination=into_sqlite(tmp_path))
-    with pytest.raises(rdlt.SourceError) as raised:
+    first = nurt.pipeline("slipped", source=slipped, destination=into_sqlite(tmp_path))
+    with pytest.raises(nurt.SourceError) as raised:
         first.build(placed).run()
     assert raised.value.report().connector_code == "type_error"
     # Nothing of it was committed: a read with the stream's own cursor runs from the start.
     kept = _users_checkpointing(lambda n: _Since(after=n))
-    again = rdlt.pipeline("slipped", source=kept, destination=into_sqlite(tmp_path))
+    again = nurt.pipeline("slipped", source=kept, destination=into_sqlite(tmp_path))
     assert again.build(placed).run().report.rows == 3
     assert again.build(placed).run().report.rows == 0
 
@@ -709,8 +709,8 @@ def test_a_stream_without_a_cursor_yields_no_checkpoint(tmp_path: Path, connecto
         yield {"id": 1}
         yield checkpoint(_Since(after=1))
 
-    built = rdlt.pipeline("uncursored", source=users, destination=into_sqlite(tmp_path))
-    with pytest.raises(rdlt.SourceError) as raised:
+    built = nurt.pipeline("uncursored", source=users, destination=into_sqlite(tmp_path))
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "type_error"
 
@@ -732,7 +732,7 @@ def test_a_stream_that_cannot_be_read_again_says_so_in_its_catalog(
         del since
         yield {"id": 1}
 
-    built = rdlt.pipeline("leased", source=leased, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("leased", source=leased, destination=into_sqlite(tmp_path))
     (found,) = built.build(host(tmp_path, connectors)).discover().streams
     assert found.raw["replayable"] is False
 
@@ -743,7 +743,7 @@ def test_yielded_dicts_land_once(tmp_path: Path, connectors: Path) -> None:
         yield [{"id": n, "name": f"user {n}"} for n in range(100)]
         yield {"id": 100, "name": "the last"}
 
-    built = rdlt.pipeline("users", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("users", source=users, destination=into_sqlite(tmp_path))
     outcome = built.build(host(tmp_path, connectors)).run()
     assert outcome.report.rows == 101
     assert len(rows_of(tmp_path, "users")) == 101
@@ -755,7 +755,7 @@ def test_arrow_batches_and_tables_land(tmp_path: Path, connectors: Path) -> None
         yield pa.record_batch({"n": pa.array(range(10), pa.int64())})
         yield pa.table({"n": pa.array(range(10, 25), pa.int64())})
 
-    rdlt.pipeline("measured", source=measured, destination=into_sqlite(tmp_path)).build(
+    nurt.pipeline("measured", source=measured, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     ).run()
     assert len(rows_of(tmp_path, "measured")) == 25
@@ -775,7 +775,7 @@ def test_other_libraries_results_land(library: str, tmp_path: Path, connectors: 
             yield module.DataFrame({"n": list(range(4))})
             yield pa.Table.from_pandas(module.DataFrame({"n": list(range(4, 7))}))
 
-    rdlt.pipeline("produced", source=produced, destination=into_sqlite(tmp_path)).build(
+    nurt.pipeline("produced", source=produced, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     ).run()
     assert len(rows_of(tmp_path, "produced")) == 7
@@ -811,15 +811,15 @@ def test_a_transient_failure_retries_from_the_last_committed_checkpoint(
                 checkpoint_committed()
                 raise ConnectionResetError("the API went away")
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "retried",
         source=numbers,
         destination=into_sqlite(tmp_path),
-        commit=rdlt.Commit(rows=1),
-        retry=rdlt.Retry(max_attempts=3),
+        commit=nurt.Commit(rows=1),
+        retry=nurt.Retry(max_attempts=3),
     )
     outcome = built.build(host(tmp_path, connectors)).run()
-    assert outcome.report.status is rdlt.RunStatus.SUCCEEDED
+    assert outcome.report.status is nurt.RunStatus.SUCCEEDED
     assert started_from[0] == -1
     assert started_from[1] in {9, 19, 29, 39, 49}
     assert len(rows_of(tmp_path, "numbers")) == 100
@@ -833,17 +833,17 @@ def test_an_exception_fails_the_run_with_its_type_message_and_traceback(
         yield {"n": 1}
         raise ValueError("page 2 is malformed")
 
-    built = rdlt.pipeline(
-        "broken", source=broken, destination=into_sqlite(tmp_path), retry=rdlt.Retry(max_attempts=1)
+    built = nurt.pipeline(
+        "broken", source=broken, destination=into_sqlite(tmp_path), retry=nurt.Retry(max_attempts=1)
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     report = raised.value.report()
     assert report.connector_code == "value_error"
     assert any("page 2 is malformed" in cause for cause in report.causes)
     assert any(cause.startswith("Traceback (most recent call last)") for cause in report.causes)
     assert raised.value.outcome is not None
-    assert raised.value.outcome.report.status is rdlt.RunStatus.FAILED
+    assert raised.value.outcome.report.status is nurt.RunStatus.FAILED
 
 
 JSON = st.recursive(
@@ -868,7 +868,7 @@ ROWS = st.lists(
 )
 @given(rows=ROWS)
 def test_dicts_load_as_the_rust_source_s_same_json_does(
-    rows: list[dict[str, rdlt.Json]], tmp_path_factory: pytest.TempPathFactory, connectors: Path
+    rows: list[dict[str, nurt.Json]], tmp_path_factory: pytest.TempPathFactory, connectors: Path
 ) -> None:
     ours, theirs = tmp_path_factory.mktemp("ours"), tmp_path_factory.mktemp("theirs")
 
@@ -876,10 +876,10 @@ def test_dicts_load_as_the_rust_source_s_same_json_does(
     def drawn() -> Iterator[object]:
         yield rows
 
-    memory = rdlt.Connector("io.rapidbyte.memory", config={"streams": {"rows": list(rows)}})
+    memory = nurt.Connector("sh.nurt.memory", config={"streams": {"rows": list(rows)}})
     landed = [
         loaded("ours", drawn, ours, connectors),
-        loaded("theirs", memory, theirs, connectors, streams=[rdlt.stream("rows")]),
+        loaded("theirs", memory, theirs, connectors, streams=[nurt.stream("rows")]),
     ]
     assert canonical(landed[0]) == canonical(landed[1])
 
@@ -902,17 +902,17 @@ def canonical(landed: object) -> object:
 
 def loaded(
     name: str,
-    source: ReadStream | rdlt.Connector,
+    source: ReadStream | nurt.Connector,
     into: Path,
     connectors: Path,
     *,
-    streams: Sequence[rdlt.Stream] = (),
+    streams: Sequence[nurt.Stream] = (),
 ) -> object:
     """What landed from `source`: the rows, or the refusal both sides fail with alike."""
-    built = rdlt.pipeline(name, source=source, destination=into_sqlite(into), streams=streams)
+    built = nurt.pipeline(name, source=source, destination=into_sqlite(into), streams=streams)
     try:
-        built.build(rdlt.Host(connectors=connectors, writable=[into], trust_binaries=True)).run()
-    except rdlt.DestinationError as refused:
+        built.build(nurt.Host(connectors=connectors, writable=[into], trust_binaries=True)).run()
+    except nurt.DestinationError as refused:
         report = refused.report()
         return (type(refused), report.code, report.connector_code)
     return rows_of(into, "rows")
@@ -930,14 +930,14 @@ def test_stop_now_returns_while_a_stream_function_blocks(tmp_path: Path, connect
         yield {"n": 2}
 
     run = (
-        rdlt.pipeline("blocked", source=blocked, destination=into_sqlite(tmp_path))
+        nurt.pipeline("blocked", source=blocked, destination=into_sqlite(tmp_path))
         .build(host(tmp_path, connectors))
         .start()
     )
     assert waiting.wait(30)
     started = time.monotonic()
-    run.stop(rdlt.StopMode.NOW)
-    with pytest.raises(rdlt.StoppedError):
+    run.stop(nurt.StopMode.NOW)
+    with pytest.raises(nurt.StoppedError):
         run.wait()
     assert time.monotonic() - started < 10
     release.set()
@@ -950,17 +950,17 @@ def exits_with_seven(tmp_path: Path, connectors: Path, streamed: str) -> int:
     script = "\n".join(
         [
             "import itertools, sys, threading, time",
-            "import rdlt",
+            "import nurt",
             "",
             "started = threading.Event()",
             textwrap.dedent(streamed),
             "",
-            f"host = rdlt.Host(connectors={str(connectors)!r}, writable=[{tmp!r}],",
+            f"host = nurt.Host(connectors={str(connectors)!r}, writable=[{tmp!r}],",
             "                 trust_binaries=True)",
-            f'sqlite = rdlt.Connector("io.rapidbyte.sqlite", config={{"path": {out!r}}},',
-            f"                        access=rdlt.Access(write=[{tmp!r}]))",
-            'built = rdlt.pipeline("exiting", source=source, destination=sqlite,',
-            "                      commit=rdlt.Commit(rows=100)).build(host)",
+            f'sqlite = nurt.Connector("sh.nurt.sqlite", config={{"path": {out!r}}},',
+            f"                        access=nurt.Access(write=[{tmp!r}]))",
+            'built = nurt.pipeline("exiting", source=source, destination=sqlite,',
+            "                      commit=nurt.Commit(rows=100)).build(host)",
             "run = built.start()",
             "if not started.wait(30):",
             "    sys.exit(3)",
@@ -974,14 +974,14 @@ def exits_with_seven(tmp_path: Path, connectors: Path, streamed: str) -> int:
 
 def test_a_process_exits_while_a_read_is_flowing(tmp_path: Path, connectors: Path) -> None:
     streamed = """
-    class Since(rdlt.connector.Cursor):
+    class Since(nurt.connector.Cursor):
         after: int = -1
 
-    @rdlt.connector.stream(cursor=Since)
+    @nurt.connector.stream(cursor=Since)
     def source(since):
         for n in itertools.count(since.after + 1):
             yield {"n": n}
-            yield rdlt.connector.checkpoint(Since(after=n))
+            yield nurt.connector.checkpoint(Since(after=n))
             started.set()
     """
     assert exits_with_seven(tmp_path, connectors, streamed) == 7
@@ -991,7 +991,7 @@ def test_a_process_exits_while_a_stream_function_polls_in_python(
     tmp_path: Path, connectors: Path
 ) -> None:
     streamed = """
-    @rdlt.connector.stream()
+    @nurt.connector.stream()
     def source():
         yield {"n": 0}
         started.set()
@@ -1010,7 +1010,7 @@ def test_a_process_exits_while_a_stream_function_lists_its_partitions(
         while True:
             time.sleep(0.001)
 
-    @rdlt.connector.stream(partitions=partitions)
+    @nurt.connector.stream(partitions=partitions)
     def source(ctx):
         yield {"n": 0}
     """
@@ -1037,20 +1037,20 @@ def test_an_incremental_read_after_a_full_one_resumes_only_where_it_ended_on_a_c
             yield checkpoint(_Since(after=available[0] - 1))
 
     every_host = host(tmp_path, connectors)
-    full = rdlt.pipeline(
+    full = nurt.pipeline(
         "switched",
         source=users,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("users", read="full")],
+        streams=[nurt.stream("users", read="full")],
     )
     full.build(every_host).run()
     available[0] = 6
-    incremental = rdlt.pipeline(
+    incremental = nurt.pipeline(
         "switched",
         source=users,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("users", read="incremental")],
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("users", read="incremental")],
+        retry=nurt.Retry(max_attempts=1),
     )
     if ends_on_checkpoint:
         incremental.build(every_host).run()
@@ -1058,7 +1058,7 @@ def test_an_incremental_read_after_a_full_one_resumes_only_where_it_ended_on_a_c
         assert rows_of(tmp_path, "users") == [(n,) for n in range(6)]
         return
     # No cursor follows the rows the full read ended on: read again, they would land twice.
-    with pytest.raises(rdlt.ConfigError) as raised:
+    with pytest.raises(nurt.ConfigError) as raised:
         incremental.build(every_host).run()
     assert raised.value.report().code == "cursor_missing"
     assert started_from == [-1]
@@ -1070,16 +1070,16 @@ def test_a_stream_named_twice_is_refused_by_the_plan(tmp_path: Path, connectors:
     def users() -> Iterator[object]:
         yield {"id": 1}
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "twice",
         source=users,
         destination=into_sqlite(tmp_path),
         streams=[
-            rdlt.stream("users", write=rdlt.append()),
-            rdlt.stream("users", write=rdlt.replace()),
+            nurt.stream("users", write=nurt.append()),
+            nurt.stream("users", write=nurt.replace()),
         ],
     )
-    with pytest.raises(rdlt.Error) as refused:
+    with pytest.raises(nurt.Error) as refused:
         built.build(host(tmp_path, connectors)).run()
     assert refused.value.code == "plan_duplicate_stream"
 
@@ -1101,11 +1101,11 @@ def test_naming_a_stream_function_in_streams_keeps_what_it_does_not_change(
     tmp_path: Path, connectors: Path
 ) -> None:
     started_from: list[int] = []
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "merged",
         source=counted(started_from),
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("merged", write=rdlt.merge("id"))],
+        streams=[nurt.stream("merged", write=nurt.merge("id"))],
     )
     every_host = host(tmp_path, connectors)
     built.build(every_host).run()
@@ -1116,11 +1116,11 @@ def test_naming_a_stream_function_in_streams_keeps_what_it_does_not_change(
 
 def test_an_entry_in_streams_overrides_what_it_sets(tmp_path: Path, connectors: Path) -> None:
     started_from: list[int] = []
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "overridden",
         source=counted(started_from),
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("merged", read="full")],
+        streams=[nurt.stream("merged", read="full")],
     )
     every_host = host(tmp_path, connectors)
     built.build(every_host).run()
@@ -1142,7 +1142,7 @@ def test_an_object_with_only_aiter_is_read(tmp_path: Path, connectors: Path) -> 
     def counted() -> Numbers:
         return Numbers()
 
-    rdlt.pipeline("counted", source=counted, destination=into_sqlite(tmp_path)).build(
+    nurt.pipeline("counted", source=counted, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     ).run()
     assert len(rows_of(tmp_path, "counted")) == 2
@@ -1171,11 +1171,11 @@ def test_an_async_stream_function_is_read_in_one_task_of_a_running_loop(
     def counted() -> Numbers:
         return Numbers()
 
-    rdlt.pipeline(
+    nurt.pipeline(
         "counted",
         source=counted,
         destination=into_sqlite(tmp_path),
-        retry=rdlt.Retry(max_attempts=1),
+        retry=nurt.Retry(max_attempts=1),
     ).build(host(tmp_path, connectors)).run()
     assert rows_of(tmp_path, "counted") == [(7,), (7,)]
 
@@ -1198,7 +1198,7 @@ def test_a_task_an_async_stream_function_leaves_running_is_cancelled_and_cleans_
         await asyncio.sleep(0)
         yield {"done": left.done()}
 
-    rdlt.pipeline("leaving", source=leaving, destination=into_sqlite(tmp_path)).build(
+    nurt.pipeline("leaving", source=leaving, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     ).run()
     assert cleaned == [True]
@@ -1630,8 +1630,8 @@ def test_a_string_is_not_a_list_of_partitions(tmp_path: Path, connectors: Path) 
     def split(ctx: StreamContext) -> Iterator[object]:
         yield {"partition": ctx.partition.id}
 
-    built = rdlt.pipeline("split", source=split, destination=into_sqlite(tmp_path))
-    with pytest.raises(rdlt.SourceError) as raised:
+    built = nurt.pipeline("split", source=split, destination=into_sqlite(tmp_path))
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "type_error"
 
@@ -1639,7 +1639,7 @@ def test_a_string_is_not_a_list_of_partitions(tmp_path: Path, connectors: Path) 
 class Holder:
     """What a stream function keeps, which holds the pipeline the function serves."""
 
-    pipeline: rdlt.Pipeline | None = None
+    pipeline: nurt.Pipeline | None = None
 
     def read(self) -> Iterator[object]:
         """Yields one row that says what it holds."""
@@ -1651,7 +1651,7 @@ def test_a_stream_function_holding_its_own_pipeline_is_collected(
 ) -> None:
     holder = Holder()
     rows = stream(name="rows")(holder.read)
-    holder.pipeline = rdlt.pipeline("cycle", source=rows, destination=into_sqlite(tmp_path)).build(
+    holder.pipeline = nurt.pipeline("cycle", source=rows, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     )
     collected = weakref.ref(holder)
@@ -1667,7 +1667,7 @@ def test_a_built_pipeline_and_its_run_keep_its_stream_function(
     def rows() -> Iterator[object]:
         yield {"n": 1}
 
-    built = rdlt.pipeline("kept", source=rows, destination=into_sqlite(tmp_path)).build(
+    built = nurt.pipeline("kept", source=rows, destination=into_sqlite(tmp_path)).build(
         host(tmp_path, connectors)
     )
     kept = weakref.ref(rows)
@@ -1689,13 +1689,13 @@ def test_a_source_s_failure_says_its_type_and_message_once(
         yield {"n": 1}
         raise ConnectionRefusedError("the api is down")
 
-    builder = rdlt.pipeline(
+    builder = nurt.pipeline(
         "failing",
         source=failing,
         destination=into_sqlite(tmp_path),
-        retry=rdlt.Retry(max_attempts=1),
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         builder.build(host(tmp_path, connectors)).run()
     assert str(raised.value).count("ConnectionRefusedError: the api is down") == 1
 
@@ -1707,8 +1707,8 @@ def ended_threads() -> list[threading.Thread]:
 
 
 def reading_threads() -> list[threading.Thread]:
-    """The daemon threads of rdlt's that `threading` holds."""
-    return [thread for thread in threading.enumerate() if thread.name.startswith("rdlt-")]
+    """The daemon threads of nurt's that `threading` holds."""
+    return [thread for thread in threading.enumerate() if thread.name.startswith("nurt-")]
 
 
 class Logged:
@@ -1742,14 +1742,14 @@ def test_a_run_s_reads_leave_threading_only_daemon_threads_that_wait_fewer_than_
     tmp_path: Path, connectors: Path, read: ReadStream
 ) -> None:
     before = {thread.ident for thread in reading_threads()}
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "parted",
         source=read,
         destination=into_sqlite(tmp_path),
-        resources=rdlt.Resources(partitions=2),
+        resources=nurt.Resources(partitions=2),
     )
     assert built.build(host(tmp_path, connectors)).run().report.rows == 32
-    reading = f"rdlt-read-{read.spec.name}"
+    reading = f"nurt-read-{read.spec.name}"
     deadline = time.monotonic() + 30
     while (ended := ended_threads()) or any(t.name == reading for t in reading_threads()):
         assert time.monotonic() < deadline, f"threading holds {ended} and {reading_threads()}"
@@ -1766,15 +1766,15 @@ def test_a_forked_child_s_first_run_is_answered_though_threading_s_lock_was_held
         import os, signal, sys, threading, time, warnings
         warnings.simplefilter("ignore")
         sys.path.append({str(Path(__file__).parents[1])!r})
-        import rdlt
-        from rdlt.connector import stream
+        import nurt
+        from nurt.connector import stream
         from tests.connectors import memory
 
         @stream(name="rows")
         def rows():
             yield {{"id": 1}}
 
-        @rdlt.transform()
+        @nurt.transform()
         def kept(batch):
             return batch
 
@@ -1787,13 +1787,13 @@ def test_a_forked_child_s_first_run_is_answered_though_threading_s_lock_was_held
         held.wait()
         child = os.fork()
         if child == 0:
-            outcome = rdlt.pipeline(
+            outcome = nurt.pipeline(
                 "forked",
                 source=rows,
-                destination=rdlt.local(memory.Memory, config={{"store": "forked"}}),
-                streams=[rdlt.stream("rows", transform=[kept])],
-            ).build(rdlt.Host()).run()
-            os._exit(0 if outcome.report.status is rdlt.RunStatus.SUCCEEDED else 3)
+                destination=nurt.local(memory.Memory, config={{"store": "forked"}}),
+                streams=[nurt.stream("rows", transform=[kept])],
+            ).build(nurt.Host()).run()
+            os._exit(0 if outcome.report.status is nurt.RunStatus.SUCCEEDED else 3)
         release.set()
         deadline = time.monotonic() + 30
         while not (ended := os.waitpid(child, os.WNOHANG))[0]:

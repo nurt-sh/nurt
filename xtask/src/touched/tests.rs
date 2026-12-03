@@ -57,18 +57,18 @@ fn a_change_touches_its_crate_and_every_crate_built_on_it_directly_or_not() {
 #[test]
 fn the_workspace_s_crates_build_on_their_dependencies_but_not_their_dev_dependencies() {
     let crates = crates(&crate::workspace_root()).unwrap();
-    let wire = owned(&touched(&crates, &["crates/rdlt-wire/src/limits.rs"]));
+    let wire = owned(&touched(&crates, &["crates/nurt-wire/src/limits.rs"]));
     for proved in [
-        "crates/rdlt-wire/",
-        "crates/rdlt-connector/",
-        "crates/rdlt-engine/",
+        "crates/nurt-wire/",
+        "crates/nurt-connector/",
+        "crates/nurt-engine/",
     ] {
         assert!(wire.contains(proved), "{proved}: {wire:?}");
     }
     // The engine's tests build on the test kit; its proofs do not.
-    let kit = owned(&touched(&crates, &["crates/rdlt-testkit/src/lib.rs"]));
-    assert!(!kit.contains("crates/rdlt-engine/"), "{kit:?}");
-    assert!(kit.contains("crates/rdlt-testkit/"), "{kit:?}");
+    let kit = owned(&touched(&crates, &["crates/nurt-testkit/src/lib.rs"]));
+    assert!(!kit.contains("crates/nurt-engine/"), "{kit:?}");
+    assert!(kit.contains("crates/nurt-testkit/"), "{kit:?}");
 }
 
 #[test]

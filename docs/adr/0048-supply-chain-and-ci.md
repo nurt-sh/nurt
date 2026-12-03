@@ -30,7 +30,7 @@ This record decides what holds each statement, and says where a check ends.
 ## Decision
 
 - **`unsafe` code is in one crate, held by the compiler and by the lint together.**
-  - The audited code is a crate of its own, `rdlt-adopt`: two audited modules, `src/lib.rs` and
+  - The audited code is a crate of its own, `nurt-adopt`: two audited modules, `src/lib.rs` and
     `src/exec.rs`, with their tests, compiled on Unix only; the lint's list of audited files names
     the four and the crate's manifest (ADR 0043). It allows `unsafe` code with
     `#[expect(unsafe_code)]` on each statement and function that needs it, under the
@@ -43,9 +43,9 @@ This record decides what holds each statement, and says where a check ends.
     the fork it makes only plain system calls, `close_range`, `getrlimit` and `fcntl`, which take no
     lock and allocate nothing, as is all that matters there; it reads only what was allocated before
     the fork, and closes nothing. `marks_at_once` asks the kernel once, in the parent, through the
-    same call. `rdlt-host` alone may use it; the dependency rule names `rdlt-connector` and
-    `rdlt-host` as the only users of the crate.
-  - `rdlt_adopt::adopt` is a safe function, so that a crate forbidding `unsafe` code can call
+    same call. `nurt-host` alone may use it; the dependency rule names `nurt-connector` and
+    `nurt-host` as the only users of the crate.
+  - `nurt_adopt::adopt` is a safe function, so that a crate forbidding `unsafe` code can call
     it. It checks what it can: the descriptor is open, a socket, not a standard stream, not
     close-on-exec, and taken once. Each is asked of the descriptor through `fcntl` and
     `fstat`, never of `/dev/fd`, which on macOS at times answers that a descriptor the process
@@ -53,10 +53,10 @@ This record decides what holds each statement, and says where a check ends.
     what it was started with. That nothing else in the process owns the descriptor is its
     caller's to hold (Rulings). `serve` calls it once its arguments name the descriptor, before
     its runtime starts and before it builds the connector's factories. The dependency rule (`cargo xtask deps`)
-    lets `rdlt-connector` and `rdlt-host` alone use the crate, and none as a dev-dependency.
+    lets `nurt-connector` and `nurt-host` alone use the crate, and none as a dev-dependency.
   - **What the compiler holds.** Every other target's root file carries
     `#![forbid(unsafe_code)]`: libraries, binaries, examples, integration tests, benches and
-    fuzz targets, `rdlt-connector`'s library included. The compiler then refuses `unsafe` code
+    fuzz targets, `nurt-connector`'s library included. The compiler then refuses `unsafe` code
     in everything it compiles for that target, through modules, `#[path]` and included files,
     and refuses an `allow` or `expect` beneath the forbid. It does not look inside a macro's
     definition, and does not report what a macro of another crate expands to.
@@ -76,7 +76,7 @@ This record decides what holds each statement, and says where a check ends.
   - Neither check is enough alone. Without the forbid, the lint is a pattern again. Without the
     lint, a macro's body is unchecked.
   - **Python is reached through PyO3, and Arrow crosses to it through arrow-pyarrow.**
-    `rdlt-python`, the `rdlt._native` extension, is a crate like any other: its roots, the
+    `nurt-python`, the `nurt._native` extension, is a crate like any other: its roots, the
     library's and the build script's, forbid `unsafe` code, and its tokens hold none. PyO3's
     attributes and macros expand to `unsafe` code of PyO3's own, which the compiler does not
     report under the forbid and the lint never reads: PyO3 is the workspace's foreign-function
@@ -89,7 +89,7 @@ This record decides what holds each statement, and says where a check ends.
   - The lexer, which the comment and style rules use, ends a raw C string where the compiler
     does. The walker skips one path, the fuzzing build's output, not every directory with its
     name.
-  - Miri, coverage and mutation testing follow the code to `rdlt-adopt`.
+  - Miri, coverage and mutation testing follow the code to `nurt-adopt`.
 - **Tools are locked to bytes.**
   - `mise.lock` holds, for Linux x64 and macOS arm64, each tool's release archive and its
     checksum. A locked install takes only what the lockfile holds and fails on other bytes.
@@ -214,7 +214,7 @@ This record decides what holds each statement, and says where a check ends.
 
 ## Rulings
 
-- **Adopting stays a safe function, and its caller owns the descriptor.** `rdlt_adopt::adopt`
+- **Adopting stays a safe function, and its caller owns the descriptor.** `nurt_adopt::adopt`
   cannot know that nothing else in the process owns the number it is given, and its checks do
   not prove it: a process that makes a socket, clears its close-on-exec flag and passes its
   number would have it owned twice. That precondition is the caller's, as it is in socket
@@ -230,12 +230,12 @@ This record decides what holds each statement, and says where a check ends.
 ## Consequences
 
 - A new target needs `#![forbid(unsafe_code)]` in its root, and the lint says so. New `unsafe`
-  code means a change to `rdlt-adopt`, where a reviewer expects it, or a second audited crate
+  code means a change to `nurt-adopt`, where a reviewer expects it, or a second audited crate
   and a new record.
 - What neither check sees: `unsafe` code in a dependency, and in what a dependency's macro
   expands to, which are the dependency's and are covered by cargo-deny and review; and a proc
   macro of the workspace that assembles the keyword from text rather than writing it. The
-  second needs a deliberate change to `rdlt-connector-macros`, which review covers.
+  second needs a deliberate change to `nurt-connector-macros`, which review covers.
 - A source directory added beside `crates/`, `fuzz/` and `xtask/` is not walked until it is
   listed in xtask; its manifest fails the lint until its workspace is.
 - The word `unsafe` cannot be an identifier, a macro argument or a macro's fragment outside the
@@ -262,5 +262,5 @@ This record decides what holds each statement, and says where a check ends.
   CONTRIBUTING.md lists them, in its steps for a release.
 - A release's Linux wheels are built in whatever pypa's containers held under `latest` that day,
   so the same tag built again can differ.
-- A test of `rdlt-python` embeds the development environment's interpreter, `.venv`, which
+- A test of `nurt-python` embeds the development environment's interpreter, `.venv`, which
   `just python-env` makes; every job that builds the whole workspace installs Python and uv first.

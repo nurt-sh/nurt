@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pyarrow as pa
 
-import rdlt
-from rdlt import Json
+import nurt
+from nurt import Json
 
 HOLDS = (2.0, 4.0, 8.0, 16.0)
 """Seconds each hold of the GIL lasts, each longer than the last, until one sees two commits."""
@@ -26,19 +26,19 @@ def generated(name: str, rows: int) -> dict[str, Json]:
         "version": 1,
         "pipeline": name,
         "source": {
-            "connector": "io.rapidbyte.generator",
+            "connector": "sh.nurt.generator",
             "config": {"seed": 1, "streams": [{"name": name, "rows": rows}]},
         },
-        "destination": {"connector": "io.rapidbyte.memory", "config": {"store": name}},
+        "destination": {"connector": "sh.nurt.memory", "config": {"store": name}},
         "streams": [{"name": name}],
         "commit": {"rows": 1000},
     }
 
 
-def commits_of(run: rdlt.Run, landed: queue.SimpleQueue[datetime | None]) -> None:
+def commits_of(run: nurt.Run, landed: queue.SimpleQueue[datetime | None]) -> None:
     """Tells `landed` when each of `run`'s commits landed, then `None` once the run ended."""
     for event in run.events():
-        if isinstance(event, rdlt.Event) and event.kind == "committed":
+        if isinstance(event, nurt.Event) and event.kind == "committed":
             landed.put(event.at)
     landed.put(None)
 
@@ -77,8 +77,8 @@ class Hold:
 
 def test_a_rust_pipeline_commits_while_a_python_transform_holds_the_gil(connectors: Path) -> None:
     # A host each, so the compute thread the transform holds is not one the Rust pipeline uses.
-    rust_host = rdlt.Host(connectors=connectors, trust_binaries=True)
-    rust = rdlt.Pipeline.from_document(generated("rust", 10**12)).build(rust_host).start()
+    rust_host = nurt.Host(connectors=connectors, trust_binaries=True)
+    rust = nurt.Pipeline.from_document(generated("rust", 10**12)).build(rust_host).start()
     landed: queue.SimpleQueue[datetime | None] = queue.SimpleQueue()
     threading.Thread(target=commits_of, args=(rust, landed), daemon=True).start()
     python = generated("python", 100)
@@ -90,8 +90,8 @@ def test_a_rust_pipeline_commits_while_a_python_transform_holds_the_gil(connecto
         # Rust pipeline commits as fast as it can, and a long enough hold sees two commits.
         for seconds in HOLDS:
             hold = Hold(seconds)
-            python_host = rdlt.Host(connectors=connectors, trust_binaries=True)
-            rdlt.Pipeline.from_document(python).build(python_host.transform("holds", hold)).run()
+            python_host = nurt.Host(connectors=connectors, trust_binaries=True)
+            nurt.Pipeline.from_document(python).build(python_host.transform("holds", hold)).run()
             assert len(hold.window) == 2, "the transform held the GIL"
             began, ended = hold.window
             # Commits arrive in order: one after the hold says every commit within it has come.

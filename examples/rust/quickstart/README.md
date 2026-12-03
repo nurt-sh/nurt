@@ -7,7 +7,7 @@ incrementally, so each run starts where the last committed one ended.
 quick start, which a test holds to this code.
 
 Run it twice from `examples/rust`, naming the database, in a directory only you may write, as
-the SQLite destination requires. The first run builds rdlt and its dependencies, which `-q`
+the SQLite destination requires. The first run builds nurt and its dependencies, which `-q`
 keeps quiet:
 
 ```console
@@ -22,7 +22,7 @@ Succeeded: committed 0 rows
 The second run commits nothing: each partition resumes from the cursor the first run committed
 into the database in the same transaction as its rows.
 `sqlite3 /tmp/quickstart/quickstart.db .tables` shows the `events` table beside the destination's
-bookkeeping, the `_rdlt_*` tables. The program exits 0 once its run succeeds, and 1, printing the
+bookkeeping, the `_nurt_*` tables. The program exits 0 once its run succeeds, and 1, printing the
 error, where the pipeline cannot be built or its run fails.
 
 [`tests/it/main.rs`](tests/it/main.rs) runs the program twice and checks that it prints

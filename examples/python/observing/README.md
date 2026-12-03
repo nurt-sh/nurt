@@ -10,9 +10,9 @@ checkpoint, into SQLite through the reference SQLite connector, read incremental
 every 50,000 rows.
 
 - **Events:** `run.events()` subscribes to the run's events, read in order as the run makes them,
-  here on a thread of their own. Each is an `rdlt.Event`, its `kind` the Rust event's name, such
+  here on a thread of their own. Each is an `nurt.Event`, its `kind` the Rust event's name, such
   as `committed`, and its `detail` that event's fields as the facade writes them. A subscriber that
-  falls behind is told what it missed as an `rdlt.Lagged`.
+  falls behind is told what it missed as an `nurt.Lagged`.
 - **Its report:** `run.wait()` answers the run's `Outcome`, whose `Report` holds its status, its
   rows, bytes and commits, its attempts and a report per stream.
 - **No metrics:** the package binds no recorder of the run's metrics, which are the Rust facade's,
@@ -33,7 +33,7 @@ database and a count of commits after which the program asks for the stop itself
 
 ```console
 $ mkdir -p /tmp/observing-python
-$ .venv/bin/python examples/python/observing/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" /tmp/observing-python 3
+$ .venv/bin/python examples/python/observing/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" /tmp/observing-python 3
 attempt 1 started
 table events at schema version 1
 commit 1: 50000 rows in 278 ms
@@ -50,7 +50,7 @@ of what was read since, where anything was. The commits' rows add up to the repo
 table's, which holds each event once. Without a count it loads the rest, reading on from where
 this run stopped, or stops at Ctrl-C. Once every page is read, a run commits no row.
 
-A build or a run that fails raises its `rdlt.Error`, so the program exits 1, printing the error's
+A build or a run that fails raises its `nurt.Error`, so the program exits 1, printing the error's
 traceback; a run that ends stopped exits 0, after a first Ctrl-C too, where the Rust program and
 the command line exit 130: `run.wait()` answers the stopped run's outcome and keeps no sign of the
 signal. On Linux the SQLite connector runs in bubblewrap, which may write in the database's

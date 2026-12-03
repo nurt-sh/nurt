@@ -12,8 +12,8 @@ from typing import cast
 
 import pytest
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     OpenContext,
     Opened,
     acknowledging_source_factory,
@@ -38,23 +38,23 @@ def launchers(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tickets_launcher(tmp_path_factory.mktemp("launchers")).parent
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
 def test_a_host_spawns_and_loads_a_served_python_connector(
     tmp_path: Path, connectors: Path, launchers: Path
 ) -> None:
-    host = rdlt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
-    built = rdlt.pipeline(
+    host = nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    built = nurt.pipeline(
         "served",
-        source=rdlt.Connector("io.example.tickets", config={"pages": 4, "token": "t0ken"}),
+        source=nurt.Connector("io.example.tickets", config={"pages": 4, "token": "t0ken"}),
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("tickets", read="incremental")],
+        streams=[nurt.stream("tickets", read="incremental")],
     )
     assert built.build(host).run().report.rows == 40
     with sqlite3.connect(tmp_path / "out.db") as database:
@@ -78,23 +78,23 @@ def installation() -> Path:
 def test_a_host_spawns_a_python_connector_installed_as_a_directory_in_its_sandbox(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    tree = tmp_path_factory.mktemp("installed") / "rdlt-connector-tickets"
-    tickets_launcher(tree / "bin").rename(tree / "bin" / "rdlt-connector")
+    tree = tmp_path_factory.mktemp("installed") / "nurt-connector-tickets"
+    tickets_launcher(tree / "bin").rename(tree / "bin" / "nurt-connector")
     # These stand in for an installed tree's own environment: the interpreter's installation, and
     # the environment with the package and the connector's module.
     held = [installation(), sys.prefix, TESTS]
-    host = rdlt.Host(
+    host = nurt.Host(
         connectors=[connectors, tree.parent], writable=[tmp_path], always_readable=held
     )
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "sandboxed",
-        source=rdlt.Connector("io.example.tickets", config={"pages": 4, "token": "t0ken"}),
+        source=nurt.Connector("io.example.tickets", config={"pages": 4, "token": "t0ken"}),
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("tickets", read="incremental")],
+        streams=[nurt.stream("tickets", read="incremental")],
     )
     try:
         placed = built.build(host)
-    except rdlt.Error as refused:
+    except nurt.Error as refused:
         if refused.code not in NO_SANDBOX:
             raise
         without_sandbox(str(refused))
@@ -105,19 +105,19 @@ def test_a_host_spawns_and_loads_into_a_served_python_destination(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     served = pysqlite_launcher(tmp_path_factory.mktemp("launchers")).parent
-    host = rdlt.Host(connectors=[connectors, served], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=[connectors, served], writable=[tmp_path], trust_binaries=True)
     path = tmp_path / "served.db"
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "served-pysqlite",
-        source=rdlt.Connector(
-            "io.rapidbyte.generator",
+        source=nurt.Connector(
+            "sh.nurt.generator",
             config={"seed": 3, "streams": [{"name": "rows", "rows": 40}]},
         ),
-        destination=rdlt.Connector(
-            "io.example.pysqlite", config={"path": str(path)}, access=rdlt.Access(write=[tmp_path])
+        destination=nurt.Connector(
+            "io.example.pysqlite", config={"path": str(path)}, access=nurt.Access(write=[tmp_path])
         ),
-        streams=[rdlt.stream("rows")],
-        commit=rdlt.Commit(rows=10),
+        streams=[nurt.stream("rows")],
+        commit=nurt.Commit(rows=10),
     )
     built.build(host).run()
     assert pysqlite.published(str(path), "rows") == 40
@@ -127,15 +127,15 @@ def test_one_launcher_serves_a_source_and_a_destination_a_host_spawns(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     served = both_launcher(tmp_path_factory.mktemp("launchers")).parent
-    host = rdlt.Host(connectors=[connectors, served], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=[connectors, served], writable=[tmp_path], trust_binaries=True)
     path = tmp_path / "both.db"
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "both",
-        source=rdlt.Connector("io.example.both", config={"pages": 4, "token": "t0ken"}),
-        destination=rdlt.Connector(
-            "io.example.both", config={"path": str(path)}, access=rdlt.Access(write=[tmp_path])
+        source=nurt.Connector("io.example.both", config={"pages": 4, "token": "t0ken"}),
+        destination=nurt.Connector(
+            "io.example.both", config={"path": str(path)}, access=nurt.Access(write=[tmp_path])
         ),
-        streams=[rdlt.stream("tickets", read="incremental")],
+        streams=[nurt.stream("tickets", read="incremental")],
     )
     assert built.build(host).run().report.rows == 40
     assert pysqlite.published(str(path), "tickets") == 40
@@ -216,23 +216,23 @@ def test_a_failure_s_code_is_the_same_in_process_and_served(
     placement: str, failure: tuple[str, str], tmp_path: Path, connectors: Path, launchers: Path
 ) -> None:
     flag, code = failure
-    config: dict[str, rdlt.Json] = {"pages": 3, "token": "t0ken", flag: True}
+    config: dict[str, nurt.Json] = {"pages": 3, "token": "t0ken", flag: True}
     directories = [connectors]
-    source: rdlt.Connector | rdlt.Local
+    source: nurt.Connector | nurt.Local
     if placement == "served":
         directories.append(launchers)
-        source = rdlt.Connector("io.example.tickets", config=config)
+        source = nurt.Connector("io.example.tickets", config=config)
     else:
-        source = rdlt.local(Tickets, config=config)
-    built = rdlt.pipeline(
+        source = nurt.local(Tickets, config=config)
+    built = nurt.pipeline(
         "failing",
         source=source,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("tickets", read="incremental")],
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("tickets", read="incremental")],
+        retry=nurt.Retry(max_attempts=1),
     )
-    host = rdlt.Host(connectors=directories, writable=[tmp_path], trust_binaries=True)
-    with pytest.raises(rdlt.SourceError) as raised:
+    host = nurt.Host(connectors=directories, writable=[tmp_path], trust_binaries=True)
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host).run()
     assert raised.value.report().connector_code == code
 
@@ -241,8 +241,8 @@ def test_a_served_connector_ignores_ctrl_c_and_ends_cleanly() -> None:
     host_end, connector_end = socket.socketpair()
     script = (
         f"import sys\nsys.path.append({str(TESTS)!r})\n"
-        "from rdlt.connector import serve\nfrom tests.connectors.tickets import Tickets\n"
-        f"raise SystemExit(serve(Tickets, args=['--rdlt-fd', '{connector_end.fileno()}']))\n"
+        "from nurt.connector import serve\nfrom tests.connectors.tickets import Tickets\n"
+        f"raise SystemExit(serve(Tickets, args=['--nurt-fd', '{connector_end.fileno()}']))\n"
     )
     with host_end:
         served = subprocess.Popen(

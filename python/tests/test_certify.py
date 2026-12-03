@@ -13,9 +13,9 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
 
-import rdlt
-from rdlt.connector import Config, Cursor, StreamContext, checkpoint, source, stream
-from rdlt.testing import certify_source, certify_transform
+import nurt
+from nurt.connector import Config, Cursor, StreamContext, checkpoint, source, stream
+from nurt.testing import certify_source, certify_transform
 from tests.clauses import KILLED_PAGES, SOURCE_PASSED, SOURCE_UNTOLD, outcomes
 from tests.connectors.inbox import Inbox
 from tests.connectors.tickets import Tickets
@@ -26,7 +26,7 @@ TESTS = Path(__file__).resolve().parents[1]
 CERTIFIED = """
 import sys
 sys.path.append({tests!r})
-from rdlt.testing import certify_source
+from nurt.testing import certify_source
 from tests.connectors.tickets import Tickets
 
 test_certify = certify_source(
@@ -37,8 +37,8 @@ test_certify = certify_source(
 FORGETFUL = """
 import sys
 sys.path.append({tests!r})
-from rdlt.connector import Config, Cursor, Secret, checkpoint, source, stream
-from rdlt.testing import certify_source
+from nurt.connector import Config, Cursor, Secret, checkpoint, source, stream
+from nurt.testing import certify_source
 
 class Since(Cursor):
     after: int = -1
@@ -66,10 +66,10 @@ test_certify = certify_source(Forgetful, config={{"pages": 6}})
 ROWLESS = """
 import pyarrow as pa
 
-import rdlt
-from rdlt.testing import certify_transform
+import nurt
+from nurt.testing import certify_transform
 
-@rdlt.transform()
+@nurt.transform()
 def unchanged(batch):
     return batch
 
@@ -231,7 +231,7 @@ def test_a_report_names_the_version_its_certification_held_the_connector_to() ->
 
 
 def test_a_transform_s_clauses_pass() -> None:
-    @rdlt.transform()
+    @nurt.transform()
     def doubled(batch: pa.RecordBatch) -> pa.RecordBatch:
         column = cast("pa.Array[Any]", batch.column("n"))
         return batch.append_column("twice", pc.multiply(column, pa.scalar(2)))
@@ -245,8 +245,8 @@ def test_a_transform_s_clauses_pass() -> None:
 
 
 def test_a_transform_is_held_to_pass_the_keys_and_the_change_time_it_is_given() -> None:
-    def recast(column: str, made: Callable[[pa.Array[Any]], pa.Array[Any]]) -> rdlt.Transform:
-        @rdlt.transform()
+    def recast(column: str, made: Callable[[pa.Array[Any]], pa.Array[Any]]) -> nurt.Transform:
+        @nurt.transform()
         def recasting(batch: pa.RecordBatch) -> pa.RecordBatch:
             index = batch.schema.get_field_index(column)
             recast = made(cast("pa.Array[Any]", batch.column(column)))
@@ -258,7 +258,7 @@ def test_a_transform_is_held_to_pass_the_keys_and_the_change_time_it_is_given() 
     later = recast("at", lambda at: pc.add(at, pa.scalar(1)))
     inputs = [pa.record_batch({"id": ["A", "b"], "at": [1, 2], "n": [3, 4]})]
 
-    def held(transform: rdlt.Transform, **given: Any) -> str:  # noqa: ANN401 - the keywords tested
+    def held(transform: nurt.Transform, **given: Any) -> str:  # noqa: ANN401 - the keywords tested
         return certify_transform(transform, inputs=inputs, **given).result("T-KEYS").outcome
 
     assert held(lowered, keys=["id"]) == "failed"
@@ -270,7 +270,7 @@ def test_a_transform_is_held_to_pass_the_keys_and_the_change_time_it_is_given() 
 
 
 def test_a_clause_the_certification_does_not_hold_is_refused_naming_it() -> None:
-    @rdlt.transform()
+    @nurt.transform()
     def unchanged(batch: pa.RecordBatch) -> pa.RecordBatch:
         return batch
 

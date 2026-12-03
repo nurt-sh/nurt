@@ -21,7 +21,7 @@ partitions of 250,000 messages, into SQLite, read incrementally and committed ev
 - **A clean stop:** `RunControl::stop(StopMode::AfterCommit)` asks the run to stop reading,
   commit what it read and end, `Stopped`, and the next run reads on from there. The first Ctrl-C
   asks for it, as the command line does, though the count asked already, and a second asks for
-  `StopMode::Now`, which ends the run at once, cancelled, its staging discarded at the next open. `rdlt::Interrupts` hears Ctrl-C, and
+  `StopMode::Now`, which ends the run at once, cancelled, its staging discarded at the next open. `nurt::Interrupts` hears Ctrl-C, and
   the termination, hang-up and quit signals, from before the run starts, so the process stops the
   run rather than ending mid-load. Besides, a host that spawns connectors needs it to stop them,
   since a terminal's Ctrl-C does not reach their process groups.
@@ -44,12 +44,12 @@ stopping after the next commit
 commit 4: 40000 rows in 143 ms
 run ended: Stopped
 Stopped: committed 190000 rows in 4 commits
-rdlt_bytes_committed_total{pipeline="observing",stream="events"} 7037410
-rdlt_commits_total{pipeline="observing"} 4
-rdlt_rows_committed_total{pipeline="observing",stream="events"} 190000
-rdlt_rows_discarded_total{pipeline="observing",stream="events"} 0
-rdlt_schema_changes_total{pipeline="observing"} 1
-rdlt_values_discarded_total{pipeline="observing",stream="events"} 0
+nurt_bytes_committed_total{pipeline="observing",stream="events"} 7037410
+nurt_commits_total{pipeline="observing"} 4
+nurt_rows_committed_total{pipeline="observing",stream="events"} 190000
+nurt_rows_discarded_total{pipeline="observing",stream="events"} 0
+nurt_schema_changes_total{pipeline="observing"} 1
+nurt_values_discarded_total{pipeline="observing",stream="events"} 0
 ```
 
 Your counts and times will differ: the commit in flight when the stop is asked lands, and then one

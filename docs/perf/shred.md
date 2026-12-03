@@ -39,7 +39,7 @@ are ratios measured on one machine, so this record keeps the method with the fig
   system allocator, runs each one-core workload once and prints its allocations, reallocations
   and bytes requested, a row and a batch of what it shredded. The timed bench keeps the system
   allocator.
-- **Instructions.** Callgrind's inclusive count of `rdlt_engine::bench::shred` over one `nested`
+- **Instructions.** Callgrind's inclusive count of `nurt_engine::bench::shred` over one `nested`
   pass in criterion's test mode (`--test '^shred/nested$'`): the shredder's own work, without
   the corpus generation and criterion's threads.
 - **Profiles.** `just profiling shred` builds the bench with line tables and frame pointers;
@@ -48,7 +48,7 @@ are ratios measured on one machine, so this record keeps the method with the fig
   `rdlt_engine::fuzzing::bench_shred_bytes`, over 8 MiB pushes cut at line ends, built with fat
   LTO and one codegen unit by its own toolchain, 1.96.0. Its corpus is 200 000 `nested` rows
   (36.2 MB) written by the script below, which this engine shreds as the `file` corpus
-  (`RDLT_SHRED_CORPUS`); the two run alternately on core 0. The old engine's figure is the best of
+  (`NURT_SHRED_CORPUS`); the two run alternately on core 0. The old engine's figure is the best of
   five passes in MB/s; this engine's is criterion's point estimate over its samples, converted
   from MiB/s.
 

@@ -1,4 +1,4 @@
-"""rdlt's Python quick start: a Python function's rows into SQLite, exactly once."""
+"""nurt's Python quick start: a Python function's rows into SQLite, exactly once."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-import rdlt
-from rdlt.connector import Cursor, checkpoint, stream
+import nurt
+from nurt.connector import Cursor, checkpoint, stream
 
 
 class Since(Cursor):
@@ -24,17 +24,17 @@ def users(since: Since) -> Iterator[object]:
         yield checkpoint(Since(after=page))
 
 
-def main(connectors: Path, data: Path) -> rdlt.Outcome:
+def main(connectors: Path, data: Path) -> nurt.Outcome:
     """Loads `users` into `users.db` in `data`, with the SQLite connector in `connectors`."""
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = rdlt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
-    sqlite = rdlt.Connector(
-        "io.rapidbyte.sqlite",
+    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    sqlite = nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(data / "users.db")},
-        access=rdlt.Access(write=data),
+        access=nurt.Access(write=data),
     )
-    merged = rdlt.stream("users", write=rdlt.merge("id"))
-    pipeline = rdlt.pipeline("users", source=users, destination=sqlite, streams=[merged])
+    merged = nurt.stream("users", write=nurt.merge("id"))
+    pipeline = nurt.pipeline("users", source=users, destination=sqlite, streams=[merged])
     return pipeline.build(host).run()
 
 

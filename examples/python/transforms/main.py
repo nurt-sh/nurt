@@ -15,8 +15,8 @@ from typing import Any, cast
 import pyarrow as pa
 import pyarrow.compute as pc
 
-import rdlt
-from rdlt.model import Json
+import nurt
+from nurt.model import Json
 
 ORDERS: list[Json] = [
     {"id": 1, "email": "buyer1@example.com", "qty": "2", "price_cents": 1250, "status": "paid"},
@@ -36,14 +36,14 @@ LATE: Json = {
 """A later order, whose quantity is no number."""
 
 
-@rdlt.filter()
+@nurt.filter()
 def real(batch: pa.RecordBatch) -> pa.Array[Any]:
     """Keeps each order that is not a test."""
     status = cast("pa.Array[Any]", batch.column("status"))
     return pc.not_equal(status, pa.scalar("test"))  # pyright: ignore[reportUnknownMemberType]
 
 
-@rdlt.transform()
+@nurt.transform()
 def priced(batch: pa.RecordBatch) -> pa.RecordBatch:
     """Casts each quantity, refusing one that is no number, and prices each order."""
     quantity = cast("pa.Array[Any]", batch.column("quantity")).cast(pa.int64())
@@ -53,19 +53,19 @@ def priced(batch: pa.RecordBatch) -> pa.RecordBatch:
     return replaced.append_column("total_cents", total)
 
 
-def load(host: rdlt.Host, data: Path, orders: list[Json]) -> rdlt.Outcome:
+def load(host: nurt.Host, data: Path, orders: list[Json]) -> nurt.Outcome:
     """Loads `orders` into `orders.db` in `data`, reshaped on their way, replacing its table."""
-    memory = rdlt.Connector("io.rapidbyte.memory", config={"streams": {"orders": orders}})
-    sqlite = rdlt.Connector(
-        "io.rapidbyte.sqlite",
+    memory = nurt.Connector("sh.nurt.memory", config={"streams": {"orders": orders}})
+    sqlite = nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(data / "orders.db")},
-        access=rdlt.Access(write=data),
+        access=nurt.Access(write=data),
     )
     # Each step reshapes what the step before it leaves. The mask's key is a secret reference
     # the host resolves, never the key itself.
-    reshaped = rdlt.stream(
+    reshaped = nurt.stream(
         "orders",
-        write=rdlt.replace(),
+        write=nurt.replace(),
         transform=[
             {"rename": {"qty": "quantity"}},
             real,
@@ -74,7 +74,7 @@ def load(host: rdlt.Host, data: Path, orders: list[Json]) -> rdlt.Outcome:
             {"constant": {"currency": "EUR"}},
         ],
     )
-    pipeline = rdlt.pipeline("orders", source=memory, destination=sqlite, streams=[reshaped])
+    pipeline = nurt.pipeline("orders", source=memory, destination=sqlite, streams=[reshaped])
     return pipeline.build(host).run()
 
 
@@ -92,7 +92,7 @@ def main(connectors: Path, data: Path) -> None:
     """Loads the orders, then the orders with one more, the SQLite connector in `connectors`."""
     # Sandboxed on Linux, where the SQLite connector may write in `data` alone; macOS has no
     # sandbox. The mask's key comes from the environment variable the host allows by name.
-    host = rdlt.Host(
+    host = nurt.Host(
         connectors=connectors,
         writable=data,
         allow_env="ORDERS_KEY",
@@ -106,7 +106,7 @@ def main(connectors: Path, data: Path) -> None:
     # fails, and the table keeps what the first load replaced it with.
     try:
         load(host, data, [*ORDERS, LATE])
-    except rdlt.TransformError as error:
+    except nurt.TransformError as error:
         print(f"failed: {error.code}, {error}")
     print_orders(data)
 

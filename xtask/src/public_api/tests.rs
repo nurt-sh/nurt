@@ -4,24 +4,24 @@ use super::{changed, committed};
 
 #[test]
 fn a_change_lists_what_was_added_then_what_was_removed() {
-    let committed = "pub fn rdlt::a()\npub fn rdlt::b()\n";
-    let listed = "pub fn rdlt::b()\npub fn rdlt::c()\n";
+    let committed = "pub fn nurt::a()\npub fn nurt::b()\n";
+    let listed = "pub fn nurt::b()\npub fn nurt::c()\n";
     assert_eq!(
         changed(committed, listed),
-        ["+ pub fn rdlt::c()", "- pub fn rdlt::a()"]
+        ["+ pub fn nurt::c()", "- pub fn nurt::a()"]
     );
     assert!(changed(listed, listed).is_empty());
 }
 
 #[test]
 fn a_snapshot_with_the_same_lines_says_how_it_differs() {
-    let listed = "pub fn rdlt::a()\npub fn rdlt::b()\n";
+    let listed = "pub fn nurt::a()\npub fn nurt::b()\n";
     for (snapshot, said) in [
-        ("pub fn rdlt::a()\r\npub fn rdlt::b()\r\n", "CRLF"),
-        ("pub fn rdlt::a()\npub fn rdlt::b()", "last line"),
-        ("pub fn rdlt::b()\npub fn rdlt::a()\n", "order"),
+        ("pub fn nurt::a()\r\npub fn nurt::b()\r\n", "CRLF"),
+        ("pub fn nurt::a()\npub fn nurt::b()", "last line"),
+        ("pub fn nurt::b()\npub fn nurt::a()\n", "order"),
         (
-            "pub fn rdlt::a()\npub fn rdlt::a()\npub fn rdlt::b()\n",
+            "pub fn nurt::a()\npub fn nurt::a()\npub fn nurt::b()\n",
             "repeats",
         ),
     ] {

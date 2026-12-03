@@ -9,7 +9,7 @@
   wait, so that no connector can crash, hang or exhaust the engine, or reach another pipeline.
 - Untrusted connectors run outside the engine's process: remotely over mutual TLS, or in a local
   process inside a sandbox. In-process placement is for trusted connectors.
-- A connector can still send wrong data, and a destination can lose the data it is given: rdlt
+- A connector can still send wrong data, and a destination can lose the data it is given: nurt
   confines a connector, it does not vouch for it.
 
 ADR 0037 records this model. It is being put in place by a hardening program, and until that is
@@ -107,18 +107,18 @@ anything runs; none is ignored.
     host's access. Run untrusted connectors remotely there.
   - A binary named without a path is found only in the directories configured, never on `PATH`
     or in the working directory; a directory of the name is a directory connector, whose
-    `bin/rdlt-connector`, reached through no link, is its binary. The binary must be writable by
+    `bin/nurt-connector`, reached through no link, is its binary. The binary must be writable by
     no other user, and so must every directory a name on the way to it or to a connector
     directory is looked up in, through every link, a sticky directory such as `/tmp` excepted
     for entries the user owns. It is opened once, and the open file is what is hashed and what
     is executed, so no file can be swapped in between. A directory connector's digest is its
     launcher's alone: it pins neither the interpreter nor the packages installed beside it.
-    `rdlt connector install` runs, as the operator, the interpreter named, its `venv` and the
+    `nurt connector install` runs, as the operator, the interpreter named, its `venv` and the
     pip the interpreter carries, never the connector's code nor a package's build: no
     interpreter it starts imports from the tree it makes, and nothing pip installs is built from
     its source. The wheel is taken only under a wheel's file name, read from its archive with no
     `site`, refused where it needs a package by a URL, and named to pip by its copy's absolute
-    `file:` URL; a requirements file is read in rdlt's own grammar, wheels by version with their
+    `file:` URL; a requirements file is read in nurt's own grammar, wheels by version with their
     hashes and where they are found, never a wheel by its URL, and written again for pip with no
     requirement but the wheel's own holding a `/` or ending as an archive's name does, so pip
     reads none as a path; pip runs from an environment of its own beside the tree, in the
@@ -156,7 +156,7 @@ anything runs; none is ignored.
 - A resolved secret is replaced by `***` in that connector's errors, its last words and its
   logged output, whichever start of it said it, in the message of an in-process connector's
   panic, which unwinds on with it replaced, in an engine's report of them, and in
-  `rdlt certify`'s reports and logs, and so is each line of a secret that holds line ends and at
+  `nurt certify`'s reports and logs, and so is each line of a secret that holds line ends and at
   least 8 characters other than whitespace, wherever it is found: as it is, as JSON and Rust's
   `{:?}` write it, and as the host shows each of those, so it is found whether or not a text
   was shown before it was scrubbed; a connector's error is scrubbed as it is received, before
@@ -218,7 +218,7 @@ ADR 0043 records these.
 
 ## Build and supply chain
 
-- `unsafe` code is in one audited crate, `rdlt-adopt`: adopting a host's socket, and the hook
+- `unsafe` code is in one audited crate, `nurt-adopt`: adopting a host's socket, and the hook
   that keeps a spawned connector from inheriting the host's descriptors. Every other crate,
   test, example, bench
   and fuzz target forbids it, which the compiler enforces for the code it compiles there; the
@@ -235,7 +235,7 @@ ADR 0048 records these.
 
 ## Certification
 
-`rdlt certify` treats the connector it certifies as hostile: it spawns a binary inside the
+`nurt certify` treats the connector it certifies as hostile: it spawns a binary inside the
 sandbox unless told the binary is trusted, reads the configuration from a file or standard input
 and never its command line, and scrubs the secrets the configuration refers to from what it
 prints. Every wait has a deadline, and
@@ -402,11 +402,11 @@ The values a connector sends are held exactly, or refused (ADR 0046):
 Not guaranteed: when a source says a change happened. A version begins when its change says,
 moved only as late as its key's history already reaches.
 
-## Building rdlt
+## Building nurt
 
-rdlt turns a panic, of the Arrow library on a corrupt frame or of a connector's task, into a
-typed error by unwinding. Build every binary that embeds rdlt with `panic = "unwind"`, Rust's
-default: `rdlt-wire`, `rdlt-engine` and a served `rdlt-connector` refuse to compile with
+nurt turns a panic, of the Arrow library on a corrupt frame or of a connector's task, into a
+typed error by unwinding. Build every binary that embeds nurt with `panic = "unwind"`, Rust's
+default: `nurt-wire`, `nurt-engine` and a served `nurt-connector` refuse to compile with
 `panic = "abort"`, under which one such panic would end the whole process.
 
 ## Reporting a vulnerability

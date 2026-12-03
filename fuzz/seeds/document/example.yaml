@@ -1,8 +1,8 @@
 version: 1
 pipeline: orders
-source:      { connector: io.rapidbyte.postgres, config: { dsn: "${secret:pg_dsn}" } }
+source:      { connector: sh.nurt.postgres, config: { dsn: "${secret:pg_dsn}" } }
 destination:
-  connector: io.rapidbyte.sqlite
+  connector: sh.nurt.sqlite
   config: { path: /data/out.db }
   access: { write: [/data] }
 defaults:    { write: append, schema: { policy: evolve }, nested: native }

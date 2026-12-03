@@ -108,7 +108,7 @@ class Api:
             given = answers.pop(0) if answers else None
             pauses = self._trickled.get(parts.path)
             pause, head_at_once = pauses.pop(0) if pauses else (0.0, False)
-        if agent != "rdlt-example-pokeapi":
+        if agent != "nurt-example-pokeapi":
             return Response(400, None, json.dumps({"detail": "no User-Agent names the example"}))
         if given is not None:
             return given

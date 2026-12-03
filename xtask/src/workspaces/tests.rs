@@ -98,8 +98,8 @@ fn the_members_of_every_listed_workspace_are_found() {
     let members = members(repository()).unwrap();
     for manifest in [
         "Cargo.toml",
-        "crates/rdlt-engine/Cargo.toml",
-        "crates/rdlt-adopt/Cargo.toml",
+        "crates/nurt-engine/Cargo.toml",
+        "crates/nurt-adopt/Cargo.toml",
         "xtask/Cargo.toml",
         "fuzz/Cargo.toml",
         "examples/rust/Cargo.toml",

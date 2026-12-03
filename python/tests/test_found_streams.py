@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     Checkpointing,
     Config,
     Cursor,
@@ -26,7 +26,7 @@ from rdlt.connector import (
     source,
     stream,
 )
-from rdlt.testing import certify_source
+from nurt.testing import certify_source
 from tests.clauses import KILLED_PAGES, SOURCE_PASSED, SOURCE_UNTOLD, outcomes
 from tests.connectors.tables import Tables
 from tests.failures import said
@@ -34,24 +34,24 @@ from tests.launchers import tables_launcher
 from tests.processes import children, ended
 
 if TYPE_CHECKING:
-    from rdlt.model import CatalogStream
+    from nurt.model import CatalogStream
 
 MAX_CATALOG_STREAMS = 65_536
 """The most streams a catalog holds, the Rust SDK's `MAX_CATALOG_STREAMS`."""
 
-EVERY = [rdlt.stream("*")]
+EVERY = [nurt.stream("*")]
 """Every stream the source finds, which only its connection knows."""
 
 
-def host(tmp_path: Path, connectors: Path, *more: Path) -> rdlt.Host:
-    return rdlt.Host(connectors=[connectors, *more], writable=[tmp_path], trust_binaries=True)
+def host(tmp_path: Path, connectors: Path, *more: Path) -> nurt.Host:
+    return nurt.Host(connectors=[connectors, *more], writable=[tmp_path], trust_binaries=True)
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
@@ -60,13 +60,13 @@ def rows_of(tmp_path: Path, table: str) -> list[tuple[object, ...]]:
         columns = [
             row[1]
             for row in database.execute(f'PRAGMA table_info("{table}")')
-            if not str(row[1]).startswith("_rdlt")
+            if not str(row[1]).startswith("_nurt")
         ]
         selected = ", ".join(f'"{column}"' for column in sorted(columns))
         return sorted(database.execute(f'SELECT {selected} FROM "{table}"').fetchall(), key=repr)
 
 
-def made(directory: Path, users: int = 3, notes: int = 2, events: int = 2) -> dict[str, rdlt.Json]:
+def made(directory: Path, users: int = 3, notes: int = 2, events: int = 2) -> dict[str, nurt.Json]:
     """The tables source's configuration over two databases in `directory`.
 
     The main one has `users`, keyed by an integer, and `notes`, keyed by text; the one attached
@@ -77,7 +77,7 @@ def made(directory: Path, users: int = 3, notes: int = 2, events: int = 2) -> di
         database.execute("CREATE TABLE notes (slug TEXT PRIMARY KEY, body TEXT, weight REAL)")
     with closing(sqlite3.connect(directory / "archive.db")) as database, database:
         database.execute("CREATE TABLE events (seq INTEGER PRIMARY KEY, kind TEXT)")
-    config: dict[str, rdlt.Json] = {
+    config: dict[str, nurt.Json] = {
         "path": str(directory / "in.db"),
         "attached": {"archive": str(directory / "archive.db")},
     }
@@ -85,8 +85,8 @@ def made(directory: Path, users: int = 3, notes: int = 2, events: int = 2) -> di
 
 
 def grown(
-    config: dict[str, rdlt.Json], users: int, notes: int, events: int
-) -> dict[str, rdlt.Json]:
+    config: dict[str, nurt.Json], users: int, notes: int, events: int
+) -> dict[str, nurt.Json]:
     """`config`'s tables holding `users` users, `notes` notes and `events` events."""
     with closing(sqlite3.connect(str(config["path"]))) as database, database:
         database.executemany(
@@ -105,7 +105,7 @@ def grown(
     return config
 
 
-def catalog_of(built: rdlt.Pipeline) -> dict[str, CatalogStream]:
+def catalog_of(built: nurt.Pipeline) -> dict[str, CatalogStream]:
     return {found.name: found for found in built.discover().streams}
 
 
@@ -131,8 +131,8 @@ FOUND = ["archive.events", "notes", "users"]
 def test_a_source_s_streams_are_the_tables_its_connection_finds(
     tmp_path: Path, connectors: Path
 ) -> None:
-    local = rdlt.local(Tables, config=made(tmp_path))
-    built = rdlt.pipeline("found", source=local, destination=into_sqlite(tmp_path), streams=EVERY)
+    local = nurt.local(Tables, config=made(tmp_path))
+    built = nurt.pipeline("found", source=local, destination=into_sqlite(tmp_path), streams=EVERY)
     built = built.build(host(tmp_path, connectors))
     catalog = catalog_of(built)
     assert sorted(catalog) == FOUND
@@ -146,8 +146,8 @@ def test_a_source_s_streams_are_the_tables_its_connection_finds(
 
 
 def test_each_stream_found_declares_its_table_s_schema(tmp_path: Path, connectors: Path) -> None:
-    local = rdlt.local(Tables, config=made(tmp_path))
-    built = rdlt.pipeline("schemas", source=local, destination=into_sqlite(tmp_path), streams=EVERY)
+    local = nurt.local(Tables, config=made(tmp_path))
+    built = nurt.pipeline("schemas", source=local, destination=into_sqlite(tmp_path), streams=EVERY)
     catalog = catalog_of(built.build(host(tmp_path, connectors)))
     assert columns(catalog["users"]) == [("id", "int64", False), ("name", "utf8", True)]
     assert columns(catalog["notes"]) == [
@@ -162,13 +162,13 @@ def test_each_stream_found_resumes_from_its_own_cursor_of_its_own_type(
     tmp_path: Path, connectors: Path
 ) -> None:
     config = made(tmp_path)
-    local = rdlt.local(Tables, config=config)
+    local = nurt.local(Tables, config=config)
     streams = [
-        rdlt.stream("users", read="incremental"),
-        rdlt.stream("notes", read="incremental"),
-        rdlt.stream("archive.events", read="incremental"),
+        nurt.stream("users", read="incremental"),
+        nurt.stream("notes", read="incremental"),
+        nurt.stream("archive.events", read="incremental"),
     ]
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "resumed", source=local, destination=into_sqlite(tmp_path), streams=streams
     )
     every_host = host(tmp_path, connectors)
@@ -286,11 +286,11 @@ class _Discovering:
 def test_streams_that_raise_fail_the_source_s_connect_as_their_kind(
     tmp_path: Path, connectors: Path
 ) -> None:
-    local = rdlt.local(_Named, config={"refused": True})
-    built = rdlt.pipeline(
-        "refused", source=local, destination=into_sqlite(tmp_path), streams=[rdlt.stream("a")]
+    local = nurt.local(_Named, config={"refused": True})
+    built = nurt.pipeline(
+        "refused", source=local, destination=into_sqlite(tmp_path), streams=[nurt.stream("a")]
     )
-    with pytest.raises(rdlt.ConfigError) as raised:
+    with pytest.raises(nurt.ConfigError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "schema_missing"
 
@@ -299,35 +299,35 @@ def test_streams_that_raise_fail_the_source_s_connect_as_their_kind(
 def test_an_answer_that_names_one_stream_twice_is_refused(
     answered: str, tmp_path: Path, connectors: Path
 ) -> None:
-    names: list[rdlt.Json] = ["a", "b", "a"]
+    names: list[nurt.Json] = ["a", "b", "a"]
     local = (
-        rdlt.local(_Named, config={"names": names})
+        nurt.local(_Named, config={"names": names})
         if answered == "streams"
-        else rdlt.local(_Discovering, config={"names": names})
+        else nurt.local(_Discovering, config={"names": names})
     )
-    built = rdlt.pipeline(
-        "twice", source=local, destination=into_sqlite(tmp_path), streams=[rdlt.stream("a")]
+    built = nurt.pipeline(
+        "twice", source=local, destination=into_sqlite(tmp_path), streams=[nurt.stream("a")]
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert not raised.value.retryable
     assert "stream a appears more than once in the catalog" in said(raised.value)
 
 
 def test_streams_beyond_what_a_catalog_holds_are_refused(tmp_path: Path, connectors: Path) -> None:
-    local = rdlt.local(_Named, config={"count": MAX_CATALOG_STREAMS + 1})
-    built = rdlt.pipeline(
-        "many", source=local, destination=into_sqlite(tmp_path), streams=[rdlt.stream("s0")]
+    local = nurt.local(_Named, config={"count": MAX_CATALOG_STREAMS + 1})
+    built = nurt.pipeline(
+        "many", source=local, destination=into_sqlite(tmp_path), streams=[nurt.stream("s0")]
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert not raised.value.retryable
     assert "beyond the limit of 65536" in said(raised.value)
 
 
 def test_a_source_that_discovers_answers_its_own_catalog(tmp_path: Path, connectors: Path) -> None:
-    local = rdlt.local(_Discovering, config={"names": ["a", "b"]})
-    built = rdlt.pipeline(
+    local = nurt.local(_Discovering, config={"names": ["a", "b"]})
+    built = nurt.pipeline(
         "discovered", source=local, destination=into_sqlite(tmp_path), streams=EVERY
     )
     catalog = catalog_of(built.build(host(tmp_path, connectors)))
@@ -338,7 +338,7 @@ def test_a_source_that_discovers_answers_its_own_catalog(tmp_path: Path, connect
 class _Holder:
     """What an instance of `_HeldFound` keeps: the pipeline that placed it, once it is built."""
 
-    pipeline: rdlt.Pipeline | None = None
+    pipeline: nurt.Pipeline | None = None
 
 
 _HOLDERS: dict[str, _Holder] = {}
@@ -375,9 +375,9 @@ def test_a_source_whose_found_streams_reach_its_pipeline_is_collected_with_its_p
     before = children()
     holder = _HOLDERS.setdefault("found", _Holder())
     every_host = host(tmp_path, connectors)
-    holder.pipeline = rdlt.pipeline(
+    holder.pipeline = nurt.pipeline(
         "found-cycle",
-        source=rdlt.local(_HeldFound, config={"holder": "found"}),
+        source=nurt.local(_HeldFound, config={"holder": "found"}),
         destination=into_sqlite(tmp_path),
         streams=EVERY,
     ).build(every_host)
@@ -403,7 +403,7 @@ def test_a_stream_s_spec_is_what_its_declaration_says() -> None:
     assert users.spec == StreamSpec(
         "users",
         primary_key=("id",),
-        read_modes=(rdlt.ReadMode.FULL, rdlt.ReadMode.INCREMENTAL),
+        read_modes=(nurt.ReadMode.FULL, nurt.ReadMode.INCREMENTAL),
     )
 
 
@@ -413,8 +413,8 @@ def test_a_spec_s_key_of_one_column_is_that_column() -> None:
 
 
 def test_a_spec_s_read_modes_are_modes_or_their_names_and_never_one_name() -> None:
-    spec = StreamSpec("users", read_modes=["full", rdlt.ReadMode.CDC])
-    assert spec.read_modes == (rdlt.ReadMode.FULL, rdlt.ReadMode.CDC)
+    spec = StreamSpec("users", read_modes=["full", nurt.ReadMode.CDC])
+    assert spec.read_modes == (nurt.ReadMode.FULL, nurt.ReadMode.CDC)
     with pytest.raises(TypeError, match="read_modes= is a sequence of read modes, not one"):
         StreamSpec("users", read_modes="cdc")  # pyright: ignore[reportArgumentType]
     with pytest.raises(TypeError, match="read_modes= is a sequence of read modes, not one"):
@@ -489,10 +489,10 @@ class _ByName:
 def test_a_found_stream_that_names_a_method_is_refused_as_its_source_connects(
     tmp_path: Path, connectors: Path
 ) -> None:
-    built = rdlt.pipeline(
-        "by-name", source=rdlt.local(_ByName), destination=into_sqlite(tmp_path), streams=EVERY
+    built = nurt.pipeline(
+        "by-name", source=nurt.local(_ByName), destination=into_sqlite(tmp_path), streams=EVERY
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "type_error"
     assert "committed= names a method" in said(raised.value)
@@ -507,15 +507,15 @@ def test_a_function_s_stream_that_names_a_method_is_refused_as_its_pipeline_is_m
         yield {"id": 1}
 
     with pytest.raises(TypeError, match="committed= names a method"):
-        rdlt.pipeline("by-name", source=users, destination=into_sqlite(tmp_path))
+        nurt.pipeline("by-name", source=users, destination=into_sqlite(tmp_path))
 
 
 def test_a_stream_is_named_within_its_namespace(tmp_path: Path, connectors: Path) -> None:
-    @stream(rdlt.StreamName("orders", namespace="sales"), primary_key="id")
+    @stream(nurt.StreamName("orders", namespace="sales"), primary_key="id")
     def orders() -> Iterator[object]:
         yield [{"id": 1}, {"id": 2}]
 
-    built = rdlt.pipeline("namespaced", source=orders, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("namespaced", source=orders, destination=into_sqlite(tmp_path))
     built = built.build(host(tmp_path, connectors))
     (found,) = built.discover().streams
     assert found.name == "sales.orders"
@@ -552,7 +552,7 @@ def test_a_declared_schema_is_the_stream_s_in_its_catalog(
     def users() -> Iterator[object]:
         yield pa.record_batch({"id": [1, 2], "name": ["a", "b"]}, schema=_ROWS)
 
-    built = rdlt.pipeline("declared", source=users, destination=into_sqlite(tmp_path))
+    built = nurt.pipeline("declared", source=users, destination=into_sqlite(tmp_path))
     built = built.build(host(tmp_path, connectors))
     (found,) = built.discover().streams
     assert columns(found) == [("id", "int64", False), ("name", "utf8", True)]
@@ -623,10 +623,10 @@ def test_a_host_spawns_a_served_source_whose_streams_its_connection_found(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     launchers = tables_launcher(tmp_path_factory.mktemp("launchers")).parent
-    served = rdlt.Connector(
-        "io.example.tables", config=made(tmp_path), access=rdlt.Access(write=[tmp_path])
+    served = nurt.Connector(
+        "io.example.tables", config=made(tmp_path), access=nurt.Access(write=[tmp_path])
     )
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "served-tables", source=served, destination=into_sqlite(tmp_path), streams=EVERY
     )
     built = built.build(host(tmp_path, connectors, launchers))

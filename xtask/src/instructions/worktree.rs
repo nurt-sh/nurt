@@ -19,7 +19,7 @@ impl Worktree {
         // A run that was killed leaves its checkout registered after its directory is gone.
         printed(root, "git", &["worktree", "prune"])?;
         let directory = tempfile::Builder::new()
-            .prefix("rdlt-instructions-base-")
+            .prefix("nurt-instructions-base-")
             .tempdir()
             .context("making a directory for the base")?;
         let path = directory

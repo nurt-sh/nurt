@@ -16,8 +16,8 @@ from typing import NamedTuple
 
 import pyarrow as pa
 
-from rdlt import ReadMode
-from rdlt.connector import (
+from nurt import ReadMode
+from nurt.connector import (
     CURSOR_UNISSUED,
     OP_COLUMN,
     SEQ_COLUMN,

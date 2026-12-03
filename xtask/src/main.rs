@@ -1,4 +1,4 @@
-//! Repository automation for rdlt.
+//! Repository automation for nurt.
 
 #![forbid(unsafe_code)]
 
@@ -25,7 +25,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-/// Repository automation for rdlt.
+/// Repository automation for nurt.
 #[derive(Debug, Parser)]
 struct Cli {
     #[command(subcommand)]
@@ -86,7 +86,7 @@ enum Command {
     /// crate holding one, and each whose build takes in a crate so touched, directly or not.
     Touched {
         /// The directories of the crates that hold proofs, each of which must be a workspace
-        /// crate's, such as `crates/rdlt-engine/`.
+        /// crate's, such as `crates/nurt-engine/`.
         proving: Vec<String>,
     },
     /// Fail when a simulation sweep's timing file shows fewer seeds a second than a floor.

@@ -5,11 +5,11 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use rdlt_connector::wire::v1;
-use rdlt_connector::{
+use nurt_connector::wire::v1;
+use nurt_connector::{
     Capabilities, Catalog, CommitMeta, ConnectorError, Receipt, StreamState, TableChange,
 };
-use rdlt_wire::prost::Message;
+use nurt_wire::prost::Message;
 
 /// Decodes `bytes` as `W`, and if it converts into `T`, checks the round trip back.
 fn check<T, W>(bytes: &[u8])
@@ -17,11 +17,19 @@ where
     W: Message + Default + for<'a> From<&'a T>,
     T: TryFrom<W> + PartialEq + std::fmt::Debug,
 {
-    let Ok(message) = W::decode(bytes) else { return };
-    let Ok(value) = T::try_from(message) else { return };
+    let Ok(message) = W::decode(bytes) else {
+        return;
+    };
+    let Ok(value) = T::try_from(message) else {
+        return;
+    };
     let again = W::from(&value);
     let value_again = T::try_from(W::decode(again.encode_to_vec().as_slice()).expect("decodes"));
-    assert_eq!(value_again.ok(), Some(value), "the round trip changed the value");
+    assert_eq!(
+        value_again.ok(),
+        Some(value),
+        "the round trip changed the value"
+    );
 }
 
 fuzz_target!(|input: (u8, Vec<u8>)| {
@@ -34,7 +42,9 @@ fuzz_target!(|input: (u8, Vec<u8>)| {
         4 => check::<CommitMeta, v1::CommitMeta>(&bytes),
         5 => check::<Receipt, v1::Receipt>(&bytes),
         6 => {
-            let Ok(error) = v1::Error::decode(bytes.as_slice()) else { return };
+            let Ok(error) = v1::Error::decode(bytes.as_slice()) else {
+                return;
+            };
             let _ = ConnectorError::from_wire(error, &|text| text);
         }
         7 => drop(v1::ReadControl::decode(bytes.as_slice())),

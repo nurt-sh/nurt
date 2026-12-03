@@ -4,7 +4,7 @@ Status: accepted, 2026-10-01.
 
 ## Context
 
-`rdlt-certify` and the clauses of `rdlt_connector::testing` are run against connectors nobody
+`nurt-certify` and the clauses of `nurt_connector::testing` are run against connectors nobody
 trusts yet, and ADR 0037 holds every connector that is not compiled into its host to be
 untrusted code, not only its output. A certifier written for trusted code with untrusted output
 falls short four ways:
@@ -58,7 +58,7 @@ falls short four ways:
   already found are kept, the clauses after are unobserved, and no connector is started for a
   role not yet begun. The binary prints each role's report as it ends.
 - **What a connector sends is charged before it is held, expanded or rendered.** The limits live
-  in `testing/limits.rs` and `rdlt-certify/src/limits.rs`.
+  in `testing/limits.rs` and `nurt-certify/src/limits.rs`.
   - A source clause holds 64 MiB and 2^20 rows of its reads, all of them together, charged by
     `cost::push_charge`, as the engine admits a push, plus a fixed cost per event. Beyond it the
     read is stopped and the clause unobserved: a large table breaks no clause.
@@ -102,7 +102,7 @@ falls short four ways:
     sends `SIGKILL` once the leader has exited or its grace has passed; a kill sends `SIGKILL`
     at once; a leader that exits by itself has its group killed. Only then is the leader
     reaped, its exit told, and the group asked whether a living member is left: one left after
-    five seconds is reported (`rdlt_host::Lingering`). On Linux a member that has ended and
+    five seconds is reported (`nurt_host::Lingering`). On Linux a member that has ended and
     that nothing reaped is no living member, read from `/proc`, so a host that is the first
     process of a container with no init reports nothing falsely; elsewhere the null signal
     answers.
@@ -111,15 +111,15 @@ falls short four ways:
     at most, those still starting among them: a connector takes its group's place before
     anything of it is launched, and a launch that fails gives the place back. A process joins
     each thread once its group has ended.
-  - `rdlt_host::stop_spawned` stops every group, kills what is still stopping when its
+  - `nurt_host::stop_spawned` stops every group, kills what is still stopping when its
     patience ends, and waits to see it end. It waits for connectors still being launched too,
     which hold their places: each is killed as its group is listed, having been asked nothing
     yet, and no launch takes a place while a stop is in progress. A process stops and spawns
     again once the stop has returned. A host calls it before it exits, or holds
-    `rdlt_host::StopsSpawned`, which does so when dropped, a panic's unwinding included.
-    `rdlt certify` holds one from before it spawns anything: it stops what it spawned when
+    `nurt_host::StopsSpawned`, which does so when dropped, a panic's unwinding included.
+    `nurt certify` holds one from before it spawns anything: it stops what it spawned when
     its run completes, is cut at its timeout, panics on its main thread, or hears `SIGINT`,
-    `SIGTERM`, `SIGHUP` or `SIGQUIT` (`rdlt_host::Interrupts`; exit 130, 143, 129, 131). A
+    `SIGTERM`, `SIGHUP` or `SIGQUIT` (`nurt_host::Interrupts`; exit 130, 143, 129, 131). A
     second signal while its connectors stop kills them at once.
   - What is not reached, exactly:
     - a host killed outright (`SIGKILL`), ended by a signal it does not hear, or aborted: it
@@ -186,7 +186,7 @@ falls short four ways:
   counted as killed. A sandboxed spawn, with a process namespace of its own, closes that.
 - A destination that reads a column back as another kind than it was written as, beyond the
   casts listed, fails the clause: `K-DESTINATION` does not take ids read back as text.
-- `ClauseResult` has a `note`, and `rdlt_host::Kills` counts the connections it cut.
+- `ClauseResult` has a `note`, and `nurt_host::Kills` counts the connections it cut.
 - A read-back remains the destination's own account of what it published.
 - A source clause charges a push with `cost::push_charge`, as the engine admits it (ADR 0039):
   what it keeps alive, and JSON three times its text and `MESSAGE_ROOM`. What a batch expands to

@@ -32,11 +32,11 @@ to be taken on trust either. Without the rules below:
   limit and 64 KiB more; only reads and writes take frames. A connector's configuration schema
   is bounded on its own, at 1 MiB (`MAX_CONFIG_SCHEMA_BYTES`).
   - Each end passes a message on to be decoded only once it has arrived whole
-    (`rdlt_wire::bounded`), to tonic for a generated call and to the data plane's reader
-    (`rdlt_wire::plane`) for a read, a read-back or a write, which decodes it from those bytes:
+    (`nurt_wire::bounded`), to tonic for a generated call and to the data plane's reader
+    (`nurt_wire::plane`) for a read, a read-back or a write, which decodes it from those bytes:
     within its class's bytes on the wire, refused from its prefix, so no decoder reserves a
     length before its bytes arrive; and, every message, frames among them, counted by a scan of
-    its encoding (`rdlt_wire::scan`) within what its class may hold decoded: `Limits::decoded`,
+    its encoding (`nurt_wire::scan`) within what its class may hold decoded: `Limits::decoded`,
     2 times the wire bound for a frame, 4 for a handshake, a configuration and a read's start, 16
     (`DECODED_PER_BYTE`) for a catalog, a schema change and any other control message: 128 MiB
     for a frame and 64 MiB for a catalog by default. State is bounded on what it holds decoded:
@@ -121,7 +121,7 @@ to be taken on trust either. Without the rules below:
     a state limit above a frame's takes effect.
 - **What decoding a remote connector's answers holds is charged to the run's memory budget
   before it is decoded** (ADR 0039). Every call of a run or a reset into a connector, reads too,
-  is made within a charge (`rdlt_wire::bounded::charging`); the host's transport charges each
+  is made within a charge (`nurt_wire::bounded::charging`); the host's transport charges each
   message of its answer at what the scan counts before it is decoded, and holds the charge
   until it is decoded: the data plane's reader holds a read's frame's until the read has decoded
   it, which releases it before its event waits for room, and a write's answer's until the table writer

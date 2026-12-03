@@ -12,7 +12,7 @@ merges, the wire and the simulation must agree on what each change does and in w
 
 ## Decision
 
-- **Truncate is op 3 in `_rdlt_op`**, in band and ordered by `_rdlt_seq`, and its rows name no
+- **Truncate is op 3 in `_nurt_op`**, in band and ordered by `_nurt_seq`, and its rows name no
   key. A truncate at seq `s` removes every row whose seq is below `s`, or soft-deletes it, even
   rows staged earlier in the same commit. Bounded by its seq, a truncate sent again cannot remove
   rows that changes after it wrote. A source sends rows that share a seq, as a truncate and the
@@ -24,14 +24,14 @@ merges, the wire and the simulation must agree on what each change does and in w
   `Option<ChangeColumns { op, unchanged, deletion: Hard | Soft { at } }>`. When it is set, seq is
   compared across commits: a row applies only if its seq is greater than the stored row's (the seq
   guard).
-- **`_rdlt_op` and `_rdlt_unchanged` are directive columns on a merged table.** Written batches
+- **`_nurt_op` and `_nurt_unchanged` are directive columns on a merged table.** Written batches
   carry them, after the stored columns; the table never stores them, and they are not part of its
-  schema changes. A change log (`cdc` read, `append` write) stores `_rdlt_op`, `_rdlt_seq` and
-  `_rdlt_unchanged` as data. Because truncate rows have null keys, the written schema relaxes the
+  schema changes. A change log (`cdc` read, `append` write) stores `_nurt_op`, `_nurt_seq` and
+  `_nurt_unchanged` as data. Because truncate rows have null keys, the written schema relaxes the
   key columns' nullability.
-- **`_rdlt_seq` is stored as 16 bytes of `Binary` on every merged table.** A change stream's
+- **`_nurt_seq` is stored as 16 bytes of `Binary` on every merged table.** A change stream's
   `FixedSizeBinary(16)` is converted to it, so a destination handles one type.
-- **`_rdlt_unchanged` is a bitmap over the pushed batch's field ordinals.** The engine rewrites it
+- **`_nurt_unchanged` is a bitmap over the pushed batch's field ordinals.** The engine rewrites it
   over the written batch's ordinals, which the destination can resolve. An unchanged column with
   no stored row lands null. A partial update merged into a destination without
   `partial_updates` is a typed Config error (`partial_updates_unsupported`) naming the stream
@@ -39,7 +39,7 @@ merges, the wire and the simulation must agree on what each change does and in w
   with the first one, after earlier rows committed, and every retry meets it again: the stream
   needs a destination that keeps columns. A change log stores the flags as data, so it needs no
   such destination.
-- **Soft deletes.** The engine fills `_rdlt_deleted_at` with the load's `loaded_at` on delete
+- **Soft deletes.** The engine fills `_nurt_deleted_at` with the load's `loaded_at` on delete
   rows and leaves it null on others. The destination keeps the stored values, sets the column, and
   records the delete's seq. A row deleted already keeps its deletion time: a later delete or
   truncate advances only its seq. A destination declares the delete modes it supports; asking
@@ -100,9 +100,9 @@ merges, the wire and the simulation must agree on what each change does and in w
   Partial updates and soft deletes are kept for the destination, which applies rows in seq order.
   Merging a partial update into its key's row column by column is left to the destination, which
   has the stored row. A batch holding a truncate is not compacted.
-- **The reference CDC source** is `io.rapidbyte.changes` (`ChangesSource`). It reads a snapshot in
+- **The reference CDC source** is `sh.nurt.changes` (`ChangesSource`). It reads a snapshot in
   partitions, taken after its first `captured` changes and carrying that position, then a `changes`
-  partition starting after it. The simulation's `io.rapidbyte.sim.changes` serves a seeded workload
+  partition starting after it. The simulation's `sh.nurt.sim.changes` serves a seeded workload
   of inserts, updates, partial updates, deletes and truncates over two rounds, through faults,
   crashes, stops and racing runs, on the simulated network one seed in four (ADR 0019). It captures
   its snapshot partway through the changes, as a database's change capture does. Snapshot rows

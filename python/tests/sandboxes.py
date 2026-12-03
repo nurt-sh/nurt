@@ -13,6 +13,6 @@ NO_SANDBOX = ("sandbox_missing", "sandbox_unavailable", "sandbox_unsupported")
 
 def without_sandbox(why: str) -> NoReturn:
     """Skips a test that needs a sandbox, or fails it where one is required: CI must not skip."""
-    if os.environ.get("RDLT_REQUIRE_SANDBOX", "0") != "0":
+    if os.environ.get("NURT_REQUIRE_SANDBOX", "0") != "0":
         pytest.fail(f"a sandbox is required here, and none can be made: {why}")
     pytest.skip(f"no sandbox here: {why}")

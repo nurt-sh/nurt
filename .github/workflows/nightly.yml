@@ -295,8 +295,8 @@ jobs:
           just python-wheel "${pythons[@]}"
         env:
           PYTHONS: ${{ matrix.pythons }}
-          RDLT_REQUIRE_SANDBOX: ${{ runner.os == 'Linux' && '1' || '0' }}
-          RDLT_EXITS_RUNS: 100
+          NURT_REQUIRE_SANDBOX: ${{ runner.os == 'Linux' && '1' || '0' }}
+          NURT_EXITS_RUNS: 100
 
   # A thousand seeds under coverage, side by side on the runner's four cores.
   sim-coverage:
@@ -400,48 +400,48 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { crate: rdlt-engine, part: 0, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 1, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 2, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 3, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 4, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 5, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 6, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 7, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 8, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 9, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 10, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 11, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 12, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 13, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 14, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 15, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 16, of: 72, every: 4 }
-          - { crate: rdlt-engine, part: 17, of: 72, every: 4 }
-          - { crate: rdlt-connector, part: 0, of: 28, every: 4 }
-          - { crate: rdlt-connector, part: 1, of: 28, every: 4 }
-          - { crate: rdlt-connector, part: 2, of: 28, every: 4 }
-          - { crate: rdlt-connector, part: 3, of: 28, every: 4 }
-          - { crate: rdlt-connector, part: 4, of: 28, every: 4 }
-          - { crate: rdlt-connector, part: 5, of: 28, every: 4 }
-          - { crate: rdlt-connector, part: 6, of: 28, every: 4 }
-          - { crate: rdlt-connector-reference, part: 0, of: 20, every: 4 }
-          - { crate: rdlt-connector-reference, part: 1, of: 20, every: 4 }
-          - { crate: rdlt-connector-reference, part: 2, of: 20, every: 4 }
-          - { crate: rdlt-connector-reference, part: 3, of: 20, every: 4 }
-          - { crate: rdlt-connector-reference, part: 4, of: 20, every: 4 }
-          - { crate: rdlt-wire, part: 0, of: 8, every: 4 }
-          - { crate: rdlt-wire, part: 1, of: 8, every: 4 }
-          - { crate: rdlt-host, part: 0, of: 4, every: 4 }
-          - { crate: rdlt-certify, part: 0, of: 2, every: 1 }
-          - { crate: rdlt-certify, part: 1, of: 2, every: 1 }
-          - { crate: rdlt-adopt, part: 0, of: 1, every: 1 }
-          - { crate: rdlt-python, part: 0, of: 1, every: 1 }
-          - { crate: rdlt-sql, part: 0, of: 1, every: 1 }
-          - { crate: rdlt, part: 0, of: 2, every: 1 }
-          - { crate: rdlt, part: 1, of: 2, every: 1 }
-          - { crate: rdlt-cli, part: 0, of: 2, every: 1 }
-          - { crate: rdlt-cli, part: 1, of: 2, every: 1 }
+          - { crate: nurt-engine, part: 0, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 1, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 2, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 3, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 4, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 5, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 6, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 7, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 8, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 9, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 10, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 11, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 12, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 13, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 14, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 15, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 16, of: 72, every: 4 }
+          - { crate: nurt-engine, part: 17, of: 72, every: 4 }
+          - { crate: nurt-connector, part: 0, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 1, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 2, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 3, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 4, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 5, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 6, of: 28, every: 4 }
+          - { crate: nurt-connector-reference, part: 0, of: 20, every: 4 }
+          - { crate: nurt-connector-reference, part: 1, of: 20, every: 4 }
+          - { crate: nurt-connector-reference, part: 2, of: 20, every: 4 }
+          - { crate: nurt-connector-reference, part: 3, of: 20, every: 4 }
+          - { crate: nurt-connector-reference, part: 4, of: 20, every: 4 }
+          - { crate: nurt-wire, part: 0, of: 8, every: 4 }
+          - { crate: nurt-wire, part: 1, of: 8, every: 4 }
+          - { crate: nurt-host, part: 0, of: 4, every: 4 }
+          - { crate: nurt-certify, part: 0, of: 2, every: 1 }
+          - { crate: nurt-certify, part: 1, of: 2, every: 1 }
+          - { crate: nurt-adopt, part: 0, of: 1, every: 1 }
+          - { crate: nurt-python, part: 0, of: 1, every: 1 }
+          - { crate: nurt-sql, part: 0, of: 1, every: 1 }
+          - { crate: nurt, part: 0, of: 2, every: 1 }
+          - { crate: nurt, part: 1, of: 2, every: 1 }
+          - { crate: nurt-cli, part: 0, of: 2, every: 1 }
+          - { crate: nurt-cli, part: 1, of: 2, every: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -457,7 +457,7 @@ jobs:
       - name: Make a sandbox available
         timeout-minutes: 15
         run: ./.github/sandbox.sh
-      # Every crate rdlt-python links is tested by its tests too, which embed this interpreter.
+      # Every crate nurt-python links is tested by its tests too, which embed this interpreter.
       - run: just python-env
       # Each mutant at once copies the tree and builds it whole, more than the runner leaves free
       # on the disk `/tmp` lies on; the toolchains no step uses give it back.
@@ -474,8 +474,8 @@ jobs:
         env:
           NIGHT: ${{ inputs.night }}
           RUN: ${{ github.run_number }}
-          RDLT_REQUIRE_SANDBOX: "1"
-          RDLT_REQUIRE_SYSTEM_PYTHON: "1"
+          NURT_REQUIRE_SANDBOX: "1"
+          NURT_REQUIRE_SYSTEM_PYTHON: "1"
           NEXTEST_TEST_THREADS: "2"
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
 

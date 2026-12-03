@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 const TYPES: u64 = 21;
 
 /// What the connector names itself, which the server answers alone.
-const USER_AGENT: &str = "rdlt-example-pokeapi";
+const USER_AGENT: &str = "nurt-example-pokeapi";
 
 /// How long the server holds each request before it answers, so requests a client sent at once
 /// would overlap.

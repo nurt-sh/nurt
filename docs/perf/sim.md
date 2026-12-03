@@ -31,7 +31,7 @@ is bounded in sum:
   (optimised, with overflow checks and debug assertions kept) from the archive `just sim-archive`
   builds; the test job runs the dev profile.
 - **Seeds side by side.** `for_each_seed` runs as many seeds at once as the cores hold, the
-  host's unless `RDLT_SIM_CORES` names a count: one thread a seed, eight a stress seed. Each
+  host's unless `NURT_SIM_CORES` names a count: one thread a seed, eight a stress seed. Each
   seed's wall time is a line of `target/sim-timings/<sweep>.jsonl`, and the last line is the
   sweep's seeds a second.
 - **Local.** Intel Core Ultra X7 358H, performance cores 0-3 (`taskset -c 0-3`), governor

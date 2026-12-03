@@ -1,4 +1,4 @@
-"""Which threads start rdlt's daemon threads and answer its awaits, and exits as they run."""
+"""Which threads start nurt's daemon threads and answer its awaits, and exits as they run."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from unittest import mock
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 PYTHON = Path(__file__).resolve().parents[1]
@@ -37,16 +37,16 @@ def owned(names: list[str]) -> bool:
 STARTS = """
 import _thread, sys, threading
 
-# Each start of rdlt's, by the thread that made it and whether it was a `Thread`'s; and the threads
+# Each start of nurt's, by the thread that made it and whether it was a `Thread`'s; and the threads
 # Python started, as their starts answered them, with the main thread. None of them ends, so no
 # thread of Rust's takes one's ident.
 starts = []
 started = {_thread.get_ident()}
 
 
-def rdlt_s(function):
+def nurt_s(function):
     target = getattr(getattr(function, "__self__", None), "_target", function)
-    return getattr(target, "__module__", None) == "rdlt._reading"
+    return getattr(target, "__module__", None) == "nurt._reading"
 
 
 def start(function):
@@ -55,13 +55,13 @@ def start(function):
 
 def audited(event, arguments):
     if event in {"_thread.start_new_thread", "_thread.start_joinable_thread"}:
-        if rdlt_s(arguments[0]):
+        if nurt_s(arguments[0]):
             starts.append(start(arguments[0]))
 
 
 def recording(starting, ident):
     def recorded(function, *arguments, **keywords):
-        if sys.argv[2] == "wrapped" and rdlt_s(function):
+        if sys.argv[2] == "wrapped" and nurt_s(function):
             starts.append(start(function))
         begun = starting(function, *arguments, **keywords)
         started.add(ident(begun))
@@ -81,8 +81,8 @@ else:
     threading._start_new_thread = recording(threading._start_new_thread, int)
 sys.path.append(sys.argv[1])
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 
@@ -92,18 +92,18 @@ def rows():
         yield {"id": n, "amount": n * 1.5}
 
 
-@rdlt.transform()
+@nurt.transform()
 def kept(batch):
     return batch
 
 
-outcome = rdlt.pipeline(
+outcome = nurt.pipeline(
     "owned",
     source=rows,
-    destination=rdlt.local(memory.Memory, config={"store": "owned"}),
-    streams=[rdlt.stream("rows", transform=[kept])],
-    commit=rdlt.Commit(rows=100),
-).build(rdlt.Host()).run()
+    destination=nurt.local(memory.Memory, config={"store": "owned"}),
+    streams=[nurt.stream("rows", transform=[kept])],
+    commit=nurt.Commit(rows=100),
+).build(nurt.Host()).run()
 dummy = vars(threading)["_DummyThread"]
 print(
     sum(not of_threading for _, of_threading in starts),
@@ -111,7 +111,7 @@ print(
     sum(starter not in started for starter, _ in starts),
     sum(isinstance(thread, dummy) for thread in threading.enumerate()),
 )
-sys.exit(0 if outcome.report.status is rdlt.RunStatus.SUCCEEDED else 3)
+sys.exit(0 if outcome.report.status is nurt.RunStatus.SUCCEEDED else 3)
 """
 
 
@@ -127,7 +127,7 @@ sys.exit(0 if outcome.report.status is rdlt.RunStatus.SUCCEEDED else 3)
         "wrapped",
     ],
 )
-def test_every_thread_rdlt_starts_is_started_by_a_thread_python_owns(seen: str) -> None:
+def test_every_thread_nurt_starts_is_started_by_a_thread_python_owns(seen: str) -> None:
     finished = subprocess.run(
         [sys.executable, "-c", STARTS, str(PYTHON), seen],
         timeout=60,
@@ -139,7 +139,7 @@ def test_every_thread_rdlt_starts_is_started_by_a_thread_python_owns(seen: str) 
     raw, threads, unowned, lent = (int(count) for count in finished.stdout.split())
     assert raw == 1, "a thread `_thread` started started the first daemon thread"
     assert threads >= 2, "`threading` started the first daemon thread and a spare"
-    assert not unowned, f"{unowned} of rdlt's threads were started by threads Python did not start"
+    assert not unowned, f"{unowned} of nurt's threads were started by threads Python did not start"
     assert not lent, f"`threading` made {lent} dummies of threads it did not start"
 
 
@@ -154,31 +154,31 @@ def test_calls_run_on_daemon_threads_threading_started_never_on_ones_it_was_lent
         for n in range(1000):
             yield {"id": n}
 
-    @rdlt.transform()
+    @nurt.transform()
     def kept(batch: pa.RecordBatch) -> pa.RecordBatch:
         ran_on.append(threading.current_thread())
         return batch
 
     outcome = (
-        rdlt.pipeline(
+        nurt.pipeline(
             "lent",
             source=logging_rows,
-            destination=rdlt.local(memory.Memory, config={"store": "lent"}),
-            streams=[rdlt.stream("rows", transform=[kept])],
-            commit=rdlt.Commit(rows=100),
+            destination=nurt.local(memory.Memory, config={"store": "lent"}),
+            streams=[nurt.stream("rows", transform=[kept])],
+            commit=nurt.Commit(rows=100),
         )
-        .build(rdlt.Host())
+        .build(nurt.Host())
         .run()
     )
-    assert outcome.report.status is rdlt.RunStatus.SUCCEEDED
+    assert outcome.report.status is nurt.RunStatus.SUCCEEDED
     dummy = cast("type[threading.Thread]", vars(threading)["_DummyThread"])
     assert ran_on, "the stream function and the transform ran"
     lent = [thread for thread in ran_on if isinstance(thread, dummy)]
     assert not lent, f"calls ran on threads threading was lent: {lent}"
-    rdlt_s = [thread for thread in threading.enumerate() if thread.name.startswith("rdlt-")]
-    assert rdlt_s, "threading holds rdlt's daemon threads"
-    unowned = [thread for thread in rdlt_s if isinstance(thread, dummy) or not thread.daemon]
-    assert not unowned, f"rdlt's threads threading did not start as daemons: {unowned}"
+    nurt_s = [thread for thread in threading.enumerate() if thread.name.startswith("nurt-")]
+    assert nurt_s, "threading holds nurt's daemon threads"
+    unowned = [thread for thread in nurt_s if isinstance(thread, dummy) or not thread.daemon]
+    assert not unowned, f"nurt's threads threading did not start as daemons: {unowned}"
 
 
 def test_a_run_whose_first_daemon_thread_does_not_start_fails_rather_than_waits() -> None:
@@ -191,8 +191,8 @@ def test_a_run_whose_first_daemon_thread_does_not_start_fails_rather_than_waits(
             raise RuntimeError("no threads left")
 
         threading.Thread.start = refused
-        import rdlt
-        from rdlt.connector import stream
+        import nurt
+        from nurt.connector import stream
         from tests.connectors import memory
 
         @stream(name="rows")
@@ -200,13 +200,13 @@ def test_a_run_whose_first_daemon_thread_does_not_start_fails_rather_than_waits(
             yield {{"id": 1}}
 
         try:
-            rdlt.pipeline(
+            nurt.pipeline(
                 "refused",
                 source=rows,
-                destination=rdlt.local(memory.Memory, config={{"store": "refused"}}),
-                retry=rdlt.Retry(max_attempts=1),
-            ).build(rdlt.Host()).run()
-        except rdlt.Error:
+                destination=nurt.local(memory.Memory, config={{"store": "refused"}}),
+                retry=nurt.Retry(max_attempts=1),
+            ).build(nurt.Host()).run()
+        except nurt.Error:
             sys.exit(0)
         sys.exit(3)
         """
@@ -272,19 +272,19 @@ def test_an_await_of_a_run_is_answered_from_a_thread_python_owns(end: str) -> No
             callers.append(starter())
             return handed(callback, *arguments, context=context)
 
-        built = rdlt.pipeline(
+        built = nurt.pipeline(
             "awaited",
             source=rows if end == "finished" else endless,
-            destination=rdlt.local(memory.Memory, config={"store": "awaited"}),
-        ).build(rdlt.Host())
+            destination=nurt.local(memory.Memory, config={"store": "awaited"}),
+        ).build(nurt.Host())
         with mock.patch.object(loop, "call_soon_threadsafe", side_effect=recorded):
             run = built.start()
             if end == "finished":
                 outcome = await asyncio.wait_for(run.wait_async(), timeout=60)
-                assert outcome.report.status is rdlt.RunStatus.SUCCEEDED
+                assert outcome.report.status is nurt.RunStatus.SUCCEEDED
                 return
             run.cancel()
-            with pytest.raises(rdlt.StoppedError):
+            with pytest.raises(nurt.StoppedError):
                 await asyncio.wait_for(run.wait_async(), timeout=60)
 
     asyncio.run(main())
@@ -303,12 +303,12 @@ def waits_for_a_call(ident: int) -> bool:
     return False
 
 
-def endless_run() -> rdlt.Run:
+def endless_run() -> nurt.Run:
     return (
-        rdlt.pipeline(
-            "awaited", source=endless, destination=rdlt.local(memory.Memory, config={"store": "a"})
+        nurt.pipeline(
+            "awaited", source=endless, destination=nurt.local(memory.Memory, config={"store": "a"})
         )
-        .build(rdlt.Host())
+        .build(nurt.Host())
         .start()
     )
 

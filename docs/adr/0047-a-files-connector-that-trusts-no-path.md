@@ -24,7 +24,7 @@ when it is read and never written in a form its reader refuses.
   configured root itself is opened as the operator wrote it, links in that path followed: the
   operator names the root, nobody else does.
 - **A root is its user's alone to write, and so is every directory beneath it.** The source's
-  root, the destination's root and its `_rdlt`, the directory of a keeper file, and every
+  root, the destination's root and its `_nurt`, the directory of a keeper file, and every
   directory entered beneath them must belong to the user the process runs as and be writable by
   neither its group nor others, whatever the sticky bit: mode 0755 passes, 0775 and 1777 do
   not. The open directory is asked, not its name, and a directory that fails is a
@@ -65,7 +65,7 @@ when it is read and never written in a form its reader refuses.
   between the end of the schema message and the footer, each after the block listed before it,
   no block of either list sharing a byte with another, and each within the frame limit. The
   first message starts within the 64 bytes writers align to, behind zeros only.
-  The schema and each block are then decoded by `rdlt-wire`'s `Decoder` under its limits, with its
+  The schema and each block are then decoded by `nurt-wire`'s `Decoder` under its limits, with its
   flatbuffers depth, so a schema nested to the limit reads back. Each block is read into an
   allocation that starts at a 64-byte address and decoded where it lies, where that allocation holds
   no more than a message's room beside the block's message and body; a block whose metadata a writer
@@ -77,7 +77,7 @@ when it is read and never written in a form its reader refuses.
   format's eight bytes is refused as before. A file is written only with a schema those limits admit
   and in batches of about 8 MiB, each checked by the same decoder before it is written. Compressed
   files, dictionary deltas and files from before Arrow 0.15 are refused. The reference crate depends
-  on `rdlt-wire` for the decoder, which `cargo xtask deps` allows.
+  on `nurt-wire` for the decoder, which `cargo xtask deps` allows.
 - **JSON lines are read a bounded line at a time.** The source pushes lines as they are written
   (`max_line_bytes`, 32 MiB, per line; `batch_rows` records and 64 MiB per push), so the engine's
   shredder types them and no integer becomes a float; the source infers no schema. The

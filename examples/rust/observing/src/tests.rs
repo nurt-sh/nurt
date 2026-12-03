@@ -1,4 +1,4 @@
-use rdlt::StopMode;
+use nurt::StopMode;
 
 use super::Stops;
 

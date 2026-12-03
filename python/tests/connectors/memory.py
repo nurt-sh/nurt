@@ -15,7 +15,7 @@ from typing import cast
 
 import pyarrow as pa
 
-from rdlt.connector import (
+from nurt.connector import (
     SCHEMA_CONFLICT,
     TABLE_OWNED,
     CommitMeta,
@@ -30,7 +30,7 @@ from rdlt.connector import (
     WriteStats,
     destination,
 )
-from rdlt.model import Json
+from nurt.model import Json
 
 _Key = tuple[str, int, int]
 """Where a batch is staged: the pipeline and epoch of the session staging it, and its segment."""

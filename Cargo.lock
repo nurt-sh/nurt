@@ -3001,6 +3001,448 @@ dependencies = [
 ]
 
 [[package]]
+name = "nurt"
+version = "0.0.0"
+dependencies = [
+ "arrow",
+ "insta",
+ "jsonschema",
+ "metrics",
+ "metrics-exporter-opentelemetry",
+ "metrics-util",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-engine",
+ "nurt-host",
+ "nurt-sql",
+ "nurt-testkit",
+ "nurt-wire",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "parking_lot",
+ "proptest",
+ "rustix",
+ "schemars",
+ "semver",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "serde_path_to_error",
+ "strsim",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "wildmatch",
+]
+
+[[package]]
+name = "nurt-adopt"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "nix",
+]
+
+[[package]]
+name = "nurt-certify"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-schema",
+ "arrow-select",
+ "http",
+ "hyper",
+ "hyper-util",
+ "nix",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-engine",
+ "nurt-host",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tower",
+]
+
+[[package]]
+name = "nurt-cli"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "console 0.16.6",
+ "indicatif",
+ "insta",
+ "nix",
+ "nurt",
+ "nurt-certify",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-host",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "rustix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tracing-subscriber",
+ "vt100",
+ "walkdir",
+]
+
+[[package]]
+name = "nurt-connector"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-cast",
+ "arrow-row",
+ "arrow-schema",
+ "arrow-select",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "http",
+ "http-body",
+ "hyper",
+ "hyper-util",
+ "nix",
+ "nurt-adopt",
+ "nurt-connector-macros",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "proptest",
+ "prost",
+ "regex",
+ "regex-syntax",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "unicase",
+ "zeroize",
+]
+
+[[package]]
+name = "nurt-connector-macros"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "nurt-connector-reference"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-cast",
+ "arrow-data",
+ "arrow-ipc",
+ "arrow-json",
+ "arrow-schema",
+ "arrow-select",
+ "base64 0.22.1",
+ "bytes",
+ "flatbuffers",
+ "getrandom 0.4.3",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-host",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "proptest",
+ "rusqlite",
+ "rustix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "nurt-engine"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-cast",
+ "arrow-ipc",
+ "arrow-json",
+ "arrow-row",
+ "arrow-schema",
+ "arrow-select",
+ "blake3",
+ "bytes",
+ "chrono",
+ "criterion",
+ "fail",
+ "getrandom 0.4.3",
+ "hmac",
+ "insta",
+ "memchr",
+ "nix",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-host",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "peak_alloc",
+ "proptest",
+ "rayon",
+ "rusqlite",
+ "rustix",
+ "ryu",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sonic-rs",
+ "stacker",
+ "stats_alloc",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "nurt-host"
+version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "arrow-array",
+ "arrow-schema",
+ "base64 0.22.1",
+ "bytes",
+ "command-fds",
+ "criterion",
+ "http",
+ "http-body",
+ "hyper",
+ "hyper-util",
+ "insta",
+ "nix",
+ "nurt-adopt",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-engine",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "peak_alloc",
+ "proptest",
+ "rustix",
+ "rustls",
+ "schemars",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tokio-util",
+ "tonic",
+ "tower",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "nurt-python"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-data",
+ "arrow-pyarrow",
+ "arrow-schema",
+ "bytes",
+ "nurt",
+ "nurt-certify",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-testkit",
+ "parking_lot",
+ "proptest",
+ "pyo3",
+ "pyo3-build-config",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "nurt-sim"
+version = "0.0.0"
+dependencies = [
+ "alloc_tracker",
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-cast",
+ "arrow-schema",
+ "arrow-select",
+ "bytes",
+ "futures-util",
+ "hmac",
+ "http",
+ "http-body",
+ "hyper",
+ "hyper-util",
+ "nurt-connector",
+ "nurt-engine",
+ "nurt-host",
+ "nurt-sql",
+ "nurt-testkit",
+ "nurt-wire",
+ "parking_lot",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
+ "turmoil",
+]
+
+[[package]]
+name = "nurt-sql"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-schema",
+ "arrow-select",
+ "datafusion",
+ "datafusion-common",
+ "datafusion-expr",
+ "datafusion-functions",
+ "datafusion-optimizer",
+ "datafusion-physical-expr",
+ "datafusion-sql",
+ "insta",
+ "nurt-certify",
+ "nurt-connector",
+ "nurt-connector-reference",
+ "nurt-engine",
+ "nurt-testkit",
+ "parking_lot",
+ "peak_alloc",
+ "proptest",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "stacker",
+ "stats_alloc",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "nurt-testkit"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-cast",
+ "arrow-schema",
+ "base64 0.22.1",
+ "http",
+ "hyper",
+ "hyper-util",
+ "nurt-connector",
+ "nurt-wire",
+ "parking_lot",
+ "proptest",
+ "rcgen",
+ "ryu",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tower",
+ "tracing",
+ "tracing-core",
+]
+
+[[package]]
+name = "nurt-wire"
+version = "0.0.0"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-ipc",
+ "arrow-schema",
+ "arrow-select",
+ "bytes",
+ "flatbuffers",
+ "http-body",
+ "nix",
+ "nurt-testkit",
+ "parking_lot",
+ "peak_alloc",
+ "proptest",
+ "prost",
+ "rustls",
+ "rustls-webpki",
+ "thiserror",
+ "tokio",
+ "tonic",
+ "tonic-prost",
+]
+
+[[package]]
 name = "object"
 version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3706,448 +4148,6 @@ dependencies = [
  "time",
  "x509-parser",
  "yasna",
-]
-
-[[package]]
-name = "rdlt"
-version = "0.0.0"
-dependencies = [
- "arrow",
- "insta",
- "jsonschema",
- "metrics",
- "metrics-exporter-opentelemetry",
- "metrics-util",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "parking_lot",
- "proptest",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-engine",
- "rdlt-host",
- "rdlt-sql",
- "rdlt-testkit",
- "rdlt-wire",
- "rustix",
- "schemars",
- "semver",
- "serde",
- "serde-saphyr",
- "serde_json",
- "serde_path_to_error",
- "strsim",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-stream",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "wildmatch",
-]
-
-[[package]]
-name = "rdlt-adopt"
-version = "0.0.0"
-dependencies = [
- "libc",
- "nix",
-]
-
-[[package]]
-name = "rdlt-certify"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-schema",
- "arrow-select",
- "http",
- "hyper",
- "hyper-util",
- "nix",
- "parking_lot",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-engine",
- "rdlt-host",
- "rdlt-testkit",
- "rdlt-wire",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-stream",
- "tonic",
- "tower",
-]
-
-[[package]]
-name = "rdlt-cli"
-version = "0.0.0"
-dependencies = [
- "clap",
- "clap_complete",
- "console 0.16.6",
- "indicatif",
- "insta",
- "nix",
- "parking_lot",
- "rdlt",
- "rdlt-certify",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-host",
- "rdlt-testkit",
- "rdlt-wire",
- "regex",
- "rusqlite",
- "rustix",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-stream",
- "tracing-subscriber",
- "vt100",
- "walkdir",
-]
-
-[[package]]
-name = "rdlt-connector"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-buffer",
- "arrow-cast",
- "arrow-row",
- "arrow-schema",
- "arrow-select",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "http",
- "http-body",
- "hyper",
- "hyper-util",
- "nix",
- "parking_lot",
- "proptest",
- "prost",
- "rdlt-adopt",
- "rdlt-connector-macros",
- "rdlt-testkit",
- "rdlt-wire",
- "regex",
- "regex-syntax",
- "rusqlite",
- "schemars",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "sha2",
- "subtle",
- "thiserror",
- "tokio",
- "tokio-rustls",
- "tokio-stream",
- "tokio-util",
- "tower",
- "tracing",
- "unicase",
- "zeroize",
-]
-
-[[package]]
-name = "rdlt-connector-macros"
-version = "0.0.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "rdlt-connector-reference"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-buffer",
- "arrow-cast",
- "arrow-data",
- "arrow-ipc",
- "arrow-json",
- "arrow-schema",
- "arrow-select",
- "base64 0.22.1",
- "bytes",
- "flatbuffers",
- "getrandom 0.4.3",
- "parking_lot",
- "proptest",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-host",
- "rdlt-testkit",
- "rdlt-wire",
- "rusqlite",
- "rustix",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "xxhash-rust",
-]
-
-[[package]]
-name = "rdlt-engine"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-buffer",
- "arrow-cast",
- "arrow-ipc",
- "arrow-json",
- "arrow-row",
- "arrow-schema",
- "arrow-select",
- "blake3",
- "bytes",
- "chrono",
- "criterion",
- "fail",
- "getrandom 0.4.3",
- "hmac",
- "insta",
- "memchr",
- "nix",
- "parking_lot",
- "peak_alloc",
- "proptest",
- "rayon",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-host",
- "rdlt-testkit",
- "rdlt-wire",
- "rusqlite",
- "rustix",
- "ryu",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "sonic-rs",
- "stacker",
- "stats_alloc",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-util",
- "tracing",
- "xxhash-rust",
-]
-
-[[package]]
-name = "rdlt-host"
-version = "0.0.0"
-dependencies = [
- "aho-corasick",
- "arrow-array",
- "arrow-schema",
- "base64 0.22.1",
- "bytes",
- "command-fds",
- "criterion",
- "http",
- "http-body",
- "hyper",
- "hyper-util",
- "insta",
- "nix",
- "parking_lot",
- "peak_alloc",
- "proptest",
- "rdlt-adopt",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-engine",
- "rdlt-testkit",
- "rdlt-wire",
- "rustix",
- "rustls",
- "schemars",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-rustls",
- "tokio-stream",
- "tokio-util",
- "tonic",
- "tower",
- "tracing",
- "zeroize",
-]
-
-[[package]]
-name = "rdlt-python"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-data",
- "arrow-pyarrow",
- "arrow-schema",
- "bytes",
- "parking_lot",
- "proptest",
- "pyo3",
- "pyo3-build-config",
- "rdlt",
- "rdlt-certify",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-testkit",
- "schemars",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "rdlt-sim"
-version = "0.0.0"
-dependencies = [
- "alloc_tracker",
- "arrow-array",
- "arrow-buffer",
- "arrow-cast",
- "arrow-schema",
- "arrow-select",
- "bytes",
- "futures-util",
- "hmac",
- "http",
- "http-body",
- "hyper",
- "hyper-util",
- "parking_lot",
- "rdlt-connector",
- "rdlt-engine",
- "rdlt-host",
- "rdlt-sql",
- "rdlt-testkit",
- "rdlt-wire",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tracing",
- "turmoil",
-]
-
-[[package]]
-name = "rdlt-sql"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-buffer",
- "arrow-schema",
- "arrow-select",
- "datafusion",
- "datafusion-common",
- "datafusion-expr",
- "datafusion-functions",
- "datafusion-optimizer",
- "datafusion-physical-expr",
- "datafusion-sql",
- "insta",
- "parking_lot",
- "peak_alloc",
- "proptest",
- "rdlt-certify",
- "rdlt-connector",
- "rdlt-connector-reference",
- "rdlt-engine",
- "rdlt-testkit",
- "regex",
- "schemars",
- "serde",
- "serde_json",
- "sqlparser",
- "stacker",
- "stats_alloc",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "rdlt-testkit"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-buffer",
- "arrow-cast",
- "arrow-schema",
- "base64 0.22.1",
- "http",
- "hyper",
- "hyper-util",
- "parking_lot",
- "proptest",
- "rcgen",
- "rdlt-connector",
- "rdlt-wire",
- "ryu",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-stream",
- "tower",
- "tracing",
- "tracing-core",
-]
-
-[[package]]
-name = "rdlt-wire"
-version = "0.0.0"
-dependencies = [
- "arrow-array",
- "arrow-buffer",
- "arrow-ipc",
- "arrow-schema",
- "arrow-select",
- "bytes",
- "flatbuffers",
- "http-body",
- "nix",
- "parking_lot",
- "peak_alloc",
- "proptest",
- "prost",
- "rdlt-testkit",
- "rustls",
- "rustls-webpki",
- "thiserror",
- "tokio",
- "tonic",
- "tonic-prost",
 ]
 
 [[package]]

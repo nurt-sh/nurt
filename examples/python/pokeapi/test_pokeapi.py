@@ -22,11 +22,10 @@ from typing import cast
 
 import pytest
 
+import nurt
 import pokeapi
-import rdlt
 from local_api import Api
-from pokeapi import PokeApi, PokeApiConfig, Position
-from rdlt.connector import (
+from nurt.connector import (
     ConnectorError,
     InvalidConfig,
     InvalidData,
@@ -35,12 +34,13 @@ from rdlt.connector import (
     Transient,
     Unauthorized,
 )
-from rdlt.testing import certify_source
+from nurt.testing import certify_source
+from pokeapi import PokeApi, PokeApiConfig, Position
 from tests.sandboxes import NO_SANDBOX, without_sandbox
 
 EXAMPLE = Path(__file__).resolve().parent
 PROGRAM = EXAMPLE / "main.py"
-CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors"
+CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors"
 """The connectors' directory each command names, where the README's install puts them; the test
 runs the program with its own."""
 
@@ -63,7 +63,7 @@ UNSTOPPED = cast("StreamContext", _Unstopped())
 
 def launcher(directory: Path) -> Path:
     """A launcher of the example's connector in `directory`, as an installed connector's is."""
-    path = directory / "rdlt-connector-pokeapi"
+    path = directory / "nurt-connector-pokeapi"
     path.write_text(
         f"#!{sys.executable} -I\nimport runpy\n"
         f"runpy.run_path({str(EXAMPLE / 'pokeapi.py')!r}, run_name='__main__')\n"
@@ -274,7 +274,7 @@ def printed(
     monkeypatch.setattr(sys, "argv", [str(PROGRAM), str(connectors), str(data), api.url])
     try:
         runpy.run_path(str(PROGRAM), run_name="__main__")
-    except rdlt.ConfigError as error:
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))
@@ -319,8 +319,8 @@ def test_a_failure_the_engine_retries_loses_no_row(
     program = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(program)
     try:
-        outcome: rdlt.Outcome = program.main(connectors, tmp_path, api.url)
-    except rdlt.ConfigError as error:
+        outcome: nurt.Outcome = program.main(connectors, tmp_path, api.url)
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))

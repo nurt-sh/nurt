@@ -18,7 +18,7 @@ from typing import Annotated, TypeVar
 
 import pydantic
 
-from rdlt.connector import (
+from nurt.connector import (
     Config,
     ConnectorError,
     Cursor,
@@ -34,7 +34,7 @@ from rdlt.connector import (
     stream,
 )
 
-USER_AGENT = "rdlt-example-pokeapi"
+USER_AGENT = "nurt-example-pokeapi"
 """What the connector tells the API it is."""
 
 TIMEOUT = 30.0

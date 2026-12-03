@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use rdlt::{Connector, Host, Origin, Pipeline, Side, Stream};
-use rdlt_connector::{ConnectContext, ConnectorError, ConnectorErrorKind, SourceConnector as _};
-use rdlt_connector_reference::SqliteDestination;
+use nurt::{Connector, Host, Origin, Pipeline, Side, Stream};
+use nurt_connector::{ConnectContext, ConnectorError, ConnectorErrorKind, SourceConnector as _};
+use nurt_connector_reference::SqliteDestination;
 use serde_json::{Value, json};
 
 use crate::server::{Answer, Api};
@@ -167,13 +167,13 @@ async fn a_body_a_read_cannot_take_ends_the_run_with_no_retry() {
 }
 
 /// How a run that reads `stream` from `api` into the SQLite database at `database` ends.
-async fn loaded(api: &Api, stream: &str, database: &Path) -> rdlt::Outcome {
+async fn loaded(api: &Api, stream: &str, database: &Path) -> nurt::Outcome {
     let host = Host::new()
         .source::<pokeapi::PokeApi>()
         .destination::<SqliteDestination>();
     let source = Side::new(Connector::new("io.example.pokeapi"));
     let source = source.config(json!({ "base_url": api.url }));
-    let destination = Side::new(Connector::new("io.rapidbyte.sqlite"));
+    let destination = Side::new(Connector::new("sh.nurt.sqlite"));
     let destination = destination.config(json!({ "path": database }));
     let pipeline = Pipeline::builder("pokeapi", source, destination)
         .stream(Stream::new(stream))

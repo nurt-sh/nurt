@@ -5,26 +5,26 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import rdlt
+import nurt
 from warehouse import Warehouse, published
 
 
-def main(connectors: Path, data: Path) -> rdlt.Outcome:
+def main(connectors: Path, data: Path) -> nurt.Outcome:
     """Merges 1,000 generated rows into `warehouse.db` in `data`, the generator in `connectors`."""
     # The generator is sandboxed on Linux, with no access; macOS has no sandbox.
-    host = rdlt.Host(connectors=connectors, trust_binaries=sys.platform == "darwin")
-    generator = rdlt.Connector(
-        "io.rapidbyte.generator", config={"seed": 5, "streams": [{"name": "rows", "rows": 1000}]}
+    host = nurt.Host(connectors=connectors, trust_binaries=sys.platform == "darwin")
+    generator = nurt.Connector(
+        "sh.nurt.generator", config={"seed": 5, "streams": [{"name": "rows", "rows": 1000}]}
     )
-    warehouse = rdlt.local(Warehouse, config={"path": str(data / "warehouse.db")})
+    warehouse = nurt.local(Warehouse, config={"path": str(data / "warehouse.db")})
     # Merged by key, so a row read again replaces the one it lands over.
-    merged = rdlt.stream("rows", write=rdlt.merge("id"))
-    pipeline = rdlt.pipeline(
+    merged = nurt.stream("rows", write=nurt.merge("id"))
+    pipeline = nurt.pipeline(
         "warehouse",
         source=generator,
         destination=warehouse,
         streams=[merged],
-        commit=rdlt.Commit(rows=250),
+        commit=nurt.Commit(rows=250),
     )
     return pipeline.build(host).run()
 

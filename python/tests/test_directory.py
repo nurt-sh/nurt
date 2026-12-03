@@ -1,4 +1,4 @@
-"""The connector `rdlt connector new --lang python` scaffolds, certified as written and installed.
+"""The connector `nurt connector new --lang python` scaffolds, certified as written and installed.
 
 Installed as a directory connector, it is placed by a host, in the sandbox on Linux, runs a
 pipeline, and is certified with its kill clause spawning the installed launcher.
@@ -19,14 +19,14 @@ from typing import cast
 
 import pytest
 
-import rdlt
-from rdlt.testing import certify_source
+import nurt
+from nurt.testing import certify_source
 from tests.connectors import pysqlite
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-TEMPLATE = REPOSITORY / "crates" / "rdlt-cli" / "templates" / "python"
-"""The scaffold as written, which `rdlt connector new` renames."""
-RDLT = REPOSITORY / "target" / "debug" / "rdlt"
+TEMPLATE = REPOSITORY / "crates" / "nurt-cli" / "templates" / "python"
+"""The scaffold as written, which `nurt connector new` renames."""
+NURT = REPOSITORY / "target" / "debug" / "nurt"
 
 
 def certified(project: Path) -> subprocess.CompletedProcess[str]:
@@ -70,10 +70,10 @@ def requirements(tmp_path: Path) -> Path:
         cwd=REPOSITORY,
         timeout=60,
     ).stdout
-    built = sorted((REPOSITORY / "target" / "wheels").glob("*/rdlt-*.whl"))
+    built = sorted((REPOSITORY / "target" / "wheels").glob("*/nurt-*.whl"))
     if len(built) != 1:
         pytest.fail(
-            f"target/wheels holds {len(built)} rdlt wheels, not one: "
+            f"target/wheels holds {len(built)} nurt wheels, not one: "
             "run this test with `just python-network`, which builds the wheel"
         )
     (wheel,) = built
@@ -81,7 +81,7 @@ def requirements(tmp_path: Path) -> Path:
     version = wheel.name.split("-")[1]
     path = tmp_path / "requirements.txt"
     path.write_text(
-        f"{exported}\n--find-links {wheel.parent}\nrdlt=={version} --hash=sha256:{digest}\n"
+        f"{exported}\n--find-links {wheel.parent}\nnurt=={version} --hash=sha256:{digest}\n"
     )
     return path
 
@@ -91,22 +91,22 @@ def requirements(tmp_path: Path) -> Path:
 def test_a_scaffolded_connector_installs_runs_and_certifies(
     tmp_path: Path, connectors: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rdlt_command = [RDLT, "--output", "json"]
+    nurt_command = [NURT, "--output", "json"]
     subprocess.run(
-        [*rdlt_command, "connector", "new", "tickets", "--lang", "python", "--into", tmp_path],
+        [*nurt_command, "connector", "new", "tickets", "--lang", "python", "--into", tmp_path],
         check=True,
         timeout=60,
     )
-    project = tmp_path / "rdlt-connector-tickets"
+    project = tmp_path / "nurt-connector-tickets"
     wheels = tmp_path / "wheels"
     subprocess.run(
         [uv(), "build", "--wheel", "--out-dir", wheels, project], check=True, timeout=600
     )
-    (wheel,) = wheels.glob("rdlt_connector_tickets-*.whl")
+    (wheel,) = wheels.glob("nurt_connector_tickets-*.whl")
     python = Path("/usr/bin/python3") if sys.platform == "linux" else Path(sys.executable)
     subprocess.run(
         [
-            *rdlt_command,
+            *nurt_command,
             "--connectors",
             connectors,
             "connector",
@@ -120,20 +120,20 @@ def test_a_scaffolded_connector_installs_runs_and_certifies(
         check=True,
         timeout=900,
     )
-    tree = connectors / "rdlt-connector-tickets"
-    launcher = tree / "bin" / "rdlt-connector"
+    tree = connectors / "nurt-connector-tickets"
+    launcher = tree / "bin" / "nurt-connector"
     assert launcher.is_file()
-    sandboxed = sys.platform == "linux" and os.environ.get("RDLT_REQUIRE_SANDBOX") == "1"
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=not sandboxed)
-    built = rdlt.pipeline(
+    sandboxed = sys.platform == "linux" and os.environ.get("NURT_REQUIRE_SANDBOX") == "1"
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=not sandboxed)
+    built = nurt.pipeline(
         "installed",
-        source=rdlt.Connector("io.example.tickets", config={"rows": 100}),
-        destination=rdlt.Connector(
-            "io.rapidbyte.sqlite",
+        source=nurt.Connector("io.example.tickets", config={"rows": 100}),
+        destination=nurt.Connector(
+            "sh.nurt.sqlite",
             config={"path": str(tmp_path / "out.db")},
-            access=rdlt.Access(write=[tmp_path]),
+            access=nurt.Access(write=[tmp_path]),
         ),
-        streams=[rdlt.stream("numbers")],
+        streams=[nurt.stream("numbers")],
     )
     assert built.build(host).run().report.rows == 100
     with sqlite3.connect(tmp_path / "out.db") as database:
@@ -145,7 +145,7 @@ def test_a_scaffolded_connector_installs_runs_and_certifies(
     with zipfile.ZipFile(wheel) as archive:
         archive.extractall(unpacked)
     monkeypatch.setattr(sys, "path", [str(unpacked), *sys.path])
-    tickets = cast("type", importlib.import_module("rdlt_connector_tickets").Tickets)
+    tickets = cast("type", importlib.import_module("nurt_connector_tickets").Tickets)
     # As the scaffold's own certification, enough rows that the kill comes before the read ends.
     killed = certify_source(tickets, config={"rows": 50_000}, launcher=launcher)
     assert killed.result("K-SOURCE").outcome == "passed", killed.result("K-SOURCE").reason
@@ -153,9 +153,9 @@ def test_a_scaffolded_connector_installs_runs_and_certifies(
 
 BOTH = '''"""A connector of both roles under one id, which one install serves."""
 
-from rdlt.connector import destination, source
-from rdlt_connector_both.pysqlite import PySqlite, SqliteConfig
-from rdlt_connector_both.tickets import Tickets, TicketsConfig
+from nurt.connector import destination, source
+from nurt_connector_both.pysqlite import PySqlite, SqliteConfig
+from nurt_connector_both.tickets import Tickets, TicketsConfig
 
 
 @source(id="io.example.both", config=TicketsConfig, version="1.0.0")
@@ -176,16 +176,16 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "rdlt-connector-both"
+name = "nurt-connector-both"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["rdlt"]
+dependencies = ["nurt"]
 
-[project.entry-points."rdlt.connectors"]
-"io.example.both" = "rdlt_connector_both:CONNECTORS"
+[project.entry-points."nurt.connectors"]
+"io.example.both" = "nurt_connector_both:CONNECTORS"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rdlt_connector_both"]
+packages = ["src/nurt_connector_both"]
 """
 
 
@@ -194,8 +194,8 @@ packages = ["src/rdlt_connector_both"]
 def test_a_wheel_naming_a_source_and_a_destination_installs_one_connector_of_both_roles(
     tmp_path: Path, connectors: Path
 ) -> None:
-    project = tmp_path / "rdlt-connector-both"
-    package = project / "src" / "rdlt_connector_both"
+    project = tmp_path / "nurt-connector-both"
+    package = project / "src" / "nurt_connector_both"
     package.mkdir(parents=True)
     for module in ("tickets", "pysqlite"):
         shutil.copy2(Path(__file__).parent / "connectors" / f"{module}.py", package)
@@ -205,25 +205,25 @@ def test_a_wheel_naming_a_source_and_a_destination_installs_one_connector_of_bot
     subprocess.run(
         [uv(), "build", "--wheel", "--out-dir", wheels, project], check=True, timeout=600
     )
-    (wheel,) = wheels.glob("rdlt_connector_both-*.whl")
+    (wheel,) = wheels.glob("nurt_connector_both-*.whl")
     python = Path("/usr/bin/python3") if sys.platform == "linux" else Path(sys.executable)
     install = ["--connectors", connectors, "connector", "install", wheel, "--python", python]
     requirements_file = requirements(tmp_path)
     subprocess.run(
-        [RDLT, "--output", "json", *install, "--requirements", requirements_file],
+        [NURT, "--output", "json", *install, "--requirements", requirements_file],
         check=True,
         timeout=900,
     )
-    sandboxed = sys.platform == "linux" and os.environ.get("RDLT_REQUIRE_SANDBOX") == "1"
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=not sandboxed)
+    sandboxed = sys.platform == "linux" and os.environ.get("NURT_REQUIRE_SANDBOX") == "1"
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=not sandboxed)
     path = tmp_path / "both.db"
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "both",
-        source=rdlt.Connector("io.example.both", config={"pages": 4, "token": "t0ken"}),
-        destination=rdlt.Connector(
-            "io.example.both", config={"path": str(path)}, access=rdlt.Access(write=[tmp_path])
+        source=nurt.Connector("io.example.both", config={"pages": 4, "token": "t0ken"}),
+        destination=nurt.Connector(
+            "io.example.both", config={"path": str(path)}, access=nurt.Access(write=[tmp_path])
         ),
-        streams=[rdlt.stream("tickets", read="incremental")],
+        streams=[nurt.stream("tickets", read="incremental")],
     )
     assert built.build(host).run().report.rows == 40
     assert pysqlite.published(str(path), "tickets") == 40

@@ -1,0 +1,57 @@
+[package]
+name = "nurt-sim"
+description = "Deterministic simulation harness for the nurt engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+alloc_tracker.workspace = true
+arrow-array.workspace = true
+arrow-buffer.workspace = true
+arrow-cast.workspace = true
+arrow-schema.workspace = true
+arrow-select.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+http.workspace = true
+http-body.workspace = true
+hyper = { workspace = true, features = ["client", "http2"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+parking_lot.workspace = true
+nurt-connector = { workspace = true, features = ["serve", "merge"] }
+nurt-engine = { workspace = true, features = ["sim"] }
+nurt-host = { workspace = true, features = ["sim"] }
+nurt-sql.workspace = true
+nurt-testkit = { workspace = true, features = ["fake"] }
+nurt-wire = { workspace = true, features = ["tls"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio-rustls.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+turmoil.workspace = true
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "test-util",
+  "time",
+] }
+
+[dev-dependencies]
+nurt-connector = { workspace = true, features = ["serve", "merge", "testing"] }
+nurt-engine = { workspace = true, features = ["sim", "bench"] }
+
+[lints]
+workspace = true

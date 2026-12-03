@@ -2,13 +2,13 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 nightly := "nightly-2026-09-20"
 
-# The interpreter rdlt-python's build reads and its tests embed: the development environment's
+# The interpreter nurt-python's build reads and its tests embed: the development environment's
 export PYO3_PYTHON := justfile_directory() / ".venv/bin/python"
 
 # The crates mutation testing mutates, and the crates whose tests may catch a mutant: the
 # protocol's served end is tested from the host, where a client exists, and the reference
 # connectors from the engine and certification too
-mutated := "rdlt-engine rdlt-connector rdlt-adopt rdlt-wire rdlt-host rdlt-certify rdlt-connector-reference rdlt-python rdlt-sql rdlt rdlt-cli"
+mutated := "nurt-engine nurt-connector nurt-adopt nurt-wire nurt-host nurt-certify nurt-connector-reference nurt-python nurt-sql nurt nurt-cli"
 
 # What a test runs under while mutants are tested: an address space of 6 GiB, room for the most any
 # test takes (about 3.5 GiB). A mutant that allocates without end aborts its test there, which
@@ -31,27 +31,27 @@ fmt:
     taplo fmt
 
 # Make the Python environment, `.venv`, as `uv.lock` holds it, on the interpreter mise.toml names:
-# the Python package's lints and tests, and the interpreter rdlt-python's tests embed, use it
+# the Python package's lints and tests, and the interpreter nurt-python's tests embed, use it
 python-env:
     UV_PYTHON_DOWNLOADS=never uv sync --locked --python "$(mise which python)"
 
-# Build the native extension into `python/rdlt` and install the package into `.venv`, editable
+# Build the native extension into `python/nurt` and install the package into `.venv`, editable
 python-develop: python-env
     VIRTUAL_ENV="{{ justfile_directory() }}/.venv" maturin develop --uv
 
 # The Python package's static checks: ruff's format and lint, pyright strict over the package,
-# its tests and its examples and the connector template `rdlt connector new` writes, and stubtest
+# its tests and its examples and the connector template `nurt connector new` writes, and stubtest
 # of the native module's stub against the module built
 python-checks: python-develop
-    ruff format --check . crates/rdlt-cli/templates/python
-    ruff check . crates/rdlt-cli/templates/python
+    ruff format --check . crates/nurt-cli/templates/python
+    ruff check . crates/nurt-cli/templates/python
     pyright
-    .venv/bin/python -m mypy.stubtest rdlt._native
+    .venv/bin/python -m mypy.stubtest nurt._native
 
 # Build the reference connectors' binaries the Python package's tests place: the shipped ones and
 # the test connectors
 connectors-build:
-    cargo build --package rdlt-connector-reference --features test-connectors --bins
+    cargo build --package nurt-connector-reference --features test-connectors --bins
 
 # The Python package's tests, against the editable install; extra arguments go to pytest
 python-test *args: python-develop connectors-build
@@ -83,12 +83,12 @@ python-wheel-env version:
     VIRTUAL_ENV=target/wheel-env uv sync --locked --active --only-group dev
     uv pip install --python target/wheel-env/bin/python "$wheels"/*.whl
     # The tests must read the wheel, not the source tree beside it
-    target/wheel-env/bin/python -c 'import pathlib, rdlt; assert "site-packages" in pathlib.Path(rdlt.__file__).parts'
+    target/wheel-env/bin/python -c 'import pathlib, nurt; assert "site-packages" in pathlib.Path(nurt.__file__).parts'
     echo "CPython $version: $(target/wheel-env/bin/python -VV)"
 
 # Build the release wheel and test it as it ships, on each CPython of `versions` in turn, in an
 # environment of its own; the abi3 wheel is built once. Every version is tested, then its exits
-# soaked `RDLT_EXITS_RUNS` times where that is set, and the recipe fails after the last if any
+# soaked `NURT_EXITS_RUNS` times where that is set, and the recipe fails after the last if any
 # failed
 python-wheel +versions: connectors-build
     #!/usr/bin/env bash
@@ -98,8 +98,8 @@ python-wheel +versions: connectors-build
     for version in {{ versions }}; do
         just python-wheel-env "$version"
         target/wheel-env/bin/python -m pytest -p no:cacheprovider || failed+=("$version")
-        if (( ${RDLT_EXITS_RUNS:-0} > 0 )); then
-            just python-exits target/wheel-env/bin/python "$RDLT_EXITS_RUNS" || failed+=("$version's exits")
+        if (( ${NURT_EXITS_RUNS:-0} > 0 )); then
+            just python-exits target/wheel-env/bin/python "$NURT_EXITS_RUNS" || failed+=("$version's exits")
         fi
     done
     if (( ${#failed[@]} )); then
@@ -114,14 +114,14 @@ python-exits python runs:
     {{ python }} python/tests/exits/looped.py {{ runs }}
 
 # The Python package's tests that install from PyPI, against this tree's release wheel on CPython
-# `version`: a connector `rdlt connector new` scaffolds, built, installed as a directory connector
+# `version`: a connector `nurt connector new` scaffolds, built, installed as a directory connector
 # with the wheel, placed, run and certified with its kill clause spawning the installed launcher
 python-network version="3.14": connectors-build
     #!/usr/bin/env bash
     set -euo pipefail
     rm -rf target/wheels
     just python-wheel-env "{{ version }}"
-    cargo build --package rdlt-cli
+    cargo build --package nurt-cli
     target/wheel-env/bin/python -m pytest -p no:cacheprovider -m network
 
 # Run every static check CI runs
@@ -150,7 +150,7 @@ checks: locked python-env
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
     just public-api
     RUSTFLAGS="-D warnings" cargo hack check --workspace --each-feature --no-dev-deps
-    RUSTFLAGS="-D warnings" cargo check --package rdlt-engine --lib --tests
+    RUSTFLAGS="-D warnings" cargo check --package nurt-engine --lib --tests
     actionlint
     just python-checks
 
@@ -174,8 +174,8 @@ test *args: python-env
     cargo nextest run --workspace --all-features {{ args }}
     cargo test --workspace --all-features --doc
     cargo nextest run --workspace --all-features --benches -E 'kind(bench)'
-    cargo nextest run --package rdlt-connector --features serve -E 'test(serve::probes)'
-    cargo nextest run --package rdlt --no-default-features -E 'test(/sql_step_needs_the_sql_feature|setting_of_a_feature_not_built/)'
+    cargo nextest run --package nurt-connector --features serve -E 'test(serve::probes)'
+    cargo nextest run --package nurt --no-default-features -E 'test(/sql_step_needs_the_sql_feature|setting_of_a_feature_not_built/)'
     just python-test
 
 # Check and test the Rust examples, a workspace of their own that builds into this one's target
@@ -193,48 +193,48 @@ examples:
 # checks and debug assertions kept, into the archive `sim`, `sim-replay`, `stress` and `sim-rate`
 # run
 sim-archive:
-    cargo nextest archive --package rdlt-sim --all-features --cargo-profile sim --test it --archive-file target/sim.tar.zst
+    cargo nextest archive --package nurt-sim --all-features --cargo-profile sim --test it --archive-file target/sim.tar.zst
 
 # Run the simulation's three sweeps from its archive, each sweep's seeds side by side on the host's
-# cores, or on `cores` (by default `RDLT_SIM_CORES`) when given; pass a seed to replay one run, or
+# cores, or on `cores` (by default `NURT_SIM_CORES`) when given; pass a seed to replay one run, or
 # an empty seed, a count and the first seed of a shard. Each seed's timing is a line of
 # `target/sim-timings/<sweep>.jsonl`
-sim seed="" seeds="1000" from="0" cores=env("RDLT_SIM_CORES", ""): sim-archive
-    RDLT_SIM_SEED="{{ seed }}" RDLT_SIM_SEEDS="{{ seeds }}" RDLT_SIM_SEEDS_FROM="{{ from }}" RDLT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . -E 'test(through_faults)'
+sim seed="" seeds="1000" from="0" cores=env("NURT_SIM_CORES", ""): sim-archive
+    NURT_SIM_SEED="{{ seed }}" NURT_SIM_SEEDS="{{ seeds }}" NURT_SIM_SEEDS_FROM="{{ from }}" NURT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . -E 'test(through_faults)'
 
 # Run each seed of both oracles twice from the simulation's archive, and fail where a seed's two
 # runs differ in what any of its phases' runs reported or failed with, in their simulated time
 # (but over the network), or in what they left; pass a seed to replay one, or an empty seed, a
 # count and the first seed of a shard
-sim-replay seed="" seeds="1000" from="0" cores=env("RDLT_SIM_CORES", ""): sim-archive
-    RDLT_SIM_SEED="{{ seed }}" RDLT_SIM_SEEDS="{{ seeds }}" RDLT_SIM_SEEDS_FROM="{{ from }}" RDLT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . -E 'test(=determinism::every_seed_replays_alike)'
+sim-replay seed="" seeds="1000" from="0" cores=env("NURT_SIM_CORES", ""): sim-archive
+    NURT_SIM_SEED="{{ seed }}" NURT_SIM_SEEDS="{{ seeds }}" NURT_SIM_SEEDS_FROM="{{ from }}" NURT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . -E 'test(=determinism::every_seed_replays_alike)'
 
 # Crash a pipeline run in a process of its own at every durability step, and kill it or its
 # spawned connectors as it loads, then check every row landed once; a seed draws the same kill points
 crashes seed="":
-    cargo build --package rdlt-engine --features failpoints --examples
-    RDLT_KILL_SEED="{{ seed }}" cargo nextest run --package rdlt-engine --features failpoints --test crashes
+    cargo build --package nurt-engine --features failpoints --examples
+    NURT_KILL_SEED="{{ seed }}" cargo nextest run --package nurt-engine --features failpoints --test crashes
 
 # Run the simulation on many threads and the real clock, where races the paused single thread
 # never meets can happen; its failures name their seed but do not replay exactly
-stress seeds="20" cores=env("RDLT_SIM_CORES", ""): sim-archive
-    RDLT_SIM_SEEDS="{{ seeds }}" RDLT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . --run-ignored ignored-only -E 'test(many_threads)'
+stress seeds="20" cores=env("NURT_SIM_CORES", ""): sim-archive
+    NURT_SIM_SEEDS="{{ seeds }}" NURT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . --run-ignored ignored-only -E 'test(many_threads)'
 
 # Build what `soak` runs: the host's examples, which it spawns as connectors, and its tests
 soak-build:
-    cargo build --package rdlt-host --all-features --examples
-    cargo nextest run --package rdlt-host --all-features --test it --no-run
+    cargo build --package nurt-host --all-features --examples
+    cargo nextest run --package nurt-host --all-features --test it --no-run
 
 # Start connectors in processes of their own through `Local` past the groups a process may own,
 # racing on real threads, which no simulated seed interleaves, and load through ones killed,
 # stalled and crashing for `seconds`; real processes on the real clock, so a failure names its round
 soak seconds="60": soak-build
-    RDLT_SOAK_SECONDS="{{ seconds }}" cargo nextest run --package rdlt-host --all-features --test it --run-ignored ignored-only -E 'test(/^soak::/)'
+    NURT_SOAK_SECONDS="{{ seconds }}" cargo nextest run --package nurt-host --all-features --test it --run-ignored ignored-only -E 'test(/^soak::/)'
 
 # Measure how many seeds a second the exactly-once sweep runs over seeds 0 to 999, from the
 # simulation's archive, and fail below `floor`; docs/perf/sim.md records the rate and the floor
-sim-rate floor="2" cores=env("RDLT_SIM_CORES", ""): sim-archive
-    RDLT_SIM_SEED="" RDLT_SIM_SEEDS=1000 RDLT_SIM_SEEDS_FROM=0 RDLT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . -E 'test(=exactly_once::every_row_lands_exactly_once_through_faults_crashes_and_concurrent_runs)'
+sim-rate floor="2" cores=env("NURT_SIM_CORES", ""): sim-archive
+    NURT_SIM_SEED="" NURT_SIM_SEEDS=1000 NURT_SIM_SEEDS_FROM=0 NURT_SIM_CORES="{{ cores }}" cargo nextest run --archive-file target/sim.tar.zst --workspace-remap . -E 'test(=exactly_once::every_row_lands_exactly_once_through_faults_crashes_and_concurrent_runs)'
     cargo xtask sim-rate target/sim-timings/exactly_once.jsonl --floor {{ floor }}
 
 # Measure how much of the engine, connector, host and data-plane code the simulation alone
@@ -247,10 +247,10 @@ sim-rate floor="2" cores=env("RDLT_SIM_CORES", ""): sim-archive
 # operating system, files the seeds reach in under half their lines, and a served binary's
 # entry).
 # Each sweep's seeds run side by side on the host's cores, or on `cores` (by default
-# `RDLT_SIM_CORES`) when given
-sim-coverage seeds="1000" cores=env("RDLT_SIM_CORES", ""): python-env
+# `NURT_SIM_CORES`) when given
+sim-coverage seeds="1000" cores=env("NURT_SIM_CORES", ""): python-env
     rustup toolchain install {{ nightly }} --profile minimal --component llvm-tools-preview
-    RDLT_SIM_SEEDS="{{ seeds }}" RDLT_SIM_CORES="{{ cores }}" cargo +{{ nightly }} llvm-cov nextest --branch --workspace --all-features --json --summary-only --output-path target/sim-coverage.json --ignore-filename-regex '(rdlt-sql|rdlt-sim|rdlt-testkit|rdlt-connector-reference|rdlt-adopt|rdlt-python|rdlt-cli|xtask)/|crates/rdlt/(src|tests|benches)/|/tests?(\.rs|/)|differential|reference(\.rs|/)|/bench|/testing|sqlgen|encodings\.rs|/generated/|rdlt-engine/src/(env/inline|shred/numbers)\.rs|rdlt-connector/src/(strategy|serve/live|destination/read(able|_back)|source/acknowledging)\.rs|rdlt-host/src/(kills\.rs|local/(bubblewrap|sandbox)|local/grants/opened\.rs|local/process\.rs|local/process/(command|group)|connect|sink)|rdlt-certify/|serve/(args|binary)|rdlt-connector/src/required\.rs|rdlt-engine/src/fixtures(\.rs|/)' -E 'package(rdlt-sim) & test(through_faults)'
+    NURT_SIM_SEEDS="{{ seeds }}" NURT_SIM_CORES="{{ cores }}" cargo +{{ nightly }} llvm-cov nextest --branch --workspace --all-features --json --summary-only --output-path target/sim-coverage.json --ignore-filename-regex '(nurt-sql|nurt-sim|nurt-testkit|nurt-connector-reference|nurt-adopt|nurt-python|nurt-cli|xtask)/|crates/nurt/(src|tests|benches)/|/tests?(\.rs|/)|differential|reference(\.rs|/)|/bench|/testing|sqlgen|encodings\.rs|/generated/|nurt-engine/src/(env/inline|shred/numbers)\.rs|nurt-connector/src/(strategy|serve/live|destination/read(able|_back)|source/acknowledging)\.rs|nurt-host/src/(kills\.rs|local/(bubblewrap|sandbox)|local/grants/opened\.rs|local/process\.rs|local/process/(command|group)|connect|sink)|nurt-certify/|serve/(args|binary)|nurt-connector/src/required\.rs|nurt-engine/src/fixtures(\.rs|/)' -E 'package(nurt-sim) & test(through_faults)'
     cargo xtask coverage-gate target/sim-coverage.json --lines 80 --branches 71
 
 # Measure line and branch coverage of the code that ships, the tests, the benches and the fixtures
@@ -260,14 +260,14 @@ sim-coverage seeds="1000" cores=env("RDLT_SIM_CORES", ""): python-env
 # skips
 coverage:
     rustup toolchain install {{ nightly }} --profile minimal --component llvm-tools-preview
-    cargo +{{ nightly }} llvm-cov nextest --failure-mode all --branch --package rdlt-engine --package rdlt-connector --package rdlt-adopt --package rdlt-wire --package rdlt-host --package rdlt-certify --package rdlt-sql --package rdlt --package rdlt-cli --all-features --json --summary-only --output-path target/coverage.json --ignore-filename-regex '/tests?(\.rs|/)|/bench|/fixtures(\.rs|/)|/generated/' -E 'not (package(rdlt-engine) & binary(crashes))'
+    cargo +{{ nightly }} llvm-cov nextest --failure-mode all --branch --package nurt-engine --package nurt-connector --package nurt-adopt --package nurt-wire --package nurt-host --package nurt-certify --package nurt-sql --package nurt --package nurt-cli --all-features --json --summary-only --output-path target/coverage.json --ignore-filename-regex '/tests?(\.rs|/)|/bench|/fixtures(\.rs|/)|/generated/' -E 'not (package(nurt-engine) & binary(crashes))'
     cargo xtask coverage-gate target/coverage.json --lines 97 --branches 94
 
 # Run the audited crate's test of its `unsafe` code under Miri: the workspace's only
 # `unsafe` code
 miri:
     rustup toolchain install {{ nightly }} --profile minimal --component miri
-    cargo +{{ nightly }} miri test --package rdlt-adopt --lib -- --exact tests::an_owned_descriptor_is_its_socket
+    cargo +{{ nightly }} miri test --package nurt-adopt --lib -- --exact tests::an_owned_descriptor_is_its_socket
 
 # Builds this tree and `base` with one toolchain and runs each case under valgrind, so Linux
 # only; a commit's `Instructions-Accepted: <case>` trailer accepts that case's growth, and the
@@ -283,19 +283,19 @@ resident:
     #!/usr/bin/env bash
     set -euo pipefail
     [[ "$(uname -s)" == Linux ]] || { echo "just resident runs only on Linux, which has /proc" >&2; exit 2; }
-    cargo bench --package rdlt-engine --features bench --bench resident --no-run
-    cargo bench --package rdlt-host --bench served --no-run
+    cargo bench --package nurt-engine --features bench --bench resident --no-run
+    cargo bench --package nurt-host --bench served --no-run
     tunables="glibc.malloc.trim_threshold=268435456:glibc.malloc.mmap_threshold=33554432"
     status=0
     for workload in passthrough normalized; do
         for cores in 2 4 "$(nproc)"; do
-            cargo bench --package rdlt-engine --features bench --bench resident -- "$workload" "$cores" || status=1
-            GLIBC_TUNABLES="$tunables" cargo bench --package rdlt-engine --features bench --bench resident -- "$workload" "$cores" || status=1
+            cargo bench --package nurt-engine --features bench --bench resident -- "$workload" "$cores" || status=1
+            GLIBC_TUNABLES="$tunables" cargo bench --package nurt-engine --features bench --bench resident -- "$workload" "$cores" || status=1
         done
     done
     for cores in 2 4 "$(nproc)"; do
-        cargo bench --package rdlt-host --bench served -- --resident "$cores" || status=1
-        GLIBC_TUNABLES="$tunables" cargo bench --package rdlt-host --bench served -- --resident "$cores" || status=1
+        cargo bench --package nurt-host --bench served -- --resident "$cores" || status=1
+        GLIBC_TUNABLES="$tunables" cargo bench --package nurt-host --bench served -- --resident "$cores" || status=1
     done
     exit "$status"
 
@@ -327,20 +327,20 @@ mutants-diff base="origin/main" jobs="4":
     # A function rather than an associative array, which the bash macOS ships lacks.
     catching() {
         case "$1" in
-            rdlt-connector) echo "rdlt-connector rdlt-connector-reference rdlt-engine rdlt-host rdlt-certify" ;;
-            rdlt-adopt) echo "rdlt-adopt rdlt-host" ;;
-            rdlt-connector-reference) echo "rdlt-connector-reference rdlt-engine" ;;
-            rdlt-wire) echo "rdlt-wire rdlt-host" ;;
-            rdlt-host) echo "rdlt-host rdlt-certify rdlt" ;;
-            rdlt-certify) echo "rdlt-certify rdlt-cli" ;;
-            rdlt) echo "rdlt rdlt-cli" ;;
-            rdlt-cli) echo "rdlt-cli" ;;
+            nurt-connector) echo "nurt-connector nurt-connector-reference nurt-engine nurt-host nurt-certify" ;;
+            nurt-adopt) echo "nurt-adopt nurt-host" ;;
+            nurt-connector-reference) echo "nurt-connector-reference nurt-engine" ;;
+            nurt-wire) echo "nurt-wire nurt-host" ;;
+            nurt-host) echo "nurt-host nurt-certify nurt" ;;
+            nurt-certify) echo "nurt-certify nurt-cli" ;;
+            nurt) echo "nurt nurt-cli" ;;
+            nurt-cli) echo "nurt-cli" ;;
             *) echo "$1" ;;
         esac
     }
     {{ mutant_test_limit }}
     failed=0
-    for crate in rdlt-engine rdlt-connector rdlt-adopt rdlt-connector-reference rdlt-wire rdlt-host rdlt-certify rdlt-python rdlt-sql rdlt rdlt-cli; do
+    for crate in nurt-engine nurt-connector nurt-adopt nurt-connector-reference nurt-wire nurt-host nurt-certify nurt-python nurt-sql nurt nurt-cli; do
         grep -q "^+++ b/crates/$crate/" target/mutants.diff || continue
         tests=()
         for package in $(catching "$crate"); do tests+=(--test-package "$package"); done
@@ -350,7 +350,7 @@ mutants-diff base="origin/main" jobs="4":
     done
     exit "$failed"
 
-# Compare the facade's public API with crates/rdlt/public-api.txt, from rustdoc's JSON of the
+# Compare the facade's public API with crates/nurt/public-api.txt, from rustdoc's JSON of the
 # pinned nightly; `just public-api --update` records it again
 public-api *args:
     rustup toolchain install {{ nightly }} --profile minimal
@@ -374,7 +374,7 @@ fuzz target seconds="60":
     if [[ "{{ target }}" == sql_plan ]]; then
         export ASAN_OPTIONS="malloc_context_size=0${ASAN_OPTIONS:+:$ASAN_OPTIONS}"
     fi
-    # Only the targets that plan or run SQL build rdlt-sql, and DataFusion with it.
+    # Only the targets that plan or run SQL build nurt-sql, and DataFusion with it.
     features=()
     if [[ "{{ target }}" == sql_plan || "{{ target }}" == transform_apply ]]; then
         features=(--features sql)
@@ -411,7 +411,7 @@ kani crate="" module="":
     done
 
 # The modules that hold Kani harnesses, those with a module only Kani compiles, one a line as
-# `<crate>:<module>`, such as `rdlt-engine:budget::admits` for `src/budget/admits.rs`, or as
+# `<crate>:<module>`, such as `nurt-engine:budget::admits` for `src/budget/admits.rs`, or as
 # `<crate>` alone for a crate whose root holds them, which stands for all of the crate's
 [private]
 proving:
@@ -636,7 +636,7 @@ bench $name $cores="" $filter="" $connectors="":
     changed=$(git status --porcelain --untracked-files=no)
     commit=$(git rev-parse --short=12 HEAD)${changed:+-changed}
     record="target/bench/$name-$commit.txt"
-    { cargo bench --package "$package" $features --bench "$name" --no-run && cargo bench --package rdlt-engine --features bench --bench allocations --no-run; } 2> target/bench/build.log || { cat target/bench/build.log >&2; exit 1; }
+    { cargo bench --package "$package" $features --bench "$name" --no-run && cargo bench --package nurt-engine --features bench --bench allocations --no-run; } 2> target/bench/build.log || { cat target/bench/build.log >&2; exit 1; }
     built() { sed -n "s|^ *Executable .* (\(.*/deps/$1-[0-9a-f]*\))\$|\1|p" target/bench/build.log | tail -1; }
     exe=$(built "$name")
     counter=$(built allocations)
@@ -646,7 +646,7 @@ bench $name $cores="" $filter="" $connectors="":
         connectors=$(expand "$(cat /sys/devices/system/cpu/online)" | grep -vxF -f <(printf '%s\n' "${cpus[@]}") | paste -sd, || true)
     fi
     mapfile -t apart < <([[ -z $connectors ]] || expand "$connectors")
-    [[ -z $connectors ]] || export RDLT_BENCH_CONNECTOR_CORES=$connectors
+    [[ -z $connectors ]] || export NURT_BENCH_CONNECTOR_CORES=$connectors
     {
         echo "bench $name${filter:+ matching $filter}, commit $(git rev-parse HEAD)${changed:+ with uncommitted changes}"
         echo "$(rustc -V), $(uname -sr)"

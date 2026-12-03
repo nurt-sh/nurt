@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import rdlt
+import nurt
 
 
-def said(error: rdlt.Error) -> str:
+def said(error: nurt.Error) -> str:
     """What `error` says and each of its causes, as one text."""
     report = error.report()
     return " ".join([report.message, *report.causes])

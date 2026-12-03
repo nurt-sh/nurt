@@ -22,14 +22,14 @@ from types import ModuleType
 
 import pytest
 
-import rdlt
+import nurt
 from tests.sandboxes import NO_SANDBOX, without_sandbox
 
 EXAMPLE = Path(__file__).resolve().parent
 PROGRAM = EXAMPLE / "main.py"
 PATIENCE = 60.0
 """Seconds a test waits for the program to say something, or to end."""
-CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors"
+CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors"
 """The connectors' directory each command names, where the README's install puts them; the test
 runs the program with its own."""
 
@@ -135,7 +135,7 @@ def test_a_run_stopped_from_code_prints_what_the_readme_shows(
     monkeypatch.setattr(sys, "argv", [str(PROGRAM), str(connectors), str(tmp_path), *arguments])
     try:
         runpy.run_path(str(PROGRAM), run_name="__main__")
-    except rdlt.ConfigError as error:
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))
@@ -152,14 +152,14 @@ def test_a_run_after_a_stop_reads_on_and_lands_every_event_once(
 ) -> None:
     loaded = program()
     try:
-        stopped: rdlt.Outcome = loaded.main(connectors, tmp_path, 3)
-    except rdlt.ConfigError as error:
+        stopped: nurt.Outcome = loaded.main(connectors, tmp_path, 3)
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))
-    assert stopped.report.status == rdlt.RunStatus.STOPPED
-    finished: rdlt.Outcome = loaded.main(connectors, tmp_path)
-    assert finished.report.status == rdlt.RunStatus.SUCCEEDED
+    assert stopped.report.status == nurt.RunStatus.STOPPED
+    finished: nurt.Outcome = loaded.main(connectors, tmp_path)
+    assert finished.report.status == nurt.RunStatus.SUCCEEDED
     assert held(tmp_path) == (1_000_000, 1_000_000)
     # Read to their end, the pages hold nothing more.
     assert loaded.main(connectors, tmp_path).report.rows == 0
@@ -170,7 +170,7 @@ def test_ctrl_c_stops_the_run_after_its_next_commit(connectors: Path, tmp_path: 
     # is spawned, by its code.
     try:
         program().pipeline(connectors, tmp_path)
-    except rdlt.ConfigError as error:
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))

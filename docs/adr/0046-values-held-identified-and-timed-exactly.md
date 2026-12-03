@@ -13,7 +13,7 @@ quietly, or fail whole streams on one row:
   when widened to Float64, and a history that hashes what the destination stored opens versions
   for values that did not change: JSON re-spelled, or a decimal whose scale grew.
 - A source column may take the identifier of a metadata column its table does not have yet, such
-  as `_rdlt_seq` while the stream appends; when the stream later merges or normalizes, the engine
+  as `_nurt_seq` while the stream appends; when the stream later merges or normalizes, the engine
   would name its own column the same, one column serving for two, and creating a generation would
   panic.
 - A date widened into a zoned timestamp column placed at its midnight in the column's zone, while
@@ -60,8 +60,8 @@ quietly, or fail whole streams on one row:
   name, folded and cleaned as the rules make it, is a metadata column's is refused,
   `column_name_reserved`, when it is named: at planning for a key, or at its first batch. A
   name map in state that names a source column as a metadata column is `state_invalid`, and a
-  table view checks its columns are distinct when it is built. A table rdlt wrote is loaded as a
-  source only once its `_rdlt_` columns are renamed or left out at the source.
+  table view checks its columns are distinct when it is built. A table nurt wrote is loaded as a
+  source only once its `_nurt_` columns are renamed or left out at the source.
 - **Temporal values are rendered and converted exactly over every type's whole range.** The
   engine renders every date, time of day, duration and timestamp, as Arrow renders those chrono
   holds: a zoned instant at its zone's offset where chrono holds it and its time there at an
@@ -73,7 +73,7 @@ quietly, or fail whole streams on one row:
   Date32 cannot hold is refused. A change time becomes microseconds by a checked conversion of
   the engine's own: a date's midnight, and an instant between two microseconds the earlier. A
   decimal beyond its declared precision is no value of its type and is refused.
-- **Every temporal widening goes through one conversion, `rdlt_connector::instants`.** It says
+- **Every temporal widening goes through one conversion, `nurt_connector::instants`.** It says
   what each temporal value denotes, and widens keeping each value the instant, time of day or
   duration it was: a date is its midnight in UTC in a timestamp column of any zone, as a change
   time is, and a timestamp's count from the epoch never moves under a zone, a zoned instant

@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use anyhow::Context as _;
 
 /// Compares the facade's public API, from rustdoc's JSON of `toolchain`, with
-/// `crates/rdlt/public-api.txt`, or writes it there where `update`; blanket impls are left out.
+/// `crates/nurt/public-api.txt`, or writes it there where `update`; blanket impls are left out.
 #[expect(
     clippy::print_stdout,
     reason = "the difference is the command's output"
@@ -20,21 +20,21 @@ use anyhow::Context as _;
 pub(crate) fn run(root: &Path, toolchain: &str, update: bool) -> anyhow::Result<ExitCode> {
     let json = rustdoc_json::Builder::default()
         .toolchain(toolchain)
-        .manifest_path(root.join("crates/rdlt/Cargo.toml"))
+        .manifest_path(root.join("crates/nurt/Cargo.toml"))
         .all_features(true)
         .build()
-        .context("building rdlt's rustdoc JSON")?;
+        .context("building nurt's rustdoc JSON")?;
     // Blanket impls are the dependencies' API, and change with them, not with the facade's.
     let api = public_api::Builder::from_rustdoc_json(json)
         .omit_blanket_impls(true)
         .build()
-        .context("reading rdlt's public API")?;
+        .context("reading nurt's public API")?;
     let mut listed = String::new();
     for item in api.items() {
         // Writing to a `String` cannot fail.
         writeln!(listed, "{item}").ok();
     }
-    let snapshot = root.join("crates/rdlt/public-api.txt");
+    let snapshot = root.join("crates/nurt/public-api.txt");
     if update {
         std::fs::write(&snapshot, listed).context("writing the snapshot")?;
         return Ok(ExitCode::SUCCESS);
@@ -46,7 +46,7 @@ pub(crate) fn run(root: &Path, toolchain: &str, update: bool) -> anyhow::Result<
     for change in changed(&committed, &listed) {
         println!("{change}");
     }
-    println!("rdlt's public API changed: review it, then run `just public-api --update`");
+    println!("nurt's public API changed: review it, then run `just public-api --update`");
     Ok(ExitCode::FAILURE)
 }
 

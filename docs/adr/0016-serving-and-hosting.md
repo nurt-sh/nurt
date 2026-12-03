@@ -6,9 +6,9 @@ Status: accepted, 2026-09-26.
 
 Both ends speak the wire protocol (ADR 0015):
 
-- A connector serves it, from `rdlt-connector`'s `serve` feature.
+- A connector serves it, from `nurt-connector`'s `serve` feature.
 - The engine drives a served connector through `RemoteSource` and `RemoteDestination` in
-  `rdlt-host`.
+  `nurt-host`.
 
 Placement decides where a connector runs (ADR 0017, ADR 0018). The tests of serving and hosting
 serve connectors over in-process socket pairs, which is what a spawned connector's pre-connected
@@ -53,7 +53,7 @@ socket is.
   - A receiver grants each call a window of credit: its floor at first, then two of the largest
     frames it has taken, never more than its own data wire bound. Each frame it takes, a flush
     included, comes back as credit with any growth of the window, a flush's before its stats; the
-    window never shrinks (`rdlt_wire::flow::Granting`). A served write's floor is `CREDIT_FLOOR`,
+    window never shrinks (`nurt_wire::flow::Granting`). A served write's floor is `CREDIT_FLOOR`,
     a frame at the least frame limit a peer may set (4 MiB); a host's read takes its floor from
     `Options::read_floor`, `CREDIT_FLOOR` by default. `Options::read_window` may hold a read's
     window at its floor instead (`ReadWindow::Fixed`): each frame comes back as it was and no
@@ -121,9 +121,9 @@ socket is.
 - **A read ends with `Done` when the source's read returns**, and with its error's status when
   it fails, as the in-process adapter returns. A read the engine stopped ends however the
   source's read returned.
-- **`rdlt-wire` generates the service with tonic-prost-build, all but its data plane**: the
+- **`nurt-wire` generates the service with tonic-prost-build, all but its data plane**: the
   client and server stubs; `serve` adds tonic's server support. The data plane, `Write`, `Read` and
-  `ReadPublished`, is hand-written in `rdlt_wire::plane`, byte-identical to what gRPC and prost
+  `ReadPublished`, is hand-written in `nurt_wire::plane`, byte-identical to what gRPC and prost
   put on the wire, so any gRPC implementation can still serve a connector: each end decodes a
   data-plane message from the bytes its bounded body passes on, so a batch's body and a push's
   JSON are never copied by the transport's decoder, and sends either as a chunk of its own after
@@ -134,17 +134,17 @@ socket is.
   error or a cancelled request, so the host classes a failure by the same code. It re-exports
   tonic and prost, and states the protocol's version as `PROTOCOL_MAJOR` (8), which both ends
   must match.
-- **The gates follow the code.** The served end is tested from `rdlt-host`, where a client
-  exists, so `rdlt-host`'s tests run against `rdlt-wire`'s mutants (ADR 0003), and coverage runs
-  `rdlt-host`'s tests with the engine's, connector's and wire's.
+- **The gates follow the code.** The served end is tested from `nurt-host`, where a client
+  exists, so `nurt-host`'s tests run against `nurt-wire`'s mutants (ADR 0003), and coverage runs
+  `nurt-host`'s tests with the engine's, connector's and wire's.
 
 ## Consequences
 
 - Any gRPC implementation can serve a connector: the protocol's behaviour is in its messages,
   its statuses and this record.
-- `serve::<C>()`, a connector binary's whole `main`, takes its socket with `--rdlt-fd` or listens
+- `serve::<C>()`, a connector binary's whole `main`, takes its socket with `--nurt-fd` or listens
   with `--listen` (ADR 0017, ADR 0018). Adopting a pre-connected socket from a file descriptor is
-  the audited `unsafe` of `rdlt-adopt` (ADR 0048).
-- Certifying a connector over a real socket needs a client, and a client needs `rdlt-host`, which
-  the connector crate cannot depend on, so `rdlt-certify` does it (ADR 0020);
-  `rdlt_connector::testing` certifies in process.
+  the audited `unsafe` of `nurt-adopt` (ADR 0048).
+- Certifying a connector over a real socket needs a client, and a client needs `nurt-host`, which
+  the connector crate cannot depend on, so `nurt-certify` does it (ADR 0020);
+  `nurt_connector::testing` certifies in process.

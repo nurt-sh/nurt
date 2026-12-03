@@ -13,17 +13,17 @@ process or each in a process of its own.
   5 120 of 1 000 (86 kB each), a checkpoint after each, so each batch is one frame.
 - **Connectors.** The replay source and the IPC sink of the `bench` feature, in process or served
   from the bench's own process:
-  - `socket`: over a `UnixStream` pair, as `rdlt-host`'s integration tests serve connectors (the
+  - `socket`: over a `UnixStream` pair, as `nurt-host`'s integration tests serve connectors (the
     bench takes their `served.rs`);
   - `tls`: over mutual TLS on loopback, through a listener with certificates from
-    `rdlt_testkit::tls`, reached through `Remote`.
+    `nurt_testkit::tls`, reached through `Remote`.
 
   Served there, the host, both connectors, HTTP/2 and rustls share the engine's two runtime
   workers: these cases measure the wire path's CPU, not what a host moves when its connectors
   run elsewhere.
 - **Processes.** The `served/process/...` cases run each served connector in a process of its
   own, as in production. The bench's own binary serves the replay source and the IPC sink when
-  started as a connector (`--rdlt-fd` or `--listen`), through `Served::serve`, a connector
+  started as a connector (`--nurt-fd` or `--listen`), through `Served::serve`, a connector
   binary's `main`; a source process makes the replay's batches, the same as the bench's, when
   the host first connects to it, before the run.
   - `process/socket`: the host spawns each served connector through `Local`, as it places a
@@ -64,7 +64,7 @@ process or each in a process of its own.
   in user mode.
 - **Partitions.** Most cases read the batches from one partition. Eleven process cases read the
   same batches from several partitions, each an even share in order
-  (`rdlt_engine::bench::split_replay_config`): both connectors served over the socket, as
+  (`nurt_engine::bench::split_replay_config`): both connectors served over the socket, as
   production runs them, in large frames from 4, 8 and 16 partitions, in small frames from 4 and
   16, and in frames of 1 000 rows from 4 and 16, as the passthrough matrix's cells are read,
   besides one case of those frames from one partition; and over mutual TLS the destination and
@@ -695,7 +695,7 @@ One profile of each case, on the `just profiling served` build, `$bin`, with the
 and the destination on 4–11, 15 seconds of the case's runs:
 
 ```
-RDLT_BENCH_CONNECTOR_CORES=4-11 perf record -e task-clock -c 1000000 --call-graph fp -- \
+NURT_BENCH_CONNECTOR_CORES=4-11 perf record -e task-clock -c 1000000 --call-graph fp -- \
   taskset -c 0-3 "$bin" --bench '^served/process/tls/destination/64x80000$' --profile-time 15
 ```
 
@@ -826,7 +826,7 @@ figures stay in the medians and ranges above.
 One profile on the `just profiling served` build, `$bin`, 15 seconds, the connectors apart:
 
 ```
-RDLT_BENCH_CONNECTOR_CORES=4-11 perf record -e task-clock -c 1000000 --call-graph fp -- \
+NURT_BENCH_CONNECTOR_CORES=4-11 perf record -e task-clock -c 1000000 --call-graph fp -- \
   taskset -c 0-3 "$bin" --bench '^served/process/socket/both/64x80000$' --profile-time 15
 ```
 
@@ -887,7 +887,7 @@ perf record -e task-clock -c 1000000 --call-graph fp -- \
   taskset -c 4-11 "$bin" --bench '^served/socket/destination/64x80000$' --profile-time 15
 ```
 
-and, apart, `RDLT_BENCH_CONNECTOR_CORES=4-11 taskset -c 0-3` over the process case. A sample is one
+and, apart, `NURT_BENCH_CONNECTOR_CORES=4-11 taskset -c 0-3` over the process case. A sample is one
 millisecond of a thread's user-mode CPU, so a share of samples is a share of CPU time, which
 stands in for the rule's cycles only as far as the cores' clocks held steady; the verdict rests on
 the cores condition, which fails either way. The one-minute load averages around the profiles were
@@ -1254,7 +1254,7 @@ followed cell reads a partition more than its streams, within the default 256 Mi
 runs at the engine's defaults.
 
 A served source reads each partition over a call of its one connection, and a followed read holds
-its call for the run. A connection carries at most 200 calls (`rdlt_wire::limits::MAX_CALLS`), the
+its call for the run. A connection carries at most 200 calls (`nurt_wire::limits::MAX_CALLS`), the
 heartbeat among them; the engine keeps one of the rest for its other call into the source and a
 slot for every other read, so a run follows at most 197 unbounded partitions of a served source and
 refuses plans naming one more: with `source_calls_exceeded` where its partitions are more than 198,

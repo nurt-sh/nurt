@@ -9,7 +9,7 @@ reserves for it.
 ## Method
 
 - **Cases.** One batch of 65 536 rows each, prepared on the calling thread by a plan made once,
-  as a partition reuses its plan (`rdlt_engine::bench::Lowering`, built from the cases the heap
+  as a partition reuses its plan (`nurt_engine::bench::Lowering`, built from the cases the heap
   tests share):
   - `append_native`: the ten mixed columns of the passthrough bench, each stored as it arrives.
   - `append_text`: the same and a UUID column, into a destination storing every column as text.
@@ -133,7 +133,7 @@ bytes (`META_BYTES`), which holds them.
   }
   ```
 
-- **Build and run.** `cargo test --release` of rdlt-engine's library tests, the binary run on
+- **Build and run.** `cargo test --release` of nurt-engine's library tests, the binary run on
   performance core 2 (`taskset -c 2`), three rounds, the first started at a one-minute load
   average of 0.84.
 

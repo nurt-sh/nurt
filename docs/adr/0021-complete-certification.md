@@ -21,15 +21,15 @@ in process:
 
 - **A destination reads back what it published, for certification only.**
   - A connector opts in, type-checked: it implements `ReadBack`, and is served through
-    `readable_destination_factory`. Both exist only with `rdlt-connector`'s `certify` feature,
+    `readable_destination_factory`. Both exist only with `nurt-connector`'s `certify` feature,
     and a binary serves the read-back only where its `main` names that factory (ADR 0044).
   - The host offers the handshake's `published` feature; a destination served reading back accepts
     it, and then serves `ReadPublished`, which sends a table's published rows as a read's frames, a
     batch at a time as its host takes them. Without the feature accepted, the call is refused as
     unsupported.
   - The engine never calls it: the reader is kept beside the served destination, not on the
-    engine-facing `Destination`, and only `rdlt-certify`'s raw client calls it.
-  - `rdlt-certify` reads back through its `ReadBackProbe` when the destination accepts the
+    engine-facing `Destination`, and only `nurt-certify`'s raw client calls it.
+  - `nurt-certify` reads back through its `ReadBackProbe` when the destination accepts the
     feature; otherwise the clauses that read published data are unobserved (ADR 0050). A
     read-back that fails, takes longer than 30 s, or sends more than 64 MiB of frames or
     100,000 rows of a table fails what needs it, and so does one whose rows expand past what a

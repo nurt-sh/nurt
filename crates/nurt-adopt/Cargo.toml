@@ -1,0 +1,15 @@
+[package]
+name = "nurt-adopt"
+description = "Adopting the socket a host passed a spawned connector: nurt's audited unsafe code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc.workspace = true
+nix = { workspace = true, features = ["fs"] }
+
+[lints]
+workspace = true

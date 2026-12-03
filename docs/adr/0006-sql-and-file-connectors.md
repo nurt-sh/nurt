@@ -18,7 +18,7 @@ landed key must hold across a database's transactions and a file system's operat
   schema changes, staging, publishing and generation swaps. The destination runs them in its own
   transactions. The SQLite dialect ships with `sqlgen`, so its tests run every statement against
   SQLite through a development dependency on `rusqlite`; Postgres brings its own dialect in
-  `rdlt-connectors`.
+  `nurt-connectors`.
 - **Staged rows carry who staged them.** Every table has a staging table beside it whose rows
   record the pipeline, epoch, segment and generation. A commit publishes only its own epoch's
   rows, so a fenced table writer's late rows are never published, and `discard_staged` removes only
@@ -69,13 +69,13 @@ landed key must hold across a database's transactions and a file system's operat
   text in a number's column; a read gives a value of another class than its column's as an internal
   error, never as a null. Identifiers fold to lower case, since SQLite compares them without case.
   `IdentifierRules` has `reserved_table_prefixes`, and the engine prefixes a table identifier with
-  `_` until it starts with none of them: SQLite reserves `_rdlt_`, which every `sqlgen` table starts
+  `_` until it starts with none of them: SQLite reserves `_nurt_`, which every `sqlgen` table starts
   with, and `sqlite_`, which SQLite keeps for itself, and reserves the staging columns' names as
   words. Calls run on the blocking pool, each in an immediate transaction.
 - **Manifests are created exclusively.** The files destination publishes a commit by creating
   the pipeline's next manifest version with a hard link, which fails if another session created
   it first: the conditional put on a local filesystem. Opening creates a version with the next
-  epoch. Each pipeline's directory is `_rdlt/pipelines/<id>-<hash>`, so ids that differ only in
+  epoch. Each pipeline's directory is `_nurt/pipelines/<id>-<hash>`, so ids that differ only in
   case never share one, and a manifest names its files by their paths beneath it. Directories
   are created 0700 and files 0600, the destination's user's alone (ADR 0047). A segment's files
   are staged at `staging/<epoch>/<segment>/<table>/<generation>/<part>.<ext>` beneath the

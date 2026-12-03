@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from rdlt.connector import (
+from nurt.connector import (
     Checkpointing,
     Config,
     Cursor,

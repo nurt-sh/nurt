@@ -1,5 +1,5 @@
 //! The form of each message of the protocol: its size in memory, and the kind of each of its
-//! fields, from which `rdlt-wire` bounds what a message decodes to before decoding it.
+//! fields, from which `nurt-wire` bounds what a message decodes to before decoding it.
 
 use std::fmt::Write as _;
 
@@ -29,7 +29,7 @@ impl std::fmt::Display for Unformed {
 impl std::error::Error for Unformed {}
 
 /// The package every message is in.
-const PACKAGE: &str = ".rdlt.connector.v1.";
+const PACKAGE: &str = ".nurt.connector.v1.";
 
 /// The Rust code of the forms of the messages `descriptors` describes, and of what each method
 /// of the service takes and answers.

@@ -167,12 +167,12 @@ determinism under simulation whatever the configuration says.
   - A mask reaches nested fields through structs, their siblings shared. A document names a
     mask's column as everywhere else, by its top-level name as written, a dot in it included, and a
     field within structs by its path, a list of names: `columns: [email, [address, street]]`. A key
-    is a `rdlt_connector::Secret` and never appears in errors, events or reports.
+    is a `nurt_connector::Secret` and never appears in errors, events or reports.
   - A column a batch lacks is passed by. There is no expression language: SQL is the
     expression language.
   - The plan bounds what ops hold: at most `TRANSFORMS_PER_STREAM` transforms, `NAMED_COLUMNS`
     columns an op names or a stream includes, and `LITERAL_BYTES` a constant or a redaction.
-- **SQL.** `rdlt-sql` makes a transform of one query of the table `input`.
+- **SQL.** `nurt-sql` makes a transform of one query of the table `input`.
   - The query is a projection over an optional filter, a table alias allowed. A join,
     aggregate, sort, window, limit, distinct, subquery, union or `unnest` is refused when it is
     parsed, `transform_invalid`, naming what it is.
@@ -225,7 +225,7 @@ determinism under simulation whatever the configuration says.
     former compiled under 1 MiB, operators from a list, casts only to the listed scalar types,
     and output columns within the engine's limit. The listed types are booleans, integers signed
     and unsigned, floats, decimals, text, dates, times and timestamps, under their names and the
-    other names rdlt-sql lists for them (`CHARACTER VARYING`, `DEC`, `DATETIME`, `INT64` and the
+    other names nurt-sql lists for them (`CHARACTER VARYING`, `DEC`, `DATETIME`, `INT64` and the
     like), which a query is planned with as DataFusion names it. `INT8` is Postgres's name, 64
     bits, as DataFusion reads it, while `UINT8`, `INT16`, `INT32` and `INT64` count their bits.
     `INTERVAL`, binary, `MEDIUMINT`, `BIGNUMERIC`, a timestamp or a `DATETIME` at a precision
@@ -244,7 +244,7 @@ determinism under simulation whatever the configuration says.
     that part, and keeps nothing it found: a `CASE` lying in a condition is read again for each
     operator above it there, so the planner's work multiplies with each condition a `CASE` lies
     within. Eighteen `CASE`s, each the condition of the next, are 18 deep and take nine seconds
-    to plan as the fuzzer builds rdlt-sql, twice as long a level. `coalesce` is planned as a
+    to plan as the fuzzer builds nurt-sql, twice as long a level. `coalesce` is planned as a
     `CASE` testing each argument but its last and giving it as its result, so a nest of
     `coalesce`s in first arguments doubles its tree a level too. So a `CASE`, a call of
     `coalesce` among them, lies within one condition at most, a `WHEN` or an argument of
@@ -253,24 +253,24 @@ determinism under simulation whatever the configuration says.
     is refused with a `CASE` or a `coalesce` for its `a`. Within one condition the planner's
     work stays polynomial in how deep the conditions are, about the cube of their depth at
     worst: a `CASE` in a `WHEN`, each condition 30 `abs` deep, takes twelve seconds to plan as
-    the fuzzer builds rdlt-sql, against three for one `CASE` whose condition is 62 deep. So a
+    the fuzzer builds nurt-sql, against three for one `CASE` whose condition is 62 deep. So a
     condition nests at most 8 deep, each of its expressions within as many as lie above it in
     its outermost condition, a `CASE` in it counting its own conditions there, measured and
     refused alike: the slowest condition found then plans in 54 milliseconds as the fuzzer
-    builds rdlt-sql, and `CASE WHEN lower(btrim(t)) = 'x' AND coalesce(n, 0) > 3`, 4 deep, in
+    builds nurt-sql, and `CASE WHEN lower(btrim(t)) = 'x' AND coalesce(n, 0) > 3`, 4 deep, in
     11. At 6, `((a + b) * (c - d)) / e > 0.5 AND f IS NULL`, 7 deep with a parenthesis a
     level, would be refused. DataFusion works out a call's type and whether it can be null
     again for each call around it, so a nest of calls costs about the square of its depth: 63
-    nested `abs` take a second to plan as the fuzzer builds rdlt-sql, and a nest wrapped around
+    nested `abs` take a second to plan as the fuzzer builds nurt-sql, and a nest wrapped around
     a `CASE` pays the `CASE`'s conditions again for each call. So calls nest at most 28 deep,
     a function's, `coalesce`'s, a `CASE` and a `SUBSTRING` a level each, measured and refused
     alike, while operators keep the 64: 1 KiB of the slowest admitted queries found then plans
-    within a second as the fuzzer builds rdlt-sql, the slowest 20 `round`s around a `CASE`
+    within a second as the fuzzer builds nurt-sql, the slowest 20 `round`s around a `CASE`
     whose condition is 8 deep, and `round(coalesce(nullif(n, 0), length(btrim(lower(t)))) /
     3.0, 2)` still plans. The
     nightly fuzzing holds parsing to any text up to 64 KiB within two seconds, and plans only
     texts of at most 1 KiB, where the slowest admitted queries found plan within a second
-    as the fuzzer builds rdlt-sql: there a timeout is planning that grows faster than the
+    as the fuzzer builds nurt-sql: there a timeout is planning that grows faster than the
     limits allow, as the nest of `CASE`s each the condition of the next did, past two seconds
     at about 570 bytes.
   - A query's text is parsed, measured and checked, and what is refused dropped, on a stack of
@@ -332,7 +332,7 @@ determinism under simulation whatever the configuration says.
     larger buffer, before the projection runs on it, and one the filter reads before the filter
     does; the bound counts each column's copy once, as no two of them are held at once.
   - Text is computed only from flat columns, which a stream's stage decodes encoded ones into
-    before a query sees them. Handed an encoded column directly, outside the stage, rdlt-sql
+    before a query sees them. Handed an encoded column directly, outside the stage, nurt-sql
     refuses an expression computing from it when it is planned.
   - Its lineage gives each output column the columns it references, and its filter reads its
     predicate's columns, so a filter passes an update that sent every column it reads.
@@ -359,7 +359,7 @@ determinism under simulation whatever the configuration says.
   it on and tests it for null but computes nothing else from it.
 - Planning a query the limits admit is polynomial in its expressions' depth and in the
   columns it outputs, and nothing but the limits bounds it. 64 KiB of 64-term chains takes 58
-  seconds to plan as the fuzzer builds rdlt-sql, and 1.4 seconds optimised as the simulation
+  seconds to plan as the fuzzer builds nurt-sql, and 1.4 seconds optimised as the simulation
   profile builds it; the slowest 64 KiB found, of 20 `round`s each around a `CASE` whose
   condition is 8 deep, takes 2.1 seconds optimised.
 - A query nesting conditions deeper writes them flat: the conditions of a `CASE` lying in a

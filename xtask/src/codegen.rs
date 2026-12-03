@@ -1,8 +1,8 @@
 //! `cargo xtask codegen`: generates the wire protocol's Rust code, its messages and its service's
 //! client and server, from its `.proto` files; the data plane's calls are left out of the service,
-//! as `rdlt_wire::plane` serves and calls them by hand, and their messages are not.
+//! as `nurt_wire::plane` serves and calls them by hand, and their messages are not.
 //!
-//! The generated code is committed, so building rdlt-wire needs neither `protoc` nor a build
+//! The generated code is committed, so building nurt-wire needs neither `protoc` nor a build
 //! script; `--check` fails when the committed code is stale.
 
 mod forms;
@@ -16,13 +16,13 @@ use std::process::{Command, ExitCode};
 use anyhow::Context as _;
 
 /// The directory holding the protocol's `.proto` files, relative to the repository root.
-const PROTO_DIR: &str = "crates/rdlt-wire/proto";
+const PROTO_DIR: &str = "crates/nurt-wire/proto";
 
 /// The generated file of messages and the service, relative to the repository root.
-pub(crate) const GENERATED: &str = "crates/rdlt-wire/src/generated/rdlt.connector.v1.rs";
+pub(crate) const GENERATED: &str = "crates/nurt-wire/src/generated/nurt.connector.v1.rs";
 
 /// The generated file of the messages' forms, relative to the repository root.
-pub(crate) const FORMS: &str = "crates/rdlt-wire/src/generated/forms.rs";
+pub(crate) const FORMS: &str = "crates/nurt-wire/src/generated/forms.rs";
 
 /// The calls the data plane serves and calls by hand, left out of the generated service.
 const DATA_PLANE: [&str; 3] = ["Read", "ReadPublished", "Write"];
@@ -78,7 +78,7 @@ pub(crate) fn generate(root: &Path) -> Result<(String, String), anyhow::Error> {
         .out_dir(out.path())
         .compile_fds(descriptors)
         .context("generating the protocol's code")?;
-    let file = out.path().join("rdlt.connector.v1.rs");
+    let file = out.path().join("nurt.connector.v1.rs");
     let status = Command::new("rustfmt")
         .arg("--edition=2024")
         .arg("--config-path")

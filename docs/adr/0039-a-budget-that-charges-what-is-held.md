@@ -174,7 +174,7 @@ budget before it is held, or bounded by a limit with a typed refusal.
   dictionary limit below `MIN_DICTIONARY_BYTES`, none included, or a cursor limit below
   `MIN_CURSOR_BYTES`, is refused at either end with `limit_below_minimum`, as any limit below its
   least is; a handshake that sets no limits at all keeps the protocol's defaults.
-- **One cost model** (`rdlt_connector::cost`). A batch has two measures.
+- **One cost model** (`nurt_connector::cost`). A batch has two measures.
   - **Held**: the bytes of every allocation the batch reaches, validity, data, child and
     dictionary buffers alike, each counted once however many arrays or slices share it. A slice
     costs the buffer it was cut from; a frame's batch costs the allocation the decoder made for
@@ -191,7 +191,7 @@ budget before it is held, or bounded by a limit with a typed refusal.
     - A fixed-width value is its width, nulls included.
   - Every Arrow type has a cost: the match over types has no default.
   - A batch holds its schema too, counted once for the batches that share it
-    (`rdlt_wire::schema_held_bytes`): the schema's `Arc`, each list of fields and each field's
+    (`nurt_wire::schema_held_bytes`): the schema's `Arc`, each list of fields and each field's
     place in it, a union's member beside its id, and each field's `Arc` with its name, its
     metadata and what its type boxes, a dictionary's two types and a time zone. Text counts by its
     capacity, and a map of metadata by the entries it has room for, its table at most 28 bytes
@@ -399,14 +399,14 @@ budget before it is held, or bounded by a limit with a typed refusal.
     naming the same items and null spans, and the heap measuring takes.
 - **One measure a question.** The wire crate weighs what a frame holds (ADR 0038); what a batch
   expands to and what it keeps alive are measured here, and nowhere twice.
-  - *What would a frame holding these rows hold?* `rdlt_wire::Weigher`: values, view bytes and
+  - *What would a frame holding these rows hold?* `nurt_wire::Weigher`: values, view bytes and
     bytes, a dictionary's values apart. The emitter's admission and the bytes a write reports
     use it.
   - *What does holding this keep alive?* `cost::Allocations`: each allocation once. For a batch
     decoded from a frame it equals the decoder's `Shape::held_bytes`, the allocation the frame
     arrived in, and the allocations of the dictionaries its keys name, which a test holds it to;
     the decoder's count of those dictionaries is at least that. A batch's schema is counted by
-    `rdlt_wire::schema_held_bytes`, by which the decoder counts the schema it keeps too.
+    `nurt_wire::schema_held_bytes`, by which the decoder counts the schema it keeps too.
   - *What do these rows become?* `Rendering::expanded` and `Rendering::measure` before their
     table is known, and `Rendering::lowering` once it is, whose `Measure::piece` says where a
     piece of that size ends. A cut of this kind bounds what the engine lowers at once; the
@@ -597,7 +597,7 @@ admitted, and what a remote connector's calls hold in transport.
   further. Played processes share it without a measure of their own: no sweep has taken their tail
   either. In process the allowance is the next whole mebibyte above a mebibyte more than the most
   seeds 0 to 99 999 hold. A failing seed
-  names its phase; replayed with `RDLT_SIM_TRACE` set, it names the change of the charge after which
+  names its phase; replayed with `NURT_SIM_TRACE` set, it names the change of the charge after which
   its thread held too much, and the code that made it. The world is one of fat values: a wide object
   of JSON on every eighth record of a stream pushing JSON, a sixteenth of the least push, and spaces
   beside some pushes up to their limit; on every fourth record the least budget refuses the batches.
@@ -614,9 +614,9 @@ admitted, and what a remote connector's calls hold in transport.
   value rendered; the documents the exact parse and a part's read once built, ten to twelve times
   a record, up to 2.9 MB more over seeds 0 to 19 999 with them back; and a body that copies its
   message before taking room, one transport frame. The shredder's heap tests hold the first two,
-  and the third is held by `rdlt-wire`'s
+  and the third is held by `nurt-wire`'s
   `a_message_behind_one_passed_on_from_its_chunk_takes_room_before_it_is_copied`.
-  `alloc_tracker` is kept out of `rdlt-adopt`, which holds the two audited files ADR 0048 keeps,
+  `alloc_tracker` is kept out of `nurt-adopt`, which holds the two audited files ADR 0048 keeps,
   and its `unsafe` is a dependency's, which ADR 0048's checks do not see, as `peak_alloc`'s is.
 
 ## Consequences

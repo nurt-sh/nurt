@@ -10,36 +10,36 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [profile.ci.junit]
 path = "junit.xml"
 
-# Simulation suites scale with RDLT_SIM_SEEDS; report them as slow, never terminate them.
+# Simulation suites scale with NURT_SIM_SEEDS; report them as slow, never terminate them.
 [[profile.default.overrides]]
-filter = "package(rdlt-sim)"
+filter = "package(nurt-sim)"
 slow-timeout = { period = "60s" }
 
 # The simulation tests that run seeds side by side take every core: nothing runs beside them.
 [[profile.default.overrides]]
-filter = "package(rdlt-sim) & binary(it) & (test(through_faults) | test(=exactly_once::seeds_that_once_found_a_defect_pass) | test(=exactly_once::seeds_whose_source_churns_replan_changed_sets_and_pass) | test(/^determinism::(every_seed_replays_alike|a_seed_over_a_faulty_network|a_seed_placed_in_played)/) | test(=hostile::a_hostile_host_meets_typed_refusals_and_no_secret_leaves_the_engine_or_its_host) | test(=framing::connectors_that_break_the_protocol_are_refused_or_lost_in_time) | test(many_threads))"
+filter = "package(nurt-sim) & binary(it) & (test(through_faults) | test(=exactly_once::seeds_that_once_found_a_defect_pass) | test(=exactly_once::seeds_whose_source_churns_replan_changed_sets_and_pass) | test(/^determinism::(every_seed_replays_alike|a_seed_over_a_faulty_network|a_seed_placed_in_played)/) | test(=hostile::a_hostile_host_meets_typed_refusals_and_no_secret_leaves_the_engine_or_its_host) | test(=framing::connectors_that_break_the_protocol_are_refused_or_lost_in_time) | test(many_threads))"
 threads-required = "num-test-threads"
 
 # Comparing records of optional fields with dense ones loads 384,000 rows four times: about 30 s
 # here, near two minutes under coverage's instrumentation.
 [[profile.default.overrides]]
-filter = "package(rdlt-engine) & binary(it) & test(=shredding::records_of_optional_fields_load_about_as_fast_as_records_of_all_of_them)"
+filter = "package(nurt-engine) & binary(it) & test(=shredding::records_of_optional_fields_load_about_as_fast_as_records_of_all_of_them)"
 slow-timeout = { period = "60s", terminate-after = 4 }
 
 # The failpoint sweep and the kill matrix run a pipeline in processes of their own, a hundred
 # times and more a test: two minutes each here, several on a shared runner.
 [[profile.default.overrides]]
-filter = "package(rdlt-engine) & binary(crashes)"
+filter = "package(nurt-engine) & binary(crashes)"
 slow-timeout = { period = "60s", terminate-after = 5 }
 
 [[profile.ci.overrides]]
-filter = "package(rdlt-engine) & binary(crashes)"
+filter = "package(nurt-engine) & binary(crashes)"
 slow-timeout = { period = "120s", terminate-after = 8 }
 
-# The soak starts a thousand connectors and loads for as long as `RDLT_SOAK_SECONDS` says: it runs
+# The soak starts a thousand connectors and loads for as long as `NURT_SOAK_SECONDS` says: it runs
 # alone, and is reported as slow, never terminated.
 [[profile.default.overrides]]
-filter = "package(rdlt-host) & binary(it) & test(/^soak::/)"
+filter = "package(nurt-host) & binary(it) & test(/^soak::/)"
 threads-required = "num-test-threads"
 slow-timeout = { period = "60s" }
 
@@ -58,7 +58,7 @@ leak-timeout = "500ms"
 fail-fast = { max-fail = 1, terminate = "immediate" }
 # The failpoint sweep and the kill matrix take minutes, and catch nothing the unit and integration
 # tests do not first: they run in the test job, never against each mutant.
-default-filter = "not (package(rdlt-engine) & binary(crashes))"
+default-filter = "not (package(nurt-engine) & binary(crashes))"
 
 # The placement matrix runs on the real clock, and a scenario sleeps for seconds.
 [[profile.mutants.overrides]]
@@ -68,140 +68,140 @@ slow-timeout = { period = "30s", terminate-after = 2 }
 # The host's tests that no connector inherits a descriptor another thread opens spawn hundreds of
 # connectors each.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-host) & binary(it) & test(/^descriptors::no_/)"
+filter = "package(nurt-host) & binary(it) & test(/^descriptors::no_/)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # A read frame at the default bound for data is decoded to its end before it is refused.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-host) & binary(it) & test(=decoded::a_read_frame_counted_beyond_its_bound_is_refused_within_it)"
+filter = "package(nurt-host) & binary(it) & test(=decoded::a_read_frame_counted_beyond_its_bound_is_refused_within_it)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # Loading sparse JSON as fast as dense runs four loads of sixteen partitions, each pushing a few
 # megabytes, to time them against each other on the paused clock.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-engine) & binary(it) & test(=shredding::records_of_optional_fields_load_about_as_fast_as_records_of_all_of_them)"
+filter = "package(nurt-engine) & binary(it) & test(=shredding::records_of_optional_fields_load_about_as_fast_as_records_of_all_of_them)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # Loading sparse JSON under any budget runs thirty-two loads of up to thirty-two partitions, each
 # pushing 600 records of a key each: some fifteen seconds alone, more on a shared runner.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-engine) & binary(it) & test(=shredding::sparse_json_of_any_number_of_partitions_loads_under_any_budget)"
+filter = "package(nurt-engine) & binary(it) & test(=shredding::sparse_json_of_any_number_of_partitions_loads_under_any_budget)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # The certifier's command-line and spawned tests run the binary against real connectors and kill
 # processes, more slowly beside other tests.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-certify) & binary(it) & test(/^(spawned|killed)::/)"
+filter = "package(nurt-certify) & binary(it) & test(/^(spawned|killed)::/)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # The command line's certification and signal tests run the binary against real connectors and
 # kill processes, and its secret scan runs it dozens of times, more slowly beside other tests.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-cli) & binary(it) & test(/^(certify|signals|secrets)::/)"
+filter = "package(nurt-cli) & binary(it) & test(/^(certify|signals|secrets)::/)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # A connector install that makes a real environment runs venv and pip, seconds each, and more
 # beside other tests.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-cli) & (test(/^connector::install::(requirements::)?tests::/) | (binary(it) & test(/^install::/)))"
+filter = "package(nurt-cli) & (test(/^connector::install::(requirements::)?tests::/) | (binary(it) & test(/^install::/)))"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # The SQLite differential tests run hundreds of cases, each syncing a database to disk: on a shared
 # runner beside the rest of the suite one took over a minute unmutated, failing a shard's baseline.
 # They wait long enough that only a hang times out; cargo-mutants' own timeout scales with it.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-connector-reference) & test(/as_the_reference_does$/)"
+filter = "package(nurt-connector-reference) & test(/as_the_reference_does$/)"
 slow-timeout = { period = "60s", terminate-after = 3 }
 
 # The reference connectors' tests sync files and SQLite to disk, and four mutants tested at once
 # contend for the disk: a test that takes a second alone can take ten. A timeout there would count a
 # mutant as caught by no assertion, so these wait long enough that only a hang times out.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-connector-reference)"
+filter = "package(nurt-connector-reference)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # The engine's test of a table that changes with every push loads hundreds of schema versions
 # through a spawned destination: up to eight seconds alone, more beside other mutants' tests. It
 # waits long enough that only a hang times out.
 [[profile.mutants.overrides]]
-filter = "package(rdlt-engine) & test(/through_a_served_destination$/)"
+filter = "package(nurt-engine) & test(/through_a_served_destination$/)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # Each crate's mutants run its own tests first, where most are caught, then those of the packages
 # that link it: `just mutants <crate>` tests with the crate's profile.
-[profile.mutants-rdlt-engine]
+[profile.mutants-nurt-engine]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-engine.overrides]]
-filter = "package(rdlt-engine)"
+[[profile.mutants-nurt-engine.overrides]]
+filter = "package(nurt-engine)"
 priority = 1
 
-[profile.mutants-rdlt-connector]
+[profile.mutants-nurt-connector]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-connector.overrides]]
-filter = "package(rdlt-connector)"
+[[profile.mutants-nurt-connector.overrides]]
+filter = "package(nurt-connector)"
 priority = 1
 
-[profile.mutants-rdlt-adopt]
+[profile.mutants-nurt-adopt]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-adopt.overrides]]
-filter = "package(rdlt-adopt)"
+[[profile.mutants-nurt-adopt.overrides]]
+filter = "package(nurt-adopt)"
 priority = 1
 
-[profile.mutants-rdlt-wire]
+[profile.mutants-nurt-wire]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-wire.overrides]]
-filter = "package(rdlt-wire)"
+[[profile.mutants-nurt-wire.overrides]]
+filter = "package(nurt-wire)"
 priority = 1
 
-[profile.mutants-rdlt-host]
+[profile.mutants-nurt-host]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-host.overrides]]
-filter = "package(rdlt-host)"
+[[profile.mutants-nurt-host.overrides]]
+filter = "package(nurt-host)"
 priority = 1
 
-[profile.mutants-rdlt-certify]
+[profile.mutants-nurt-certify]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-certify.overrides]]
-filter = "package(rdlt-certify)"
+[[profile.mutants-nurt-certify.overrides]]
+filter = "package(nurt-certify)"
 priority = 1
 
-[profile.mutants-rdlt-connector-reference]
+[profile.mutants-nurt-connector-reference]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-connector-reference.overrides]]
-filter = "package(rdlt-connector-reference)"
+[[profile.mutants-nurt-connector-reference.overrides]]
+filter = "package(nurt-connector-reference)"
 priority = 1
 
-[profile.mutants-rdlt-python]
+[profile.mutants-nurt-python]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-python.overrides]]
-filter = "package(rdlt-python)"
+[[profile.mutants-nurt-python.overrides]]
+filter = "package(nurt-python)"
 priority = 1
 
-[profile.mutants-rdlt-sql]
+[profile.mutants-nurt-sql]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-sql.overrides]]
-filter = "package(rdlt-sql)"
+[[profile.mutants-nurt-sql.overrides]]
+filter = "package(nurt-sql)"
 priority = 1
 
-[profile.mutants-rdlt]
+[profile.mutants-nurt]
 inherits = "mutants"
 
-[[profile.mutants-rdlt.overrides]]
-filter = "package(rdlt)"
+[[profile.mutants-nurt.overrides]]
+filter = "package(nurt)"
 priority = 1
 
-[profile.mutants-rdlt-cli]
+[profile.mutants-nurt-cli]
 inherits = "mutants"
 
-[[profile.mutants-rdlt-cli.overrides]]
-filter = "package(rdlt-cli)"
+[[profile.mutants-nurt-cli.overrides]]
+filter = "package(nurt-cli)"
 priority = 1

@@ -40,7 +40,7 @@ JSON of a known schema, a candidate fast path beside the shredder (ADR 0007).
     way back; every other lowering costs in proportion to its rows. The rule follows from the
     plan and the batch's types, so no threshold is tuned: a load's first piece, which builds the
     constant columns, goes to the pool, and its next pieces do not.
-- **Constant metadata columns are dictionaries.** `_rdlt_load_epoch` and `_rdlt_loaded_at` hold
+- **Constant metadata columns are dictionaries.** `_nurt_load_epoch` and `_nurt_loaded_at` hold
   one value per session, so each is a dictionary of one value with an `Int8` key per row. A plan
   builds them once and slices them per batch, building them again only for a new session or a
   batch of more rows than they hold. Their logical types stay `Int64` and `Timestamp`.

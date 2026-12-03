@@ -1,5 +1,5 @@
 //! `cargo xtask instructions`: counts the instructions and allocations each case of the
-//! `allocations` benchmarks of the engine and of rdlt-sql takes per iteration, on this tree and on
+//! `allocations` benchmarks of the engine and of nurt-sql takes per iteration, on this tree and on
 //! a base revision built beside it with the same toolchain, and fails where a case takes more than
 //! a limit above the base.
 //!
@@ -34,7 +34,7 @@ pub(crate) const VALGRIND: (u32, u32) = (3, 22);
 pub(crate) const ACCEPTED: &str = "Instructions-Accepted";
 
 /// The packages whose `allocations` benchmark holds cases.
-const BENCHED: [&str; 2] = ["rdlt-engine", "rdlt-sql"];
+const BENCHED: [&str; 2] = ["nurt-engine", "nurt-sql"];
 
 /// What one iteration of a case takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -331,7 +331,7 @@ fn build(tree: &Path, target: &Path, toolchain: &str) -> anyhow::Result<Vec<Path
         command.args(["--package", package]);
     }
     let mut child = command
-        .args(["--features", "rdlt-engine/bench", "--bench", "allocations"])
+        .args(["--features", "nurt-engine/bench", "--bench", "allocations"])
         .args([
             "--no-run",
             "--message-format",

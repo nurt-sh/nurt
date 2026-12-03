@@ -12,12 +12,12 @@ use std::task::{Context, Poll};
 use bytes::Bytes;
 use http_body::{Body, Frame};
 use libfuzzer_sys::fuzz_target;
-use rdlt_wire::bounded::{Bounded, Bounds, Window};
-use rdlt_wire::limits::{Class, Limits};
-use rdlt_wire::plane::{Chained, Incoming};
-use rdlt_wire::tonic::Status;
-use rdlt_wire::tonic::codegen::http;
-use rdlt_wire::v1;
+use nurt_wire::bounded::{Bounded, Bounds, Window};
+use nurt_wire::limits::{Class, Limits};
+use nurt_wire::plane::{Chained, Incoming};
+use nurt_wire::tonic::Status;
+use nurt_wire::tonic::codegen::http;
+use nurt_wire::v1;
 
 /// A body of chunks, each ready at once, which then ends.
 struct Chunked(VecDeque<Bytes>);
@@ -51,7 +51,7 @@ fn chunked(bytes: &[u8], cuts: &[u16]) -> VecDeque<Bytes> {
 /// Limits small enough that the fuzzer reaches every bound.
 fn limits() -> Limits {
     Limits {
-        frame_bytes: rdlt_wire::limits::MIN_FRAME_BYTES,
+        frame_bytes: nurt_wire::limits::MIN_FRAME_BYTES,
         ..Limits::default()
     }
 }
@@ -71,7 +71,11 @@ fn sent_again<M: Chained + Default + Clone + std::fmt::Debug>(message: &M) {
     let chunks = message.clone().chunks();
     let mut sent = chunks.head.to_vec();
     sent.extend(chunks.body.unwrap_or_default());
-    assert_eq!(sent.len(), 5 + message.sent_len(), "{message:?} spends what is sent");
+    assert_eq!(
+        sent.len(),
+        5 + message.sent_len(),
+        "{message:?} spends what is sent"
+    );
     let again = M::decode(&sent[5..]).unwrap();
     let mut encoded = vec![0];
     encoded.extend(u32::try_from(again.encoded_len()).unwrap().to_be_bytes());
@@ -89,13 +93,13 @@ fn read<M: Chained + Default + Clone + std::fmt::Debug>(mut incoming: Incoming<M
 fuzz_target!(|input: (u8, Vec<u8>, Vec<u16>)| {
     let (call, bytes, cuts) = input;
     let limits = limits();
-    let body = || rdlt_wire::tonic::body::Body::new(Chunked(chunked(&bytes, &cuts)));
+    let body = || nurt_wire::tonic::body::Body::new(Chunked(chunked(&bytes, &cuts)));
     // A request is held to the connection's window, as a served connector holds it.
     let request = |method| {
         let bounds = Bounds::of(
             &limits,
             Class::of_request(method),
-            rdlt_wire::scan::request(method),
+            nurt_wire::scan::request(method),
         );
         let window = Window::new(limits.largest() * 4);
         Bounded::new(body(), bounds, Some(window))
@@ -113,7 +117,7 @@ fuzz_target!(|input: (u8, Vec<u8>, Vec<u16>)| {
             let bounds = Bounds::of(
                 &limits,
                 Class::of_answer("Read"),
-                rdlt_wire::scan::response("Read"),
+                nurt_wire::scan::response("Read"),
             );
             let answer = http::Response::new(Bounded::new(body(), bounds, None));
             let frames = Incoming::<v1::ReadFrame>::answer(answer).expect("an answer under way");

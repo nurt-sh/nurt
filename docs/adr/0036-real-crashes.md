@@ -61,7 +61,7 @@ processes, with real files, sockets and child processes.
 - **The kill matrix** runs the harness in a process group of its own, holding a kilobyte of
   batches so its source waits for commits, its reads in flight across them.
   - It kills the harness where it waits after a read or commit drawn from a seed
-    (`RDLT_KILL_SEED`, else the clock) among those a clean run tells, a drawn delay after it began
+    (`NURT_KILL_SEED`, else the clock) among those a clean run tells, a drawn delay after it began
     to wait, while its other reads and commits go on; the run is never done before its kill. A
     seed draws the same points and delays again; what the rest of the run did meanwhile varies.
   - It kills a spawned source through the host's `Kills` only while it reads, with more to send

@@ -14,15 +14,15 @@ from types import ModuleType
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.testing import certify_transform
+import nurt
+from nurt.testing import certify_transform
 from tests.sandboxes import NO_SANDBOX, without_sandbox
 
 EXAMPLE = Path(__file__).resolve().parent
 PROGRAM = EXAMPLE / "main.py"
 KEY = "ORDERS_KEY"
 """The mask's key, which the program reads from the environment."""
-CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors"
+CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors"
 """The connectors' directory each command names, where the README's install puts them; the test
 runs the program with its own."""
 
@@ -77,7 +77,7 @@ def test_a_load_and_a_refused_one_print_what_the_readme_shows(
     monkeypatch.setattr(sys, "argv", [str(PROGRAM), str(connectors), str(tmp_path)])
     try:
         runpy.run_path(str(PROGRAM), run_name="__main__")
-    except rdlt.ConfigError as error:
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))
@@ -88,7 +88,7 @@ def test_a_mask_with_no_key_is_refused_as_the_pipeline_is_built(
     connectors: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv(KEY, raising=False)
-    with pytest.raises(rdlt.ConfigError) as raised:
+    with pytest.raises(nurt.ConfigError) as raised:
         program().main(connectors, tmp_path)
     if raised.value.code in NO_SANDBOX:
         without_sandbox(str(raised.value))

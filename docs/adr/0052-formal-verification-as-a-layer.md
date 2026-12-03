@@ -51,12 +51,12 @@ A formal layer is added to the layers of its class, never in place of one.
   refuses an aborting build with `#[cfg(all(panic = "abort", not(kani)))] compile_error!(..)`:
   Kani's build runs nothing it compiles, so no caught panic is at stake in it, and every other
   aborting build is still refused. `cargo xtask lint`'s unwinding rule reads `kani` as false.
-- Kani's compiler builds `rdlt-wire`, `rdlt-connector` and `rdlt-engine` with their default
+- Kani's compiler builds `nurt-wire`, `nurt-connector` and `nurt-engine` with their default
   features, Arrow, tonic, sonic-rs and stacker among them. Each module's proofs are a part of their
   own, which compiles for seconds when warm, so verification and not compilation is the time, as
-  the bullets below give it harness by harness. Warm on a laptop, `rdlt-wire`'s nine harnesses take
-  about 460 seconds, 319 of them `flow`'s credit harness, `rdlt-connector`'s two under a second,
-  and `rdlt-engine`'s three about 250 seconds. A crate's
+  the bullets below give it harness by harness. Warm on a laptop, `nurt-wire`'s nine harnesses take
+  about 460 seconds, 319 of them `flow`'s credit harness, `nurt-connector`'s two under a second,
+  and `nurt-engine`'s three about 250 seconds. A crate's
   proofs check its own code, in the crate. Kani's output is not clean: its toolchain warns of the
   `register_tool` feature it forces and of deprecated methods in the engine, and it drops the
   arguments of an `unreachable!`, which warns of an unused variable; none comes from a proof.
@@ -74,25 +74,25 @@ A formal layer is added to the layers of its class, never in place of one.
   within three minutes. Code that takes such a lock is held by property tests.
 - Mutation testing leaves out `proofs.rs` (`.cargo/mutants.toml`): no mutant's tests compile it.
   Coverage needs no rule: no build it measures sets `kani`.
-- Wire credit is proved (`rdlt-wire/src/flow/proofs.rs`): a receiver opens within its bounds and
+- Wire credit is proved (`nurt-wire/src/flow/proofs.rs`): a receiver opens within its bounds and
   stays within them, its window between its floor and its limit, growing without overflow and
   never shrinking, for any state those bounds admit; a grant of no bytes is refused; and over
   every call of up to 6 steps a sender's credit is what was granted
   less what was spent, above minus its largest frame, and the window once every frame sent is
   taken.
-- The limits a handshake accepts are proved (`rdlt-wire/src/limits/proofs.rs`) for every value
+- The limits a handshake accepts are proved (`nurt-wire/src/limits/proofs.rs`) for every value
   of every limit: a peer's limits are read as sent, or as the protocol's defaults where it left
   them unset, but the dictionary limit, taken as sent; a limit set a handshake admits, sent or
   not, meets every minimum and every rule between its limits, and one it refuses names the first
   limit below its minimum; what two ends agree is, limit by limit, the lesser of the two ends',
   and meets every minimum both meet; and a value is admitted exactly within its own limit. They
   take about 15 seconds together: 0.3, 5.5, 4.5 and 4.8. The identifier rules are a property
-  test (`rdlt-connector/src/wire/tests.rs`): rules from the wire are accepted exactly within the
+  test (`nurt-connector/src/wire/tests.rs`): rules from the wire are accepted exactly within the
   bounds the protocol documents, refused as the first they break, and those accepted keep what
   was sent. Their bounds are on thousands of strings, up to 4096 reserved words of up to 256
   bytes each, past any useful Kani bound.
 - The memory budget is proved where it takes no lock and held by property tests where it does.
-  `rdlt-engine/src/budget/ledger/proofs.rs` proves, for every capacity, that a budget's shares add
+  `nurt-engine/src/budget/ledger/proofs.rs` proves, for every capacity, that a budget's shares add
   up to it, its data is what pushes and one request take, a piece is within a request, and a share's
   bytes beside one request of its class never wrap, but the data beside a push, which the ledger
   adds saturating (7 seconds). `budget/admits/proofs.rs` proves, for every capacity and 1 to 24
@@ -114,13 +114,13 @@ A formal layer is added to the layers of its class, never in place of one.
   within it through any asks, lets and presses, and none is held once all is let go; waiting
   requests are admitted in turn only where they fit, with abandoned ones given back; and a lent
   reservation gives back all it held, in any order.
-- A bounded body's length prefix is proved (`rdlt-wire/src/bounded/proofs.rs`), and its property
-  test of the same name stays beside it (`rdlt-wire/src/bounded/tests.rs`): from any bytes up to 16
+- A bounded body's length prefix is proved (`nurt-wire/src/bounded/proofs.rs`), and its property
+  test of the same name stays beside it (`nurt-wire/src/bounded/tests.rs`): from any bytes up to 16
   and any wire bound, a prefix is read as nothing until it is whole, then as the length it declares
   within the bound or a refusal beyond it (120 seconds). A refusal formats the length and the bound
   into its message, and Kani 0.68 does not finish formatting one number in five minutes, so the
   proof replaces `std::fmt::format` with a function that formats nothing, by stubbing, which
-  `rdlt-wire`'s manifest turns on: what is read or refused never depends on a message's text. What a
+  `nurt-wire`'s manifest turns on: what is read or refused never depends on a message's text. What a
   body lacks is a property test: its proof, with formatting stubbed out and bounded to 6 bytes
   arrived and 6 waiting unread, which still holds a whole prefix and a byte past it, does not
   report within 900 seconds, past the 10 minutes a proof may take, most likely since a
@@ -128,14 +128,14 @@ A formal layer is added to the layers of its class, never in place of one.
   up to 16 bytes arrived and up to 16 waiting unread, the property test holds that what a body lacks
   never reaches past its message's end, the length read from what arrived or, before anything has,
   from what waits unread.
-- A bounded body's growth rule is a property test (`rdlt-wire/src/bounded/tests.rs`): one
+- A bounded body's growth rule is a property test (`nurt-wire/src/bounded/tests.rs`): one
   arrival of what a body lacks, onto any arriving buffer the rule admits, holds what arrived and
   keeps the buffer's room at what arrived until the prefix is whole, then within the message's
   length and four times what arrived. Its proof does not fit: the buffer starts what it holds
   up to 63 bytes into its allocation, by the allocation's address, which Kani takes as any
   value, and moving what is held by any such amount as the buffer grows took the harness past
   10 GB in about 70 seconds, with up to 8 bytes held and arriving and with up to 6.
-- A bounded body's window is a property test (`rdlt-wire/src/bounded/tests.rs`): a message whose
+- A bounded body's window is a property test (`nurt-wire/src/bounded/tests.rs`): a message whose
   whole prefix waits takes room in its connection's window before anything past its prefix is
   copied, holds none of its bytes while it waits, though the room it has gathered stays taken
   (ADR 0042), goes on once room comes back, and gives its room back once passed on or once its
@@ -143,7 +143,7 @@ A formal layer is added to the layers of its class, never in place of one.
   budget, a thread-local whose value has a destructor, and Kani 0.68 stops with an internal
   error on any such thread-local, at the `catch_unwind` intrinsic. A harness that takes and
   gives back room without waiting compiles, and took past 10 GB in about 7 minutes.
-- How a destination answers a commit is proved (`rdlt-connector/src/landed/proofs.rs`) for
+- How a destination answers a commit is proved (`nurt-connector/src/landed/proofs.rs`) for
   every epoch and place of the fence row's landed key, the commit's key and the key it expects
   landed: a commit applies only where its key is not the landed key, its epoch is the fence
   row's and the key it expects landed is the landed key, so neither a landed key, a stale
@@ -197,7 +197,7 @@ A formal layer is added to the layers of its class, never in place of one.
   under the session's epoch, and tells each partition's source the position its commit landed with
   only once the commit lands. Each commit is keyed by its session's epoch and its place among the
   session's commits and expects a key landed: the destination keeps the last key that landed, and
-  answers by the decision `rdlt_connector::answer` makes, the landed key with its receipt, another
+  answers by the decision `nurt_connector::answer` makes, the landed key with its receipt, another
   epoch fenced, another expected key stale, the rest applied; an attempt that never heard its
   commit's answer leaves it in flight for its run, which credits it once the next open finds its key
   landed. A commit the destination answers transiently the attempt sends again in place, by the
@@ -216,7 +216,7 @@ A formal layer is added to the layers of its class, never in place of one.
   that no acknowledged offset lies beyond the committed one); a source stands only where it was
   told, at a position a commit landed with that the destination still holds
   (`PositionOnlyInCommitted`, ADR 0030's `S-ACK` clause as
-  `rdlt-certify` checks it); a position an attempt owes a source is one a commit landed with
+  `nurt-certify` checks it); a position an attempt owes a source is one a commit landed with
   (`OwedOnlyLanded`, the acknowledgement property test's check that every report, made again or not,
   carries only cursors a landed commit covers); no commit lands from a fenced session
   (`FencedNeverCommits`, the destination's fence, which the model's destination enforces and no
@@ -373,7 +373,7 @@ A formal layer is added to the layers of its class, never in place of one.
 
 - `just ready` runs `just formal-diff`: Kani's proofs of each crate that holds any and that the
   change touches, or whose build takes in a workspace crate the change touches, directly or not,
-  since the engine's budget proofs are proofs of `rdlt-wire`'s limits and `rdlt-connector`'s costs
+  since the engine's budget proofs are proofs of `nurt-wire`'s limits and `nurt-connector`'s costs
   too. `cargo xtask touched` finds those crates from the workspace's dependencies other than its
   dev-dependencies, as `cargo metadata` lists them. It runs `just quint` when the change touches
   `specs/`; both in full when it touches `mise.toml`, `mise.lock`, the justfile or the
@@ -381,15 +381,15 @@ A formal layer is added to the layers of its class, never in place of one.
 - The pull-request workflow runs the parts of `just formal-diff` side by side, on Linux. Its
   `formal-plan` job asks `just formal-parts` which parts the change needs against its base: a
   part for each module that holds proofs in each crate so selected, such as
-  `kani:rdlt-engine:budget::admits`, which proves the harnesses beneath the module's `proofs`
+  `kani:nurt-engine:budget::admits`, which proves the harnesses beneath the module's `proofs`
   (Kani's `--harness budget::admits::proofs::`), a `kani:<crate>` part where a crate's root holds
   them, and a `quint` part for the specs. A `formal-part` job for each runs it with
   `just formal-part`, within 15 minutes of its own, from a build cache the crate's parts share;
   the `formal` job, the check the ruleset requires, passes once every part has, or where the
   change needs none, so it always reports.
-- On GitHub's runners `rdlt-wire`'s `flow` part took 276 to 481 seconds over four runs, nearly all
+- On GitHub's runners `nurt-wire`'s `flow` part took 276 to 481 seconds over four runs, nearly all
   of it its credit harness (271 to 450 seconds), beside a setup of about 25 seconds.
-  `rdlt-engine`'s `budget::admits` part takes about 7 minutes and `budget::ledger`'s about 2.
+  `nurt-engine`'s `budget::admits` part takes about 7 minutes and `budget::ledger`'s about 2.
 - A part that comes near its limit is split further, by module: its harnesses are divided
   between modules, each with proofs of its own and so a part of its own. Only a harness that
   alone would pass the limit becomes a property test.
@@ -463,7 +463,7 @@ what no bound names.
   stall within the bound, or in a run the bound outlasts, as a policy's interval of a second or more
   makes it outlast most of the runs of half a second to two, is found only by the engine's tests and
   the spec's own checks.
-- **Process placement enters the simulation as a played launch.** `rdlt-host`'s `sim` feature gives
+- **Process placement enters the simulation as a played launch.** `nurt-host`'s `sim` feature gives
   `Local` a launch whose process a script plays in the host's own process. The host checks the
   binary, drains and scrubs the output, witnesses the exit, and stops and kills the process as it
   does a spawned one, through `Process`. The script serves the simulated connector over an in-memory
@@ -493,10 +493,10 @@ what no bound names.
 ## Consequences
 
 - A crate that adds proofs adds `#[cfg(kani)] mod proofs;`. If it catches panics, its guard
-  against aborting builds exempts `kani`, as `rdlt-wire`'s does.
+  against aborting builds exempts `kani`, as `nurt-wire`'s does.
 - `just ready` costs Kani's build and proofs of each crate under proof whenever the change touches
-  it or a crate it builds on: on a laptop, warm, about 460 seconds for `rdlt-wire` and 1,400 to
-  1,850 for `rdlt-engine`, which a change to `rdlt-wire` or `rdlt-connector` pays too, so a change
+  it or a crate it builds on: on a laptop, warm, about 460 seconds for `nurt-wire` and 1,400 to
+  1,850 for `nurt-engine`, which a change to `nurt-wire` or `nurt-connector` pays too, so a change
   that touches the tools, the justfile or the workflow, which runs both, spends about 1,900 to
   2,300 seconds proving. The `formal` check waits for its longest part alone.
 - A contributor's `mise install` installs about 1.1 GB more on disk, and the first `just kani`

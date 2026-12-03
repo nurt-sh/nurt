@@ -61,7 +61,7 @@ meaning, what only one tree has, and what moved and why.
   work around them.
 - **Timed rounds.** Each tree's bench executables were built beforehand with `cargo bench
   --no-run`, and each ran its criterion pass as `just bench` runs it: `taskset -c 0-3` for the
-  host, each spawned connector held to 4–11 (`RDLT_BENCH_CONNECTOR_CORES`). A round is one bench
+  host, each spawned connector held to 4–11 (`NURT_BENCH_CONNECTOR_CORES`). A round is one bench
   on both trees in one hold of the measurement lock, the two trees back to back, the tree run first
   alternating from bench to bench and from round to round, `uptime` taken before and after each
   tree. Three rounds of every bench; five of the served, passthrough and shredding benches, whose

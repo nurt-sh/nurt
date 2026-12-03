@@ -5,7 +5,7 @@ Status: accepted, 2026-09-28.
 ## Context
 
 The write and merge paths must keep data exact against inputs that look ordinary:
-- a column named as one of the planner's internal names, such as `_rdlt_rank`, which would drop
+- a column named as one of the planner's internal names, such as `_nurt_rank`, which would drop
   rows from SQLite merges;
 - a merge key whose type widens, which would duplicate rows;
 - JSON integers beyond 64 bits, which would round into one key;
@@ -21,11 +21,11 @@ JSON exactness ADR 0026's.
   - A merge ranks its rows under an alias that no column of the table has, compared without
     case.
   - Derived tables and indexes keep within `SqlDialect::max_identifier`. A name too long is the
-    prefix `_rdlt_fit_` and the SHA-256 of the whole name in base 32: no name the planner derives
+    prefix `_nurt_fit_` and the SHA-256 of the whole name in base 32: no name the planner derives
     uncut and no catalog table begins with that prefix, so a cut name meets only another cut name
     (ADR 0049).
   - The name functions are planner methods.
-  - User columns may start with `_rdlt_`, but one named exactly as a metadata column, folded and
+  - User columns may start with `_nurt_`, but one named exactly as a metadata column, folded and
     cleaned, is refused, whatever metadata columns its table has yet (ADR 0046).
 - **A merge key changes type only where equal keys keep matching.**
   - That holds where the destination stores both types by value: as themselves, or as integers of

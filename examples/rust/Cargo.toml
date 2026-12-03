@@ -1,4 +1,4 @@
-# The Rust examples, each a project of its own that depends on rdlt's crates by path, as a user's
+# The Rust examples, each a project of its own that depends on nurt's crates by path, as a user's
 # project depends on them from git. They are a workspace apart from the product's, with a lockfile
 # of their own, so what only an example needs, such as an HTTP client, is in no product build.
 [workspace]
@@ -15,9 +15,9 @@ publish = false
 [workspace.dependencies]
 httpdate = "1.0.3"                                                             # the HTTP dates a 429's Retry-After may give
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false } # a recorder of a run's metrics, rendered as a scrape reads them
-rdlt = { path = "../../crates/rdlt" }
-rdlt-connector = { path = "../../crates/rdlt-connector" }
-rdlt-connector-reference = { path = "../../crates/rdlt-connector-reference" }
+nurt = { path = "../../crates/nurt" }
+nurt-connector = { path = "../../crates/nurt-connector" }
+nurt-connector-reference = { path = "../../crates/nurt-connector-reference" }
 # The reference SQLite destination's, to read what an example loaded.
 rusqlite = { version = "0.41.1", default-features = false, features = [
   "bundled",

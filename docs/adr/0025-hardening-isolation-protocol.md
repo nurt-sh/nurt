@@ -30,7 +30,7 @@ JSON exactness, which needs values judged and not only types, is ADR 0026's.
     table again, as a retry does, succeeds.
   - Each destination records the owner:
     - memory and the simulation in the table;
-    - sqlgen in a catalog table, `_rdlt_owners`, keyed by the table's name; the planner takes
+    - sqlgen in a catalog table, `_nurt_owners`, keyed by the table's name; the planner takes
       the owner for every statement that changes a table, child tables, swaps, drops and discarded
       staging included, and writes the record only where a table is created (ADR 0049);
     - the files destination in an `owner` file in the table's catalog, created exclusively.
@@ -94,7 +94,7 @@ JSON exactness, which needs values judged and not only types, is ADR 0026's.
     and `D-CHILDREN`, and one that loses a value fails every clause that reads its rows back.
   - `D-MERGE` puts one key's newest row first and another's last. A merge keeping either the
     first or the last row of a key fails it.
-  - `rdlt-connector-reference` is mutated, and its own tests, not only certification's, catch
+  - `nurt-connector-reference` is mutated, and its own tests, not only certification's, catch
     its mutants. A branch whose mutants change nothing is written plainly. Mutants a loaded
     machine counts as caught, by a test timing out, prove nothing, so mutation results are taken
     from a quiet run.

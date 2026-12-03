@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-import rdlt
-from rdlt.testing import certify_destination, certify_source
+import nurt
+from nurt.testing import certify_destination, certify_source
 from tests.clauses import (
     DESTINATION_PASSED,
     DESTINATION_UNMET,
@@ -32,7 +32,7 @@ def test_a_source_served_with_its_probe_is_certified_at_its_endpoint_s_ack_inclu
         found, "tests.connectors.inbox", "acknowledging_source_factory(Inbox)"
     ) as endpoint:
         certification = certify_source(
-            rdlt.Connector("io.example.inbox", endpoint=endpoint),
+            nurt.Connector("io.example.inbox", endpoint=endpoint),
             config={"messages": KILLED_PAGES * 10, "offsets": offsets},
             remote=found.host,
         )
@@ -52,7 +52,7 @@ def test_a_destination_served_with_its_probe_is_certified_at_its_endpoint_read_b
         found, "tests.connectors.pysqlite", "readable_destination_factory(PySqlite)"
     ) as endpoint:
         certification = certify_destination(
-            rdlt.Connector("io.example.pysqlite", endpoint=endpoint),
+            nurt.Connector("io.example.pysqlite", endpoint=endpoint),
             config={"path": str(tmp_path / "listening.db")},
             remote=found.host,
         )
@@ -71,7 +71,7 @@ def test_a_destination_writing_every_mode_passes_every_clause_at_its_endpoint(
     served = "readable_destination_factory(Warehouse)"
     with listening(found, "warehouse", served, beside=DESTINATION) as endpoint:
         certification = certify_destination(
-            rdlt.Connector("io.example.warehouse", endpoint=endpoint),
+            nurt.Connector("io.example.warehouse", endpoint=endpoint),
             config={"path": str(tmp_path / "listening.db")},
             remote=found.host,
         )
@@ -89,7 +89,7 @@ def test_a_class_served_as_it_is_answers_no_probe_at_its_endpoint(tmp_path: Path
     offsets = str(tmp_path / "offsets.db")
     with listening(found, "tests.connectors.inbox", "Inbox") as endpoint:
         certification = certify_source(
-            rdlt.Connector("io.example.inbox", endpoint=endpoint),
+            nurt.Connector("io.example.inbox", endpoint=endpoint),
             config={"messages": 60, "offsets": offsets},
             remote=found.host,
         )
@@ -98,13 +98,13 @@ def test_a_class_served_as_it_is_answers_no_probe_at_its_endpoint(tmp_path: Path
 
 
 UNSERVED = """
-import rdlt
-from rdlt.testing import certify_source
+import nurt
+from nurt.testing import certify_source
 
 test_certify = certify_source(
-    rdlt.Connector("io.example.pysqlite", endpoint={endpoint!r}),
+    nurt.Connector("io.example.pysqlite", endpoint={endpoint!r}),
     config={{"path": {path!r}}},
-    remote=rdlt.Tls(cert={cert!r}, key={key!r}, ca={ca!r}),
+    remote=nurt.Tls(cert={cert!r}, key={key!r}, ca={ca!r}),
 )
 """
 
@@ -133,14 +133,14 @@ def test_a_certification_of_a_role_the_connector_does_not_serve_fails_having_cer
 @pytest.mark.parametrize(
     "reference",
     [
-        rdlt.Connector("io.example.tickets"),
-        rdlt.Connector("io.example.tickets", endpoint="grpcs://localhost:1", config={"pages": 1}),
-        rdlt.Connector("io.example.tickets", endpoint="grpcs://localhost:1", version="^1"),
+        nurt.Connector("io.example.tickets"),
+        nurt.Connector("io.example.tickets", endpoint="grpcs://localhost:1", config={"pages": 1}),
+        nurt.Connector("io.example.tickets", endpoint="grpcs://localhost:1", version="^1"),
     ],
     ids=["no endpoint", "a configuration", "a version"],
 )
 def test_a_listening_connector_is_named_by_its_id_and_its_endpoint_alone(
-    reference: rdlt.Connector, tmp_path: Path
+    reference: nurt.Connector, tmp_path: Path
 ) -> None:
     with pytest.raises(TypeError, match="endpoint"):
         certify_source(reference, config={}, remote=pki(tmp_path).host)

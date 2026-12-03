@@ -13,16 +13,16 @@ shows. Run it twice from the repository's root, with the connectors' directory a
 for the database:
 
 ```console
-$ .venv/bin/python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" .
+$ .venv/bin/python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" .
 succeeded: committed 30 rows
-$ .venv/bin/python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" .
+$ .venv/bin/python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" .
 succeeded: committed 0 rows
 ```
 
 The second run commits nothing: `users` resumes from the cursor the first run committed with its
-rows. A build or a run that fails raises its `rdlt.Error`, so the program exits 1, printing the
+rows. A build or a run that fails raises its `nurt.Error`, so the program exits 1, printing the
 error's traceback. On Linux the SQLite connector runs in bubblewrap, which may write in the
-database's directory alone; where no sandbox can be made, the build raises `rdlt.ConfigError` coded
+database's directory alone; where no sandbox can be made, the build raises `nurt.ConfigError` coded
 `sandbox_missing` or `sandbox_unavailable`, as the README says.
 
 [`test_quickstart.py`](test_quickstart.py) runs it twice and checks that it prints what the

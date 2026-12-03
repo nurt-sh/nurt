@@ -65,15 +65,15 @@ generation.
     stream whose source cannot read again, a name the rules do not give.
   - State a run reads is refused as `reset_readable`, once the destination opened, which has
     fenced the pipeline's older sessions, as any reset does, so a run in progress fails its next
-    commit; the message says so and names the stream reset (`rdlt state reset <document>
+    commit; the message says so and names the stream reset (`nurt state reset <document>
     <streams> --tables`): on such state the pipeline reset would drop the tables of a stream
     whose source cannot read again, which the stream reset refuses as `reset_unreplayable`.
   - A destination that does not declare `drop_tables` refuses it as `drop_unsupported`, before
     the destination opens.
   - No stream is refused as `reset_unreplayable`: the reset is such a pipeline's only way back. A
     stream whose source cannot read again then reads from its beginning, which its source may
-    refuse (ADR 0034) until its own position is reset outside rdlt.
-  - The command line's `rdlt state reset <document> --all --tables` makes it, and Python's
+    refuse (ADR 0034) until its own position is reset outside nurt.
+  - The command line's `nurt state reset <document> --all --tables` makes it, and Python's
     `Pipeline.reset_all()`.
 - **The reset marker.** The reset commit puts `StateKey::Reset(stream)`, which names the stream.
   Opening the reset's session fences every older session, by epochs the destination orders per

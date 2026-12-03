@@ -12,8 +12,8 @@ before it leaves:
 | Step | In `main.py` | What it does here |
 |---|---|---|
 | Rename | `{"rename": {"qty": "quantity"}}` | Gives `qty` its table's name |
-| Filter | `@rdlt.filter()` on `real` | Keeps the orders whose `status` is not `test`, answering one boolean a row |
-| Transform | `@rdlt.transform()` on `priced` | Casts each `quantity` to an integer and appends `total_cents` |
+| Filter | `@nurt.filter()` on `real` | Keeps the orders whose `status` is not `test`, answering one boolean a row |
+| Transform | `@nurt.transform()` on `priced` | Casts each `quantity` to an integer and appends `total_cents` |
 | Mask | `{"mask": {"columns": ["email"], "with": "hmac_sha256", "key": "${env:ORDERS_KEY}"}}` | Writes each email as its HMAC-SHA256, in hex |
 | Constant | `{"constant": {"currency": "EUR"}}` | Adds a column holding `EUR` in every row |
 
@@ -40,7 +40,7 @@ database:
 ```console
 $ export ORDERS_KEY=example-key
 $ mkdir -p /tmp/transforms-python
-$ .venv/bin/python examples/python/transforms/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" /tmp/transforms-python
+$ .venv/bin/python examples/python/transforms/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" /tmp/transforms-python
 succeeded: committed 3 rows, 1 filtered out
 id  quantity  total_cents  status    currency  email
 1   2         2500         paid      EUR       925ab9f1e88ac03cf1328a8a0cc12c35736ea4dfa0f36f50f1bdb0a5a38de010
@@ -58,15 +58,15 @@ id  quantity  total_cents  status    currency  email
   types `filtered` too, so the program reads it from `raw`, the stream's report as the facade
   serializes it.
 - **The second load** carries one more order, whose quantity is `"two"`. `priced`'s cast raises,
-  and the run fails at once: `pipeline.run()` raises `rdlt.TransformError`, coded
+  and the run fails at once: `pipeline.run()` raises `nurt.TransformError`, coded
   `transform_failed` and not retried, since a batch fails the same way every time. It names the
   stream and the transform, and its first cause is the exception, as Python raised it; the next
   is its traceback. Nothing of the load lands, and the table keeps what the first load replaced it
   with.
 
-A build or a run that fails otherwise raises its `rdlt.Error`, so the program exits 1, printing
+A build or a run that fails otherwise raises its `nurt.Error`, so the program exits 1, printing
 the error's traceback: without `ORDERS_KEY`, the mask's key does not resolve, and building the
-pipeline raises `rdlt.ConfigError` coded `secret_unresolved`. On Linux both
+pipeline raises `nurt.ConfigError` coded `secret_unresolved`. On Linux both
 connectors run in bubblewrap, the SQLite one able to write in the database's directory alone.
 
 ## Tests
@@ -74,7 +74,7 @@ connectors run in bubblewrap, the SQLite one able to write in the database's dir
 [`test_transforms.py`](test_transforms.py) runs the program with the key the console block
 exports and checks that it prints what the block shows; that without the key the build is
 refused, coded `secret_unresolved`, and the program exits 1. It
-certifies `priced` and `real` with `rdlt.testing.certify_transform`, which runs the transform
+certifies `priced` and `real` with `nurt.testing.certify_transform`, which runs the transform
 clauses against each. Each passes T-REPLAY, T-ROWWISE, T-SCHEMA and T-ROWS: applied twice it
 agrees with itself, a batch cut in two gives what the whole does, and it answers the schema it
 declares, keeping its input's rows in their order. T-KEYS does not apply, as the orders name no

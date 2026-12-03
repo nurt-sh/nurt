@@ -40,7 +40,7 @@ source keeps it outside the engine.
   cursor beyond a connection (a slot's confirmed position, a group's committed offset). It
   answers none where it keeps nothing, or was never told. A connector says it answers with
   `SourceConnector::ACKNOWLEDGES`, which `#[source(id = .., acknowledged)]` sets. Only
-  certification asks, of `acknowledging_source_factory`, which `rdlt-connector`'s `certify`
+  certification asks, of `acknowledging_source_factory`, which `nurt-connector`'s `certify`
   feature adds (ADR 0044): `SourceFactory::connect_acknowledging` connects the source together with an
   `AcknowledgedReader`, connected apart from it, and a source that does not answer refuses with
   the `acknowledged` code. Certification then treats it as a source that says nothing. A reader
@@ -63,7 +63,7 @@ source keeps it outside the engine.
   (ADR 0044). `ReadAcknowledged(stream, partition)` answers the encoded
   cursor, or none, and is refused as unsupported on a connection whose handshake did not accept
   the feature.
-  `rdlt-certify` asks every question over one connection of its own, which never reads or
+  `nurt-certify` asks every question over one connection of its own, which never reads or
   commits, as a slot's position is read apart from the connection that moved it. What it answers
   is therefore what the source keeps beyond a connection. A served read the host leaves is
   aborted, so a read that waits for data does not hold the source after its host is gone.

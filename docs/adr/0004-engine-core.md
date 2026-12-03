@@ -57,7 +57,7 @@ a run reports and tells must show what it did without changing what it does.
   cores the process may run on (its affinity mask and cgroup quota honoured); an embedder that
   fixes a count passes `Cores::new` to `SystemEnv::try_new`. `Env::cores` returns the count, and writers default to one per core. The
   engine reads the host's cores in `Cores::try_from_host` and nowhere else (clippy bans
-  `available_parallelism` in the rest of `rdlt-engine`), and the simulation declares a fixed
+  `available_parallelism` in the rest of `nurt-engine`), and the simulation declares a fixed
   count, so a simulated run sizes itself alike on every machine.
 - **One table writer per table per writer.** A writer opens a table writer for a table when it
   first writes to the table, since normalized streams add child tables as their rows arrive. Each
@@ -170,7 +170,7 @@ a run reports and tells must show what it did without changing what it does.
   key it expects the destination to hold landed: the open's landed key for a session's first
   commit, the commit before it for the rest. The destination keeps the landed key with its time,
   rows and bytes in the pipeline's fence row, which every commit reads under its write lock, and
-  answers by one decision (`rdlt_connector::answer`): the landed key with its receipt, publishing
+  answers by one decision (`nurt_connector::answer`): the landed key with its receipt, publishing
   nothing; a commit of another epoch fenced; one whose `after` is not the landed key fenced and
   coded `commit_stale`, publishing nothing; the rest applied, writing their key in the same
   transaction (clause `D-LANDED`). The open returns the landed key's receipt, so a run credits a

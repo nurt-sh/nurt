@@ -6,11 +6,11 @@
 use std::process::ExitCode;
 
 use metrics_exporter_prometheus::PrometheusBuilder;
-use rdlt::{
+use nurt::{
     Commit, Connector, Event, EventKind, Events, Host, Interrupts, Pipeline, ReadMode, RunControl,
     Side, StopMode, Stream, json,
 };
-use rdlt_connector_reference::{LogSource, SqliteDestination};
+use nurt_connector_reference::{LogSource, SqliteDestination};
 
 /// Says what `event` tells, as the run does it.
 fn tell(event: &Event) {
@@ -32,12 +32,12 @@ fn tell(event: &Event) {
 
 /// The pipeline: four seeded offset logs loaded into the SQLite database at `database`, read on
 /// from where the last run stopped, with a commit due after each fixed count of rows.
-async fn pipeline(database: &str) -> Result<Pipeline, rdlt::Error> {
+async fn pipeline(database: &str) -> Result<Pipeline, nurt::Error> {
     // Compiled in and trusted: both connectors run in this process.
     let host = Host::new()
         .source::<LogSource>()
         .destination::<SqliteDestination>();
-    let source = Side::new(Connector::new("io.rapidbyte.log")).config(json!({
+    let source = Side::new(Connector::new("sh.nurt.log")).config(json!({
         "seed": 7,
         "streams": [{
             "name": "events", "partitions": 4, "messages": 250_000, "bounded": true,
@@ -45,7 +45,7 @@ async fn pipeline(database: &str) -> Result<Pipeline, rdlt::Error> {
         }]
     }));
     let destination =
-        Side::new(Connector::new("io.rapidbyte.sqlite")).config(json!({ "path": database }));
+        Side::new(Connector::new("sh.nurt.sqlite")).config(json!({ "path": database }));
     Pipeline::builder("observing", source, destination)
         .stream(Stream::new("events").read(ReadMode::Incremental))
         .commit(Commit::new().rows(50_000))
@@ -146,7 +146,7 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let rendered = metrics.render();
     let mut counters: Vec<&str> = rendered
         .lines()
-        .filter(|line| line.starts_with("rdlt_") && line.contains("_total"))
+        .filter(|line| line.starts_with("nurt_") && line.contains("_total"))
         .collect();
     counters.sort_unstable();
     for counter in counters {

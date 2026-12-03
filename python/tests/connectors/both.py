@@ -5,7 +5,7 @@ Its source is the tickets source, and its destination the sqlite3 destination.
 
 from __future__ import annotations
 
-from rdlt.connector import acknowledging_source_factory, destination, source
+from nurt.connector import acknowledging_source_factory, destination, source
 from tests.connectors.pysqlite import PySqlite, SqliteConfig
 from tests.connectors.tickets import Tickets, TicketsConfig
 
@@ -21,7 +21,7 @@ class BothDestination(PySqlite):
 
 
 CONNECTORS = (BothSource, BothDestination)
-"""What its `rdlt.connectors` entry point names: a source and a destination, which one launcher
+"""What its `nurt.connectors` entry point names: a source and a destination, which one launcher
 serves."""
 
 PROBED = acknowledging_source_factory(BothSource)

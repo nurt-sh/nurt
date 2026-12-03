@@ -108,9 +108,9 @@ different types.
   and stores each decimal within its limit natively; a wider decimal lands as its exact text,
   the path an undeclared kind takes, and a column whose values outgrow the limit takes its
   variant, stored as text. Neither text for every decimal nor a refused wider column remains.
-- **Metadata columns.** Every row carries `_rdlt_load_epoch` (the epoch of the session that
-  wrote it, `Int64`) and `_rdlt_loaded_at` (the attempt's start, microseconds, UTC); merge rows
-  carry `_rdlt_seq`, 16 bytes of `Binary`: the segment id then the row's index in the segment,
+- **Metadata columns.** Every row carries `_nurt_load_epoch` (the epoch of the session that
+  wrote it, `Int64`) and `_nurt_loaded_at` (the attempt's start, microseconds, UTC); merge rows
+  carry `_nurt_seq`, 16 bytes of `Binary`: the segment id then the row's index in the segment,
   big-endian. Every metadata column's identifier is fixed by the rules alone, whatever columns a
   table has, and a source column asking for one is refused (`column_name_reserved`). The two
   constant columns are dictionary-encoded by the lowering plan (ADR 0008).

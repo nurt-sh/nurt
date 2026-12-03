@@ -6,7 +6,7 @@ Status: accepted, 2026-09-23.
 
 Mutation testing of every change (`cargo mutants --in-diff`) must leave no surviving mutant. The
 job's cost grows with the size of the change, while every other check finishes in minutes. Until
-rdlt is production ready, the speed of development matters more than a second, redundant run of the
+nurt is production ready, the speed of development matters more than a second, redundant run of the
 same check on a CI runner.
 
 ## Decision
@@ -53,7 +53,7 @@ same check on a CI runner.
 ## Consequences
 
 - Nothing enforces the local run; a survivor can reach `main` until the nightly pass finds it.
-- Restoring the gate when rdlt is production ready takes two steps: a pull-request job that
+- Restoring the gate when nurt is production ready takes two steps: a pull-request job that
   installs cargo-mutants and nextest from the lockfile (ADR 0048) and runs
   `just mutants-diff "origin/${BASE_REF}"`, and `mutants` added to the required status checks of
   the `main` ruleset.

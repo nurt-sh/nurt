@@ -3,7 +3,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use rdlt_connector::prelude::*;
+use nurt_connector::prelude::*;
 use reqwest::header::{HeaderValue, RETRY_AFTER};
 use reqwest::{StatusCode, Url};
 use serde::Deserialize;
@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 
 /// What the client tells the API it is.
-const USER_AGENT: &str = "rdlt-example-pokeapi";
+const USER_AGENT: &str = "nurt-example-pokeapi";
 
 /// The longest a request may take, its body read.
 const TIMEOUT: Duration = Duration::from_secs(30);

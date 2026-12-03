@@ -8,7 +8,7 @@
 /fuzz/target
 /examples/rust/target
 /.venv
-/python/rdlt/_native*.so
+/python/nurt/_native*.so
 __pycache__/
 /.pytest_cache
 /.ruff_cache

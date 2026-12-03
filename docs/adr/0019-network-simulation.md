@@ -12,9 +12,9 @@ seed, with connectors in the engine's process.
 ## Decision
 
 - **Both ends take their network from the caller.**
-  - A listening connector serves any `rdlt_connector::serve::Listener`, through the public
+  - A listening connector serves any `nurt_connector::serve::Listener`, through the public
     `serve_listener`. The binary's `--listen` serves a TCP listener with it.
-  - `rdlt-host`'s `Remote` reaches endpoints through any `rdlt_host::Network`; `Tcp`, the
+  - `nurt-host`'s `Remote` reaches endpoints through any `nurt_host::Network`; `Tcp`, the
     operating system's, is the default.
   - The host does not read the TCP socket directly to see whether the connector accepted its
     certificate: it reads the connector's first bytes through the TLS stream, and hands them to
@@ -98,8 +98,8 @@ seed, with connectors in the engine's process.
   server waits for the preface with no deadline and pings no host before it has the preface
   whole, so a host whose network went after its handshake would hold its connection and a session
   for ever, and a graceful stop would never end.
-- **`rdlt-sim` depends on `rdlt-host` and `rdlt-wire`**, beside the engine and the connector
-  contract: simulating the host needs the host. `rdlt-sim` stays a leaf, and the engine links no
+- **`nurt-sim` depends on `nurt-host` and `nurt-wire`**, beside the engine and the connector
+  contract: simulating the host needs the host. `nurt-sim` stays a leaf, and the engine links no
   gRPC.
 - **A run that breaks the wire protocol is a finding**, faults or not: a connector and a host that
   keep to the protocol never answer out of turn, however the network or the connector fails.
@@ -112,7 +112,7 @@ seed, with connectors in the engine's process.
   shape the simulation calls, the Python bindings, which pytest runs, and test and bench code,
   modules built only for tests or benches among it: references and their comparisons, property-test
   strategies, generated numbers, counts of serving tasks and an inline environment. The data plane
-  (`rdlt_wire::plane`) is hand-written, not generated, and every simulated served read and write
+  (`nurt_wire::plane`) is hand-written, not generated, and every simulated served read and write
   runs it, so it counts. In-process seeds place their connectors through the host's registry, as an
   embedder does, so its resolution of secrets and its scrubbing of what connectors say run in every
   seed. Played seeds place their connectors through `Local`, so its placement and supervision, the

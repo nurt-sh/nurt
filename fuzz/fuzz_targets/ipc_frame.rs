@@ -19,8 +19,8 @@ use arrow_array::{
 use arrow_schema::{DataType, Field, Schema};
 use bytes::Bytes;
 use libfuzzer_sys::fuzz_target;
-use rdlt_wire::aligned::Aligned;
-use rdlt_wire::{Decoder, Encoder, IpcFrame, Limits};
+use nurt_wire::aligned::Aligned;
+use nurt_wire::{Decoder, Encoder, IpcFrame, Limits};
 
 static FIXTURES: OnceLock<Vec<(Bytes, Vec<IpcFrame>)>> = OnceLock::new();
 
@@ -34,14 +34,24 @@ fn fixtures() -> Vec<(Bytes, Vec<IpcFrame>)> {
         )
         .expect("the keys index the values"),
     );
-    let items: ArrayRef = Arc::new(ListArray::from_iter_primitive::<arrow_array::types::Int32Type, _, _>(vec![
+    let items: ArrayRef = Arc::new(ListArray::from_iter_primitive::<
+        arrow_array::types::Int32Type,
+        _,
+        _,
+    >(vec![
         Some(vec![Some(1), Some(2)]),
         None,
         Some(vec![]),
     ]));
     let nested: ArrayRef = Arc::new(StructArray::from(vec![
-        (Arc::new(Field::new("n", DataType::Int32, true)), Arc::clone(&ints)),
-        (Arc::new(Field::new("items", items.data_type().clone(), true)), items),
+        (
+            Arc::new(Field::new("n", DataType::Int32, true)),
+            Arc::clone(&ints),
+        ),
+        (
+            Arc::new(Field::new("items", items.data_type().clone(), true)),
+            items,
+        ),
     ]));
     [("ints", ints), ("tags", tags), ("nested", nested)]
         .into_iter()
@@ -94,7 +104,11 @@ fuzz_target!(|input: (u8, u8, Vec<u8>, Vec<u8>, Vec<u8>)| {
     let (which, skew, schema_mask, header_mask, body_mask) = input;
     // Most inputs keep the body where a receiver holds it, so corruption reaches Arrow; the rest
     // move it off its alignment.
-    let skew = if skew < 192 { 0 } else { usize::from(skew % 64) };
+    let skew = if skew < 192 {
+        0
+    } else {
+        usize::from(skew % 64)
+    };
     let fixtures = FIXTURES.get_or_init(fixtures);
     let (schema, frames) = &fixtures[usize::from(which) % fixtures.len()];
     let limits = Limits {
@@ -106,11 +120,7 @@ fuzz_target!(|input: (u8, u8, Vec<u8>, Vec<u8>, Vec<u8>)| {
     let _ = decoder.schema(&corrupted(schema, &schema_mask));
     for frame in frames {
         let body = corrupted(&frame.body, &body_mask);
-        let decoded = decoder.frame(&placed(
-            corrupted(&frame.header, &header_mask),
-            &body,
-            skew,
-        ));
+        let decoded = decoder.frame(&placed(corrupted(&frame.header, &header_mask), &body, skew));
         // A body off eight bytes is refused, but where Arrow reads no buffer of it.
         let read = matches!(
             &decoded,

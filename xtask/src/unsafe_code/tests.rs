@@ -18,7 +18,7 @@ fn tree() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     git(root.path(), &["init", "--quiet"]);
     // The manifest is no Rust source: what an audited file may not say, it may.
-    let manifest = "[package]\nname = \"rdlt-adopt\"\ninclude = [\"src\"]\n";
+    let manifest = "[package]\nname = \"nurt-adopt\"\ninclude = [\"src\"]\n";
     write(
         root.path(),
         &format!("{AUDITED_CRATE}/Cargo.toml"),
@@ -319,7 +319,7 @@ fn unsafe_is_reported_wherever_it_is_a_token() {
         "crates/a/src/lib.rs",
         "crates/a/src/deep/module.rs",
         "crates/a/tests/it/main.rs",
-        "crates/rdlt-wire/src/generated/rdlt.connector.v1.rs",
+        "crates/nurt-wire/src/generated/nurt.connector.v1.rs",
         "fuzz/fuzz_targets/t.rs",
         "xtask/src/main.rs",
     ] {
@@ -388,7 +388,7 @@ fn code_comes_only_from_rust_files_beneath_the_crate() {
 #[test]
 fn a_module_may_live_in_a_rust_file_beneath_the_crate_and_data_may_be_included() {
     let sources = [
-        "#[path = \"generated/rdlt.connector.v1.rs\"]\nmod generated;\n",
+        "#[path = \"generated/nurt.connector.v1.rs\"]\nmod generated;\n",
         "#[path = \"x.rs\"]\nmod x;\n",
         "#[cfg_attr(unix, path = \"unix.rs\")]\nmod x;\n",
         "#[path = r\"a/x.rs\"]\nmod x;\n",
@@ -408,14 +408,14 @@ fn a_module_may_live_in_a_rust_file_beneath_the_crate_and_data_may_be_included()
 fn the_roots_of_every_kind_of_target_are_found() {
     let roots = target_roots(&repository()).unwrap();
     for root in [
-        "crates/rdlt-connector/src/lib.rs",
-        "crates/rdlt-connector-macros/src/lib.rs",
-        "crates/rdlt-adopt/src/lib.rs",
-        "crates/rdlt-cli/src/main.rs",
-        "crates/rdlt-connector-reference/src/bin/rdlt-connector-files.rs",
-        "crates/rdlt-engine/examples/crash_run/main.rs",
-        "crates/rdlt-engine/tests/it/main.rs",
-        "crates/rdlt-engine/benches/shred.rs",
+        "crates/nurt-connector/src/lib.rs",
+        "crates/nurt-connector-macros/src/lib.rs",
+        "crates/nurt-adopt/src/lib.rs",
+        "crates/nurt-cli/src/main.rs",
+        "crates/nurt-connector-reference/src/bin/nurt-connector-files.rs",
+        "crates/nurt-engine/examples/crash_run/main.rs",
+        "crates/nurt-engine/tests/it/main.rs",
+        "crates/nurt-engine/benches/shred.rs",
         "fuzz/fuzz_targets/shred.rs",
         "xtask/src/main.rs",
     ] {
@@ -470,7 +470,7 @@ fn an_identifier_with_the_banned_segment_is_refused() {
         "fn perLANES() {}\n",
         "fn v2LANE() {}\n",
     ] {
-        let found = in_file("crates/rdlt-engine/src/lib.rs", source);
+        let found = in_file("crates/nurt-engine/src/lib.rs", source);
         assert!(
             found.contains(&(Rule::BannedIdentifier, 1)),
             "source: {source:?}, found: {found:?}"
@@ -488,7 +488,7 @@ fn an_identifier_that_only_contains_the_letters_passes() {
         "struct Elaine;\n",
         "fn strings_may_say_it() { let _ = \"lane_count\"; }\n// lane_count\n",
     ] {
-        let found = in_file("crates/rdlt-engine/src/lib.rs", source);
+        let found = in_file("crates/nurt-engine/src/lib.rs", source);
         assert!(
             !found
                 .iter()

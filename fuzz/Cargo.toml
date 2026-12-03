@@ -1,5 +1,5 @@
 [package]
-name = "rdlt-fuzz"
+name = "nurt-fuzz"
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -10,7 +10,7 @@ cargo-fuzz = true
 
 [features]
 # SQL transforms, which only the targets that plan or run SQL build, as DataFusion takes long to.
-sql = ["dep:rdlt-sql"]
+sql = ["dep:nurt-sql"]
 
 [dependencies]
 arrow-array = "59.2"
@@ -21,14 +21,14 @@ http-body = "1.1.0"
 libfuzzer-sys = "0.4.13"
 peak_alloc = "0.3.0"
 proptest = "1.11.0"
-rdlt = { path = "../crates/rdlt", default-features = false }
-rdlt-connector = { path = "../crates/rdlt-connector", default-features = false, features = [
+nurt = { path = "../crates/nurt", default-features = false }
+nurt-connector = { path = "../crates/nurt-connector", default-features = false, features = [
   "wire",
 ] }
-rdlt-engine = { path = "../crates/rdlt-engine", features = ["bench"] }
-rdlt-sql = { path = "../crates/rdlt-sql", features = ["bench"], optional = true }
-rdlt-testkit = { path = "../crates/rdlt-testkit" }
-rdlt-wire = { path = "../crates/rdlt-wire" }
+nurt-engine = { path = "../crates/nurt-engine", features = ["bench"] }
+nurt-sql = { path = "../crates/nurt-sql", features = ["bench"], optional = true }
+nurt-testkit = { path = "../crates/nurt-testkit" }
+nurt-wire = { path = "../crates/nurt-wire" }
 serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
 
 [[bin]]

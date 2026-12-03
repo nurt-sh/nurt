@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rdlt import Json
+from nurt import Json
 
 
 def generated(name: str, rows: int, database: Path, *, partitions: int = 1) -> dict[str, Json]:
@@ -13,14 +13,14 @@ def generated(name: str, rows: int, database: Path, *, partitions: int = 1) -> d
         "version": 1,
         "pipeline": name,
         "source": {
-            "connector": "io.rapidbyte.generator",
+            "connector": "sh.nurt.generator",
             "config": {
                 "seed": 7,
                 "streams": [{"name": "rows", "rows": rows, "partitions": partitions}],
             },
         },
         "destination": {
-            "connector": "io.rapidbyte.sqlite",
+            "connector": "sh.nurt.sqlite",
             "config": {"path": str(database)},
             "access": {"write": [str(database.parent)]},
         },

@@ -7,13 +7,13 @@ Status: accepted, 2026-09-26.
 Connectors reach the engine over a protocol: a connector serves it (ADR 0016), the host speaks it
 to connectors in processes of their own and over the network (ADR 0017, ADR 0018), and
 certification checks connectors through it (ADR 0020). The protocol is a crate of its own,
-`rdlt-wire`, with tests of its own, beside the conversions between the contract's types and its
+`nurt-wire`, with tests of its own, beside the conversions between the contract's types and its
 messages.
 
 ## Decision
 
 - **The messages** are in seven `.proto` files under
-  `crates/rdlt-wire/proto/rdlt/connector/v1/`, one per concern. The service, handshake, errors,
+  `crates/nurt-wire/proto/nurt/connector/v1/`, one per concern. The service, handshake, errors,
   types, catalog, state, source and destination messages are each in one file.
   - Every enum's zero is `UNSPECIFIED` and never sent; a receiver refuses it.
   - A logical type travels as the nodes of its tree in pre-order: a struct's node counts its
@@ -31,14 +31,14 @@ messages.
 - **The code is generated and committed.** `cargo xtask codegen` compiles the `.proto` files with
   protox, a protobuf compiler in Rust, and generates prost code in which every `bytes` field is
   `Bytes`. It formats that code as `cargo fmt` does.
-  - Building rdlt-wire needs neither `protoc` nor a build script.
+  - Building nurt-wire needs neither `protoc` nor a build script.
   - `just lint` runs `cargo xtask codegen --check`, which fails when the committed code is stale.
   - `xtask lint`, coverage and mutation testing skip the `generated` directory.
   - The data plane's calls (`Write`, `Read` and `ReadPublished`) are left out of the generated
-    service, as `rdlt_wire::plane` serves and calls them by hand; their messages are generated,
+    service, as `nurt_wire::plane` serves and calls them by hand; their messages are generated,
     and the scan's forms describe every call's, the data plane's among them.
-- **The conversions live in `rdlt-connector`, under a `wire` feature.** The dependency rule gives
-  `rdlt-wire` no workspace dependencies, and `rdlt-connector` depends on it.
+- **The conversions live in `nurt-connector`, under a `wire` feature.** The dependency rule gives
+  `nurt-wire` no workspace dependencies, and `nurt-connector` depends on it.
   - Encoding never fails.
   - Decoding fails with a typed `Invalid`: a required field is missing, an enum value is unknown,
     a number does not fit, or a value breaks its type's rules (duplicate fields or streams,
@@ -68,11 +68,11 @@ messages.
   - A frame's values have one limit, `batch_values` (ADR 0038).
   - The flatbuffer verifier's depth follows the nesting limit, so a schema nested to the limit
     passes it and one nested deeper is refused by the nesting limit, by name.
-  - Arrow's decode runs inside `catch_unwind`, and `rdlt-wire` does not compile with
+  - Arrow's decode runs inside `catch_unwind`, and `nurt-wire` does not compile with
     `panic = "abort"`. On corrupt node lengths Arrow's readers panic; the decoder turns such a
     panic into a typed error (ADR 0038).
-- **Limits** are `rdlt_wire::Limits`, with the protocol's defaults, enforced on receive with a typed
-  `Refusal { field, limit, actual }`, its `field` an `rdlt_wire::Limit` and its code
+- **Limits** are `nurt_wire::Limits`, with the protocol's defaults, enforced on receive with a typed
+  `Refusal { field, limit, actual }`, its `field` an `nurt_wire::Limit` and its code
   `limit_exceeded`.
   - The decoder enforces frame size, rows per batch, columns per schema, nesting depth, the values
     of a frame, the bytes its views name and the bytes of a schema message, each with a limit or a
@@ -86,7 +86,7 @@ messages.
   - `ipc_frame` fails only on a panic that escapes the decoder: a contained panic skips the hook
     (ADR 0038).
   - The nightly fuzz job runs one target per matrix leg, twenty minutes each.
-- **The gates cover `rdlt-wire`.** Coverage and mutation testing include it.
+- **The gates cover `nurt-wire`.** Coverage and mutation testing include it.
 
 ## Consequences
 

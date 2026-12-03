@@ -10,13 +10,13 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-# Appended, so the installed `rdlt` still comes first on the path.
+# Appended, so the installed `nurt` still comes first on the path.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 import pyarrow as pa
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 
@@ -26,21 +26,21 @@ def rows() -> Iterator[object]:
         yield {"id": n, "amount": n * 1.5}
 
 
-@rdlt.transform()
+@nurt.transform()
 def kept(batch: pa.RecordBatch) -> pa.RecordBatch:
     return batch
 
 
 outcome = (
-    rdlt.pipeline(
+    nurt.pipeline(
         "ran",
         source=rows,
-        destination=rdlt.local(memory.Memory, config={"store": "ran"}),
-        streams=[rdlt.stream("rows", transform=[kept])],
-        commit=rdlt.Commit(rows=100),
+        destination=nurt.local(memory.Memory, config={"store": "ran"}),
+        streams=[nurt.stream("rows", transform=[kept])],
+        commit=nurt.Commit(rows=100),
     )
-    .build(rdlt.Host())
+    .build(nurt.Host())
     .run()
 )
-if outcome.report.status is not rdlt.RunStatus.SUCCEEDED:
+if outcome.report.status is not nurt.RunStatus.SUCCEEDED:
     sys.exit(3)

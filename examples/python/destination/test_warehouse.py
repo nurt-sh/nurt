@@ -13,25 +13,25 @@ from typing import cast
 
 import pytest
 
-import rdlt
+import nurt
 import warehouse
-from rdlt.connector import Fenced, OpenContext
-from rdlt.model import Json
-from rdlt.testing import certify_destination
+from nurt.connector import Fenced, OpenContext
+from nurt.model import Json
+from nurt.testing import certify_destination
 from tests.sandboxes import NO_SANDBOX, without_sandbox
 from warehouse import Warehouse, WarehouseConfig
 from warehouse_store import Store, connected
 
 EXAMPLE = Path(__file__).resolve().parent
 PROGRAM = EXAMPLE / "main.py"
-CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors"
+CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors"
 """The connectors' directory each command names, where the README's install puts them; the test
 runs the program with its own."""
 
 
 def launcher(directory: Path) -> Path:
     """A launcher of the warehouse in `directory`, as an installed connector's is."""
-    path = directory / "rdlt-connector-warehouse"
+    path = directory / "nurt-connector-warehouse"
     path.write_text(
         f"#!{sys.executable} -I\nimport runpy\nimport sys\nsys.path.append({str(EXAMPLE)!r})\n"
         f"runpy.run_path({str(EXAMPLE / 'warehouse.py')!r}, run_name='__main__')\n"
@@ -73,24 +73,24 @@ def test_the_warehouse_passes_every_destination_clause_its_kill_clause_killed(
     assert killed.note.startswith("killed: "), killed
 
 
-def generated(rows: int) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.generator", config={"seed": 5, "streams": [{"name": "rows", "rows": rows}]}
+def generated(rows: int) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.generator", config={"seed": 5, "streams": [{"name": "rows", "rows": rows}]}
     )
 
 
-def into(path: Path, *, served: bool) -> rdlt.Connector | rdlt.Local:
+def into(path: Path, *, served: bool) -> nurt.Connector | nurt.Local:
     """The warehouse at `path`, spawned by the host from its launcher or placed in process."""
     config = {"path": str(path)}
     if not served:
-        return rdlt.local(Warehouse, config=config)
-    return rdlt.Connector(
-        "io.example.warehouse", config=config, access=rdlt.Access(write=[path.parent])
+        return nurt.local(Warehouse, config=config)
+    return nurt.Connector(
+        "io.example.warehouse", config=config, access=nurt.Access(write=[path.parent])
     )
 
 
-def host(tmp_path: Path, connectors: Path, launchers: Path) -> rdlt.Host:
-    return rdlt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+def host(tmp_path: Path, connectors: Path, launchers: Path) -> nurt.Host:
+    return nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
 
 
 @pytest.fixture
@@ -104,12 +104,12 @@ def test_a_served_warehouse_reads_back_a_replaced_table_as_its_last_load_alone(
 ) -> None:
     path = tmp_path / "replaced.db"
     for rows in (40, 15):
-        rdlt.pipeline(
+        nurt.pipeline(
             "replaced",
             source=generated(rows),
             destination=into(path, served=True),
-            streams=[rdlt.stream("rows", write=rdlt.replace())],
-            commit=rdlt.Commit(rows=10),
+            streams=[nurt.stream("rows", write=nurt.replace())],
+            commit=nurt.Commit(rows=10),
         ).build(host(tmp_path, connectors, launchers)).run()
     table = warehouse.published(str(path), "rows")
     assert sorted(cast("list[int]", table["id"].to_pylist())) == list(range(15))
@@ -121,12 +121,12 @@ def test_a_merge_load_keeps_one_row_per_key_however_often_it_runs(
 ) -> None:
     path = tmp_path / "merged.db"
     for rows in (30, 50):
-        rdlt.pipeline(
+        nurt.pipeline(
             "merged",
             source=generated(rows),
             destination=into(path, served=served),
-            streams=[rdlt.stream("rows", write=rdlt.merge("id"))],
-            commit=rdlt.Commit(rows=7),
+            streams=[nurt.stream("rows", write=nurt.merge("id"))],
+            commit=nurt.Commit(rows=7),
         ).build(host(tmp_path, connectors, launchers)).run()
     table = warehouse.published(str(path), "rows")
     assert sorted(cast("list[int]", table["id"].to_pylist())) == list(range(50))
@@ -139,7 +139,7 @@ KEYED: dict[str, Json] = {
     "generation": None,
     "merge": {
         "columns": ["id"],
-        "seq": "_rdlt_seq",
+        "seq": "_nurt_seq",
         "root": None,
         "changes": None,
         "history": None,
@@ -199,7 +199,7 @@ def printed(
     monkeypatch.setattr(sys, "argv", [str(PROGRAM), str(connectors), str(data)])
     try:
         runpy.run_path(str(PROGRAM), run_name="__main__")
-    except rdlt.ConfigError as error:
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))

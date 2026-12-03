@@ -12,8 +12,8 @@ from typing import Any, cast
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     Config,
     Cursor,
     Opened,
@@ -23,11 +23,11 @@ from rdlt.connector import (
     source,
     stream,
 )
-from rdlt.connector import _destination as destinations
-from rdlt.connector import _placed as placed
-from rdlt.connector import _source as sources
-from rdlt.connector._declared import Placement
-from rdlt.model import Json
+from nurt.connector import _destination as destinations
+from nurt.connector import _placed as placed
+from nurt.connector import _source as sources
+from nurt.connector._declared import Placement
+from nurt.model import Json
 
 TABLE = json.dumps(
     {"path": ["rows"], "name": "rows", "version": 1, "generation": None, "merge": None}
@@ -263,7 +263,7 @@ class _Unclosed:
     ("landed", "state"),
     [(None, [object()]), (["no", "receipt"], []), (None, [{"key": "k", "value": object()}])],
 )
-def test_a_session_whose_open_answered_what_rdlt_cannot_tell_is_closed(
+def test_a_session_whose_open_answered_what_nurt_cannot_tell_is_closed(
     landed: object, state: list[object]
 ) -> None:
     session = _Unclosed()
@@ -414,17 +414,17 @@ def test_a_load_into_a_destination_whose_write_is_async_fails_and_commits_nothin
     def users(since: _Since) -> Iterator[object]:
         for n in range(since.after + 1, 4):
             yield {"id": n}
-            yield rdlt.connector.checkpoint(_Since(after=n))
+            yield nurt.connector.checkpoint(_Since(after=n))
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "async-writes",
         source=users,
-        destination=rdlt.local(AsyncWrites, config={}),
-        commit=rdlt.Commit(rows=1),
-        retry=rdlt.Retry(max_attempts=1),
+        destination=nurt.local(AsyncWrites, config={}),
+        commit=nurt.Commit(rows=1),
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.Error) as failed:
-        built.build(rdlt.Host()).run()
+    with pytest.raises(nurt.Error) as failed:
+        built.build(nurt.Host()).run()
     report = failed.value.report()
     assert "write()" in " ".join([report.message, *report.causes]), report
     assert committed == []

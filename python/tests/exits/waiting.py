@@ -15,11 +15,11 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-# Appended, so the installed `rdlt` still comes first on the path.
+# Appended, so the installed `nurt` still comes first on the path.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 
@@ -40,13 +40,13 @@ def rows() -> Iterator[object]:
 
 
 run = (
-    rdlt.pipeline(
+    nurt.pipeline(
         "waiting",
         source=rows,
-        destination=rdlt.local(memory.Memory, config={"store": "waiting"}),
-        streams=[rdlt.stream("rows")],
+        destination=nurt.local(memory.Memory, config={"store": "waiting"}),
+        streams=[nurt.stream("rows")],
     )
-    .build(rdlt.Host())
+    .build(nurt.Host())
     .start()
 )
 waiting = threading.Event()
@@ -62,5 +62,5 @@ if not waiting.wait(30):
     sys.exit(3)
 time.sleep(0.3)
 # Module teardown reaches what `builtins` holds after `__main__`, with the interpreter finalizing.
-builtins.__dict__["_rdlt_held"] = _Held()
+builtins.__dict__["_nurt_held"] = _Held()
 sys.exit(7)

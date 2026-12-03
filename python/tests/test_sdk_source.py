@@ -13,19 +13,19 @@ from typing import cast
 
 import pytest
 
-import rdlt
-from rdlt.connector import Config, ConnectContext, Cursor, _placed, source, stream
-from rdlt.connector import _source as declared
-from rdlt.connector._declared import package_version
+import nurt
+from nurt.connector import Config, ConnectContext, Cursor, _placed, source, stream
+from nurt.connector import _source as declared
+from nurt.connector._declared import package_version
 from tests.connectors.tickets import Tickets
 from tests.processes import children, ended
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
@@ -37,38 +37,38 @@ def count(tmp_path: Path) -> int:
 def test_a_connector_runs_in_process_with_its_configuration(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    local = rdlt.local(Tickets, config={"pages": 5, "token": "t0ken"})
-    rdlt.pipeline("tickets", source=local, destination=into_sqlite(tmp_path)).build(host).run()
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    local = nurt.local(Tickets, config={"pages": 5, "token": "t0ken"})
+    nurt.pipeline("tickets", source=local, destination=into_sqlite(tmp_path)).build(host).run()
     assert count(tmp_path) == 50
 
 
 def test_a_document_names_a_connector_the_host_registered(tmp_path: Path, connectors: Path) -> None:
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True).source(
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True).source(
         Tickets
     )
-    document: dict[str, rdlt.Json] = {
+    document: dict[str, nurt.Json] = {
         "version": 1,
         "pipeline": "named",
         "source": {"connector": "io.example.tickets", "config": {"pages": 3, "token": "t0ken"}},
         "destination": {
-            "connector": "io.rapidbyte.sqlite",
+            "connector": "sh.nurt.sqlite",
             "config": {"path": str(tmp_path / "out.db")},
             "access": {"write": [str(tmp_path)]},
         },
         "streams": [{"name": "tickets"}],
     }
-    rdlt.Pipeline.from_document(document).build(host).run()
+    nurt.Pipeline.from_document(document).build(host).run()
     assert count(tmp_path) == 30
 
 
 def test_a_refused_configuration_is_a_config_error_naming_no_value(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    local = rdlt.local(Tickets, config={"pages": "hunter2-pages", "token": "t0ken"})
-    with pytest.raises(rdlt.ConfigError) as raised:
-        rdlt.pipeline("refused", source=local, destination=into_sqlite(tmp_path)).build(host)
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    local = nurt.local(Tickets, config={"pages": "hunter2-pages", "token": "t0ken"})
+    with pytest.raises(nurt.ConfigError) as raised:
+        nurt.pipeline("refused", source=local, destination=into_sqlite(tmp_path)).build(host)
     assert "hunter2-pages" not in str(raised.value)
     assert "pages" in str(raised.value)
 
@@ -79,29 +79,29 @@ _PLANTED = "s3cr3t-t0ken-value"
 def test_a_secret_in_a_source_exception_is_scrubbed(
     tmp_path: Path, connectors: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("RDLT_TEST_TOKEN", _PLANTED)
-    host = rdlt.Host(
+    monkeypatch.setenv("NURT_TEST_TOKEN", _PLANTED)
+    host = nurt.Host(
         connectors=connectors,
         writable=[tmp_path],
-        allow_env=["RDLT_TEST_TOKEN"],
+        allow_env=["NURT_TEST_TOKEN"],
         trust_binaries=True,
     )
-    local = rdlt.local(
+    local = nurt.local(
         Tickets,
-        config={"pages": 3, "token": "${env:RDLT_TEST_TOKEN}", "fail_with_token": True},
+        config={"pages": 3, "token": "${env:NURT_TEST_TOKEN}", "fail_with_token": True},
     )
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "scrubbed",
         source=local,
         destination=into_sqlite(tmp_path),
-        retry=rdlt.Retry(max_attempts=1),
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host).run()
     report = raised.value.report()
     for shown in (str(raised.value), report.message, *report.causes):
         assert _PLANTED not in shown
-    assert os.environ["RDLT_TEST_TOKEN"] == _PLANTED
+    assert os.environ["NURT_TEST_TOKEN"] == _PLANTED
 
 
 def test_a_class_without_check_is_refused_where_it_is_declared() -> None:
@@ -136,13 +136,13 @@ def test_a_stream_can_name_the_method_that_answers_its_partitions(
             return ["eu", "us"]
 
         @stream(cursor=_Since, partitions="regions")
-        def rows(self, since: _Since, ctx: rdlt.connector.StreamContext) -> Iterator[object]:
+        def rows(self, since: _Since, ctx: nurt.connector.StreamContext) -> Iterator[object]:
             for page in range(since.after + 1, self.pages):
                 yield [{"id": f"{ctx.partition.id}-{page}"}]
 
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    placed = rdlt.local(Parted, config={"pages": 2})
-    rdlt.pipeline("parted", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    placed = nurt.local(Parted, config={"pages": 2})
+    nurt.pipeline("parted", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
     with sqlite3.connect(tmp_path / "out.db") as database:
         ids = sorted(row[0] for row in database.execute('SELECT "id" FROM "rows"'))
     assert ids == ["eu-0", "eu-1", "us-0", "us-1"]
@@ -160,7 +160,7 @@ def test_partitions_without_a_ctx_are_refused_where_the_stream_is_declared() -> 
 class _Holder:
     """What an instance of `HeldTickets` keeps: the pipeline that placed it, once it is built."""
 
-    pipeline: rdlt.Pipeline | None = None
+    pipeline: nurt.Pipeline | None = None
 
 
 _HOLDERS: dict[str, _Holder] = {}
@@ -197,10 +197,10 @@ def test_a_connector_reaching_its_pipeline_is_collected_with_its_connector_proce
     gc.collect()
     before = children()
     holder = _HOLDERS.setdefault("local", _Holder())
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    holder.pipeline = rdlt.pipeline(
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    holder.pipeline = nurt.pipeline(
         "cycle",
-        source=rdlt.local(HeldTickets, config={"pages": 1, "holder": "local"}),
+        source=nurt.local(HeldTickets, config={"pages": 1, "holder": "local"}),
         destination=into_sqlite(tmp_path),
     ).build(host)
     holder.pipeline.run()
@@ -218,19 +218,19 @@ def test_a_connector_a_host_registers_reaching_its_pipeline_is_collected(
     gc.collect()
     before = children()
     holder = _HOLDERS.setdefault("registered", _Holder())
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    document: dict[str, rdlt.Json] = {
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    document: dict[str, nurt.Json] = {
         "version": 1,
         "pipeline": "cycle",
         "source": {"connector": "io.example.held", "config": {"pages": 1, "holder": "registered"}},
         "destination": {
-            "connector": "io.rapidbyte.sqlite",
+            "connector": "sh.nurt.sqlite",
             "config": {"path": str(tmp_path / "out.db")},
             "access": {"write": [str(tmp_path)]},
         },
         "streams": [{"name": "rows"}],
     }
-    holder.pipeline = rdlt.Pipeline.from_document(document).build(host.source(HeldTickets))
+    holder.pipeline = nurt.Pipeline.from_document(document).build(host.source(HeldTickets))
     holder.pipeline.run()
     spawned = children() - before
     del _HOLDERS["registered"]
@@ -253,9 +253,9 @@ def test_a_built_pipeline_and_its_run_keep_its_connector(tmp_path: Path, connect
         def rows(self) -> Iterator[object]:
             yield {"id": self.pages}
 
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    built = rdlt.pipeline(
-        "kept", source=rdlt.local(Kept, config={"pages": 1}), destination=into_sqlite(tmp_path)
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    built = nurt.pipeline(
+        "kept", source=nurt.local(Kept, config={"pages": 1}), destination=into_sqlite(tmp_path)
     ).build(host)
     del host
     kept = weakref.ref(Kept)
@@ -279,13 +279,13 @@ _INLINE = "hunter2-written-inline"
 
 
 def test_a_local_connector_never_shows_its_configuration(tmp_path: Path, connectors: Path) -> None:
-    placed = rdlt.local(Tickets, config={"pages": "many", "token": _INLINE})
+    placed = nurt.local(Tickets, config={"pages": "many", "token": _INLINE})
     for shown in (repr(placed), str(placed), f"{[placed]}"):
         assert _INLINE not in shown
     assert isinstance(hash(placed), int)
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    with pytest.raises(rdlt.ConfigError) as raised:
-        rdlt.pipeline("shown", source=placed, destination=into_sqlite(tmp_path)).build(host)
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    with pytest.raises(nurt.ConfigError) as raised:
+        nurt.pipeline("shown", source=placed, destination=into_sqlite(tmp_path)).build(host)
     report = raised.value.report()
     for shown in (str(raised.value), repr(raised.value), report.message, *report.causes):
         assert _INLINE not in shown
@@ -314,15 +314,15 @@ def test_streams_narrows_what_a_local_connector_loads(tmp_path: Path, connectors
         def unwanted(self) -> Iterator[object]:
             yield {"id": self.pages}
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "narrowed",
-        source=rdlt.local(Two, config={"pages": 1}),
+        source=nurt.local(Two, config={"pages": 1}),
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("wanted")],
+        streams=[nurt.stream("wanted")],
     )
-    entries = cast("list[dict[str, rdlt.Json]]", built.document()["streams"])
+    entries = cast("list[dict[str, nurt.Json]]", built.document()["streams"])
     assert [entry["name"] for entry in entries] == ["wanted"]
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
     built.build(host).run()
     tables = _tables(tmp_path)
     assert "wanted" in tables
@@ -349,17 +349,17 @@ def _twin() -> type:
 
 def test_two_classes_under_one_id_are_refused(tmp_path: Path, connectors: Path) -> None:
     first, second = _twin(), _twin()
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True).source(first)
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True).source(first)
     host.source(first)
     with pytest.raises(ValueError, match=r"io\.example\.twin"):
         host.source(second)
-    pipeline = rdlt.pipeline(
-        "twins", source=rdlt.local(second, config={"pages": 1}), destination=into_sqlite(tmp_path)
+    pipeline = nurt.pipeline(
+        "twins", source=nurt.local(second, config={"pages": 1}), destination=into_sqlite(tmp_path)
     )
     with pytest.raises(ValueError, match=r"io\.example\.twin"):
         pipeline.build(host)
-    same = rdlt.local(first, config={"pages": 1})
-    rdlt.pipeline("twin", source=same, destination=into_sqlite(tmp_path)).build(host).run()
+    same = nurt.local(first, config={"pages": 1})
+    nurt.pipeline("twin", source=same, destination=into_sqlite(tmp_path)).build(host).run()
 
 
 class _Base:
@@ -371,7 +371,7 @@ class _Base:
     def check(self) -> None:
         """Reads need nothing checked first."""
 
-    def page(self, name: str) -> list[dict[str, rdlt.Json]]:
+    def page(self, name: str) -> list[dict[str, nurt.Json]]:
         return [{"id": n, "from": name} for n in range(self.pages)]
 
     @stream(primary_key=["id"])
@@ -388,9 +388,9 @@ def test_a_subclass_reads_its_base_s_streams_and_a_stream_stays_a_method(
         def own(self) -> Iterator[object]:
             yield from self.inherited()
 
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    placed = rdlt.local(Derived, config={"pages": 3})
-    rdlt.pipeline("derived", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    placed = nurt.local(Derived, config={"pages": 3})
+    nurt.pipeline("derived", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
     with sqlite3.connect(tmp_path / "out.db") as database:
         for table in ("inherited", "own"):
             landed = database.execute(f'SELECT count(*) FROM "{table}"').fetchone()
@@ -450,8 +450,8 @@ def test_a_class_whose_init_names_context_is_told_its_connect_context(
         def rows(self) -> Iterator[object]:
             yield {"id": self.pages}
 
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    placed = rdlt.local(Told, config={"pages": 1})
-    rdlt.pipeline("told", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    placed = nurt.local(Told, config={"pages": 1})
+    nurt.pipeline("told", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
     assert told
     assert set(told) == {ConnectContext(host=None)}, "in process, no host is named"

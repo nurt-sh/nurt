@@ -1,6 +1,6 @@
 //! Certification in process: the source clauses that apply pass, and the rest do not apply.
 
-use rdlt_connector::testing::{Outcome, certify_source};
+use nurt_connector::testing::{Outcome, certify_source};
 use serde_json::json;
 
 use crate::server::Api;

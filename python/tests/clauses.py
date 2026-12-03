@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from rdlt.testing import Certification
+from nurt.testing import Certification
 
 KILLED_PAGES = 4_000
 """Pages of ten tickets a kill clause's load reads: about 40,000 rows, a megabyte, as
-rdlt-certify's own kill fixtures are, a load that outlasts the commits K-SOURCE's kills follow, so
+nurt-certify's own kill fixtures are, a load that outlasts the commits K-SOURCE's kills follow, so
 they land while the source is still read."""
 
 SOURCE_UNTOLD = ["S-ACK"]

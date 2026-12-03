@@ -276,6 +276,6 @@ fn valgrind_versions_read_as_major_and_minor() {
 
 #[test]
 fn the_benchmarks_counted_are_those_a_tree_holds() {
-    assert_eq!(benched(|package| package == "rdlt-engine"), ["rdlt-engine"]);
-    assert_eq!(benched(|_| true), ["rdlt-engine", "rdlt-sql"]);
+    assert_eq!(benched(|package| package == "nurt-engine"), ["nurt-engine"]);
+    assert_eq!(benched(|_| true), ["nurt-engine", "nurt-sql"]);
 }

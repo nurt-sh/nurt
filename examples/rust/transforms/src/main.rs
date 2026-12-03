@@ -3,11 +3,11 @@
 //! test orders filtered out, emails masked and a column added; then a load whose cast refuses an
 //! order.
 
-use rdlt::{
+use nurt::{
     Connector, Host, Literal, MaskStep, MaskWith, Outcome, Pipeline, Side, Stream, TransformStep,
     Value, WriteMode, json,
 };
-use rdlt_connector_reference::{MemorySource, SqliteDestination};
+use nurt_connector_reference::{MemorySource, SqliteDestination};
 
 /// The SQL step: casts each quantity, prices each order, and keeps those that are not tests.
 const PRICED: &str = "SELECT id, email, CAST(quantity AS BIGINT) AS quantity, price_cents, \
@@ -44,11 +44,11 @@ fn reshaped() -> Stream {
 }
 
 /// Loads `orders` into the SQLite database at `database`, reshaped on their way.
-async fn load(host: &Host, database: &str, orders: &[Value]) -> Result<Outcome, rdlt::Error> {
-    let source = Side::new(Connector::new("io.rapidbyte.memory"))
+async fn load(host: &Host, database: &str, orders: &[Value]) -> Result<Outcome, nurt::Error> {
+    let source = Side::new(Connector::new("sh.nurt.memory"))
         .config(json!({ "streams": { "orders": orders } }));
     let destination =
-        Side::new(Connector::new("io.rapidbyte.sqlite")).config(json!({ "path": database }));
+        Side::new(Connector::new("sh.nurt.sqlite")).config(json!({ "path": database }));
     let pipeline = Pipeline::builder("orders", source, destination)
         .stream(reshaped())
         .build(host)

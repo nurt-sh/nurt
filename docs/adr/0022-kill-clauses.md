@@ -10,11 +10,11 @@ kill what it placed.
 
 ## Decision
 
-- **`rdlt-certify` links an engine.** It depends on `rdlt-connector`, `rdlt-host`, `rdlt-wire`,
-  `rdlt-engine` and `rdlt-connector-reference`, in every build: the kill clauses load through an
+- **`nurt-certify` links an engine.** It depends on `nurt-connector`, `nurt-host`, `nurt-wire`,
+  `nurt-engine` and `nurt-connector-reference`, in every build: the kill clauses load through an
   engine, into a reference memory destination or from a reference generator source, so the library
   and the binary certify the same clauses.
-- **A host kills what it placed.** `rdlt_host::Kills` is a shared handle. `Local::kills` sends
+- **A host kills what it placed.** `nurt_host::Kills` is a shared handle. `Local::kills` sends
   `SIGKILL` to the process group of each connector the provider spawned, which the host owns
   (ADR 0050); `Remote::kills` and `Connect::kills` cut each connection they opened, which is all a
   host can do to a connector it did not start. The supervisor then starts or reaches the connector
@@ -24,7 +24,7 @@ kill what it placed.
 - **`K-SOURCE`**: the target source is loaded into a memory destination twice, placed and
   supervised as an engine's placement is: once never killed, and once killed at scheduled
   points. The second load's tables must equal the first's, row for row, without the engine's
-  `_rdlt_` columns. Each stream is read in the first of incremental, full and change reads it
+  `_nurt_` columns. Each stream is read in the first of incremental, full and change reads it
   serves: an incremental read appended, a full read replacing, and changes appended as a log,
   keyed or not. A log holds each change as a row, so a change a resume skips is a row missing and
   one it repeats a row too many, where a merge would forgive both, a repeat by its sequence and a
@@ -92,9 +92,9 @@ kill what it placed.
 ## Consequences
 
 - The placement matrix is the engine's integration suite in process, spawned and remote
-  (`rdlt-engine/tests/it/placement.rs`); the `P` and `K` clauses run against the reference
-  connectors served, spawned and listening (`rdlt-certify/tests/it`); the host's process and
-  protocol tests are `rdlt-host/tests/it/process.rs` and `protocol.rs`.
+  (`nurt-engine/tests/it/placement.rs`); the `P` and `K` clauses run against the reference
+  connectors served, spawned and listening (`nurt-certify/tests/it`); the host's process and
+  protocol tests are `nurt-host/tests/it/process.rs` and `protocol.rs`.
 - A connector author learns from the binary whether the connector survives being killed. A
   source must hold enough data for a kill to land mid-read, or the clause is unobserved, and must
   read the same data both times, as a fixture does: `K-SOURCE` compares two loads.

@@ -7,23 +7,23 @@ import sys
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
-"""The directory `tests` is imported from, appended to a child's path so the installed `rdlt` comes
+"""The directory `tests` is imported from, appended to a child's path so the installed `nurt` comes
 first."""
 
 
 def launcher(directory: Path, name: str, connector: str) -> Path:
     """A launcher in `directory`, a directory of its own, serving a test connector.
 
-    It is named `rdlt-connector-<name>` and serves what `connector` names of the module
+    It is named `nurt-connector-<name>` and serves what `connector` names of the module
     `tests.connectors.<name>`, a class or a tuple of a source and a destination, as the launcher
-    `rdlt connector install` writes does, and refuses anything else as that one does.
+    `nurt connector install` writes does, and refuses anything else as that one does.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"rdlt-connector-{name}"
+    path = directory / f"nurt-connector-{name}"
     path.write_text(
         f"#!{sys.executable} -I\n"
         f"import sys\nsys.path.append({str(TESTS)!r})\n"
-        f"from rdlt.connector._serve import installed\n"
+        f"from nurt.connector._serve import installed\n"
         f"from tests.connectors.{name} import {connector}\n"
         f"raise SystemExit(installed({connector}))\n"
     )

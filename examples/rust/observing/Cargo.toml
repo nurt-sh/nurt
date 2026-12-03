@@ -9,8 +9,8 @@ publish.workspace = true
 
 [dependencies]
 metrics-exporter-prometheus.workspace = true
-rdlt.workspace = true
-rdlt-connector-reference.workspace = true
+nurt.workspace = true
+nurt-connector-reference.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]

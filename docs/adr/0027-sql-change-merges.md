@@ -34,7 +34,7 @@ commits, beside merges by key.
   - Every destination keeps them: the Arrow merge (memory, files and the simulation's
     destination), the SQL destinations, and certification's vault. The memory and files
     destinations store them beside the table's rows, the files destination in its manifest, which
-    its garbage collection keeps; a SQL destination in the table `_rdlt_tombstones__{name}`, whose
+    its garbage collection keeps; a SQL destination in the table `_nurt_tombstones__{name}`, whose
     bound is a row naming no key.
   - Tombstones are kept for as long as the table is merged, one per key a hard delete removed:
     that is the cost of hard deletes, and a hard truncate prunes them. No rule prunes them by

@@ -18,8 +18,8 @@ from functools import partial
 import pyarrow as pa
 import pydantic
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     Checkpointing,
     Config,
     Cursor,
@@ -96,7 +96,7 @@ class Tables:
             [pa.field(column[1], ARROW[column[2]], nullable=column[5] == 0) for column in columns]
         )
         cursor = AfterNumber if kind == "INTEGER" else AfterText
-        name = table if schema == MAIN else rdlt.StreamName(table, namespace=schema)
+        name = table if schema == MAIN else nurt.StreamName(table, namespace=schema)
         read = partial(self.rows, f'"{schema}"."{table}"', key, arrow)
         made: ReadStream = stream(
             name,

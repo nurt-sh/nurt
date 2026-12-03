@@ -1,7 +1,7 @@
 //! `cargo xtask shipped`: checks that a connector binary built as a release builds it, its
 //! package alone, carries none of certification's probes and no test connector.
 //!
-//! A build of the whole workspace turns `rdlt-connector`'s `certify` feature on for every
+//! A build of the whole workspace turns `nurt-connector`'s `certify` feature on for every
 //! package, through the certifier's own dependency on it. A release therefore builds a
 //! connector's package by itself, and this check holds what that build resolves to.
 
@@ -17,16 +17,16 @@ use cargo_metadata::MetadataCommand;
 
 /// The packages whose binaries a deployment runs, each with the binaries it ships.
 const SHIPPED: &[(&str, &[&str])] = &[(
-    "rdlt-connector-reference",
-    &["rdlt-connector-files", "rdlt-connector-sqlite"],
+    "nurt-connector-reference",
+    &["nurt-connector-files", "nurt-connector-sqlite"],
 )];
 
 /// The features that add a test or certification surface, by the package that has them.
 const SURFACES: &[(&str, &[&str])] = &[
-    ("rdlt-connector", &["certify", "strategy", "testing"]),
-    ("rdlt-connector-reference", &["certify", "test-connectors"]),
-    ("rdlt-engine", &["bench", "failpoints", "sim"]),
-    ("rdlt-sql", &["bench"]),
+    ("nurt-connector", &["certify", "strategy", "testing"]),
+    ("nurt-connector-reference", &["certify", "test-connectors"]),
+    ("nurt-engine", &["bench", "failpoints", "sim"]),
+    ("nurt-sql", &["bench"]),
 ];
 
 /// A way a shipped build carries what it must not.

@@ -8,11 +8,11 @@
 
 use arrow_array::RecordBatch;
 use libfuzzer_sys::fuzz_target;
+use nurt_engine::bench::{Cut, normalized_against_reference};
+use nurt_testkit::drawn::json;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::{Config, RngAlgorithm, TestRng, TestRunner};
-use rdlt_engine::bench::{Cut, normalized_against_reference};
-use rdlt_testkit::drawn::json;
 
 fuzz_target!(|bytes: &[u8]| {
     // The input seeds the strategies' randomness, folded into a seed's 32 bytes: passed through

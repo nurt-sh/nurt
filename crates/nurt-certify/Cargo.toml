@@ -1,0 +1,38 @@
+[package]
+name = "nurt-certify"
+description = "Conformance clauses for nurt connectors over the wire protocol, for `nurt certify` and tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+arrow-array.workspace = true
+arrow-schema.workspace = true
+arrow-select.workspace = true
+parking_lot.workspace = true
+nurt-connector = { workspace = true, features = ["serve", "testing", "wire"] }
+nurt-connector-reference.workspace = true
+nurt-engine.workspace = true
+nurt-host.workspace = true
+nurt-wire.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-stream.workspace = true
+
+[dev-dependencies]
+http.workspace = true
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["service", "tokio"] }
+nix = { workspace = true, features = ["signal"] }
+nurt-connector-reference = { workspace = true, features = ["certify"] }
+nurt-testkit.workspace = true
+nurt-wire = { workspace = true, features = ["serve"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tonic = { workspace = true, features = ["server"] }
+tower.workspace = true
+
+[lints]
+workspace = true

@@ -94,7 +94,7 @@ fn a_load_and_a_refused_one_print_what_the_readme_shows() {
         "status",
         "currency",
     ];
-    let engine = ["_rdlt_load_epoch", "_rdlt_loaded_at"];
+    let engine = ["_nurt_load_epoch", "_nurt_loaded_at"];
     assert_eq!(columns, [made.as_slice(), engine.as_slice()].concat());
 }
 

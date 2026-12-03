@@ -11,8 +11,8 @@ from typing import Any, cast
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 # Each column of a row: the value it holds, and the Arrow type and value it lands as.
@@ -43,7 +43,7 @@ _LANDED: dict[str, tuple[object, pa.DataType, object]] = {
 
 
 def landed(
-    store: str, *items: object, columns: Mapping[str, rdlt.Column] | None = None
+    store: str, *items: object, columns: Mapping[str, nurt.Column] | None = None
 ) -> pa.Table:
     """The table `store` holds once a stream yielding `items`, its `columns` set so, loaded."""
 
@@ -51,13 +51,13 @@ def landed(
     def rows() -> Iterator[object]:
         yield from items
 
-    rdlt.pipeline(
+    nurt.pipeline(
         store,
         source=rows,
-        destination=rdlt.local(memory.Memory, config={"store": store}),
-        streams=[rdlt.stream("rows", columns=columns)],
-        retry=rdlt.Retry(max_attempts=1),
-    ).build(rdlt.Host()).run()
+        destination=nurt.local(memory.Memory, config={"store": store}),
+        streams=[nurt.stream("rows", columns=columns)],
+        retry=nurt.Retry(max_attempts=1),
+    ).build(nurt.Host()).run()
     return memory.table(store, "rows")
 
 
@@ -77,7 +77,7 @@ def test_each_value_a_row_holds_lands_as_its_type_says_and_none_as_null() -> Non
 def test_decimals_of_every_scale_land_as_one_column_of_their_text_across_runs() -> None:
     landed("scales", {"d": Decimal(5)})
     table = landed("scales", {"d": Decimal("5.5")}, {"d": Decimal("5.50")})
-    assert [name for name in table.schema.names if not name.startswith("_rdlt")] == ["d"]
+    assert [name for name in table.schema.names if not name.startswith("_nurt")] == ["d"]
     assert types(table)["d"] == pa.string()
     assert sorted(cast("list[str]", table["d"].to_pylist())) == ["5", "5.5", "5.50"]
 
@@ -95,12 +95,12 @@ def test_decimals_yielded_as_arrow_land_as_decimals_of_their_precision_and_scale
 
 
 def test_a_hinted_decimal_column_does_not_read_a_decimal_s_text() -> None:
-    hinted: dict[str, rdlt.Json] = {"decimal": {"precision": 10, "scale": 2}}
-    table = landed("hinted", {"d": Decimal("12.50")}, columns={"d": rdlt.Column(hint=hinted)})
+    hinted: dict[str, nurt.Json] = {"decimal": {"precision": 10, "scale": 2}}
+    table = landed("hinted", {"d": Decimal("12.50")}, columns={"d": nurt.Column(hint=hinted)})
     assert (types(table)["d"], table["d"].to_pylist()) == (pa.decimal128(10, 2), [None])
     assert (types(table)["d__json"], table["d__json"].to_pylist()) == (pa.string(), ['"12.50"'])
-    frozen = {"d": rdlt.Column(hint=hinted, policy="freeze")}
-    with pytest.raises(rdlt.SchemaError) as raised:
+    frozen = {"d": nurt.Column(hint=hinted, policy="freeze")}
+    with pytest.raises(nurt.SchemaError) as raised:
         landed("hinted-frozen", {"d": Decimal("12.50")}, columns=frozen)
     assert raised.value.report().code == "schema_frozen"
 
@@ -132,7 +132,7 @@ def test_a_pandas_frame_yielded_as_it_is_lands_its_missing_values_as_nulls_in_it
 
 def test_a_table_s_struct_column_holding_a_null_entry_fails_the_read() -> None:
     column = pa.table({"payload": [{"n": 1}, None, {"n": 3}]})["payload"]
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         landed("struct-column", column)
     assert raised.value.report().connector_code == "value_error"
 
@@ -170,7 +170,7 @@ def _keyed(key: int) -> pa.RecordBatch:
 def test_arrow_whose_buffers_break_its_types_fails_the_read_with_its_code(
     store: str, made: Callable[[], object], code: str
 ) -> None:
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         landed(store, made())
     assert raised.value.report().connector_code == code
 
@@ -203,6 +203,6 @@ def test_a_missing_value_other_than_none_fails_the_read_with_its_code(
     store: str, missing: Callable[[], object], code: str
 ) -> None:
     value = missing()
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         landed(store, {"at": value})
     assert raised.value.report().connector_code == code

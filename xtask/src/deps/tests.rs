@@ -15,16 +15,16 @@ fn crates(names: &[&str]) -> Vec<String> {
 #[test]
 fn allowed_edges_pass() {
     let edges = [
-        edge("rdlt-sim", "rdlt-engine", false),
-        edge("rdlt-engine", "rdlt-connector", false),
-        edge("rdlt-host", "rdlt-connector-reference", true),
+        edge("nurt-sim", "nurt-engine", false),
+        edge("nurt-engine", "nurt-connector", false),
+        edge("nurt-host", "nurt-connector-reference", true),
     ];
     let names = crates(&[
-        "rdlt-engine",
-        "rdlt-sim",
-        "rdlt-connector",
-        "rdlt-host",
-        "rdlt-connector-reference",
+        "nurt-engine",
+        "nurt-sim",
+        "nurt-connector",
+        "nurt-host",
+        "nurt-connector-reference",
     ]);
     assert_eq!(check(&names, &edges), Vec::new());
 }
@@ -32,10 +32,10 @@ fn allowed_edges_pass() {
 #[test]
 fn forbidden_edges_are_reported() {
     let cases = [
-        edge("rdlt-engine", "rdlt-host", false),
-        edge("rdlt-connector", "rdlt-engine", false),
-        edge("rdlt-sim", "xtask", true),
-        edge("rdlt-engine", "rdlt-sim", true),
+        edge("nurt-engine", "nurt-host", false),
+        edge("nurt-connector", "nurt-engine", false),
+        edge("nurt-sim", "xtask", true),
+        edge("nurt-engine", "nurt-sim", true),
     ];
     for case in cases {
         let names = crates(&[&case.from, &case.to]);
@@ -48,25 +48,25 @@ fn forbidden_edges_are_reported() {
 
 #[test]
 fn a_crate_missing_from_the_rules_is_reported() {
-    let names = crates(&["rdlt-engine", "rdlt-new"]);
+    let names = crates(&["nurt-engine", "nurt-new"]);
     assert_eq!(
         check(&names, &[]),
-        vec![Violation::Unlisted("rdlt-new".to_owned())]
+        vec![Violation::Unlisted("nurt-new".to_owned())]
     );
 }
 
 #[test]
 fn a_crate_the_rules_name_that_the_workspace_lacks_is_reported() {
     let rules: &[(&str, &[&str])] = &[
-        ("rdlt-a", &["rdlt-b"]),
-        ("rdlt-b", &[]),
-        ("rdlt-c", &["rdlt-gone"]),
+        ("nurt-a", &["nurt-b"]),
+        ("nurt-b", &[]),
+        ("nurt-c", &["nurt-gone"]),
     ];
-    let leaves = ["rdlt-a", "rdlt-leaf"];
-    let every = crates(&["rdlt-a", "rdlt-b", "rdlt-c", "rdlt-gone", "rdlt-leaf"]);
+    let leaves = ["nurt-a", "nurt-leaf"];
+    let every = crates(&["nurt-a", "nurt-b", "nurt-c", "nurt-gone", "nurt-leaf"]);
     assert_eq!(absent(&every, rules, &leaves), Vec::<&str>::new());
-    let lacking = crates(&["rdlt-a", "rdlt-b", "rdlt-c"]);
-    assert_eq!(absent(&lacking, rules, &leaves), ["rdlt-gone", "rdlt-leaf"]);
+    let lacking = crates(&["nurt-a", "nurt-b", "nurt-c"]);
+    assert_eq!(absent(&lacking, rules, &leaves), ["nurt-gone", "nurt-leaf"]);
 }
 
 // The audited crate's functions are sound only as their callers use them: the connector crate
@@ -74,16 +74,16 @@ fn a_crate_the_rules_name_that_the_workspace_lacks_is_reported() {
 // crate may reach either, in its tests either.
 #[test]
 fn only_the_connector_and_host_crates_use_the_audited_crate() {
-    let names = crates(&["rdlt-adopt", "rdlt-connector", "rdlt-host", "rdlt-engine"]);
+    let names = crates(&["nurt-adopt", "nurt-connector", "nurt-host", "nurt-engine"]);
     let allowed = [
-        edge("rdlt-connector", "rdlt-adopt", false),
-        edge("rdlt-host", "rdlt-adopt", false),
+        edge("nurt-connector", "nurt-adopt", false),
+        edge("nurt-host", "nurt-adopt", false),
     ];
     assert_eq!(check(&names, &allowed), Vec::new());
     for case in [
-        edge("rdlt-engine", "rdlt-adopt", false),
-        edge("rdlt-host", "rdlt-adopt", true),
-        edge("rdlt-connector", "rdlt-adopt", true),
+        edge("nurt-engine", "nurt-adopt", false),
+        edge("nurt-host", "nurt-adopt", true),
+        edge("nurt-connector", "nurt-adopt", true),
     ] {
         assert_eq!(
             check(&names, std::slice::from_ref(&case)),
@@ -95,18 +95,18 @@ fn only_the_connector_and_host_crates_use_the_audited_crate() {
 #[test]
 fn the_python_extension_uses_the_facade_the_sdk_and_certification_and_nothing_uses_it() {
     let crates = crates(&[
-        "rdlt",
-        "rdlt-certify",
-        "rdlt-connector",
-        "rdlt-engine",
-        "rdlt-host",
-        "rdlt-python",
+        "nurt",
+        "nurt-certify",
+        "nurt-connector",
+        "nurt-engine",
+        "nurt-host",
+        "nurt-python",
     ]);
     for allowed in [
-        edge("rdlt-python", "rdlt", false),
-        edge("rdlt-python", "rdlt-certify", false),
-        edge("rdlt-python", "rdlt-connector", false),
-        edge("rdlt-python", "rdlt-engine", true),
+        edge("nurt-python", "nurt", false),
+        edge("nurt-python", "nurt-certify", false),
+        edge("nurt-python", "nurt-connector", false),
+        edge("nurt-python", "nurt-engine", true),
     ] {
         let forbidden = check(&crates, std::slice::from_ref(&allowed));
         assert!(
@@ -115,10 +115,10 @@ fn the_python_extension_uses_the_facade_the_sdk_and_certification_and_nothing_us
         );
     }
     for refused in [
-        edge("rdlt-python", "rdlt-engine", false),
-        edge("rdlt-python", "rdlt-host", false),
-        edge("rdlt-connector", "rdlt-python", false),
-        edge("rdlt-certify", "rdlt-python", true),
+        edge("nurt-python", "nurt-engine", false),
+        edge("nurt-python", "nurt-host", false),
+        edge("nurt-connector", "nurt-python", false),
+        edge("nurt-certify", "nurt-python", true),
     ] {
         let found = check(&crates, std::slice::from_ref(&refused));
         assert!(
@@ -129,24 +129,24 @@ fn the_python_extension_uses_the_facade_the_sdk_and_certification_and_nothing_us
 }
 
 #[test]
-fn rdlt_sql_builds_on_the_engine_and_nothing_below_it_uses_it_even_in_tests() {
+fn nurt_sql_builds_on_the_engine_and_nothing_below_it_uses_it_even_in_tests() {
     let names = crates(&[
-        "rdlt-sql",
-        "rdlt-engine",
-        "rdlt-connector",
-        "rdlt-host",
-        "rdlt-wire",
-        "rdlt-certify",
+        "nurt-sql",
+        "nurt-engine",
+        "nurt-connector",
+        "nurt-host",
+        "nurt-wire",
+        "nurt-certify",
     ]);
     let allowed = [
-        edge("rdlt-sql", "rdlt-engine", false),
-        edge("rdlt-sql", "rdlt-connector", false),
-        edge("rdlt-sql", "rdlt-certify", true),
+        edge("nurt-sql", "nurt-engine", false),
+        edge("nurt-sql", "nurt-connector", false),
+        edge("nurt-sql", "nurt-certify", true),
     ];
     assert_eq!(check(&names, &allowed), Vec::new());
-    for from in ["rdlt-engine", "rdlt-connector", "rdlt-host", "rdlt-wire"] {
+    for from in ["nurt-engine", "nurt-connector", "nurt-host", "nurt-wire"] {
         for dev in [false, true] {
-            let case = edge(from, "rdlt-sql", dev);
+            let case = edge(from, "nurt-sql", dev);
             assert_eq!(
                 check(&names, std::slice::from_ref(&case)),
                 vec![Violation::Forbidden(case)]

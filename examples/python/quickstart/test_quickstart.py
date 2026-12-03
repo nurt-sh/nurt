@@ -11,14 +11,14 @@ from pathlib import Path
 
 import pytest
 
-import rdlt
+import nurt
 from tests.sandboxes import NO_SANDBOX, without_sandbox
 
 EXAMPLE = Path(__file__).resolve().with_name("main.py")
 REPOSITORY = EXAMPLE.parents[3]
 CODE = f"```python\n{EXAMPLE.read_text(encoding='utf-8')}```\n"
 """The quick start as the repository's README shows it."""
-CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors"
+CONNECTORS = "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors"
 """The connectors' directory each command names, where the README's install puts them; the test
 runs the program with its own."""
 
@@ -55,7 +55,7 @@ def printed(
     monkeypatch.setattr(sys, "argv", [str(EXAMPLE), str(connectors), str(data)])
     try:
         runpy.run_path(str(EXAMPLE), run_name="__main__")
-    except rdlt.ConfigError as error:
+    except nurt.ConfigError as error:
         if error.code not in NO_SANDBOX:
             raise
         without_sandbox(str(error))

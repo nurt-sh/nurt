@@ -1,5 +1,5 @@
 //! Arbitrary text and drawn queries through `Sql::parse`, and the short among them through
-//! planning, never panic or overflow their stack, and a plan rdlt-sql accepts holds only a
+//! planning, never panic or overflow their stack, and a plan nurt-sql accepts holds only a
 //! projection of input, a filter and the listed scalar functions.
 //!
 //! An input starting with a printable character is text, read as UTF-8 whatever its bytes; any
@@ -17,7 +17,7 @@
 use arrow_schema::{DataType, Field, Schema, TimeUnit};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
-use rdlt_sql::{SQL_DEPTH, Sql, function_names};
+use nurt_sql::{SQL_DEPTH, Sql, function_names};
 
 /// Bytes: the longest text the target plans, at which the slowest queries the limits admit that
 /// were found plan within half the timeout.
@@ -83,12 +83,15 @@ fuzz_target!(|data: &[u8]| {
     fields[2] = Field::new("f", DataType::Float64, true);
     let utc = Some("UTC".into());
     fields[3] = Field::new("ts", DataType::Timestamp(TimeUnit::Microsecond, utc), true);
-    let Ok(facts) = rdlt_sql::bench::facts(&sql, &Schema::new(fields)) else {
+    let Ok(facts) = nurt_sql::bench::facts(&sql, &Schema::new(fields)) else {
         return;
     };
     let listed: Vec<&str> = function_names().collect();
     assert!(
-        facts.nodes.iter().all(|node| NODES.contains(&node.as_str())),
+        facts
+            .nodes
+            .iter()
+            .all(|node| NODES.contains(&node.as_str())),
         "{text}: {facts:?}"
     );
     assert!(
@@ -110,7 +113,7 @@ fn query(drawn: &mut Unstructured<'_>) -> Result<String> {
             0 => "*".to_owned(),
             1 => (*drawn.choose(&COLUMNS)?).to_owned(),
             _ => {
-                let alias = *drawn.choose(&["y", "_rdlt_y", "then", "\"x y\""])?;
+                let alias = *drawn.choose(&["y", "_nurt_y", "then", "\"x y\""])?;
                 format!("{} AS {alias}", expression(drawn, 0, limit)?)
             }
         });
@@ -154,7 +157,19 @@ fn expression(drawn: &mut Unstructured<'_>, depth: usize, limit: usize) -> Resul
         }
         1 => {
             let operators = [
-                "+", "-", "*", "/", "%", "=", "<>", "<", "AND", "OR", "||", "LIKE", "~",
+                "+",
+                "-",
+                "*",
+                "/",
+                "%",
+                "=",
+                "<>",
+                "<",
+                "AND",
+                "OR",
+                "||",
+                "LIKE",
+                "~",
                 "IS DISTINCT FROM",
             ];
             let operator = *drawn.choose(&operators)?;
@@ -171,7 +186,14 @@ fn expression(drawn: &mut Unstructured<'_>, depth: usize, limit: usize) -> Resul
             expression(drawn, below, limit)?
         ),
         3 => {
-            let targets = ["BIGINT", "DOUBLE", "VARCHAR", "BOOLEAN", "DATE", "TIMESTAMP"];
+            let targets = [
+                "BIGINT",
+                "DOUBLE",
+                "VARCHAR",
+                "BOOLEAN",
+                "DATE",
+                "TIMESTAMP",
+            ];
             let target = *drawn.choose(&targets)?;
             format!("CAST({} AS {target})", expression(drawn, below, limit)?)
         }

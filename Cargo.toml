@@ -8,21 +8,21 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
 license = "Apache-2.0"
-repository = "https://github.com/rapidbyte-io/rdlt"
+repository = "https://github.com/nurt-sh/nurt"
 
 [workspace.dependencies]
 # Workspace crates
-rdlt = { path = "crates/rdlt", version = "0.0.0" }                                         # the facade, which the Python extension binds and the CLI is the binary of
-rdlt-adopt = { path = "crates/rdlt-adopt", version = "0.0.0" }                             # the audited unsafe code: adopting a host's socket, and a child's inherited descriptors
-rdlt-certify = { path = "crates/rdlt-certify", version = "0.0.0" }                         # certification as a library, whose T clauses rdlt-sql's tests run
-rdlt-connector = { path = "crates/rdlt-connector", version = "0.0.0" }                     # the connector contract
-rdlt-connector-macros = { path = "crates/rdlt-connector-macros", version = "0.0.0" }       # #[source] and #[destination]
-rdlt-connector-reference = { path = "crates/rdlt-connector-reference", version = "0.0.0" } # reference connectors
-rdlt-engine = { path = "crates/rdlt-engine", version = "0.0.0" }                           # the engine, for rdlt-sim
-rdlt-sql = { path = "crates/rdlt-sql", version = "0.0.0" }                                 # stateless SQL transforms, for embedders and rdlt-sim
-rdlt-host = { path = "crates/rdlt-host", version = "0.0.0" }                               # connectors out of process
-rdlt-testkit = { path = "crates/rdlt-testkit" }                                            # drawn data and the value model, for tests and rdlt-sim
-rdlt-wire = { path = "crates/rdlt-wire", version = "0.0.0" }                               # the wire protocol: messages, the Arrow codec and limits
+nurt = { path = "crates/nurt", version = "0.0.0" }                                         # the facade, which the Python extension binds and the CLI is the binary of
+nurt-adopt = { path = "crates/nurt-adopt", version = "0.0.0" }                             # the audited unsafe code: adopting a host's socket, and a child's inherited descriptors
+nurt-certify = { path = "crates/nurt-certify", version = "0.0.0" }                         # certification as a library, whose T clauses nurt-sql's tests run
+nurt-connector = { path = "crates/nurt-connector", version = "0.0.0" }                     # the connector contract
+nurt-connector-macros = { path = "crates/nurt-connector-macros", version = "0.0.0" }       # #[source] and #[destination]
+nurt-connector-reference = { path = "crates/nurt-connector-reference", version = "0.0.0" } # reference connectors
+nurt-engine = { path = "crates/nurt-engine", version = "0.0.0" }                           # the engine, for nurt-sim
+nurt-sql = { path = "crates/nurt-sql", version = "0.0.0" }                                 # stateless SQL transforms, for embedders and nurt-sim
+nurt-host = { path = "crates/nurt-host", version = "0.0.0" }                               # connectors out of process
+nurt-testkit = { path = "crates/nurt-testkit" }                                            # drawn data and the value model, for tests and nurt-sim
+nurt-wire = { path = "crates/nurt-wire", version = "0.0.0" }                               # the wire protocol: messages, the Arrow codec and limits
 
 # Libraries
 arrow = { version = "59.3", default-features = false } # the facade's re-export of Arrow, so its users never chase the version
@@ -67,8 +67,8 @@ datafusion-sql = { version = "55.2.0", default-features = false, features = [
   "recursive_protection",
   "unicode_expressions",
 ] } # parsing and planning SQL transforms
-proc-macro2 = "1.0.107" # token streams for rdlt-connector-macros
-quote = "1.0.47" # code generation for rdlt-connector-macros
+proc-macro2 = "1.0.107" # token streams for nurt-connector-macros
+quote = "1.0.47" # code generation for nurt-connector-macros
 schemars = "1.2.2" # JSON Schema for connector configuration
 serde = { version = "1.0.229", features = [
   "derive",
@@ -83,7 +83,7 @@ serde-saphyr = { version = "2.1.1", default-features = false, features = [
   "serialize",
 ] } # a pipeline's document, YAML or JSON, read as hostile input under limits
 strsim = "0.11.1" # the nearest known key to an unknown one in a document's errors
-syn = { version = "2", features = ["full"] } # parsing impl blocks in rdlt-connector-macros
+syn = { version = "2", features = ["full"] } # parsing impl blocks in nurt-connector-macros
 getrandom = "0.4.3" # the operating system random source behind SystemEnv, and the names of the reference connectors' temporary files
 memchr = "2.8.3" # finding the lines of JSON pushes
 aho-corasick = "1.1.5" # one pass over a text finds every form of every secret a connector was sent
@@ -94,7 +94,7 @@ command-fds = { version = "0.3.3", default-features = false } # a spawned connec
 rustix = { version = "1.1.6", default-features = false, features = [
   "std",
 ] } # a connector's exit seen before it is reaped and its process group signalled; files opened by name beneath an open directory, following no link, without `unsafe`
-libc = { version = "0.2.189", default-features = false } # close_range and fcntl in a spawned child, for rdlt-adopt alone
+libc = { version = "0.2.189", default-features = false } # close_range and fcntl in a spawned child, for nurt-adopt alone
 nix = { version = "0.31.3", default-features = false } # a spawned connector ends with its host (PR_SET_PDEATHSIG), and the host signals its connectors
 parking_lot = "0.12.5" # locks without poisoning
 regex = "1.13.1" # xtask lint patterns, and the size limit SQL transforms' regular expressions compile under
@@ -102,8 +102,8 @@ prost = "0.14.4" # protocol buffer messages of the wire protocol
 pyo3 = { version = "0.29.3", default-features = false, features = [
   "abi3-py311",
   "macros",
-] } # rdlt._native: the Python extension's classes, functions and calls into the interpreter; abi3 for CPython 3.11 and later
-pyo3-build-config = "0.29.3" # the interpreter rdlt-python links its tests against, for their run-time library path
+] } # nurt._native: the Python extension's classes, functions and calls into the interpreter; abi3 for CPython 3.11 and later
+pyo3-build-config = "0.29.3" # the interpreter nurt-python links its tests against, for their run-time library path
 tonic = { version = "0.14.6", default-features = false } # gRPC: the wire protocol's service stubs, server and client
 tonic-prost = "0.14.6" # the protobuf codec of the wire protocol's gRPC service
 http = "1.5.0" # the requests a served connection's gRPC service takes
@@ -240,7 +240,7 @@ toml = "1.1.6" # xtask reads the tool lockfile
 walkdir = "2.5.0" # xtask walks the source tree
 
 [workspace.lints.rust]
-# Every target's root forbids unsafe code, which nothing below it can lift, but rdlt-adopt's: the
+# Every target's root forbids unsafe code, which nothing below it can lift, but nurt-adopt's: the
 # audited crate, which allows it where it needs it; `cargo xtask lint` checks both, and reports
 # the keyword where the compiler does not look: in a macro's body.
 unsafe_code = "deny"

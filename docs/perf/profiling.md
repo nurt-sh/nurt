@@ -1,7 +1,7 @@
 # Profiling
 
 How to see where the engine spends cycles, instructions, memory and system calls, on Linux, with
-the benches in `crates/rdlt-engine/benches`. Recorded figures come from `just bench` and live in
+the benches in `crates/nurt-engine/benches`. Recorded figures come from `just bench` and live in
 the other records here, such as [shred.md](shred.md) and [passthrough.md](passthrough.md); this
 page holds the recipes.
 
@@ -42,7 +42,7 @@ and criterion's own threads:
 
 ```sh
 valgrind --tool=callgrind --callgrind-out-file=nested.cg "$bin" --test '^shred/nested$'
-callgrind_annotate --inclusive=yes nested.cg | grep ':rdlt_engine::bench::shred '
+callgrind_annotate --inclusive=yes nested.cg | grep ':nurt_engine::bench::shred '
 ```
 
 `just instructions` counts each hot path's instructions and allocations under callgrind, on
@@ -94,7 +94,7 @@ printf '%s\n' "$last"
 ```
 
 Each line names its thread's id; `/proc/<pid>/task/<id>/comm` names the thread (`tokio-runtime-w`
-for a runtime worker, `rdlt-compute-<n>` for a compute thread).
+for a runtime worker, `nurt-compute-<n>` for a compute thread).
 
 ## System calls
 
@@ -113,4 +113,4 @@ times; subtract the run matching no benchmark, as above.
 
 On btrfs, `cp` makes a reflink: the copy shares the original's extents, and its first read may
 go to disk. Read a copied file once before timing a bench that reads it, such as the corpus
-`RDLT_SHRED_CORPUS` names: `cat "$RDLT_SHRED_CORPUS" > /dev/null`.
+`NURT_SHRED_CORPUS` names: `cat "$NURT_SHRED_CORPUS" > /dev/null`.

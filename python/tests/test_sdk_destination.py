@@ -16,9 +16,9 @@ from typing import Any, cast
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt import _native
-from rdlt.connector import (
+import nurt
+from nurt import _native
+from nurt.connector import (
     COMMIT_STALE,
     Answer,
     Capabilities,
@@ -38,8 +38,8 @@ from rdlt.connector import (
     source,
     stream,
 )
-from rdlt.model import Json
-from rdlt.testing import certify_destination
+from nurt.model import Json
+from nurt.testing import certify_destination
 from tests.clauses import DESTINATION_UNMET, outcomes
 from tests.connectors import memory
 from tests.connectors.pysqlite import PySqlite
@@ -49,38 +49,38 @@ from tests.processes import children, ended
 TESTS = Path(__file__).resolve().parents[1]
 
 
-def generated(rows: int) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.generator", config={"seed": 1, "streams": [{"name": "rows", "rows": rows}]}
+def generated(rows: int) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.generator", config={"seed": 1, "streams": [{"name": "rows", "rows": rows}]}
     )
 
 
 def test_rows_load_into_a_python_destination_once(connectors: Path) -> None:
-    host = rdlt.Host(connectors=connectors, trust_binaries=True)
-    built = rdlt.pipeline(
+    host = nurt.Host(connectors=connectors, trust_binaries=True)
+    built = nurt.pipeline(
         "into-memory",
         source=generated(500),
-        destination=rdlt.local(memory.Memory, config={"store": "loaded"}),
-        streams=[rdlt.stream("rows")],
-        commit=rdlt.Commit(rows=50),
+        destination=nurt.local(memory.Memory, config={"store": "loaded"}),
+        streams=[nurt.stream("rows")],
+        commit=nurt.Commit(rows=50),
     )
     assert built.build(host).run().report.rows == 500
     assert memory.published("loaded", "rows") == 500
 
 
 def test_a_document_names_a_destination_the_host_registered(connectors: Path) -> None:
-    host = rdlt.Host(connectors=connectors, trust_binaries=True).destination(memory.Memory)
-    document: dict[str, rdlt.Json] = {
+    host = nurt.Host(connectors=connectors, trust_binaries=True).destination(memory.Memory)
+    document: dict[str, nurt.Json] = {
         "version": 1,
         "pipeline": "named-memory",
         "source": {
-            "connector": "io.rapidbyte.generator",
+            "connector": "sh.nurt.generator",
             "config": {"seed": 2, "streams": [{"name": "rows", "rows": 30}]},
         },
         "destination": {"connector": "io.example.memory", "config": {"store": "named"}},
         "streams": [{"name": "rows"}],
     }
-    rdlt.Pipeline.from_document(document).build(host).run()
+    nurt.Pipeline.from_document(document).build(host).run()
     assert memory.published("named", "rows") == 30
 
 
@@ -90,7 +90,7 @@ def test_the_destination_clauses_pass_clause_by_clause(pytester: pytest.Pytester
             f"""
             import sys
             sys.path.append({str(TESTS)!r})
-            from rdlt.testing import certify_destination
+            from nurt.testing import certify_destination
             from tests.connectors.memory import Memory
 
             test_certify = certify_destination(Memory, config={{"store": "certified"}})
@@ -206,7 +206,7 @@ def test_a_commit_is_answered_as_the_rust_sdk_answers_it(
         ({"key": {"epoch": 2, "seq": 1}}, {"epoch": 2, "seq": 2}, None),
     ],
 )
-def test_a_commit_or_receipt_rdlt_cannot_read_is_refused_rather_than_compared(
+def test_a_commit_or_receipt_nurt_cannot_read_is_refused_rather_than_compared(
     landed: Any,  # noqa: ANN401 - what a fence row keeps
     key: Any,  # noqa: ANN401 - what a commit is keyed by
     after: Any,  # noqa: ANN401 - what a commit expects landed
@@ -325,25 +325,25 @@ def _rows() -> Iterator[object]:
     yield {"id": 1}
 
 
-def _built(config: Mapping[str, Json], write: rdlt.WriteMode) -> rdlt.Pipeline:
-    destination = rdlt.local(Configured, config=config)
-    rows = rdlt.stream("_rows", write=write)
-    built = rdlt.pipeline("configured", source=_rows, destination=destination, streams=[rows])
-    return built.build(rdlt.Host())
+def _built(config: Mapping[str, Json], write: nurt.WriteMode) -> nurt.Pipeline:
+    destination = nurt.local(Configured, config=config)
+    rows = nurt.stream("_rows", write=write)
+    built = nurt.pipeline("configured", source=_rows, destination=destination, streams=[rows])
+    return built.build(nurt.Host())
 
 
 def test_each_instance_says_what_it_can_store() -> None:
-    with pytest.raises(rdlt.ConfigError) as refused:
-        _built({}, rdlt.replace())
+    with pytest.raises(nurt.ConfigError) as refused:
+        _built({}, nurt.replace())
     assert refused.value.code == "write_mode_unsupported"
-    _built({"replaces": True}, rdlt.replace())
+    _built({"replaces": True}, nurt.replace())
 
 
-def test_capabilities_rdlt_cannot_read_are_refused_where_they_are_made() -> None:
-    with pytest.raises(ValueError, match="not rdlt's"):
+def test_capabilities_nurt_cannot_read_are_refused_where_they_are_made() -> None:
+    with pytest.raises(ValueError, match="not nurt's"):
         dataclasses.replace(Capabilities.minimal(), max_parallel_writers=0)
-    with pytest.raises(rdlt.DestinationError) as refused:
-        _built({"writers": 0}, rdlt.append())
+    with pytest.raises(nurt.DestinationError) as refused:
+        _built({"writers": 0}, nurt.append())
     assert refused.value.report().connector_code == "value_error"
 
 
@@ -392,23 +392,23 @@ class Flaky(memory.Memory):
 
 
 def test_a_failure_s_kind_and_code_reach_the_run(connectors: Path) -> None:
-    host = rdlt.Host(connectors=connectors, trust_binaries=True)
-    built = rdlt.pipeline(
+    host = nurt.Host(connectors=connectors, trust_binaries=True)
+    built = nurt.pipeline(
         "flaky",
         source=generated(10),
-        destination=rdlt.local(Flaky, config={"store": "flaky", "failures": 1}),
-        streams=[rdlt.stream("rows")],
+        destination=nurt.local(Flaky, config={"store": "flaky", "failures": 1}),
+        streams=[nurt.stream("rows")],
     )
     assert built.build(host).run().report.rows == 10
     assert memory.published("flaky", "rows") == 10
-    refused = rdlt.pipeline(
+    refused = nurt.pipeline(
         "refused",
         source=generated(10),
-        destination=rdlt.local(Flaky, config={"store": "refused", "failures": 9}),
-        streams=[rdlt.stream("rows")],
-        retry=rdlt.Retry(max_attempts=1),
+        destination=nurt.local(Flaky, config={"store": "refused", "failures": 9}),
+        streams=[nurt.stream("rows")],
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.DestinationError) as raised:
+    with pytest.raises(nurt.DestinationError) as raised:
         refused.build(host).run()
     assert raised.value.report().connector_code == "transient"
 
@@ -416,7 +416,7 @@ def test_a_failure_s_kind_and_code_reach_the_run(connectors: Path) -> None:
 class _Holder:
     """What an instance of `Held` keeps: the pipeline that placed it, once it is built."""
 
-    pipeline: rdlt.Pipeline | None = None
+    pipeline: nurt.Pipeline | None = None
 
 
 _HOLDERS: dict[str, _Holder] = {}
@@ -444,12 +444,12 @@ def test_a_destination_reaching_its_pipeline_is_collected_with_its_connector_pro
     gc.collect()
     before = children()
     holder = _HOLDERS.setdefault("cycle", _Holder())
-    host = rdlt.Host(connectors=connectors, trust_binaries=True)
-    holder.pipeline = rdlt.pipeline(
+    host = nurt.Host(connectors=connectors, trust_binaries=True)
+    holder.pipeline = nurt.pipeline(
         "cycle",
         source=generated(3),
-        destination=rdlt.local(Held, config={"store": "cycle"}),
-        streams=[rdlt.stream("rows")],
+        destination=nurt.local(Held, config={"store": "cycle"}),
+        streams=[nurt.stream("rows")],
     ).build(host)
     holder.pipeline.run()
     spawned = children() - before
@@ -577,14 +577,14 @@ class Failing:
 
 
 def test_a_failed_attempt_closes_its_session_once_its_calls_returned() -> None:
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "ordered",
-        source=rdlt.local(Failing, config={}),
-        destination=rdlt.local(Ordered, config={}),
-        retry=rdlt.Retry(max_attempts=1),
+        source=nurt.local(Failing, config={}),
+        destination=nurt.local(Ordered, config={}),
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.SourceError):
-        built.build(rdlt.Host()).run()
+    with pytest.raises(nurt.SourceError):
+        built.build(nurt.Host()).run()
     deadline = time.monotonic() + 30
     while not {"write ends", "close"} <= set(_ORDER) and time.monotonic() < deadline:
         time.sleep(0.05)
@@ -604,11 +604,11 @@ def test_a_source_and_a_destination_may_answer_to_one_id(connectors: Path) -> No
         def rows(self) -> Iterator[object]:
             yield pa.record_batch({"id": [1, 2, 3]})
 
-    host = rdlt.Host(connectors=connectors).source(Rows).destination(memory.Memory)
-    built = rdlt.pipeline(
+    host = nurt.Host(connectors=connectors).source(Rows).destination(memory.Memory)
+    built = nurt.pipeline(
         "one-id",
-        source=rdlt.local(Rows, config={}),
-        destination=rdlt.local(memory.Memory, config={"store": "one-id"}),
+        source=nurt.local(Rows, config={}),
+        destination=nurt.local(memory.Memory, config={"store": "one-id"}),
     )
     built.build(host).run()
     assert memory.published("one-id", "rows") == 3
@@ -619,6 +619,6 @@ def test_two_destination_classes_under_one_id_are_refused() -> None:
     class Twin(memory.Memory):
         """Another class answering to the memory destination's id."""
 
-    host = rdlt.Host().destination(memory.Memory)
+    host = nurt.Host().destination(memory.Memory)
     with pytest.raises(ValueError, match=r"io\.example\.memory"):
         host.destination(Twin)

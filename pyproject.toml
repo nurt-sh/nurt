@@ -3,8 +3,8 @@ requires = ["maturin>=1.16,<2"]
 build-backend = "maturin"
 
 [project]
-name = "rdlt"
-description = "Move data exactly once: rdlt's pipelines, Python sources, transforms and connector SDK"
+name = "nurt"
+description = "Move data exactly once: nurt's pipelines, Python sources, transforms and connector SDK"
 readme = "python/README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -20,7 +20,7 @@ classifiers = [
 ]
 
 [project.entry-points.pytest11]
-rdlt = "rdlt.testing.plugin"
+nurt = "nurt.testing.plugin"
 
 [dependency-groups]
 dev = [
@@ -40,10 +40,10 @@ package = false
 default-groups = ["dev", "producers"]
 
 [tool.maturin]
-manifest-path = "crates/rdlt-python/Cargo.toml"
-module-name = "rdlt._native"
+manifest-path = "crates/nurt-python/Cargo.toml"
+module-name = "nurt._native"
 python-source = "python"
-python-packages = ["rdlt"]
+python-packages = ["nurt"]
 
 [tool.pytest.ini_options]
 testpaths = ["python/tests", "examples/python"]
@@ -99,19 +99,19 @@ ignore = ["D105", "D107", "PLR0913", "TRY003"]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-# The connector template is a project of its own, where `rdlt` sorts as a third party's.
-"crates/rdlt-cli/templates/python/**" = ["I001"]
+# The connector template is a project of its own, where `nurt` sorts as a third party's.
+"crates/nurt-cli/templates/python/**" = ["I001"]
 # An example's program prints what it shows.
 "examples/python/*/main.py" = ["T201"]
 "examples/python/**/test_*.py" = ["D103", "PLR2004", "S101", "S603"]
 # A connector's failure classes are named as the Rust SDK names their kinds.
-"python/rdlt/connector/_failures.py" = ["N818"]
-"python/rdlt/_native.pyi" = ["A002"]
+"python/nurt/connector/_failures.py" = ["N818"]
+"python/nurt/_native.pyi" = ["A002"]
 "python/tests/**" = ["D103", "PLR2004", "S101", "S603", "S608"]
 
 [tool.pyright]
-include = ["python", "conftest.py", "examples/python", "crates/rdlt-cli/templates/python"]
-extraPaths = ["python", "crates/rdlt-cli/templates/python/src"]
+include = ["python", "conftest.py", "examples/python", "crates/nurt-cli/templates/python"]
+extraPaths = ["python", "crates/nurt-cli/templates/python/src"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
 venvPath = "."

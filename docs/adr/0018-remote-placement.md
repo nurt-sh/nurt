@@ -21,11 +21,11 @@ Simulating the host over a network is ADR 0019's.
   - Neither end resumes a session: every connection is a full handshake, so a certificate is verified, and must be valid, each time it is presented. A connector may be given revocation lists.
   - Certificates and keys come from PEM files named by path, not from secret references. A private key is read only from a regular file of the user's alone.
   - Tests make their CA at test time; no key is ever committed.
-- **The policy is in one place: `rdlt_wire::tls`**, behind `rdlt-wire`'s `tls` feature.
+- **The policy is in one place: `nurt_wire::tls`**, behind `nurt-wire`'s `tls` feature.
   - `provider` is the cryptography of every TLS connection: both ends of the protocol.
   - `server_config` and `client_config` build both ends' configurations, with ALPN `h2` alone. `server_config` takes the hosts accepted: their CA bundle, their names and their revocation lists.
   - `TlsError` names the file a failure came from.
-- **A served binary listens with `--listen <address>`**, and needs `--tls-cert`, `--tls-key`, `--tls-client-ca` and a `--tls-allow-host` for each host it accepts. `--listen` and `--rdlt-fd` exclude each other.
+- **A served binary listens with `--listen <address>`**, and needs `--tls-cert`, `--tls-key`, `--tls-client-ca` and a `--tls-allow-host` for each host it accepts. `--listen` and `--nurt-fd` exclude each other.
   - It says where it listens on standard output (`listening on <address>`), so port 0 works.
   - Every connection is accepted at once. Those that have not completed their TLS handshake are 64 at most, each with 5 s; a further one closes the oldest of the origin that holds the most of them (ADR 0044).
   - At most 256 sessions are served at once, each named host holding its share; a further connection waits, among 64 at most and for 10 s at most. A peer that never completes its handshake is among the unauthenticated, and holds neither a session nor a place in that queue.

@@ -9,8 +9,8 @@ from typing import cast
 
 import pytest
 
-import rdlt
-from rdlt.testing import certify_source
+import nurt
+from nurt.testing import certify_source
 from tests.clauses import SOURCE_PASSED, outcomes
 from tests.connectors.changelog import Changelog, expected
 from tests.launchers import changelog_launcher
@@ -21,11 +21,11 @@ enough that the commits K-SOURCE's kills follow land while it is read, and bound
 S-RESUME's clause holds, 64 MiB and 1,048,576 rows, which more small Arrow batches exceed."""
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
@@ -34,22 +34,22 @@ def table(tmp_path: Path) -> list[tuple[object, ...]]:
         return database.execute('SELECT id, value, n FROM "rows" ORDER BY id').fetchall()
 
 
-def changelog(tmp_path: Path, source: rdlt.Connector | rdlt.Local) -> rdlt.PipelineBuilder:
-    merged = rdlt.stream("rows", read="cdc", write=rdlt.merge("id"))
-    return rdlt.pipeline(
+def changelog(tmp_path: Path, source: nurt.Connector | nurt.Local) -> nurt.PipelineBuilder:
+    merged = nurt.stream("rows", read="cdc", write=nurt.merge("id"))
+    return nurt.pipeline(
         "changelog", source=source, destination=into_sqlite(tmp_path), streams=[merged]
     )
 
 
-def config(tmp_path: Path, rows: int = 30, changes: int = 20) -> dict[str, rdlt.Json]:
+def config(tmp_path: Path, rows: int = 30, changes: int = 20) -> dict[str, nurt.Json]:
     return {"rows": rows, "changes": changes, "slot": str(tmp_path / "changelog.slot")}
 
 
 def test_a_source_read_in_phases_loads_its_snapshot_then_its_changes_once(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    built = changelog(tmp_path, rdlt.local(Changelog, config=config(tmp_path)))
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    built = changelog(tmp_path, nurt.local(Changelog, config=config(tmp_path)))
     built.build(host).run()
     assert table(tmp_path) == expected(30, 20)
     # The next run reads on from where its changes stood, and finds none.
@@ -60,12 +60,12 @@ def test_a_source_read_in_phases_loads_its_snapshot_then_its_changes_once(
 def test_a_source_read_in_phases_says_how_it_is_read_and_when_each_change_happened(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    built = changelog(tmp_path, rdlt.local(Changelog, config=config(tmp_path)))
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    built = changelog(tmp_path, nurt.local(Changelog, config=config(tmp_path)))
     (found,) = built.build(host).discover().streams
-    assert found.read_modes == (rdlt.ReadMode.CDC,)
+    assert found.read_modes == (nurt.ReadMode.CDC,)
     assert found.raw["change_time"] == ["changed_at"]
-    schema = cast("dict[str, list[list[dict[str, rdlt.Json]]]]", found.raw["schema"])
+    schema = cast("dict[str, list[list[dict[str, nurt.Json]]]]", found.raw["schema"])
     assert [field[0]["name"] for field in schema["fields"]] == ["id", "value", "n", "changed_at"]
 
 
@@ -82,9 +82,9 @@ def test_a_host_spawns_a_served_source_read_in_phases_and_loads_its_changes(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     launchers = changelog_launcher(tmp_path_factory.mktemp("launchers")).parent
-    host = rdlt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
-    served = rdlt.Connector(
-        "io.example.changelog", config=config(tmp_path), access=rdlt.Access(write=[tmp_path])
+    host = nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    served = nurt.Connector(
+        "io.example.changelog", config=config(tmp_path), access=nurt.Access(write=[tmp_path])
     )
     changelog(tmp_path, served).build(host).run()
     assert table(tmp_path) == expected(30, 20)

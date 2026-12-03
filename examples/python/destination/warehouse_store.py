@@ -3,7 +3,7 @@
 It keeps what the reference memory destination, `MemoryDestination`, keeps: each table's owner,
 schema and merge key, its published rows, the tombstones of rows a change stream removed, its
 replace generations and what sessions staged, and each pipeline's fence row and state. Rows are
-kept as Arrow IPC and merged with `rdlt.connector.merge`, in Rust.
+kept as Arrow IPC and merged with `nurt.connector.merge`, in Rust.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import cast
 
 import pyarrow as pa
 
-from rdlt.connector import (
+from nurt.connector import (
     TABLE_OWNED,
     CommitMeta,
     Fenced,
@@ -29,7 +29,7 @@ from rdlt.connector import (
     merge,
     to_arrow,
 )
-from rdlt.model import Json
+from nurt.model import Json
 
 _TABLES = """
 create table if not exists fence (pipeline text primary key, epoch integer not null, landed text);

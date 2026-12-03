@@ -7,8 +7,8 @@ Status: accepted, 2026-09-25.
 A stream may `normalize` its nested data: arrays of objects become child tables at any depth,
 objects flatten into `a__b` columns, arrays of values become child tables with a single `value`
 column, and containers deeper than `max_depth` (default 8) are stored as `Json`. Every row
-carries its lineage: `_rdlt_id`, and in child tables `_rdlt_parent_id`, `_rdlt_root_id` and
-`_rdlt_idx`. Child tables of different parents must never alias.
+carries its lineage: `_nurt_id`, and in child tables `_nurt_parent_id`, `_nurt_root_id` and
+`_nurt_idx`. Child tables of different parents must never alias.
 
 ## Decision
 
@@ -79,9 +79,9 @@ carries its lineage: `_rdlt_id`, and in child tables `_rdlt_parent_id`, `_rdlt_r
 - **Lineage columns' types.** Ids are `Binary`: a merge root's the 32 bytes of BLAKE3, every other
   row's the 5 to 37 bytes of its position. The position in the parent's array is `Int32`, as every
   array is cast to 32-bit offsets before it normalizes. The contract has no fixed-size binary or
-  unsigned logical types, so neither is used, as `_rdlt_seq` is `Binary` too. Every destination
+  unsigned logical types, so neither is used, as `_nurt_seq` is `Binary` too. Every destination
   stores both. The column set is the same in every write mode: a stream's own table carries
-  `_rdlt_id`; child tables carry all four. They are nullable: a stream that starts to normalize
+  `_nurt_id`; child tables carry all four. They are nullable: a stream that starts to normalize
   keeps its table, to which planning adds the lineage columns, and its earlier rows have none.
 - **Child tables.** A child table's path is its parent table's path and one segment more: the
   array's column path within the parent row, its keys joined by `.`, each `.` and `\` within a

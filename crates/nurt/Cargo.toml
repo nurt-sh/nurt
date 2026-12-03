@@ -1,0 +1,95 @@
+[package]
+name = "nurt"
+description = "Load data from sources into destinations exactly once: pipelines described in code or in a document, placed as their host's operator allows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["local"]
+# Connectors spawned as local processes, in the sandbox unless the host trusts their binaries.
+local = []
+# Connectors reached over mutual TLS.
+remote = []
+# SQL transforms, planned by nurt-sql.
+sql = ["dep:nurt-sql"]
+# Export of traces and metrics over OTLP, set by the OTEL_* variables.
+otel = [
+  "dep:opentelemetry",
+  "dep:opentelemetry_sdk",
+  "dep:opentelemetry-otlp",
+  "dep:tracing-opentelemetry",
+  "dep:tracing-subscriber",
+  "dep:metrics-exporter-opentelemetry",
+]
+
+[dependencies]
+arrow.workspace = true
+metrics.workspace = true
+metrics-exporter-opentelemetry = { workspace = true, optional = true }
+opentelemetry = { workspace = true, optional = true }
+opentelemetry-otlp = { workspace = true, optional = true }
+opentelemetry_sdk = { workspace = true, optional = true }
+nurt-connector.workspace = true
+nurt-engine.workspace = true
+nurt-host.workspace = true
+nurt-sql = { workspace = true, optional = true }
+rustix = { workspace = true, features = ["fs"] }
+schemars.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde-saphyr.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+strsim.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio-stream = { workspace = true, features = ["sync"] }
+tracing.workspace = true
+tracing-opentelemetry = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+wildmatch.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+jsonschema.workspace = true
+metrics-util.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+parking_lot.workspace = true
+proptest.workspace = true
+nurt-connector = { workspace = true, features = ["certify", "serve"] }
+nurt-connector-reference = { workspace = true, features = ["certify"] }
+nurt-testkit.workspace = true
+nurt-wire.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = [
+  "macros",
+  "process",
+  "rt",
+  "rt-multi-thread",
+  "test-util",
+  "time",
+] }
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
+
+# Connector binaries the facade's tests place, named apart from the command line's builds of the
+# same files: a failing source, the reference memory source and SQLite destination, and a source
+# telling the limits its reads are told.
+[[example]]
+name = "failing_connector"
+path = "../nurt-cli/examples/serve_failing.rs"
+
+[[example]]
+name = "reference_connector"
+path = "../nurt-certify/examples/serve_reference.rs"
+
+[[example]]
+name = "told_connector"
+path = "examples/told_connector.rs"

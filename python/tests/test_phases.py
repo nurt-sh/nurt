@@ -8,8 +8,8 @@ from typing import Any, cast
 
 import pytest
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     Cursor,
     PartitionPlan,
     ReadStream,
@@ -23,7 +23,7 @@ from tests.phased import Position, cdc, host, into_sqlite
 
 
 def _catalog_stream(tmp_path: Path, connectors: Path, made: object) -> Any:  # noqa: ANN401 - the catalog's JSON
-    built = rdlt.pipeline("declared", source=made, destination=into_sqlite(tmp_path))  # pyright: ignore[reportArgumentType]
+    built = nurt.pipeline("declared", source=made, destination=into_sqlite(tmp_path))  # pyright: ignore[reportArgumentType]
     (found,) = built.build(host(tmp_path, connectors)).discover().streams
     return found.raw
 
@@ -33,7 +33,7 @@ def _catalog_stream(tmp_path: Path, connectors: Path, made: object) -> Any:  # n
     [
         ({"cursor": Position}, ["full", "incremental"], None),
         ({}, ["full"], None),
-        ({"cursor": Position, "read_modes": [rdlt.ReadMode.CDC]}, ["cdc"], None),
+        ({"cursor": Position, "read_modes": [nurt.ReadMode.CDC]}, ["cdc"], None),
         (
             {"cursor": Position, "read_modes": ["full", "cdc"], "change_time": "changed_at"},
             ["full", "cdc"],
@@ -59,9 +59,9 @@ def test_a_stream_declares_its_read_modes_and_change_time_as_rust_s_spec_does(
     assert found["change_time"] == change_time
 
 
-@pytest.mark.parametrize("mode", [rdlt.ReadMode.INCREMENTAL, rdlt.ReadMode.CDC])
+@pytest.mark.parametrize("mode", [nurt.ReadMode.INCREMENTAL, nurt.ReadMode.CDC])
 def test_a_stream_without_a_cursor_reads_neither_incrementally_nor_as_changes(
-    mode: rdlt.ReadMode,
+    mode: nurt.ReadMode,
 ) -> None:
     with pytest.raises(TypeError, match="cursor"):
 
@@ -110,7 +110,7 @@ def _planned_as(answer: Callable[[], PartitionPlan]) -> ReadStream:
 def test_a_plan_rust_refuses_fails_coded_plan_invalid(
     answer: Callable[[], PartitionPlan], tmp_path: Path, connectors: Path
 ) -> None:
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         cdc("invalid", _planned_as(answer), tmp_path).build(host(tmp_path, connectors)).run()
     assert raised.value.report().code == "plan_invalid"
 
@@ -134,7 +134,7 @@ def test_a_plan_starts_a_partition_at_a_cursor_of_its_stream_s_type(
     def answer() -> PartitionPlan:
         return PartitionPlan(["a"], phase=1, starts={"a": start})  # pyright: ignore[reportArgumentType]
 
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         cdc("started", _planned_as(answer), tmp_path).build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "type_error"
     assert "a start is the stream's cursor" in said(raised.value)
@@ -179,13 +179,13 @@ def test_partitions_answered_as_one_string_fail_the_plan(tmp_path: Path, connect
         del start, ctx
         yield from ()
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "one-string",
         source=rows,
         destination=into_sqlite(tmp_path),
-        retry=rdlt.Retry(max_attempts=1),
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "type_error"
     assert "partitions=" in said(raised.value)

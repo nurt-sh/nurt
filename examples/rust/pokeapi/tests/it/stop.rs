@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use rdlt::{Connector, Host, Pipeline, Side, StopMode, Stream};
-use rdlt_connector_reference::SqliteDestination;
+use nurt::{Connector, Host, Pipeline, Side, StopMode, Stream};
+use nurt_connector_reference::SqliteDestination;
 use serde_json::json;
 
 use crate::server::{Answer, Api};
@@ -22,7 +22,7 @@ async fn a_read_stops_while_its_request_is_held() {
     let source = Side::new(Connector::new("io.example.pokeapi"));
     let source = source.config(json!({ "base_url": api.url }));
     let database = directory.path().join("pokeapi.db");
-    let destination = Side::new(Connector::new("io.rapidbyte.sqlite"));
+    let destination = Side::new(Connector::new("sh.nurt.sqlite"));
     let destination = destination.config(json!({ "path": database }));
     let pipeline = Pipeline::builder("pokeapi", source, destination)
         .stream(Stream::new("pokemon"))

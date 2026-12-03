@@ -35,7 +35,7 @@ package does not. It is certified in its tests, against a local server.
   refused connection or a broken response `Transient`, which the engine retries; a 401 or 403
   `Unauthorized`; any other 4xx `InvalidConfig`, naming the status and the path; a body that is
   not JSON, or JSON of another shape, `InvalidData`.
-- **It asks gently:** `User-Agent: rdlt-example-pokeapi`, one request in flight across both
+- **It asks gently:** `User-Agent: nurt-example-pokeapi`, one request in flight across both
   streams, whose reads run on threads of their own, `TIMEOUT`, 30 s, for the whole of each
   request, as the Rust client bounds its call, and a page loop that stops at the list's end or
   at `limit`. A `Watch` starts a timer as the request is sent, and the opener's HTTP and HTTPS
@@ -49,7 +49,7 @@ package does not. It is certified in its tests, against a local server.
 
 ## Running it
 
-[`main.py`](main.py) places the connector in process with `rdlt.local` and loads both streams
+[`main.py`](main.py) places the connector in process with `nurt.local` and loads both streams
 into `pokeapi.db` through the reference SQLite connector, installed as the README's
 [From the command line](../../../README.md#from-the-command-line) shows. Both are read
 incrementally and merged by their key. Run it twice from the repository's root, with the
@@ -57,22 +57,22 @@ connectors' directory, a directory for the database and, optionally, another roo
 
 ```console
 $ mkdir -p /tmp/pokeapi-python
-$ .venv/bin/python examples/python/pokeapi/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" /tmp/pokeapi-python
+$ .venv/bin/python examples/python/pokeapi/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" /tmp/pokeapi-python
 succeeded: committed 172 rows
-$ .venv/bin/python examples/python/pokeapi/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" /tmp/pokeapi-python
+$ .venv/bin/python examples/python/pokeapi/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" /tmp/pokeapi-python
 succeeded: committed 0 rows
 ```
 
 The first run commits the first 151 pokemon and the 21 types the API lists, and the second nothing,
 as each stream resumes after the last page the first committed. A build or a run that fails raises
-its `rdlt.Error`, so the program exits 1, printing the error's traceback. The source runs in this
+its `nurt.Error`, so the program exits 1, printing the error's traceback. The source runs in this
 process, with its access; on Linux the SQLite connector runs in bubblewrap, which may write in the
 database's directory alone. A pokemon's `types`, `abilities` and `stats` land as JSON in its row;
 `nested={"normalize": {"max_depth": 1}}` on the `pokemon` stream lands them in child tables instead.
 
 Run as a program, `pokeapi.py` serves its class, `serve(PokeApi)`, as a connector binary does: a
 host spawns it through a launcher, as the certification's kill clause does below.
-`rdlt connector new --lang python` makes a project that installs such a connector, as the
+`nurt connector new --lang python` makes a project that installs such a connector, as the
 README's [Spawned connectors](../../../README.md#python) says.
 
 ## Certification and tests
@@ -81,7 +81,7 @@ The tests run against [a local server](local_api.py) that generates pages in the
 many as each test asks, and answers a path once with a failure or a body where a test says. No
 test reaches the network. `just python-test examples/python/pokeapi` runs them:
 
-- **Certification**, `rdlt.testing.certify_source`, serves the class over a socket in the test's
+- **Certification**, `nurt.testing.certify_source`, serves the class over a socket in the test's
   process and spawns its launcher for the kill clause. It passes the protocol's seven clauses,
   S-CHECK, S-DISCOVER, S-PLAN, S-RESUME, S-STOP and K-SOURCE. S-PARTITION, S-BARRIER and S-ACK do
   not apply, as for the Rust source. The kill clause observes a kill only in a load that outlasts

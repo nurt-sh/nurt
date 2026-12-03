@@ -1,0 +1,359 @@
+//! A simulated network: the source and the destination listen on hosts of their own over mutual
+//! TLS, and the engine places them there through the host's remote placement, all on turmoil's
+//! hosts, each a paused tokio clock the network steps together.
+
+mod broken;
+mod connectors;
+mod faults;
+mod hostile;
+mod networked;
+mod stalled;
+#[cfg(test)]
+mod tests;
+
+use std::cell::RefCell;
+use std::future::Future;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::panic::{self, AssertUnwindSafe};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use nurt_connector::serve::{Listener, Listening, Log, Served, serve_listener};
+use nurt_connector::{SourceFactory, source_factory};
+use nurt_host::Identity;
+use nurt_testkit::tls::{Files, Pki};
+use nurt_wire::Limits;
+use nurt_wire::tls::{Accepted, Hosts};
+use parking_lot::Mutex;
+use tokio::runtime::Handle;
+
+use crate::changes::SimChangeSource;
+use crate::env::SimEnv;
+use crate::reached::Reached;
+use crate::rng::SplitMix64;
+use crate::seed::{Seed, Weight, report_failure};
+use crate::source::SimSource;
+use connectors::Connectors;
+use hostile::Watch;
+pub(crate) use networked::{Networked, options, placed};
+use networked::{patience, reference};
+use stalled::Stalls;
+
+/// The engine's host.
+const ENGINE: &str = "engine";
+
+/// The port each connector listens on.
+const PORT: u16 = 7443;
+
+/// The simulated time each step of the network advances every host's clock.
+const TICK: Duration = Duration::from_millis(1);
+
+/// The simulated time after which a simulation that has not ended fails.
+const LIMIT: Duration = Duration::from_secs(10_000_000);
+
+/// How many times placing a connector is tried before the simulation calls it unreachable.
+const PLACEMENTS: u32 = 600;
+
+/// How long a healed network takes to deliver what it held, and its connectors to act on it.
+///
+/// A message's latency and a destination's pause are at most 70 ms together. It is shorter than any
+/// patience a run draws, so a connection that outlives its run until its pings time out shows.
+const DRAIN: Duration = Duration::from_millis(80);
+
+/// How long placing a connector waits before trying again.
+const REPLACE: Duration = Duration::from_millis(100);
+
+/// The host of the peer that stalls, which the fault driver never disrupts.
+const STALLED: &str = "stalled";
+
+/// The host of the connectors that break the protocol, whose link only a driver of its own
+/// cuts.
+const BROKEN: &str = "broken";
+
+/// Which hostile peers a simulated network holds beside the connectors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Peers {
+    /// A hostile host that attacks the connectors' serving, and connectors that start
+    /// again under a version named after a secret.
+    pub(crate) hostile: bool,
+    /// Connectors on a host of their own that break the protocol to the engine's host.
+    pub(crate) framing: bool,
+}
+
+impl Peers {
+    /// No hostile peer.
+    pub(crate) const HONEST: Self = Self {
+        hostile: false,
+        framing: false,
+    };
+
+    /// A hostile host, and no broken connector.
+    #[cfg(test)]
+    pub(crate) const HOSTILE: Self = Self {
+        hostile: true,
+        framing: false,
+    };
+}
+
+/// A connector's side of a pipeline, each on a host of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    Source,
+    Destination,
+}
+
+impl Side {
+    const BOTH: [Self; 2] = [Self::Source, Self::Destination];
+
+    /// The name of the host the connector listens on.
+    fn host(self) -> &'static str {
+        match self {
+            Self::Source => "source",
+            Self::Destination => "destination",
+        }
+    }
+}
+
+/// Which source the source's host serves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Serving {
+    /// The simulated source of rows, of the exactly-once oracle's worlds.
+    Rows,
+    /// The simulated change source, of the change oracle's worlds.
+    Changes,
+}
+
+impl Serving {
+    /// A factory of the source it names; `network`'s own modules serve and dial by it.
+    pub(crate) fn factory(self) -> Box<dyn SourceFactory> {
+        match self {
+            Self::Rows => source_factory::<SimSource>(),
+            Self::Changes => source_factory::<SimChangeSource>(),
+        }
+    }
+}
+
+/// The network one simulation runs on: its certificates, and its listening connectors.
+pub(crate) struct Net {
+    pki: Pki,
+    server: Files,
+    client: Files,
+    connectors: Connectors,
+    /// The runtime of each connector's host, recorded when it starts listening.
+    served: Mutex<Vec<Handle>>,
+    /// What the stalled peer's connections share.
+    stalls: Arc<Stalls>,
+    /// Which source its source's host serves, and the peer that stalls.
+    serving: Serving,
+    /// Whether a hostile host attacks the connectors, which are then watched, and start again now
+    /// and then under another version.
+    hostile: bool,
+    /// Whether connectors that break the protocol listen on a host of their own.
+    framing: bool,
+    /// What a hostile seed's connectors keep across their lives and see of each hostile
+    /// connection.
+    watch: Watch,
+    /// The paths the network's faults and connectors reached.
+    reached: Mutex<Reached>,
+}
+
+impl Net {
+    fn new(serving: Serving, peers: Peers) -> Self {
+        let pki = Pki::new("ca");
+        let mut hosts = vec![Side::Source.host(), Side::Destination.host(), STALLED];
+        // Named only where it listens, so no other seed's handshakes carry its name.
+        if peers.framing {
+            hosts.push(BROKEN);
+        }
+        let server = pki.server("server", &hosts);
+        let client = pki.client(ENGINE);
+        Self {
+            pki,
+            server,
+            client,
+            connectors: Connectors::default(),
+            served: Mutex::default(),
+            stalls: Arc::default(),
+            serving,
+            hostile: peers.hostile,
+            framing: peers.framing,
+            watch: Watch::default(),
+            reached: Mutex::default(),
+        }
+    }
+}
+
+/// Runs `scenario` as the engine's host of a simulated network, on which the source and the
+/// destination listen, and the peer that stalls, on a host of its own, a hostile host's targets
+/// where `peers` holds one, and the broken connectors on a host of their own where it holds them,
+/// with a [`SimEnv`] seeded by `seed`, and turmoil's network seeded by it too.
+///
+/// # Panics
+///
+/// Re-raises any panic from `scenario` after printing the seed that reproduces it.
+pub(crate) fn run_networked<F, Fut, T>(seed: Seed, serving: Serving, peers: Peers, scenario: F) -> T
+where
+    F: FnOnce(Arc<SimEnv>, Arc<Net>) -> Fut + 'static,
+    Fut: Future<Output = T> + 'static,
+    T: 'static,
+{
+    let mut rng = SplitMix64::new(seed.value() ^ LATENCY);
+    let net = Arc::new(Net::new(serving, peers));
+    let mut sim = turmoil::Builder::new()
+        .tick_duration(TICK)
+        .simulation_duration(LIMIT)
+        .min_message_latency(Duration::ZERO)
+        .max_message_latency(Duration::from_millis(1 + rng.below(20)))
+        .rng_seed(seed.value())
+        .build();
+    for side in Side::BOTH {
+        let net = Arc::clone(&net);
+        sim.host(side.host(), move || listen(Arc::clone(&net), side));
+    }
+    let peer = Arc::clone(&net);
+    sim.host(STALLED, move || stalled::stall(Arc::clone(&peer)));
+    if peers.framing {
+        let broken = Arc::clone(&net);
+        sim.host(BROKEN, move || broken::host(Arc::clone(&broken)));
+    }
+    let outcome = Rc::new(RefCell::new(None));
+    let slot = Rc::clone(&outcome);
+    sim.client(ENGINE, async move {
+        let value = scenario(Arc::new(SimEnv::new(seed)), net).await;
+        *slot.borrow_mut() = Some(value);
+        Ok(())
+    });
+    let ran = panic::catch_unwind(AssertUnwindSafe(|| sim.run()));
+    drop(sim);
+    let error = match ran {
+        Ok(Ok(())) => {
+            return outcome
+                .take()
+                .expect("the engine's host ran its scenario to the end");
+        }
+        Ok(Err(error)) => error,
+        Err(payload) => {
+            report_failure(seed, Weight::One);
+            panic::resume_unwind(payload)
+        }
+    };
+    report_failure(seed, Weight::One);
+    match error.downcast::<tokio::task::JoinError>() {
+        Ok(joined) if joined.is_panic() => panic::resume_unwind(joined.into_panic()),
+        Ok(joined) => panic!("{joined}"),
+        Err(error) => panic!("{error}"),
+    }
+}
+
+/// How long a connector's TLS handshake may take before its host gives up on it.
+const HANDSHAKE: Duration = Duration::from_secs(10);
+
+/// The TLS configuration every connector's host serves with, and the hosts it accepts: the
+/// engine's alone, by the name in its certificate.
+fn mutual(
+    net: &Net,
+) -> Result<(Arc<tokio_rustls::rustls::ServerConfig>, Hosts), Box<dyn std::error::Error>> {
+    let accepted = Accepted {
+        ca: net.pki.ca(),
+        hosts: Hosts::new([ENGINE])?,
+        crl: None,
+    };
+    let tls = Arc::new(nurt_wire::tls::server_config(
+        &identity(&net.server),
+        &accepted,
+    )?);
+    Ok((tls, accepted.hosts))
+}
+
+/// Accepts the TLS handshake of `stream` within [`HANDSHAKE`], or none.
+async fn handshake<IO>(
+    acceptor: &tokio_rustls::TlsAcceptor,
+    stream: IO,
+) -> Option<tokio_rustls::server::TlsStream<IO>>
+where
+    IO: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    tokio::time::timeout(HANDSHAKE, acceptor.accept(stream))
+        .await
+        .ok()?
+        .ok()
+}
+
+/// What the latency's draw mixes into the seed: "latency" in ASCII.
+const LATENCY: u64 = 0x006c_6174_656e_6379;
+
+/// Serves `side`'s connector on its host, again after each crash or stop, as the network's
+/// connectors say.
+///
+/// A stopping connector lets go of its address before it drains its connections, so a connector
+/// started after it listens at once, as a process restarted beside a draining process does; the
+/// drain goes on apart, until its connections end.
+async fn listen(net: Arc<Net>, side: Side) -> turmoil::Result {
+    net.served.lock().push(Handle::current());
+    let (tls, hosts) = mutual(&net)?;
+    // A seed's output is its failure alone: what the connectors would report is dropped.
+    let listening = Listening {
+        log: Log::new(|_| {}),
+        ..Listening::new(tls, hosts).map_err(|error| error.to_string())?
+    };
+    loop {
+        net.connectors.up(side).await;
+        let crashes = net.connectors.crashes(side);
+        let listener = turmoil::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).await?;
+        let (held, freed) = tokio::sync::oneshot::channel::<()>();
+        let served = Arc::new(match side {
+            Side::Source => Served::new().with_source(net.source_factory(crashes)),
+            Side::Destination => Served::new().with_destination(net.destination_factory(crashes)),
+        });
+        let stop = {
+            let net = Arc::clone(&net);
+            async move { net.connectors.stopping(side).await }
+        };
+        let limits = Limits::default();
+        let sockets = Sockets {
+            listener,
+            _held: held,
+        };
+        let mut serving = Box::pin(serve_listener(
+            served,
+            sockets,
+            listening.clone(),
+            limits,
+            stop,
+        ));
+        let draining = tokio::select! {
+            biased;
+            // Dropping the serving drops its listener and every connection at once, as a crashed
+            // process does: each call it was answering ends with its connection.
+            () = net.connectors.crashed(side, crashes) => false,
+            () = &mut serving => false,
+            // Stopping, it let go of the address: the next listens while it drains.
+            _ = freed => true,
+        };
+        if draining {
+            tokio::spawn(serving);
+        }
+    }
+}
+
+/// A turmoil host's listening socket, which tells whoever started it once it is dropped.
+struct Sockets {
+    listener: turmoil::net::TcpListener,
+    _held: tokio::sync::oneshot::Sender<()>,
+}
+
+impl Listener for Sockets {
+    type Stream = turmoil::net::TcpStream;
+
+    async fn accept(&mut self) -> std::io::Result<(turmoil::net::TcpStream, SocketAddr)> {
+        self.listener.accept().await
+    }
+}
+
+fn identity(files: &Files) -> Identity {
+    Identity {
+        cert: files.cert.clone(),
+        key: files.key.clone(),
+    }
+}

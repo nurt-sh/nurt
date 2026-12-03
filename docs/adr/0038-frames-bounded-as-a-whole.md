@@ -64,7 +64,7 @@ connector, a served connector reading from a host, and certification's read-back
     its own.
   - Each buffer must lie, in memory, at a multiple of its type's alignment and of eight bytes. One
     that does not is refused as `BufferUnaligned`, `malformed_frame`, before Arrow reads anything:
-    every sender rdlt ships aligns, so a peer that does not is broken. The decoder copies no buffer
+    every sender nurt ships aligns, so a peer that does not is broken. The decoder copies no buffer
     to align it, and Arrow reads with alignment required, so it copies none either.
   - The reference files reader alone lays buffers out again: a block another writer padded to eight
     bytes, as Arrow C++ and pyarrow do, whose sixteen-byte values the decoder refused, is laid out
@@ -212,7 +212,7 @@ connector, a served connector reading from a host, and certification's read-back
     time zones together against `schema_bytes`, counted wherever a field repeats them. Only then
     does Arrow build the schema.
 - **Containment of Arrow's panics is enforced and quiet.**
-  - `rdlt-wire`, `rdlt-engine` and a served `rdlt-connector` do not compile with
+  - `nurt-wire`, `nurt-engine` and a served `nurt-connector` do not compile with
     `panic = "abort"`: each turns a panic into an error by unwinding.
   - The decoder's first use wraps the process's panic hook. A panic it contains skips the hook;
     any other reaches the hook installed before.
@@ -232,7 +232,7 @@ connector, a served connector reading from a host, and certification's read-back
   - views that name more than a frame's bytes between them;
   - buffers out of order, or not at their type's alignment where they arrived, and messages of
     metadata version 4.
-- rdlt's senders never send the first two: they cut a batch to its receiver's limits (above).
+- nurt's senders never send the first two: they cut a batch to its receiver's limits (above).
 - A cut batch crosses at its logical size: bytes its rows share are sent for each piece that
   names them.
 - A frame on the wire costs no copy beyond its transport's: a decoded batch holds the allocation

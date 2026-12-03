@@ -85,7 +85,7 @@ model ADR 0037 sets, where a weaker one would:
   - Refused connections are counted by reason and reported in one line every 10 s in which any
     was refused. No line is written for a peer that has not authenticated.
 - **Certification's probes are a feature and a choice.**
-  - `rdlt-connector`'s `certify` feature, which `testing` implies, holds `ReadBack`, the readable
+  - `nurt-connector`'s `certify` feature, which `testing` implies, holds `ReadBack`, the readable
     and the acknowledging factories, and the served calls. Without it both calls answer
     unsupported.
   - With it, a binary serves a probe only where its `main` serves
@@ -93,7 +93,7 @@ model ADR 0037 sets, where a weaker one would:
     type, or by its plain factory, refuses the probe whatever its host offers, so another crate
     enabling the feature cannot switch it on. The `read_back` attribute flag is gone.
   - **A release builds a connector's package alone**: `cargo build --release --package
-    rdlt-connector-reference`. A build of the whole workspace turns the feature on for every
+    nurt-connector-reference`. A build of the whole workspace turns the feature on for every
     package, through the certifier's dependency on it, and then the plain factory is all that
     keeps a probe out. `cargo xtask shipped`, part of the lint, fails when the package built
     alone turns on a test or certification feature, or builds a binary it does not ship.
@@ -117,7 +117,7 @@ model ADR 0037 sets, where a weaker one would:
     partition has moved past, as one commit outlasting more checkpoints than the ring holds
     leaves a busy partition's, so it costs the report's other partitions nothing. The positions
     are remembered for the process, not the connection, so a host that dials again reports what
-    it committed. One type holds the rule, `rdlt_connector::Sent` (`Sent::knows`), which a
+    it committed. One type holds the rule, `nurt_connector::Sent` (`Sent::knows`), which a
     source that binds its reports in process uses too: its stream's `committed` answers one
     result, so it applies the positions it remembers and none of any other, and the engine takes
     the report as told; a newer cursor of the partition follows.

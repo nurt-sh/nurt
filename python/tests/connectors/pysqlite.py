@@ -15,7 +15,7 @@ from typing import TypeVar, cast
 
 import pyarrow as pa
 
-from rdlt.connector import (
+from nurt.connector import (
     SCHEMA_CONFLICT,
     TABLE_OWNED,
     Capabilities,
@@ -31,7 +31,7 @@ from rdlt.connector import (
     WriteStats,
     destination,
 )
-from rdlt.model import Json
+from nurt.model import Json
 
 _TABLES = """
 create table if not exists fence (pipeline text primary key, epoch integer not null, landed text);

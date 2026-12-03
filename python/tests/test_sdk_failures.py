@@ -7,15 +7,15 @@ from pathlib import Path
 
 import pytest
 
-import rdlt
-from rdlt.connector import InvalidData, RateLimited, Transient
+import nurt
+from nurt.connector import InvalidData, RateLimited, Transient
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
@@ -24,30 +24,30 @@ def test_a_rate_limit_s_retry_after_is_the_engine_s_retry_delay(
 ) -> None:
     calls: list[int] = []
 
-    @rdlt.connector.stream()
+    @nurt.connector.stream()
     def limited() -> Iterator[object]:
         calls.append(1)
         if len(calls) == 1:
             raise RateLimited("HTTP 429", retry_after=2.0, code="http_429")
         yield {"n": 1}
 
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
     run = (
-        rdlt.pipeline(
+        nurt.pipeline(
             "limited",
             source=limited,
             destination=into_sqlite(tmp_path),
-            retry=rdlt.Retry(max_attempts=3),
+            retry=nurt.Retry(max_attempts=3),
         )
         .build(host)
         .start()
     )
     events = run.events()
-    assert run.wait().report.status is rdlt.RunStatus.SUCCEEDED
+    assert run.wait().report.status is nurt.RunStatus.SUCCEEDED
     retries = [
         event.detail
         for event in events
-        if isinstance(event, rdlt.Event) and event.kind == "retrying"
+        if isinstance(event, nurt.Event) and event.kind == "retrying"
     ]
     assert retries, "the rate limit was retried"
     waited = retries[0]["retry_in"]
@@ -60,19 +60,19 @@ def test_a_rate_limit_s_retry_after_is_the_engine_s_retry_delay(
 def test_invalid_data_fails_the_run_as_data_and_is_not_retried(
     tmp_path: Path, connectors: Path
 ) -> None:
-    @rdlt.connector.stream()
+    @nurt.connector.stream()
     def malformed() -> Iterator[object]:
         raise InvalidData("row 7 has no id", code="missing_id")
         yield {}
 
-    host = rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    built = rdlt.pipeline(
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    built = nurt.pipeline(
         "malformed",
         source=malformed,
         destination=into_sqlite(tmp_path),
-        retry=rdlt.Retry(max_attempts=3),
+        retry=nurt.Retry(max_attempts=3),
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host).run()
     report = raised.value.report()
     assert report.connector_code == "missing_id"

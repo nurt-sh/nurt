@@ -1,16 +1,16 @@
 <div align="center">
 
-# rdlt
+# nurt
 
 **A Rust library and command line that load data from sources into destinations exactly once.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/rapidbyte-io/rdlt/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/rapidbyte-io/rdlt/actions/workflows/ci.yml?query=branch%3Amain)
-[![Nightly](https://img.shields.io/github/actions/workflow/status/rapidbyte-io/rdlt/nightly.yml?branch=main&label=nightly&logo=githubactions&logoColor=white)](https://github.com/rapidbyte-io/rdlt/actions/workflows/nightly.yml?query=branch%3Amain)
-[![Licence](https://img.shields.io/github/license/rapidbyte-io/rdlt)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/nurt-sh/nurt/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/nurt-sh/nurt/actions/workflows/ci.yml?query=branch%3Amain)
+[![Nightly](https://img.shields.io/github/actions/workflow/status/nurt-sh/nurt/nightly.yml?branch=main&label=nightly&logo=githubactions&logoColor=white)](https://github.com/nurt-sh/nurt/actions/workflows/nightly.yml?query=branch%3Amain)
+[![Licence](https://img.shields.io/github/license/nurt-sh/nurt)](LICENSE)
 [![Rust 1.98+](https://img.shields.io/badge/rust-1.98%2B-orange?logo=rust)](Cargo.toml)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)](#status-and-limits)
 [![Status](https://img.shields.io/badge/status-pre--release-orange)](#status-and-limits)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/rapidbyte-io/rdlt)](https://github.com/rapidbyte-io/rdlt/commits/main)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/nurt-sh/nurt)](https://github.com/nurt-sh/nurt/commits/main)
 
 [![Simulation](https://img.shields.io/badge/simulation-deterministic-6f42c1)](#testing-and-verification)
 [![Kani](https://img.shields.io/badge/proofs-Kani-6f42c1)](#testing-and-verification)
@@ -23,7 +23,7 @@
 [Quick start](#quick-start) ·
 [Python](#python) ·
 [Examples](#examples) ·
-[Embedding](#embedding-rdlt) ·
+[Embedding](#embedding-nurt) ·
 [Connectors](#writing-a-connector) ·
 [Certification](#certifying-a-connector) ·
 [Placement](#placing-connectors) ·
@@ -36,22 +36,22 @@
 </div>
 
 A pipeline is described once, in Rust or in a YAML document, and run from a program or from the
-`rdlt` command line with the same checks, errors and events. A source marks resumable positions
+`nurt` command line with the same checks, errors and events. A source marks resumable positions
 in its data, called checkpoints. The engine commits the rows before a checkpoint together with
 that position, in one transaction of the destination's. Each row therefore lands once through
-crashes, retries and concurrent runs, and rdlt keeps no store of its own beside the destination.
+crashes, retries and concurrent runs, and nurt keeps no store of its own beside the destination.
 The guarantee holds for connectors that keep the connector contract, which certification checks.
 
-rdlt evolves each table's schema as data arrives, loads nested data and change streams, and holds
+nurt evolves each table's schema as data arrives, loads nested data and change streams, and holds
 every value exactly. A value its column cannot hold is refused with a typed error, or dropped or
 nulled and counted, as the schema policy says. Connectors are the code that reads a source or
-writes a destination, and the program that embeds rdlt, or the command line, is their host. The
+writes a destination, and the program that embeds nurt, or the command line, is their host. The
 host places each connector in the host's own process (compiled in and trusted), in a separate
-process (sandboxed on Linux, or trusted), or on another machine over mutual TLS. rdlt is the core
-of the Rapidbyte data platform.
+process (sandboxed on Linux, or trusted), or on another machine over mutual TLS. nurt is the core
+of the Nurt data platform.
 
 > [!WARNING]
-> rdlt is pre-release: no crate is published, and the project makes no promise of API
+> nurt is pre-release: no crate is published, and the project makes no promise of API
 > compatibility. Its hardening against hostile connectors is not complete, so run only connectors
 > you trust; [SECURITY.md](SECURITY.md) states what is in place.
 > [Status and limits](#status-and-limits) lists what is here and what is not.
@@ -63,7 +63,7 @@ Checkpoint, segment, commit, receipt, epoch, staging and writer each mean one th
 
 | Capability | Behaviour | Checked by |
 |---|---|---|
-| Exactly-once delivery | A commit publishes the rows sealed by checkpoints together with the state they imply, such as cursors and schemas, in one destination transaction. Each open of the destination starts a new epoch, which fences every older session of the pipeline, so a stale attempt cannot commit. | The simulation's oracle, which compares what the destination holds with a model; the Quint spec [`exactly_once.qnt`](specs/exactly_once.qnt); Kani proofs of `rdlt_connector::answer`, the commit answer destinations share; crash tests of real processes |
+| Exactly-once delivery | A commit publishes the rows sealed by checkpoints together with the state they imply, such as cursors and schemas, in one destination transaction. Each open of the destination starts a new epoch, which fences every older session of the pipeline, so a stale attempt cannot commit. | The simulation's oracle, which compares what the destination holds with a model; the Quint spec [`exactly_once.qnt`](specs/exactly_once.qnt); Kani proofs of `nurt_connector::answer`, the commit answer destinations share; crash tests of real processes |
 | Four write modes | `Append`, `Replace`, `Merge` by key, and `History`, which keeps every version of each key (a type 2 slowly changing dimension, SCD2). `Replace` loads the stream into a hidden new generation of the table and swaps it in once the stream is fully read. | Certification clauses D-REPLACE, D-MERGE and D-HIST |
 | Schema management | Each table's schema, and the map from each source column to its destination name, persist in state. A policy (evolve, freeze, discard the row or discard the value) applies per pipeline, stream or column. | The simulation, which draws every policy at every level |
 | Nested data | Kept native, stored as JSON, or normalized into child tables whose rows carry their parent's and their top-level row's ids. A struct's fields are in name order, natively and as JSON, whatever order they arrive in. A merge replaces a top-level row's child rows in the same commit. | Differential tests against a reference normalizer, and clause D-CHILDREN |
@@ -82,7 +82,7 @@ here yet:
 - A published crate or wheel. A project depends on the repository, as the
   [quick start](#quick-start) shows.
 - Connectors beyond the reference ones, and `sqlgen` dialects beyond SQLite.
-- Windows. `rdlt-host`, `rdlt-certify`, a connector binary built on `rdlt_connector::serve` and the
+- Windows. `nurt-host`, `nurt-certify`, a connector binary built on `nurt_connector::serve` and the
   reference connectors need a Unix, and CI tests Linux and macOS. The sandbox and the hashing of
   connector binaries are Linux only, so on macOS a local connector runs only as a trusted binary;
   run untrusted connectors there remotely.
@@ -91,40 +91,40 @@ here yet:
 
 ## Quick start
 
-You need Rust 1.98 or newer and a C compiler, which rdlt's dependencies use to build C and assembly
+You need Rust 1.98 or newer and a C compiler, which nurt's dependencies use to build C and assembly
 from source: the TLS library's cryptography, SQLite, BLAKE3's SIMD code and stacker's stack
-switching. rdlt builds on Linux and macOS.
+switching. nurt builds on Linux and macOS.
 
 ### From the command line
 
-No crate is published yet, so install the `rdlt` binary and the reference connectors from the
-repository. The last two commands put the connectors in the directory `rdlt` looks in by
-default, `$XDG_DATA_HOME/rdlt/connectors` (`~/.local/share/rdlt/connectors` where it is unset),
+No crate is published yet, so install the `nurt` binary and the reference connectors from the
+repository. The last two commands put the connectors in the directory `nurt` looks in by
+default, `$XDG_DATA_HOME/nurt/connectors` (`~/.local/share/nurt/connectors` where it is unset),
 and run again as they are to update them:
 
 ```sh
-cargo install --locked --git https://github.com/rapidbyte-io/rdlt rdlt-cli
-data="${XDG_DATA_HOME:-$HOME/.local/share}/rdlt"
-cargo install --locked --force --git https://github.com/rapidbyte-io/rdlt rdlt-connector-reference \
+cargo install --locked --git https://github.com/nurt-sh/nurt nurt-cli
+data="${XDG_DATA_HOME:-$HOME/.local/share}/nurt"
+cargo install --locked --force --git https://github.com/nurt-sh/nurt nurt-connector-reference \
     --bins --features test-connectors --root "$data"
-mkdir -p "$data/connectors" && mv -f "$data"/bin/rdlt-connector-* "$data/connectors/"
+mkdir -p "$data/connectors" && mv -f "$data"/bin/nurt-connector-* "$data/connectors/"
 ```
 
-`rdlt init` writes a starter document, `rdlt.yaml`, that loads the seeded rows of the reference
-generator into a SQLite file beside it. `rdlt check` does everything a run does before moving
-data: it reads the document, places both connectors and checks them. `rdlt run` then loads the
+`nurt init` writes a starter document, `nurt.yaml`, that loads the seeded rows of the reference
+generator into a SQLite file beside it. `nurt check` does everything a run does before moving
+data: it reads the document, places both connectors and checks them. `nurt run` then loads the
 rows. Local connectors run in the sandbox, which lets a pipeline write only where its operator
 allows, so `--writable` names the new directory the document is written in:
 
 ```sh
 mkdir starter && cd starter
-rdlt init
-rdlt check rdlt.yaml --writable "$PWD"
-rdlt run rdlt.yaml --writable "$PWD"
+nurt init
+nurt check nurt.yaml --writable "$PWD"
+nurt run nurt.yaml --writable "$PWD"
 ```
 
 On macOS, which has no sandbox, or where bubblewrap is not installed, pass `--trust-binaries`
-instead of `--writable`, which runs the connectors with your own access. `rdlt run` exits 0 once
+instead of `--writable`, which runs the connectors with your own access. `nurt run` exits 0 once
 every row is committed; [docs/cli.md](docs/cli.md) has the exit codes, `--output json`, and every
 other verb.
 
@@ -134,14 +134,14 @@ The same pipeline from a program: add the facade and the reference connectors fr
 and tokio:
 
 ```sh
-cargo new rdlt-demo && cd rdlt-demo
-cargo add --git https://github.com/rapidbyte-io/rdlt rdlt rdlt-connector-reference
+cargo new nurt-demo && cd nurt-demo
+cargo add --git https://github.com/nurt-sh/nurt nurt nurt-connector-reference
 cargo add tokio --features macros,rt-multi-thread
 ```
 
 These dependencies follow `main`, whose API changes without notice. Adding `--rev <commit>` to the
 `cargo add --git` line holds a project to one commit, and `Cargo.lock` records the commit either
-way. A project held to one commit gives every later rdlt crate the same `--rev`: Cargo builds a
+way. A project held to one commit gives every later nurt crate the same `--rev`: Cargo builds a
 crate held to a commit and one that follows `main` as two crates, whose types do not match.
 
 Replace `src/main.rs` with a pipeline that loads `LogSource`, seeded offset logs like a message
@@ -150,10 +150,10 @@ runs:
 
 ```rust
 #![forbid(unsafe_code)]
-//! rdlt's quick start: seeded offset logs loaded into SQLite, exactly once.
+//! nurt's quick start: seeded offset logs loaded into SQLite, exactly once.
 
-use rdlt::{Connector, Host, Pipeline, ReadMode, Side, Stream};
-use rdlt_connector_reference::{LogSource, SqliteDestination};
+use nurt::{Connector, Host, Pipeline, ReadMode, Side, Stream};
+use nurt_connector_reference::{LogSource, SqliteDestination};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -165,12 +165,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .source::<LogSource>()
         .destination::<SqliteDestination>();
     // Two partitions of 500 seeded messages each, read up to their heads.
-    let source = Side::new(Connector::new("io.rapidbyte.log")).config(rdlt::json!({
+    let source = Side::new(Connector::new("sh.nurt.log")).config(nurt::json!({
         "seed": 7,
         "streams": [{ "name": "events", "partitions": 2, "messages": 500, "bounded": true }]
     }));
     let destination =
-        Side::new(Connector::new("io.rapidbyte.sqlite")).config(rdlt::json!({ "path": database }));
+        Side::new(Connector::new("sh.nurt.sqlite")).config(nurt::json!({ "path": database }));
     // One stream, read incrementally: each run starts where the last committed one ended.
     let pipeline = Pipeline::builder("events-demo", source, destination)
         .stream(Stream::new("events").read(ReadMode::Incremental))
@@ -188,7 +188,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Run it twice. The first run builds rdlt and its dependencies, which `-q` keeps quiet:
+Run it twice. The first run builds nurt and its dependencies, which `-q` keeps quiet:
 
 ```console
 $ cargo run -q -- demo.db
@@ -200,11 +200,11 @@ Succeeded: committed 0 rows
 The second run commits nothing: each partition resumes from the cursor the first run committed
 into `demo.db` in the same transaction as its rows. With the `sqlite3` command-line tool,
 `sqlite3 demo.db .tables` shows the `events` table beside the destination's bookkeeping, the
-`_rdlt_*` tables.
+`_nurt_*` tables.
 
 ## Python
 
-The `rdlt` Python package runs the same pipelines from Python, with the same words, checks,
+The `nurt` Python package runs the same pipelines from Python, with the same words, checks,
 errors and events, and runs Python functions inside the engine as sources and transforms. Python
 connectors are written on the Rust SDK and certified in pytest. It needs CPython 3.11 or newer,
 or free-threaded CPython 3.14, on Linux or macOS ([ADR 0055](docs/adr/0055-python.md)).
@@ -213,18 +213,18 @@ No wheel is published yet. `pip` builds one from the repository, with the Rust t
 compiler the [quick start](#quick-start) names:
 
 ```sh
-pip install "rdlt @ git+https://github.com/rapidbyte-io/rdlt"
+pip install "nurt @ git+https://github.com/nurt-sh/nurt"
 ```
 
 [`examples/python/quickstart`](examples/python/quickstart), which a test runs, loads a Python
 function's rows into SQLite through the reference SQLite connector, installed as [From the command
-line](#from-the-command-line) shows. `@rdlt.connector.stream` makes a function a stream, as it makes
+line](#from-the-command-line) shows. `@nurt.connector.stream` makes a function a stream, as it makes
 a connector class's method one: it yields rows, as dicts or lists of them, Arrow batches or anything
 that exports Arrow, and checkpoints, each the cursor a run resumes from once the rows before it are
 committed. A pipeline reads its stream functions in process, as the streams of one source,
-`io.rapidbyte.functions`; moved into a `@source` class, a function takes `self`, as its
+`sh.nurt.functions`; moved into a `@source` class, a function takes `self`, as its
 `partitions=`, `plan=` and `committed=` callables then do too. How a stream's rows land is the
-pipeline's to say, as for any source: `rdlt.stream("users", write=rdlt.merge("id"))`. A stream that
+pipeline's to say, as for any source: `nurt.stream("users", write=nurt.merge("id"))`. A stream that
 declares no partitions reads one that never ends, as a Rust source's does, and so does a
 `Partition(id, unbounded=True)` a stream declares: read `full`, everything it yields lands; read
 incrementally, what it yields up to its last checkpoint lands, and the next run reads the rest again
@@ -234,7 +234,7 @@ a stream declares ends: a read that ends on rows finishes it, and one that ends 
 leaves it there.
 
 ```python
-"""rdlt's Python quick start: a Python function's rows into SQLite, exactly once."""
+"""nurt's Python quick start: a Python function's rows into SQLite, exactly once."""
 
 from __future__ import annotations
 
@@ -242,8 +242,8 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-import rdlt
-from rdlt.connector import Cursor, checkpoint, stream
+import nurt
+from nurt.connector import Cursor, checkpoint, stream
 
 
 class Since(Cursor):
@@ -260,17 +260,17 @@ def users(since: Since) -> Iterator[object]:
         yield checkpoint(Since(after=page))
 
 
-def main(connectors: Path, data: Path) -> rdlt.Outcome:
+def main(connectors: Path, data: Path) -> nurt.Outcome:
     """Loads `users` into `users.db` in `data`, with the SQLite connector in `connectors`."""
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = rdlt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
-    sqlite = rdlt.Connector(
-        "io.rapidbyte.sqlite",
+    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    sqlite = nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(data / "users.db")},
-        access=rdlt.Access(write=data),
+        access=nurt.Access(write=data),
     )
-    merged = rdlt.stream("users", write=rdlt.merge("id"))
-    pipeline = rdlt.pipeline("users", source=users, destination=sqlite, streams=[merged])
+    merged = nurt.stream("users", write=nurt.merge("id"))
+    pipeline = nurt.pipeline("users", source=users, destination=sqlite, streams=[merged])
     return pipeline.build(host).run()
 
 
@@ -283,35 +283,35 @@ Run it twice from the repository's root, with the connectors' directory and a di
 database:
 
 ```console
-$ python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" .
+$ python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" .
 succeeded: committed 30 rows
-$ python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors" .
+$ python examples/python/quickstart/main.py "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors" .
 succeeded: committed 0 rows
 ```
 
 The second run commits nothing: `users` resumes from the cursor the first run committed with its
-rows. On Linux without bubblewrap the build raises `rdlt.ConfigError` coded `sandbox_missing`, and
+rows. On Linux without bubblewrap the build raises `nurt.ConfigError` coded `sandbox_missing`, and
 where bubblewrap cannot make a sandbox it is coded `sandbox_unavailable`, as on Ubuntu 24.04, whose
 AppArmor lets a program make an unprivileged user namespace only where a profile names it
 ([`.github/sandbox.sh`](.github/sandbox.sh) adds one for bubblewrap). Install bubblewrap, allow it
 the namespace, or pass `trust_binaries=True` to run the connector with your own access.
 
-**Transforms.** `@rdlt.transform()` makes a function from a pyarrow `RecordBatch` to a batch a
-transform, and `@rdlt.filter()` makes one that answers which rows to keep, as a boolean array.
+**Transforms.** `@nurt.transform()` makes a function from a pyarrow `RecordBatch` to a batch a
+transform, and `@nurt.filter()` makes one that answers which rows to keep, as a boolean array.
 `passes=` names the output columns a transform passes on as they arrived, each the input column
 of its name or, given as a mapping, the one it names, as Rust's `Transform::passes` declares
 them: on a change stream a delete or a truncate keeps its values only in those, the keys and the
 change time, and a filter passes every column. A column it names lands as that input column
 whatever the function returns for it, and it names the stream's keys and change time, each as
 itself, or the stream is refused, coded `transform_invalid`.
-`rdlt.stream("users", transform=[...])` runs them in order, on the engine's compute pool. A
+`nurt.stream("users", transform=[...])` runs them in order, on the engine's compute pool. A
 document names a transform its host registered with `host.transform("name", function)` as
-`{"code": "name"}`, and `rdlt.testing.certify_transform` runs the transform clauses against one,
+`{"code": "name"}`, and `nurt.testing.certify_transform` runs the transform clauses against one,
 told a stream's `keys=` and `change_time=`, which `T-KEYS` holds it to pass on as they arrived.
 
-**Connectors.** `rdlt.connector` writes a connector as a class, in the Rust SDK's words.
+**Connectors.** `nurt.connector` writes a connector as a class, in the Rust SDK's words.
 Barriers, credit, limits, deadlines, fencing and commits are the Rust SDK's, beneath it. Each
-method, and each function a stream is given, is a plain function rdlt calls on a thread of its
+method, and each function a stream is given, is a plain function nurt calls on a thread of its
 own, where it may block; a stream's read alone may be async, as an async generator. One that
 answers anything but what its docs state, a coroutine, a generator where no iterable is stated,
 or `False` where `None` is, fails the call, naming the method.
@@ -331,9 +331,9 @@ or `False` where `None` is, fails the call, naming the method.
   schema and read. It is asked once a connection. Its `discover()`, where it has one, answers the
   catalog, a `StreamSpec` a stream; by default the catalog is its streams' specs. A class answers
   its streams one way: `streams()`, or its `@stream` methods. A pipeline selects streams found at
-  run time by name or pattern, as `rdlt.stream("*")`.
+  run time by name or pattern, as `nurt.stream("*")`.
 - **What a stream says of itself.** `ReadStream.spec` is its `StreamSpec`, as a Rust stream's
-  `spec()` is: its name, or a `rdlt.StreamName` within a namespace, such as a database schema; its
+  `spec()` is: its name, or a `nurt.StreamName` within a namespace, such as a database schema; its
   `schema=`, any Arrow schema, anything with `__arrow_c_schema__`, refused where it is declared
   where Rust has no table schema for it, as an interval or a union; its `read_modes=`, full and
   incremental where it has a cursor unless given; its `checkpointing=`, at its own points unless
@@ -346,7 +346,7 @@ or `False` where `None` is, fails the call, naming the method.
   `completed`. A stream read in phases, as a CDC snapshot and then its changes, answers a whole
   `PartitionPlan(partitions, phase=, starts=)` from `plan=` instead, each start a cursor of its
   type, which Rust checks as it checks a Rust stream's plan.
-- **Change batches.** A stream read as changes, `read_modes=[rdlt.ReadMode.CDC]`, yields
+- **Change batches.** A stream read as changes, `read_modes=[nurt.ReadMode.CDC]`, yields
   `changes(batch)`, Arrow data with Rust's `OP_COLUMN` of `ChangeOp`s, `SEQ_COLUMN` of positions
   and, where an update leaves columns unchanged, `UNCHANGED_COLUMN`, as a Rust read's
   `Emitter::changes` pushes one; the engine checks it where it reads it, as a Rust source's.
@@ -371,7 +371,7 @@ or `False` where `None` is, fails the call, naming the method.
   its writers' where it runs one writer, so it needs no lock of its own; one whose `capabilities()`
   says it runs more has its writers called at once, each writer's calls one at a time, and `commit`
   and `close` wait until every call made before them returned. A merge table is merged as a Rust
-  destination merges one, by `rdlt.connector.merge`:
+  destination merges one, by `nurt.connector.merge`:
   `merge_sparse(to_arrow(schema), published, buried, incoming, key)` runs Rust's merge, with the GIL
   released, over any Arrow handed to it, `key` the `MergeKey` in `table["merge"]`, and `read_back`
   gives a reader every column. [`examples/python/destination`](examples/python/destination) is one
@@ -380,40 +380,40 @@ or `False` where `None` is, fails the call, naming the method.
   say what kind of failure the connector met. `InvalidConfig`, `Unauthorized` and `InvalidData`
   are Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its
   codes.
-- **Serving.** `rdlt.local(Tickets, config=...)` places a class `Tickets` in process, and a
-  launcher ending in `raise SystemExit(rdlt.connector.serve(Tickets))` serves it as a connector
+- **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
+  launcher ending in `raise SystemExit(nurt.connector.serve(Tickets))` serves it as a connector
   binary. `serve(Tickets, Warehouse)` serves a source class and a destination class in one
   process, as Rust's `Served` does. A class served so answers no certification probe, as a Rust
   binary's plain factory answers none; a launcher that serves
   `acknowledging_source_factory(Tickets)` or `readable_destination_factory(Warehouse)` answers
   them, as a Rust binary whose `main` serves those factories does. The launcher
-  `rdlt connector install` writes refuses those, as a Rust release serves no probe.
-- **Certification.** `test_certify = rdlt.testing.certify_source(Tickets, config=...)` in a test
+  `nurt connector install` writes refuses those, as a Rust release serves no probe.
+- **Certification.** `test_certify = nurt.testing.certify_source(Tickets, config=...)` in a test
   module, or `certify_destination`, makes each clause a pytest test, `test_certify[S-RESUME]`, and
-  its `report()` is rdlt-certify's report, with its `verdict`. A clause that does not apply skips,
+  its `report()` is nurt-certify's report, with its `verdict`. A clause that does not apply skips,
   and `test_certify[verdict]` fails where the verdict is not `passed`, so one that checked nothing
   fails. Given
-  `rdlt.Connector("io.example.tickets", endpoint="grpcs://host:port")` and
-  `remote=rdlt.Tls(cert=..., key=..., ca=...)`, they certify a connector listening there over
-  mutual TLS, as rdlt-certify's `Target::listening` does, and one listening there that serves
+  `nurt.Connector("io.example.tickets", endpoint="grpcs://host:port")` and
+  `remote=nurt.Tls(cert=..., key=..., ca=...)`, they certify a connector listening there over
+  mutual TLS, as nurt-certify's `Target::listening` does, and one listening there that serves
   another role than the one certified passes none.
 
-**Spawned connectors.** `rdlt connector new tickets --lang python` writes a connector project,
-`rdlt-connector-tickets`: a source class, registered as the `rdlt.connectors` entry point
+**Spawned connectors.** `nurt connector new tickets --lang python` writes a connector project,
+`nurt-connector-tickets`: a source class, registered as the `nurt.connectors` entry point
 `io.example.tickets`, and a certification test that passes as written. An entry point names a class,
 or a tuple of a source class and a destination class, such as `CONNECTORS = (Tickets, Warehouse)`,
-whose roles the installed launcher serves in one process. `rdlt connector install` installs its
-wheel as a directory connector, `rdlt-connector-tickets/` in the first connector directory: an
-environment of its own, whose launcher, `bin/rdlt-connector`, a host spawns and sandboxes as it does
+whose roles the installed launcher serves in one process. `nurt connector install` installs its
+wheel as a directory connector, `nurt-connector-tickets/` in the first connector directory: an
+environment of its own, whose launcher, `bin/nurt-connector`, a host spawns and sandboxes as it does
 a binary. None of the connector's code runs while it is installed, and anything run from the tree by
 hand runs it with your access. pip installs wheels alone and reads none of its own configuration:
 with `--requirements`, a file of every package the wheel needs, each a wheel with its hash, which
-also names any index other than PyPI, pip installs those alone. Its lines are rdlt's grammar,
+also names any index other than PyPI, pip installs those alone. Its lines are nurt's grammar,
 `name==version` with `--hash=sha256:...`, and `--index-url`, `--extra-index-url`, `--find-links`
 or `--no-index`; `uv export` writes such a file. A wheel at a URL or in a directory is named so,
-by `--find-links` and its version, never as `name @ URL`. Until `rdlt`'s wheel is published, that
+by `--find-links` and its version, never as `name @ URL`. Until `nurt`'s wheel is published, that
 file names one built from the repository, `--find-links <its directory>` and
-`rdlt==<its version> --hash=sha256:<its digest>`, as
+`nurt==<its version> --hash=sha256:<its digest>`, as
 [`python/tests/test_directory.py`](python/tests/test_directory.py) writes it. On Linux the
 environment's interpreter must lie in the system's directories, which the sandbox shows, such as
 `--python /usr/bin/python3.12`: one beneath a home directory, as uv, pyenv and mise install them, is
@@ -441,7 +441,7 @@ then a stream reshaped by transforms, a Python destination certified with every 
 clause, and a run watched and stopped. Its [index](examples/README.md) says what each shows, how
 to run it and how it is tested.
 
-## Embedding rdlt
+## Embedding nurt
 
 A pipeline is two things kept apart: a **document** (or the builder that makes one) is what its
 author writes, and a **`Host`** is what its operator allows. Nothing in a document can widen what
@@ -462,18 +462,18 @@ its host allows. Both sides use the same words:
 | Compiled-in connectors (trusted) | `.source::<C>()`, `.destination::<C>()` | `connector: <id>` |
 | Code transforms (trusted) | `.transform(name, t)` | `transform: [{ code: name }]` |
 
-`rdlt::Pipeline` is the only way to a run. `Pipeline::builder` and `Pipeline::from_path` (or
+`nurt::Pipeline` is the only way to a run. `Pipeline::builder` and `Pipeline::from_path` (or
 `Pipeline::from_document`, `Pipeline::from_text`) make a `PipelineBuilder`, which is a builder over
 a `Document`: the same model, so the same mistake fails with the same error from either, and
 `pipeline.document()` shows a built pipeline as its document, every secret still a reference.
-The document is YAML or JSON (`rdlt schema --document` prints its JSON Schema):
+The document is YAML or JSON (`nurt schema --document` prints its JSON Schema):
 
 ```yaml
 version: 1
 pipeline: orders
-source:      { connector: io.rapidbyte.postgres, config: { dsn: "${secret:pg_dsn}" } }
+source:      { connector: sh.nurt.postgres, config: { dsn: "${secret:pg_dsn}" } }
 destination:
-  connector: io.rapidbyte.sqlite
+  connector: sh.nurt.sqlite
   config: { path: /data/out.db }
   access: { write: [/data] }
 defaults:    { write: append, schema: { policy: evolve }, nested: native }
@@ -497,7 +497,7 @@ the key path and the nearest valid key, and never quotes a value, which may be a
 
 `build(&host)` then does every check that needs no data: names and modes against the connectors'
 capabilities, policies, transforms (SQL parsed and planned, a mask's key resolved), limits, secret
-references, placement and the handshake. The same checks run for `rdlt check`. Once a pipeline is
+references, placement and the handshake. The same checks run for `nurt check`. Once a pipeline is
 built, no configuration error remains but one against what earlier runs committed, as a stream
 whose key differs from the key its table was created with. `pipeline.check()`, `discover()` and
 `reset(streams, scope)` and `reset_all()` are the administrative calls.
@@ -532,10 +532,10 @@ stops the run.
 | Reshape with your own code | `transform: [{ code: pseudonymize }]`, with `.transform("pseudonymize", t)` on the host | `.transform(TransformStep::Code("pseudonymize".to_owned()))` |
 | Follow the source until stopped, or for a set time | `until: forever` or `until: 10m` | `.until(Until::Forever)` or `.until(Until::For(duration))` on the pipeline |
 | Read on from the earliest data a source kept, rather than fail, when its retention dropped a read's place | `on_retention_loss: reset` | `.on_retention_loss(RetentionLoss::Reset)`, beside an incremental read |
-| Read a stream again from its beginning, or drop its tables | `rdlt state reset <doc> <streams…>` (with `--tables` to drop them) | `pipeline.reset(streams, ResetScope::Positions)` or `ResetScope::Tables` |
-| Start a whole pipeline again whose state no run reads | `rdlt state reset <doc> --all --tables` | `pipeline.reset_all()` |
+| Read a stream again from its beginning, or drop its tables | `nurt state reset <doc> <streams…>` (with `--tables` to drop them) | `pipeline.reset(streams, ResetScope::Positions)` or `ResetScope::Tables` |
+| Start a whole pipeline again whose state no run reads | `nurt state reset <doc> --all --tables` | `pipeline.reset_all()` |
 
-Every type here is at the root of `rdlt`. A column's setting overrides its stream's, a stream's
+Every type here is at the root of `nurt`. A column's setting overrides its stream's, a stream's
 overrides the pipeline's `defaults`.
 
 ### Transforms
@@ -548,10 +548,10 @@ they arrive.
   nested struct fields included, each named by its path, `columns: [email, [address, street]]`;
   a column's name is read as written, a dot in it included) and `constant`. They are bounded and
   validated, safe in a tenant's configuration.
-- **SQL** (`rdlt-sql`) is data too: one projection of `input`, optionally filtered, calling only
-  the functions `rdlt_sql::function_names()` lists, evaluated batch by batch on the engine's pool.
+- **SQL** (`nurt-sql`) is data too: one projection of `input`, optionally filtered, calling only
+  the functions `nurt_sql::function_names()` lists, evaluated batch by batch on the engine's pool.
   Its integer arithmetic never wraps: a value its type cannot hold fails the batch.
-- **Code** implements `rdlt_engine::Transform`. It runs in process as the embedder's own trusted
+- **Code** implements `nurt_engine::Transform`. It runs in process as the embedder's own trusted
   code.
 - **Filters** never leave stale rows. An append drops a row a filter does not keep. A change
   stream merged by key turns its upsert into a delete, which the stream's delete mode applies.
@@ -593,7 +593,7 @@ An `Outcome` holds a `Report` and the `Error` that ended the run, if one did. A 
 with serde: the status, the latest 128 attempts, rows, bytes, commits, the most the run reserved of
 its memory budget, and a report per stream. Its row and byte totals come from the destination's
 commit receipts. An `Error` has a kind and names who failed (`Origin`). `Error::code` gives the
-failure's code (from `rdlt::codes`, the host's or the engine's), and `Error::connector_code` the
+failure's code (from `nurt::codes`, the host's or the engine's), and `Error::connector_code` the
 code a connector's error carried, such as `retention_lost`. `Error::report` gives the error as
 data that serializes, every text shown and bounded.
 
@@ -603,7 +603,7 @@ schema changes, discards) and gauges sampled from its status once a second (budg
 writer queues, partitions reading and waiting, how far each stream is behind), labelled by
 `pipeline` and `stream` alone. The engine opens `tracing` spans for a run, an attempt, a
 partition's read, a commit and its phases, and each connector call but a read or a write; none a
-batch. With the `otel` feature, `rdlt::telemetry::otlp(level)` exports traces and metrics over
+batch. With the `otel` feature, `nurt::telemetry::otlp(level)` exports traces and metrics over
 OTLP, configured by the standard `OTEL_*` variables, and the host sends a W3C `traceparent` in each
 call's gRPC metadata. No span, metric label or trace attribute holds a secret or a connector's
 configuration. [`examples/rust/observing`](examples/rust/observing) prints a run's events as they
@@ -616,7 +616,7 @@ code.
   copy. Merge, replace or an incremental read keeps one.
 - The destination is the only record of what loaded. Its state carries a format number, and a
   build of another format refuses it as `state_invalid`. No reader of an older format is kept: a
-  reset of the whole pipeline (`rdlt state reset <doc> --all --tables`, `pipeline.reset_all()`)
+  reset of the whole pipeline (`nurt state reset <doc> --all --tables`, `pipeline.reset_all()`)
   deletes such state and drops every table the pipeline owns, and the next run loads every stream
   again ([ADR 0041](docs/adr/0041-schemas-and-state-bounded.md)).
 - A JSON record the shredder refuses (not JSON, not an object, a repeated key, or past a limit)
@@ -631,7 +631,7 @@ code.
   no position resumes it, and the incremental read fails as `cursor_missing`. Keep reading it in
   full. Where its source ends each incremental read on a checkpoint, a reset with its tables also
   mends it, so that incremental reads start from its beginning:
-  `rdlt state reset <document> <stream> --tables`, `Pipeline::reset` with `ResetScope::Tables`,
+  `nurt state reset <document> <stream> --tables`, `Pipeline::reset` with `ResetScope::Tables`,
   or `pipeline.reset(stream, tables=True)` in Python; for any other source the reset drops the
   table and the next incremental read lands only the rows before its last checkpoint, or fails as
   `checkpoint_missing` where it never checkpoints. A source whose reads end on a checkpoint never
@@ -643,7 +643,7 @@ code.
   where no incremental read can resume them, so the incremental read fails as `cursor_missing`
   until a full read completes it, or the stream is reset with its tables.
 - A table belongs to the pipeline that created it. It keeps the merge key it was first merged by,
-  and whether it keeps history and by which change time. rdlt refuses another pipeline's writes to
+  and whether it keeps history and by which change time. nurt refuses another pipeline's writes to
   it, and a stream that changes those. It also refuses a merge key whose new type no longer matches
   its stored rows (`merge_key_changed`), and a change stream merged into a table any other load
   filled (`table_sequences_mismatch`). The owner's `ResetScope::Tables` reset drops the table and
@@ -671,14 +671,14 @@ code.
 
 ### Building an embedder
 
-- `rdlt-engine`, `rdlt-wire`, `rdlt-host` and a served `rdlt-connector` refuse to compile with
-  `panic = "abort"`. rdlt catches a panic by unwinding and turns it into a typed error, whether it
+- `nurt-engine`, `nurt-wire`, `nurt-host` and a served `nurt-connector` refuse to compile with
+  `panic = "abort"`. nurt catches a panic by unwinding and turns it into a typed error, whether it
   comes from Arrow on a corrupt frame, a compute job, an in-process connector (its message
   scrubbed of the secrets the connector was sent), an observer or a served connector's call.
 - Cargo applies only the root package's profiles, so a binary that wants the measured
   [performance](#performance) sets `lto = "fat"` and `codegen-units = 1` in its own
   `[profile.release]`.
-- A binary that uses `rdlt-sql` builds sqlparser optimised in its dev profile too, as releases
+- A binary that uses `nurt-sql` builds sqlparser optimised in its dev profile too, as releases
   build it and as this workspace's dev profile does:
 
   ```toml
@@ -689,53 +689,53 @@ code.
   A query's text is parsed on a stack sized for an optimised parser, 4 KiB a byte of it.
   Unoptimised, a nested type takes all of that, and a nest of 1 KiB outgrows it and ends the
   process.
-- The quick start's `#[tokio::main]` starts a worker per core. `rdlt-engine`'s crate documentation
+- The quick start's `#[tokio::main]` starts a worker per core. `nurt-engine`'s crate documentation
   builds its tokio runtime with `Cores::try_from_host()?.runtime_workers().get()` workers instead.
   That is half the cores, rounded down, and at least two on a machine with two or more, since more
   workers than half the cores slow a run of one partition.
-- rdlt's API takes and returns arrow-rs 59 types, such as `RecordBatch`, which `rdlt::arrow`
+- nurt's API takes and returns arrow-rs 59 types, such as `RecordBatch`, which `nurt::arrow`
   re-exports so a project need not depend on Arrow itself, and runs on tokio.
-- `cargo doc --open -p rdlt` builds the API documentation, in a project that depends on rdlt or in
+- `cargo doc --open -p nurt` builds the API documentation, in a project that depends on nurt or in
   a clone.
 
 ### The engine's own API
 
-The facade is built on `rdlt-engine`, whose own API is for what the facade does not cover, such as
+The facade is built on `nurt-engine`, whose own API is for what the facade does not cover, such as
 an `Env` of your own. `Engine::new(config, env).run(plan, source, destination)` takes a
 `PipelinePlan` of `StreamPlan`s and connectors placed by hand, and returns a `RunHandle`, a future
 of a `RunOutcome`. `SystemEnv::try_from_host()?.with_observer(Arc::new(|event| ..))` hands each
 event of a run to the closure as it happens; the closure must not block, panic or call into the
-run, so it hands each event on, to a channel for instance. `cargo doc --open -p rdlt-engine`
+run, so it hands each event on, to a channel for instance. `cargo doc --open -p nurt-engine`
 documents it.
 
 ## Writing a connector
 
 A source implements `SourceConnector` and one `ReadStream` per stream. A destination implements
-`DestinationConnector`, `Session` and `TableWriter`. The SDK in `rdlt-connector` turns them into
+`DestinationConnector`, `Session` and `TableWriter`. The SDK in `nurt-connector` turns them into
 what the engine drives. It owns cursor versions and stopping, marks which barrier a checkpoint
 answers, and calls `Session::discard_staged` at each open. A destination keeps the rest itself: it
 raises its epoch at each open, removes only older sessions' staging, and never publishes what a
 table writer of an older session staged. It publishes each commit atomically with its state and answers
-it through `rdlt_connector::answer`, as the documentation of `DestinationConnector::open`,
+it through `nurt_connector::answer`, as the documentation of `DestinationConnector::open`,
 `Session` and `TableWriter` states. The `#[source]` and `#[destination]` attributes add the
 connector's id and version and let a binary serve it.
 
 ```toml
 [dependencies]
-rdlt-connector = { git = "https://github.com/rapidbyte-io/rdlt", features = ["serve"] }
+nurt-connector = { git = "https://github.com/nurt-sh/nurt", features = ["serve"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-rdlt-connector = { git = "https://github.com/rapidbyte-io/rdlt", features = ["testing"] }
+nurt-connector = { git = "https://github.com/nurt-sh/nurt", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
 A source of one stream, `people`, whose cursor is the index of the next row:
 
 ```rust
-use rdlt_connector::prelude::*;
+use nurt_connector::prelude::*;
 use serde_json::json;
 
 /// The configuration the connector accepts; its JSON Schema is published.
@@ -806,12 +806,12 @@ impl ReadStream<Greetings> for People {
 }
 
 fn main() -> std::process::ExitCode {
-    rdlt_connector::serve::<Greetings>()
+    nurt_connector::serve::<Greetings>()
 }
 ```
 
 A read pushes JSON objects (`rows`), JSON bytes (`json`), Arrow batches (`batch`) or change batches
-(`changes`). rdlt does not re-export Arrow, so a connector that builds batches depends on
+(`changes`). nurt does not re-export Arrow, so a connector that builds batches depends on
 `arrow-array` 59, and on `arrow-schema` 59 to build their schemas. `replan` tells a run that
 follows its source that the stream's partitions changed, and `behind` says how far the read lags
 its newest data, which the report totals per stream
@@ -829,8 +829,8 @@ after a `Transient` or `RateLimited` error, and after a call or a wait on the me
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
 where the read goes on from the earliest data kept.
 
-A connector binary's `main` calls `rdlt_connector::serve` and nothing else. Spawned by a host, the
-binary serves the socket the host passed it (`--rdlt-fd`); run on its own, it listens for hosts
+A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the
+binary serves the socket the host passed it (`--nurt-fd`); run on its own, it listens for hosts
 over mutual TLS ([listening connectors](#listening-connectors)). It takes no `--help`. The
 `testing` feature certifies the connector in process, inside `cargo test`:
 
@@ -840,7 +840,7 @@ mod tests {
     #[tokio::test]
     async fn greetings_certifies() {
         let config = serde_json::json!({ "page": 1 });
-        rdlt_connector::testing::certify_source::<super::Greetings>(config)
+        nurt_connector::testing::certify_source::<super::Greetings>(config)
             .await
             .assert_passed();
     }
@@ -863,18 +863,18 @@ passed: 5 passed, 0 failed, 0 not observed, 3 not applicable
 ```
 
 In process, certification runs a role's source or destination clauses. Through
-[`rdlt certify`](#certifying-a-connector) the protocol and kill clauses run too, and this source
+[`nurt certify`](#certifying-a-connector) the protocol and kill clauses run too, and this source
 passes every clause that applies but `K-SOURCE`. Its three rows load before a kill reaches it, so
 the report is incomplete and the command exits 1. `testing::certify_destination::<C>(config,
 &probe)` certifies a destination the same way, reading what it published through `probe`.
 
-`rdlt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
+`nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested
 planner. It has one dialect, SQLite, and a destination for another database implements
-`SqlDialect`. `rdlt_connector::merge`, behind the `merge` feature, is the merge by key that
+`SqlDialect`. `nurt_connector::merge`, behind the `merge` feature, is the merge by key that
 destinations keeping their rows as Arrow share.
-[`sqlite.rs`](crates/rdlt-connector-reference/src/sqlite.rs) is a destination built on `sqlgen`,
-and [`files/destination.rs`](crates/rdlt-connector-reference/src/files/destination.rs) one that
+[`sqlite.rs`](crates/nurt-connector-reference/src/sqlite.rs) is a destination built on `sqlgen`,
+and [`files/destination.rs`](crates/nurt-connector-reference/src/files/destination.rs) one that
 keeps Arrow.
 
 [`examples/rust/pokeapi`](examples/rust/pokeapi) is a source of a real HTTP API, PokeAPI's: two
@@ -884,26 +884,26 @@ a host spawns, and its certification against a local server.
 
 ### Reference connectors
 
-`rdlt-connector-reference` holds the connectors the engine's tests run against. Every reference
+`nurt-connector-reference` holds the connectors the engine's tests run against. Every reference
 destination supports all four write modes, hard and soft deletes, partial updates, change merges
 and dropping tables.
 
 | Connector | Id | Reads or writes | Binary |
 |---|---|---|---|
-| `MemorySource`, `MemoryDestination` | `io.rapidbyte.memory` | Rows given in the configuration; tables in a named in-process store | `rdlt-connector-memory`, with feature `test-connectors` |
-| `GeneratorSource` | `io.rapidbyte.generator` | Seeded, partitioned rows `(id, value, name)` | `rdlt-connector-generator`, with feature `test-connectors` |
-| `ChangesSource` | `io.rapidbyte.changes` | A seeded change stream: a snapshot, then changes, with positions kept as a replication slot keeps them | `rdlt-engine` example `serve_changes` |
-| `LogSource` | `io.rapidbyte.log` | Seeded offset logs that grow, gain and retire partitions and drop old messages, as a message queue does | `rdlt-engine` example `serve_log` |
-| `FilesSource`, `FilesDestination` | `io.rapidbyte.files` | JSON lines or Arrow IPC files beneath a root directory | `rdlt-connector-files` |
-| `SqliteDestination` | `io.rapidbyte.sqlite` | A SQLite database, through `sqlgen` | `rdlt-connector-sqlite` |
+| `MemorySource`, `MemoryDestination` | `sh.nurt.memory` | Rows given in the configuration; tables in a named in-process store | `nurt-connector-memory`, with feature `test-connectors` |
+| `GeneratorSource` | `sh.nurt.generator` | Seeded, partitioned rows `(id, value, name)` | `nurt-connector-generator`, with feature `test-connectors` |
+| `ChangesSource` | `sh.nurt.changes` | A seeded change stream: a snapshot, then changes, with positions kept as a replication slot keeps them | `nurt-engine` example `serve_changes` |
+| `LogSource` | `sh.nurt.log` | Seeded offset logs that grow, gain and retire partitions and drop old messages, as a message queue does | `nurt-engine` example `serve_log` |
+| `FilesSource`, `FilesDestination` | `sh.nurt.files` | JSON lines or Arrow IPC files beneath a root directory | `nurt-connector-files` |
+| `SqliteDestination` | `sh.nurt.sqlite` | A SQLite database, through `sqlgen` | `nurt-connector-sqlite` |
 
 ## Certifying a connector
 
 Certification checks that a connector keeps the contract the engine's guarantees rest on. It is a
 test for a connector's author and does not vet an untrusted connector, which can tell a
-certification from a load ([SECURITY.md](SECURITY.md)). In process, `rdlt_connector::testing`
+certification from a load ([SECURITY.md](SECURITY.md)). In process, `nurt_connector::testing`
 ([above](#writing-a-connector)) runs the source and destination clauses. Through the protocol,
-`rdlt certify` runs the protocol and kill clauses as well. As a library, `rdlt-certify` reaches a
+`nurt certify` runs the protocol and kill clauses as well. As a library, `nurt-certify` reaches a
 connector served in the test's own process (`Target::served`), spawned from its binary, listening
 at a `grpcs://` endpoint, or over any stream a function opens (`Target::connected`). The command
 reaches the spawned and listening ones.
@@ -918,18 +918,18 @@ reaches the spawned and listening ones.
 From a clone, certify the reference generator source from its binary:
 
 ```sh
-cargo build -p rdlt-cli -p rdlt-connector-reference \
-    --features rdlt-connector-reference/test-connectors
+cargo build -p nurt-cli -p nurt-connector-reference \
+    --features nurt-connector-reference/test-connectors
 echo '{"seed": 11, "streams": [{"name": "events", "rows": 40000, "batch_rows": 50}]}' \
     > generator.json
-target/debug/rdlt certify target/debug/rdlt-connector-generator \
+target/debug/nurt certify target/debug/nurt-connector-generator \
     --trust-binaries --config-file generator.json --output plain > certified.txt
 ```
 
 Written to a file, the plain report reads as below; at a terminal it is laid out for reading.
 
 ```text
-certification of io.rapidbyte.generator
+certification of sh.nurt.generator
   pass P-HANDSHAKE
   pass P-ORDER
   pass P-ROLE
@@ -950,13 +950,13 @@ passed: 15 passed, 0 failed, 0 not observed, 1 not applicable
 ```
 
 `--trust-binaries` runs the binary outside any sandbox. On Linux, leave it out and the binary runs
-in bubblewrap with only what `--readable`, `--writable` and `--network` give it. rdlt has no
+in bubblewrap with only what `--readable`, `--writable` and `--network` give it. nurt has no
 sandbox for macOS: leave `--trust-binaries` out there and the certifier refuses the binary and
 exits 74.
 A listening connector is certified at its endpoint with the host's certificate:
 
 ```sh
-rdlt certify grpcs://connector.example.internal:7443 \
+nurt certify grpcs://connector.example.internal:7443 \
     --tls-cert host.pem --tls-key host.key --tls-ca ca.pem --config-file config.json
 ```
 
@@ -975,14 +975,14 @@ not pass.
 `--output json` prints a machine-readable report. Through the protocol, a destination is certified
 in every D clause and in `K-DESTINATION` only from a binary that reads back what it published. The
 destination implements `ReadBack`, and a connector binary built for certification with
-`rdlt-connector`'s `certify` feature serves it through `readable_destination_factory`. `S-ACK`
+`nurt-connector`'s `certify` feature serves it through `readable_destination_factory`. `S-ACK`
 likewise applies only where a source's binary serves `acknowledging_source_factory`. A binary that
 serves `serve::<C>()`, `source_factory` or `destination_factory` serves neither probe, and every
 reference binary does. Certified from their own binaries with `--role destination`, the SQLite and
 files destinations come out incomplete and exit 1. The memory destination fails instead, as each
 process it is spawned in starts with an empty store.
 [docs/certify/clauses.md](docs/certify/clauses.md) states every clause, its bounds and what
-certification cannot show, and `rdlt certify --clauses` generates it.
+certification cannot show, and `nurt certify --clauses` generates it.
 
 ## Placing connectors
 
@@ -1008,15 +1008,15 @@ only as the host's `allow_env`, `allow_files` and `secret_store` allow.
 | In process | `.source::<C>()`, `.destination::<C>()` | Everything the host can; for connectors compiled into the host and trusted | Linux, macOS |
 | Sandboxed process | `Host::new()` | Read-only system directories, its own `/proc` and `/dev`, a private scratch directory held in memory that `TMPDIR` names, the paths it is granted, and its socket on file descriptor 3. A network grant shares the host's whole network, with the host's files that resolve names and the certificate authorities TLS clients trust. | Linux, with bubblewrap 0.8 or later, kernel 5.11 or later and unprivileged user namespaces |
 | Trusted process | `.trust_binaries()` | The host's own files, network and processes | Linux, macOS |
-| Remote | `.remote(Tls::from_files(cert, key, ca).await?)` | What its own machine allows; reached over mutual TLS 1.3 and dialled again when lost | Any machine the host can reach; a connector served by `rdlt_connector::serve` runs on Linux or macOS |
+| Remote | `.remote(Tls::from_files(cert, key, ca).await?)` | What its own machine allows; reached over mutual TLS 1.3 and dialled again when lost | Any machine the host can reach; a connector served by `nurt_connector::serve` runs on Linux or macOS |
 
 ### Hosting without the facade
 
-An embedder who needs a placement the facade does not offer uses `rdlt-host`, which a project adds
+An embedder who needs a placement the facade does not offer uses `nurt-host`, which a project adds
 as it added the facade, with the same `--rev` where it holds to one commit:
 
 ```sh
-cargo add --git https://github.com/rapidbyte-io/rdlt rdlt-host
+cargo add --git https://github.com/nurt-sh/nurt nurt-host
 ```
 
 A `Registry` places each connector a `ConnectorRef` names, by a policy the host states: in process
@@ -1024,22 +1024,22 @@ for a registered id, remotely for a reference with an endpoint, and as a local b
 program below runs the generator in process, dials any connector whose reference names a `grpcs://`
 endpoint, and runs every other connector in bubblewrap, telling each the limits the engine's
 configuration admits within (`EngineConfig::limits`), as the facade does. On Linux it needs
-`rdlt-connector-sqlite` in a directory no other user may write. This command, run as root or as the
-host's user, puts it in `/opt/rdlt/bin`:
+`nurt-connector-sqlite` in a directory no other user may write. This command, run as root or as the
+host's user, puts it in `/opt/nurt/bin`:
 
 ```sh
-cargo install --locked --git https://github.com/rapidbyte-io/rdlt rdlt-connector-reference \
-    --bin rdlt-connector-sqlite --root /opt/rdlt
+cargo install --locked --git https://github.com/nurt-sh/nurt nurt-connector-reference \
+    --bin nurt-connector-sqlite --root /opt/nurt
 ```
 
 ```rust
 use std::sync::Arc;
 use std::time::Duration;
 
-use rdlt_connector::{ConnectorId, PipelineId, StreamName};
-use rdlt_connector_reference::GeneratorSource;
-use rdlt_engine::{Engine, EngineConfig, PipelinePlan, StreamPlan, SystemEnv};
-use rdlt_host::{
+use nurt_connector::{ConnectorId, PipelineId, StreamName};
+use nurt_connector_reference::GeneratorSource;
+use nurt_engine::{Engine, EngineConfig, PipelinePlan, StreamPlan, SystemEnv};
+use nurt_host::{
     Bubblewrap, ConnectorRef, Identity, Local, Options, Provider, Registry, Remote, Secrets,
     StopsSpawned,
 };
@@ -1063,15 +1063,15 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
     // A spawned or remote connector's "${env:DB_PASSWORD}" resolves, and no other variable does.
     let secrets = Secrets::new().allow_env(["DB_PASSWORD"]);
     let sandboxed = Local::sandboxed(Bubblewrap::new())
-        .connectors("/opt/rdlt/bin")
+        .connectors("/opt/nurt/bin")
         .writable("/data")
         .options(options)
         .secrets(secrets.clone());
     let identity = Identity {
-        cert: "/etc/rdlt/host.pem".into(),
-        key: "/etc/rdlt/host.key".into(),
+        cert: "/etc/nurt/host.pem".into(),
+        key: "/etc/nurt/host.key".into(),
     };
-    let remote = Remote::new(identity, "/etc/rdlt/ca.pem")
+    let remote = Remote::new(identity, "/etc/nurt/ca.pem")
         .options(options)
         .secrets(secrets);
     // The generator is placed in process, a reference with an endpoint remotely, and every
@@ -1081,7 +1081,7 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
         .remote(remote)
         .local(sandboxed);
 
-    let generator = ConnectorRef::new(ConnectorId::parse("io.rapidbyte.generator")?);
+    let generator = ConnectorRef::new(ConnectorId::parse("sh.nurt.generator")?);
     let source = provider
         .source(
             &generator,
@@ -1089,9 +1089,9 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await?
         .connector;
-    // Found as `rdlt-connector-sqlite` in /opt/rdlt/bin, hashed, and spawned in the sandbox,
+    // Found as `nurt-connector-sqlite` in /opt/nurt/bin, hashed, and spawned in the sandbox,
     // which may write beneath /data and in the scratch directory TMPDIR names, and nowhere else.
-    let sqlite = ConnectorRef::new(ConnectorId::parse("io.rapidbyte.sqlite")?).write("/data");
+    let sqlite = ConnectorRef::new(ConnectorId::parse("sh.nurt.sqlite")?).write("/data");
     let destination = provider
         .destination(&sqlite, &json!({ "path": "/data/out.db" }))
         .await?
@@ -1142,10 +1142,10 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
   as a connector with the host's access, and `.digest(..)` accepts only the binary with that SHA-256;
   a directory connector's digest pins only its launcher, not the packages installed beside it.
   `.version(..)` accepts only the versions a `semver::VersionReq` matches, from the `semver` crate,
-  which rdlt does not re-export.
-- `Local` finds a binary at the reference's path, or as `rdlt-connector-` and the last segment of
+  which nurt does not re-export.
+- `Local` finds a binary at the reference's path, or as `nurt-connector-` and the last segment of
   its id in the directories it is given, never on `PATH`. A directory there is a directory
-  connector, whose launcher is its `bin/rdlt-connector`, reached through no link, and which a
+  connector, whose launcher is its `bin/nurt-connector`, reached through no link, and which a
   sandbox shows read only. It refuses a binary, or a directory on the way to it, that belongs to
   neither the host's user nor the superuser, or that another user may write.
 - On Linux, `Local` hashes the open file with SHA-256 at placement and before every spawn, and
@@ -1162,13 +1162,13 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
 - `Bubblewrap::new()` runs `/usr/bin/bwrap`, and `Bubblewrap::at(path)` a launcher elsewhere. Ubuntu
   24.04 lets a program make an unprivileged user namespace only where an AppArmor profile names it;
   [`.github/sandbox.sh`](.github/sandbox.sh) installs bubblewrap and such a profile.
-- rdlt sets no limit on a local connector's processor time, memory or disk, and a sandboxed
+- nurt sets no limit on a local connector's processor time, memory or disk, and a sandboxed
   connector's scratch directory, which `TMPDIR` names, is held in memory: limit them with
   control groups or a container
   ([SECURITY.md](SECURITY.md)).
 
-The protocol is gRPC, package `rdlt.connector.v1`, defined in
-[`crates/rdlt-wire/proto`](crates/rdlt-wire/proto/rdlt/connector/v1) at major version 8. A host and
+The protocol is gRPC, package `nurt.connector.v1`, defined in
+[`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 8. A host and
 a connector of different major versions refuse each other at the handshake. Arrow batches travel in
 Arrow Flight's layout with each schema sent once, and every frame is checked against limits before
 it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads and writes stay within
@@ -1179,13 +1179,13 @@ same id and version.
 
 ### Listening connectors
 
-A connector served by `rdlt_connector::serve` listens with its own certificate and key, the CA its
+A connector served by `nurt_connector::serve` listens with its own certificate and key, the CA its
 hosts' certificates chain to, and a `--tls-allow-host` for each host it accepts:
 
 ```sh
-rdlt-connector-sqlite --listen 0.0.0.0:7443 \
-    --tls-cert /etc/rdlt/connector.pem --tls-key /etc/rdlt/connector.key \
-    --tls-client-ca /etc/rdlt/ca.pem --tls-allow-host host.example.internal
+nurt-connector-sqlite --listen 0.0.0.0:7443 \
+    --tls-cert /etc/nurt/connector.pem --tls-key /etc/nurt/connector.key \
+    --tls-client-ca /etc/nurt/ca.pem --tls-allow-host host.example.internal
 ```
 
 It accepts a host only by a DNS name or URI in the host's certificate, and reads its key only from
@@ -1203,7 +1203,7 @@ A configuration's text values may hold the secret references `${env:NAME}`,
 `${file:/absolute/path}` and `${secret:name}`, and `$${` writes a literal `${`. None resolves by
 default: `${env:..}` resolves only for the variables `Host::allow_env` allows, `${file:..}` only
 beneath the private directories `allow_files` names, and `${secret:..}` only from the `secret_store`
-the operator gives (`rdlt_host::Secrets` underneath, with `allow_env_prefix` besides). A spawned or
+the operator gives (`nurt_host::Secrets` underneath, with `allow_env_prefix` besides). A spawned or
 remote connector's references resolve only after the handshake has shown which connector it is,
 and an in-process one's once its id and version match the reference. A mask's key resolves the same
 way when the pipeline is built.
@@ -1241,7 +1241,7 @@ sequenceDiagram
 
 Every commit is keyed by its session's epoch and its place among the session's commits. It also
 names the landed key it expects the destination to hold: the key of the last commit that landed. A
-destination answers a commit through one function, `rdlt_connector::answer`: one that already
+destination answers a commit through one function, `nurt_connector::answer`: one that already
 landed returns its receipt and publishes nothing, one from a fenced session fails, and one that
 expects another landed key fails as stale. A commit the destination answers transiently is sent
 again in place, by the same key.
@@ -1264,32 +1264,32 @@ the design, [ADR 0030](docs/adr/0030-acknowledged-positions.md) the acknowledged
 ```mermaid
 flowchart LR
     subgraph host["The host: the embedder's process"]
-        engine["rdlt-engine<br/>Engine::run"]
+        engine["nurt-engine<br/>Engine::run"]
         inproc["In-process connector<br/>placed by Registry::trusted"]
-        remote["rdlt-host<br/>RemoteSource, RemoteDestination"]
+        remote["nurt-host<br/>RemoteSource, RemoteDestination"]
         engine --- inproc
         engine --- remote
     end
-    remote ---|"rdlt-wire: gRPC, Arrow frames<br/>socket on file descriptor 3"| spawned["Connector process, placed by Local:<br/>sandboxed or trusted on Linux,<br/>trusted on macOS"]
-    remote ---|"rdlt-wire over mutual TLS 1.3"| listening["Listening connector<br/>placed by Remote"]
+    remote ---|"nurt-wire: gRPC, Arrow frames<br/>socket on file descriptor 3"| spawned["Connector process, placed by Local:<br/>sandboxed or trusted on Linux,<br/>trusted on macOS"]
+    remote ---|"nurt-wire over mutual TLS 1.3"| listening["Listening connector<br/>placed by Remote"]
 ```
 
 | Crate | What it is |
 |---|---|
-| [`rdlt`](crates/rdlt) | The facade: one pipeline model, described in code or in a document, placed on a host its operator configures, and run with its events |
-| [`rdlt-engine`](crates/rdlt-engine) | The engine: plans, runs, schemas, shredding JSON and lowering batches, commits, the memory budget |
-| [`rdlt-sql`](crates/rdlt-sql) | Stateless SQL transforms: DataFusion's planner and expressions, evaluated by the engine |
-| [`rdlt-connector`](crates/rdlt-connector) | The connector contract and SDK: traits, vocabulary, in-process certification, serving the protocol, `sqlgen` |
-| [`rdlt-connector-macros`](crates/rdlt-connector-macros) | The `#[source]` and `#[destination]` attributes |
-| [`rdlt-connector-reference`](crates/rdlt-connector-reference) | The reference connectors and their binaries |
-| [`rdlt-host`](crates/rdlt-host) | Placing connectors in process, in a sandboxed or trusted process, or remote; secrets |
-| [`rdlt-wire`](crates/rdlt-wire) | The wire protocol: messages, the Arrow codec, limits, credit and TLS |
-| [`rdlt-certify`](crates/rdlt-certify) | Certification over the protocol, as a library for `rdlt certify` and tests |
-| [`rdlt-cli`](crates/rdlt-cli) | The `rdlt` command line: write, check, run, inspect and certify pipelines and connectors |
-| [`rdlt-python`](crates/rdlt-python) | The Python package's native extension, `rdlt._native`, beneath the typed package in [`python/rdlt`](python/rdlt) |
-| [`rdlt-adopt`](crates/rdlt-adopt) | The workspace's only `unsafe` code: adopting the socket a host passed a spawned connector, and spawning a connector that inherits no other descriptor of its host's |
-| [`rdlt-sim`](crates/rdlt-sim) | The deterministic simulation harness (not for publishing) |
-| [`rdlt-testkit`](crates/rdlt-testkit) | Drawn Arrow data and an exact value model for tests and the simulation (not for publishing) |
+| [`nurt`](crates/nurt) | The facade: one pipeline model, described in code or in a document, placed on a host its operator configures, and run with its events |
+| [`nurt-engine`](crates/nurt-engine) | The engine: plans, runs, schemas, shredding JSON and lowering batches, commits, the memory budget |
+| [`nurt-sql`](crates/nurt-sql) | Stateless SQL transforms: DataFusion's planner and expressions, evaluated by the engine |
+| [`nurt-connector`](crates/nurt-connector) | The connector contract and SDK: traits, vocabulary, in-process certification, serving the protocol, `sqlgen` |
+| [`nurt-connector-macros`](crates/nurt-connector-macros) | The `#[source]` and `#[destination]` attributes |
+| [`nurt-connector-reference`](crates/nurt-connector-reference) | The reference connectors and their binaries |
+| [`nurt-host`](crates/nurt-host) | Placing connectors in process, in a sandboxed or trusted process, or remote; secrets |
+| [`nurt-wire`](crates/nurt-wire) | The wire protocol: messages, the Arrow codec, limits, credit and TLS |
+| [`nurt-certify`](crates/nurt-certify) | Certification over the protocol, as a library for `nurt certify` and tests |
+| [`nurt-cli`](crates/nurt-cli) | The `nurt` command line: write, check, run, inspect and certify pipelines and connectors |
+| [`nurt-python`](crates/nurt-python) | The Python package's native extension, `nurt._native`, beneath the typed package in [`python/nurt`](python/nurt) |
+| [`nurt-adopt`](crates/nurt-adopt) | The workspace's only `unsafe` code: adopting the socket a host passed a spawned connector, and spawning a connector that inherits no other descriptor of its host's |
+| [`nurt-sim`](crates/nurt-sim) | The deterministic simulation harness (not for publishing) |
+| [`nurt-testkit`](crates/nurt-testkit) | Drawn Arrow data and an exact value model for tests and the simulation (not for publishing) |
 
 The Rust examples, [`examples/rust`](examples/rust), and the fuzz targets, [`fuzz`](fuzz), are
 Cargo workspaces of their own, each with its own lockfile, so what only they depend on is in no
@@ -1299,7 +1299,7 @@ build of the crates above.
 
 Each layer runs in the pull-request workflow (`CI`), in the `Nightly` workflow, scheduled each day
 for 03:17 UTC, or before a push. Time, randomness, tasks and the count of cores reach the engine
-only through its `Env` and its task scope, and Clippy bans the direct calls inside `rdlt-engine`, so
+only through its `Env` and its task scope, and Clippy bans the direct calls inside `nurt-engine`, so
 the whole engine runs under deterministic simulation.
 
 | Layer | What it checks | Runs |
@@ -1321,13 +1321,13 @@ the whole engine runs under deterministic simulation.
 | Coverage | At least 97% of lines and 94% of branches of the engine, connector, host, wire, certify, adopt, SQL, facade and command-line crates, their tests, benches and fixtures left out | Every pull request |
 | Instruction counts | 28 hot paths under valgrind; a case taking more than 2% more instructions or allocations than `main`, or added, removed or renamed, fails unless a commit names it in an `Instructions-Accepted:` trailer | Every pull request, Linux |
 | Resident memory | Peak resident memory of 3 workloads at 2, 4 and all cores against the limit their budget gives them | Nightly, Linux |
-| Miri | The test of `rdlt-adopt`'s `adopt`, the socket half of its `unsafe` code | Every pull request |
+| Miri | The test of `nurt-adopt`'s `adopt`, the socket half of its `unsafe` code | Every pull request |
 | Property and differential tests | Every logical type in every Arrow encoding, lowered and normalized and read back by meaning | Every pull request |
 | Examples | Each example in [`examples/`](examples) prints what its README shows; the PokeAPI sources certified, and the Rust one spawned in the sandbox, against a local server of the API's shape | Every pull request: the Rust examples on Linux, the Python ones with the package's suite |
-| Python | The wheel as it ships, built in release and installed: the bindings, Python sources and transforms, the connector SDK, served mode and certification under pytest; ten thousand batches through a Python source and transform leave the heap's blocks, pyarrow's allocations and resident memory flat, and a pipeline with no Python in it commits while another's transform holds the GIL; and, in pull requests on Linux, a connector `rdlt connector new --lang python` writes, installed by `rdlt connector install` with PyPI's packages, run in the sandbox and certified | Every pull request on CPython 3.14 on Linux and 3.11 on macOS; 3.11 to 3.15 and free-threaded 3.14 on both nightly |
+| Python | The wheel as it ships, built in release and installed: the bindings, Python sources and transforms, the connector SDK, served mode and certification under pytest; ten thousand batches through a Python source and transform leave the heap's blocks, pyarrow's allocations and resident memory flat, and a pipeline with no Python in it commits while another's transform holds the GIL; and, in pull requests on Linux, a connector `nurt connector new --lang python` writes, installed by `nurt connector install` with PyPI's packages, run in the sandbox and certified | Every pull request on CPython 3.14 on Linux and 3.11 on macOS; 3.11 to 3.15 and free-threaded 3.14 on both nightly |
 | Supply chain | cargo-deny over every lockfile, actions referenced by commit SHA, and every other tool but the Rust toolchains, which rustup installs, locked to a checksum in `mise.lock`; valgrind and bubblewrap come from Ubuntu's archive, and the GitHub CLI that tracks a red night in an issue from the runner's image; the release's wheels are built by maturin-action, held to its commit, which fetches maturin, rustup and build tools unchecked, in pypa's manylinux containers on Linux | Every pull request; advisories nightly |
 
-`unsafe` lives in `rdlt-adopt` alone. Every other target's root starts with
+`unsafe` lives in `nurt-adopt` alone. Every other target's root starts with
 `#![forbid(unsafe_code)]`, and `cargo xtask lint` fails on an `unsafe` token anywhere else, macro
 bodies included ([ADR 0048](docs/adr/0048-supply-chain-and-ci.md)). A simulation failure prints its
 seed, and `just sim <seed>` replays it. [ADR 0052](docs/adr/0052-formal-verification-as-a-layer.md)
@@ -1372,7 +1372,7 @@ download and checksum for Linux x64 and macOS arm64, and cargo-fuzz, cargo-mutan
 Linux only; [CONTRIBUTING.md](CONTRIBUTING.md) says how to change one. On Linux, valgrind 3.22 or
 later (for the instruction counts), perf and strace (for benches) and bubblewrap (for the sandbox
 tests) come from the system. A test that needs a sandbox skips where none can be made, unless
-`RDLT_REQUIRE_SANDBOX=1` makes it fail, as CI does.
+`NURT_REQUIRE_SANDBOX=1` makes it fail, as CI does.
 
 ```sh
 mise install --locked  # install the tools as mise.lock holds them
@@ -1400,9 +1400,9 @@ cargo xtask codegen    # regenerate the wire protocol's code after changing its 
 |---|---|
 | [docs/adr](docs/adr) | The 49 architecture decisions in force and the reasons for each |
 | [docs/certify/clauses.md](docs/certify/clauses.md) | Every certification clause, its bounds and what certification cannot show |
-| [docs/cli.md](docs/cli.md) | The `rdlt` command line: every verb, its JSON output, and the exit codes |
+| [docs/cli.md](docs/cli.md) | The `nurt` command line: every verb, its JSON output, and the exit codes |
 | [docs/perf](docs/perf) | Performance records: each figure with its machine, method, range and commit |
-| [SECURITY.md](SECURITY.md) | The trust model, what rdlt guarantees against a hostile connector and what it leaves to the operator |
+| [SECURITY.md](SECURITY.md) | The trust model, what nurt guarantees against a hostile connector and what it leaves to the operator |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | The workflow, the project's vocabulary, and the standard for code, errors and tests |
 | [STYLE.md](STYLE.md) | How Rust is written here |
 | [AGENTS.md](AGENTS.md) | Notes for coding agents |
@@ -1424,12 +1424,12 @@ These decisions are the ones to read first:
 
 ## Security
 
-rdlt treats a connector as untrusted code unless it is compiled into the host and registered in
-process with `Host::source::<C>()` (`Registry::trusted()` in `rdlt-host`). `Host::trust_binaries`
-runs a binary the operator states is trusted, with the host's own access. rdlt treats everything
+nurt treats a connector as untrusted code unless it is compiled into the host and registered in
+process with `Host::source::<C>()` (`Registry::trusted()` in `nurt-host`). `Host::trust_binaries`
+runs a binary the operator states is trusted, with the host's own access. nurt treats everything
 any connector sends as untrusted data. Until its hardening is complete, run only connectors you
 trust. Report a vulnerability privately through the repository's
-[Security tab](https://github.com/rapidbyte-io/rdlt/security) and its "Report a vulnerability"
+[Security tab](https://github.com/nurt-sh/nurt/security) and its "Report a vulnerability"
 button, never in a public issue. [SECURITY.md](SECURITY.md) states the trust model and its limits.
 
 ## Contributing
@@ -1437,7 +1437,7 @@ button, never in a public issue. [SECURITY.md](SECURITY.md) states the trust mod
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [STYLE.md](STYLE.md) before opening a pull request.
 `main` is protected: changes land through pull requests with every review thread resolved, commit
 messages follow Conventional Commits, and `just ready` passes before a push. Report a bug or ask a
-question in [GitHub issues](https://github.com/rapidbyte-io/rdlt/issues).
+question in [GitHub issues](https://github.com/nurt-sh/nurt/issues).
 
 ## Licence
 

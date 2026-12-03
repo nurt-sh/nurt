@@ -971,7 +971,7 @@ wheels = [
 ]
 
 [[package]]
-name = "rdlt"
+name = "nurt"
 source = { virtual = "." }
 default-groups = ["dev", "producers"]
 dependencies = [

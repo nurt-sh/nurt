@@ -1,7 +1,7 @@
 """A destination that writes every way the engine has, in one sqlite3 file.
 
 It keeps what the reference memory destination, `MemoryDestination`, keeps, in the store
-`warehouse_store` holds, and merges with `rdlt.connector.merge`, in Rust. Every call works in a
+`warehouse_store` holds, and merges with `nurt.connector.merge`, in Rust. Every call works in a
 transaction of its own connection, so its table writers flush at once, and a commit is one
 transaction. Its store outlives its process, so a host that kills it finds what it committed. Run
 as a program, it serves itself as a connector binary does.
@@ -21,7 +21,7 @@ from typing import cast
 
 import pyarrow as pa
 
-from rdlt.connector import (
+from nurt.connector import (
     SCHEMA_CONFLICT,
     Capabilities,
     CommitMeta,
@@ -41,7 +41,7 @@ from rdlt.connector import (
     serve,
     to_arrow,
 )
-from rdlt.model import Json
+from nurt.model import Json
 from warehouse_store import (
     Store,
     connected,

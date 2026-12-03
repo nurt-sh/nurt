@@ -1,11 +1,11 @@
-# Contributing to rdlt
+# Contributing to nurt
 
 This is the code standard for every line in this repository. Tooling enforces most of it
 (`just lint`); reviewers enforce the rest. Where this document and the code disagree, this document
 wins and the code is fixed.
 
 How Rust is written (imports, ownership, types, traits, locks, panics, naming beyond the rules
-below) is in [STYLE.md](STYLE.md), which adapts Google's Rust style guide to rdlt. It is part of
+below) is in [STYLE.md](STYLE.md), which adapts Google's Rust style guide to nurt. It is part of
 this standard, and points here where a rule is already stated.
 
 ## Workflow
@@ -69,7 +69,7 @@ pipeline on each wheel installed on its interpreter, and checks the set by name.
 built and checked by name alone, never installed or tested. The workflow's file does not gate
 publishing alone; before the first tag, the owner sets what does, outside the tree:
 
-1. On PyPI, a trusted publisher for `rdlt`: this repository, the workflow `release.yml` and the
+1. On PyPI, a trusted publisher for `nurt`: this repository, the workflow `release.yml` and the
    environment `pypi`, as a pending publisher until the first upload makes the project.
 2. In the repository, the environment `pypi`, admitting only tags that match `v*`, and a
    reviewer who approves each run where one is wanted.
@@ -85,7 +85,7 @@ For each release:
    `1.2.3`:
 
    ```sh
-   sed -i -E '/^(version|rdlt[a-z-]*) = /s/"0\.0\.0"/"1.2.3"/' Cargo.toml
+   sed -i -E '/^(version|nurt[a-z-]*) = /s/"0\.0\.0"/"1.2.3"/' Cargo.toml
    cargo metadata --format-version 1 > /dev/null
    cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null
    git add Cargo.toml Cargo.lock fuzz/Cargo.lock
@@ -93,7 +93,7 @@ For each release:
 
    On the first release, the same pull request says the wheel is published, in the README's Python
    section and its Status and limits, and in `python/README.md`, which PyPI shows:
-   `pip install rdlt` first, the install from the repository for changes not yet released. The
+   `pip install nurt` first, the install from the repository for changes not yet released. The
    version is a release's, `1.2.3`: a prerelease, `1.2.3-rc.1`, is refused, since Cargo writes it
    so and maturin names its files `1.2.3rc1`, which the check of the files does not match.
 2. Once it has merged, run the workflow by hand on `main` (`gh workflow run release.yml`), which
@@ -164,12 +164,12 @@ it replaced; a new ADR is written for a new decision, never for a change to an o
   `#[cfg(test)] mod tests;`.
 - Unit tests live in a sibling `tests.rs` (`foo/tests.rs` for `foo.rs`). A crate's integration
   tests are one binary, `tests/it/main.rs`, with `tests/it/<area>.rs`, but where they need what
-  the rest must not have: `rdlt-engine`'s `crashes` (the `failpoints` feature) is a binary of
-  its own, and `rdlt-wire`'s one binary is `tests/decoded.rs`.
+  the rest must not have: `nurt-engine`'s `crashes` (the `failpoints` feature) is a binary of
+  its own, and `nurt-wire`'s one binary is `tests/decoded.rs`.
 - Crate roots hold a crate doc with one example, `mod` declarations and an explicit `pub use`
   list. No glob re-exports.
 - Every numeric limit a crate enforces lives in that crate's `limits.rs`; a limit of the protocol
-  lives in `rdlt_wire::limits` alone, and every crate that enforces it names it there.
+  lives in `nurt_wire::limits` alone, and every crate that enforces it names it there.
 
 ## Naming
 
@@ -191,12 +191,12 @@ and durations are `Duration`, never integer milliseconds.
 
 ## Async, concurrency and determinism
 
-- Inside `rdlt-engine` every task has an owner: spawn through a `TaskScope`, never
+- Inside `nurt-engine` every task has an owner: spawn through a `TaskScope`, never
   `tokio::spawn`, and dropping any future cleans up everything it started. Clippy bans the
   direct calls there.
 - Nothing blocks the async runtime. CPU-heavy work runs on `Env::compute`; blocking file I/O runs
   on a dedicated task that owns the file.
-- Inside `rdlt-engine`, time, randomness, scheduling and the count of cores come only from `Env`.
+- Inside `nurt-engine`, time, randomness, scheduling and the count of cores come only from `Env`.
   Clippy bans the direct calls, and iteration order must never depend on a hash map's random state.
 - Every `select!` starts with `biased;` and documents which branch wins.
 - Timeouts are per operation and configurable. Blocking locks come from `parking_lot` and are
@@ -221,10 +221,10 @@ and durations are `Duration`, never integer milliseconds.
 - Law-like code (lattices, codecs, naming) gets property tests. Anything persisted or evolved is
   tested across at least two runs.
 - An object a caller may call again after dropping a call to it is tested with
-  `rdlt_testkit::cancel::at_every_point`, which drops the call at each point it waits and has a
+  `nurt_testkit::cancel::at_every_point`, which drops the call at each point it waits and has a
   check call the object again and assert its model.
-- Simulation tests run their seeds through `rdlt_sim::for_each_seed`, which runs them side by side; a sweep takes its seeds from `rdlt_sim::seeds`, or from `rdlt_sim::picked` where it runs only seeds that reach one path, a tenth as many. They run under nextest, one process a test. A failing seed replays with `just sim <seed>`, a failing stress seed reruns, not exactly, with `RDLT_SIM_SEED=<seed> just stress`, and `just sim "" <count> <first>` runs `<count>` seeds of each sweep from `<first>`, as each shard does; the fixed-seed tests run in `just test` alone. The replay test runs twenty seeds in `just test` and a thousand nightly through `just sim-replay`; a seed that no longer replays alike replays with `just sim-replay <seed>`. A test's seeds share the host's cores, or as many as `RDLT_SIM_CORES` says, which the simulation's recipes also take as their last argument.
-- Snapshot tests (`insta`) hold output a person reads, such as the `rdlt` command line's help and reports. When it changes on purpose, record it again with `INSTA_UPDATE=always`, and review the snapshots' diff before committing.
+- Simulation tests run their seeds through `nurt_sim::for_each_seed`, which runs them side by side; a sweep takes its seeds from `nurt_sim::seeds`, or from `nurt_sim::picked` where it runs only seeds that reach one path, a tenth as many. They run under nextest, one process a test. A failing seed replays with `just sim <seed>`, a failing stress seed reruns, not exactly, with `NURT_SIM_SEED=<seed> just stress`, and `just sim "" <count> <first>` runs `<count>` seeds of each sweep from `<first>`, as each shard does; the fixed-seed tests run in `just test` alone. The replay test runs twenty seeds in `just test` and a thousand nightly through `just sim-replay`; a seed that no longer replays alike replays with `just sim-replay <seed>`. A test's seeds share the host's cores, or as many as `NURT_SIM_CORES` says, which the simulation's recipes also take as their last argument.
+- Snapshot tests (`insta`) hold output a person reads, such as the `nurt` command line's help and reports. When it changes on purpose, record it again with `INSTA_UPDATE=always`, and review the snapshots' diff before committing.
 
 ## Definition of done
 

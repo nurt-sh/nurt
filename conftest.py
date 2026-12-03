@@ -13,15 +13,15 @@ pytest_plugins = ["pytester"]
 
 REPOSITORY = Path(__file__).resolve().parent
 
-# Appended, so `tests` is importable and the installed `rdlt` still comes first on the path.
+# Appended, so `tests` is importable and the installed `nurt` still comes first on the path.
 sys.path.append(str(REPOSITORY / "python"))
 
-BUILT = Path(os.environ.get("RDLT_CONNECTORS_BUILT", str(REPOSITORY / "target" / "debug")))
+BUILT = Path(os.environ.get("NURT_CONNECTORS_BUILT", str(REPOSITORY / "target" / "debug")))
 REFERENCE = (
-    "rdlt-connector-files",
-    "rdlt-connector-generator",
-    "rdlt-connector-memory",
-    "rdlt-connector-sqlite",
+    "nurt-connector-files",
+    "nurt-connector-generator",
+    "nurt-connector-memory",
+    "nurt-connector-sqlite",
 )
 
 

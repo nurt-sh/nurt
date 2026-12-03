@@ -12,9 +12,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
-import rdlt
-from rdlt.connector import Cursor, checkpoint, stream
-from rdlt.model import Json
+import nurt
+from nurt.connector import Cursor, checkpoint, stream
+from nurt.model import Json
 
 PAGES = 1000
 """Pages of the load, each of `PAGE` events."""
@@ -42,7 +42,7 @@ def milliseconds(span: Json) -> int:
     return held["secs"] * 1000 + held["nanos"] // 1_000_000
 
 
-def told(event: rdlt.Event) -> str:
+def told(event: nurt.Event) -> str:
     """What `event` tells, as the run does it."""
     detail = event.detail
     match event.kind:
@@ -62,14 +62,14 @@ def told(event: rdlt.Event) -> str:
             return f"{kind}: {detail}"
 
 
-def watch(run: rdlt.Run, stop_after: int | None) -> None:
+def watch(run: nurt.Run, stop_after: int | None) -> None:
     """Prints each of `run`'s events as it comes, and stops `run` after `stop_after` commits.
 
     Each line is flushed as it is printed, so a reader through a pipe sees it as it happens.
     """
     committed = 0
     for event in run.events():
-        if isinstance(event, rdlt.Lagged):
+        if isinstance(event, nurt.Lagged):
             print(f"missed {event.dropped} events", flush=True)
             continue
         print(told(event), flush=True)
@@ -80,29 +80,29 @@ def watch(run: rdlt.Run, stop_after: int | None) -> None:
                 run.stop()
 
 
-def pipeline(connectors: Path, data: Path) -> rdlt.Pipeline:
+def pipeline(connectors: Path, data: Path) -> nurt.Pipeline:
     """`events` loaded into `observing.db` in `data`, built, the SQLite connector in `connectors`.
 
     It reads on from where the last run stopped, and commits every 50,000 rows.
     """
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = rdlt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
-    sqlite = rdlt.Connector(
-        "io.rapidbyte.sqlite",
+    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    sqlite = nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(data / "observing.db")},
-        access=rdlt.Access(write=data),
+        access=nurt.Access(write=data),
     )
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "observing",
         source=events,
         destination=sqlite,
-        streams=[rdlt.stream("events", read="incremental")],
-        commit=rdlt.Commit(rows=50_000),
+        streams=[nurt.stream("events", read="incremental")],
+        commit=nurt.Commit(rows=50_000),
     )
     return built.build(host)
 
 
-def main(connectors: Path, data: Path, stop_after: int | None = None) -> rdlt.Outcome:
+def main(connectors: Path, data: Path, stop_after: int | None = None) -> nurt.Outcome:
     """Runs the pipeline, stopping it after its next commit once `stop_after` commits have landed.
 
     It stops so at Ctrl-C too.

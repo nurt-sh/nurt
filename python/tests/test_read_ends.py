@@ -15,8 +15,8 @@ from typing import Literal
 
 import pytest
 
-import rdlt
-from rdlt.connector import Config, Cursor, ReadStream, checkpoint, source, stream
+import nurt
+from nurt.connector import Config, Cursor, ReadStream, checkpoint, source, stream
 from tests.launchers import numbers_launcher
 
 AVAILABLE = (6, 9, 9)
@@ -30,10 +30,10 @@ having never checkpointed, or having checkpointed only before its first row."""
 
 Write = Literal["append", "replace", "merge"]
 
-WRITES: dict[Write, tuple[rdlt.WriteMode, rdlt.Json]] = {
-    "append": (rdlt.append(), "append"),
-    "replace": (rdlt.replace(), "replace"),
-    "merge": (rdlt.merge("id"), {"merge": {"key": ["id"]}}),
+WRITES: dict[Write, tuple[nurt.WriteMode, nurt.Json]] = {
+    "append": (nurt.append(), "append"),
+    "replace": (nurt.replace(), "replace"),
+    "merge": (nurt.merge("id"), {"merge": {"key": ["id"]}}),
 }
 """Each write mode, as a pipeline's stream and as a document's entry say it."""
 
@@ -41,7 +41,7 @@ Form = Literal["function", "method", "document", "pattern"]
 """How the stream is written and named: a function, a source class's method placed in process,
 a class a document names, or a class placed in process whose stream a pattern selects."""
 
-Run = tuple[type[rdlt.Error] | None, str | None, list[int]]
+Run = tuple[type[nurt.Error] | None, str | None, list[int]]
 """What a run comes to: the error it fails with and its code, if it fails, and the ids its table
 then holds."""
 
@@ -113,8 +113,8 @@ UP_TO_THE_LAST_CHECKPOINT: list[Run] = [
     (None, None, ids(6)),
     (None, None, ids(8)),
 ]
-CHECKPOINT_MISSING: list[Run] = [(rdlt.SourceError, "checkpoint_missing", [])] * 3
-PLAN_MODE_INVALID: list[Run] = [(rdlt.ConfigError, "plan_mode_invalid", [])] * 3
+CHECKPOINT_MISSING: list[Run] = [(nurt.SourceError, "checkpoint_missing", [])] * 3
+PLAN_MODE_INVALID: list[Run] = [(nurt.ConfigError, "plan_mode_invalid", [])] * 3
 
 CASES: list[tuple[Read, End, Write, list[Run]]] = [
     ("full", "checkpoint", "append", FULL_APPENDED),
@@ -151,50 +151,50 @@ FORMS: dict[Read, tuple[Form, ...]] = {
 """The forms each read mode is read in: a document's entry and a pattern read in full."""
 
 
-def into_sqlite(into: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(into: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(into / "out.db")},
-        access=rdlt.Access(write=[into]),
+        access=nurt.Access(write=[into]),
     )
 
 
 def built(
     form: Form, read: Read, write: Write, reading: Reading, *, into: Path, connectors: Path
-) -> tuple[rdlt.PipelineBuilder, rdlt.Host]:
+) -> tuple[nurt.PipelineBuilder, nurt.Host]:
     """The pipeline `form` makes, read and written as said, into `into`, and the host it needs."""
-    host = rdlt.Host(connectors=connectors, writable=[into], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, writable=[into], trust_binaries=True)
     mode, written = WRITES[write]
     if form == "document":
-        document: dict[str, rdlt.Json] = {
+        document: dict[str, nurt.Json] = {
             "version": 1,
             "pipeline": "ends",
             "source": {"connector": "io.example.ends"},
             "destination": {
-                "connector": "io.rapidbyte.sqlite",
+                "connector": "sh.nurt.sqlite",
                 "config": {"path": str(into / "out.db")},
                 "access": {"write": [str(into)]},
             },
             "streams": [{"name": "users", "write": written}],
             "retry": {"max_attempts": 1},
         }
-        return rdlt.Pipeline.from_document(document), host.source(as_class(reading))
-    placed: ReadStream | rdlt.Local
+        return nurt.Pipeline.from_document(document), host.source(as_class(reading))
+    placed: ReadStream | nurt.Local
     if form == "function":
         placed = as_function(reading)
     else:
-        placed = rdlt.local(as_class(reading), config={})
+        placed = nurt.local(as_class(reading), config={})
     entry = (
-        rdlt.stream("*", write=mode)
+        nurt.stream("*", write=mode)
         if form == "pattern"
-        else rdlt.stream("users", read=read, write=mode)
+        else nurt.stream("users", read=read, write=mode)
     )
-    pipeline = rdlt.pipeline(
+    pipeline = nurt.pipeline(
         "ends",
         source=placed,
         destination=into_sqlite(into),
         streams=[entry],
-        retry=rdlt.Retry(max_attempts=1),
+        retry=nurt.Retry(max_attempts=1),
     )
     return pipeline, host
 
@@ -229,7 +229,7 @@ def test_a_read_lands_what_its_read_mode_and_its_end_say_in_every_run(
         reading.available = rows
         try:
             pipeline.build(host).run()
-        except rdlt.Error as failed:
+        except nurt.Error as failed:
             found.append((type(failed), failed.code, landed(tmp_path)))
         else:
             found.append((None, None, landed(tmp_path)))
@@ -246,7 +246,7 @@ def test_a_resumed_read_that_yields_rows_and_no_checkpoint_fails_and_lands_none_
     )
     pipeline.build(host).run()
     reading.available, reading.end = AVAILABLE[1], "never"
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         pipeline.build(host).run()
     assert raised.value.code == "checkpoint_missing"
     assert landed(tmp_path) == ids(6)
@@ -275,19 +275,19 @@ def test_a_spawned_connector_s_read_lands_what_its_read_mode_and_its_end_say_in_
     case: tuple[Read, End, list[Run]], tmp_path: Path, connectors: Path, launchers: Path
 ) -> None:
     read, end, runs = case
-    host = rdlt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
     found: list[Run] = []
     for rows in AVAILABLE:
-        pipeline = rdlt.pipeline(
+        pipeline = nurt.pipeline(
             "spawned",
-            source=rdlt.Connector("io.example.numbers", config={"rows": rows, "end": end}),
+            source=nurt.Connector("io.example.numbers", config={"rows": rows, "end": end}),
             destination=into_sqlite(tmp_path),
-            streams=[rdlt.stream("numbers", read=read, write=rdlt.append())],
-            retry=rdlt.Retry(max_attempts=1),
+            streams=[nurt.stream("numbers", read=read, write=nurt.append())],
+            retry=nurt.Retry(max_attempts=1),
         )
         try:
             pipeline.build(host).run()
-        except rdlt.Error as failed:
+        except nurt.Error as failed:
             found.append((type(failed), failed.code, landed(tmp_path, "numbers")))
         else:
             found.append((None, None, landed(tmp_path, "numbers")))

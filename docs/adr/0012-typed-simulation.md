@@ -12,12 +12,12 @@ every stored cell by type.
 
 ## Decision
 
-- **A shared test kit.** `rdlt-testkit` holds the drawn Arrow data, the exact value model (`Canon`)
+- **A shared test kit.** `nurt-testkit` holds the drawn Arrow data, the exact value model (`Canon`)
   and the cell decoder that ADR 0011's differentials use. Property tests shrink its strategies; the
   simulation draws from the same strategies seeded by its own seed (`draw::draw`), so every draw is
-  a pure function of the seed. It depends on `rdlt-connector`, and, for its `fake` feature, on
-  `rdlt-wire`: a connector that answers the handshake and then breaks the protocol, served over any
-  transport, which `rdlt-host`'s tests and the simulation meet. No production crate depends on it.
+  a pure function of the seed. It depends on `nurt-connector`, and, for its `fake` feature, on
+  `nurt-wire`: a connector that answers the handshake and then breaks the protocol, served over any
+  transport, which `nurt-host`'s tests and the simulation meet. No production crate depends on it.
 - **The simulation draws every type in every encoding.** Drift columns take any logical type in
   any encoding a source may send, nested up to three levels (objects in arrays, arrays in arrays),
   change to a type the lattice joins them with or to another, and hold edge values: full ranges,
@@ -95,7 +95,7 @@ every stored cell by type.
   table writers written since the last, so older versions' table writers cost nothing more.
 - **Written batches name what a lowered column holds.** A text column of dates looks like any
   text column, and state records only a commit's newest schema, so each column stored as another
-  type names its logical type in the field metadata key `rdlt:logical_type`
+  type names its logical type in the field metadata key `nurt:logical_type`
   (`LOGICAL_TYPE_KEY`), as JSON; `Field::lowered_from` reads it.
 - **A partition's end is decided by the rows it received.** A read whose rows after its last
   checkpoint are all discarded still counts its discards, and an incremental partition so read is
@@ -117,6 +117,6 @@ every stored cell by type.
 - A child row's id is its own position, which no other row the pipeline loads shares (ADR 0009),
   so the oracle matches each child row to its parent row through its lineage ids.
 - A text column widened in place keeps the text of its older type: dates stay `YYYY-MM-DD` in a
-  column since widened to timestamps. Each row's `rdlt:logical_type` says which.
+  column since widened to timestamps. Each row's `nurt:logical_type` says which.
 - Every policy and setting, hints and odd schema sequences are ADR 0013's; faults beyond
   connector calls, multi-threaded runs, replay and the simulation's own coverage ADR 0014's.

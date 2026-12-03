@@ -1,10 +1,10 @@
 //! The document beside the example places the connector's own binary in the sandbox, granted the
-//! network, as `rdlt run` places it.
+//! network, as `nurt run` places it.
 
 use std::path::Path;
 
-use rdlt::{Access, Host, Pipeline};
-use rdlt_connector_reference::SqliteDestination;
+use nurt::{Access, Host, Pipeline};
+use nurt_connector_reference::SqliteDestination;
 use serde_json::json;
 
 use crate::runs::count;
@@ -27,10 +27,10 @@ async fn the_document_spawns_the_binary_sandboxed_with_the_network() {
     );
     std::fs::create_dir(&connectors).unwrap();
     std::fs::create_dir(&data).unwrap();
-    let binary = env!("CARGO_BIN_EXE_rdlt-connector-pokeapi");
-    std::fs::copy(binary, connectors.join("rdlt-connector-pokeapi")).unwrap();
+    let binary = env!("CARGO_BIN_EXE_nurt-connector-pokeapi");
+    std::fs::copy(binary, connectors.join("nurt-connector-pokeapi")).unwrap();
     let example = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let built = Pipeline::from_path(example.join("rdlt.yaml"))
+    let built = Pipeline::from_path(example.join("nurt.yaml"))
         .await
         .unwrap();
     // The document as written, but for its root and its database, which the test serves and keeps.
@@ -75,10 +75,10 @@ async fn the_document_spawns_the_binary_sandboxed_with_the_network() {
     assert_eq!(tables.map(rows), [30, 30, 60, 90, 21]);
 }
 
-/// Says why the test does not run here, or fails it where `RDLT_REQUIRE_SANDBOX` asks for a
+/// Says why the test does not run here, or fails it where `NURT_REQUIRE_SANDBOX` asks for a
 /// sandbox, as CI does on Linux.
-fn without_sandbox(why: &rdlt::Error) {
-    let required = std::env::var_os("RDLT_REQUIRE_SANDBOX").is_some_and(|set| set != "0");
+fn without_sandbox(why: &nurt::Error) {
+    let required = std::env::var_os("NURT_REQUIRE_SANDBOX").is_some_and(|set| set != "0");
     assert!(
         !required,
         "a sandbox is required here, and none can be made: {why}"

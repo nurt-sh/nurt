@@ -13,65 +13,65 @@ use cargo_metadata::{DependencyKind, MetadataCommand};
 /// The workspace crates each crate may use as a normal or build dependency.
 const RULES: &[(&str, &[&str])] = &[
     (
-        "rdlt",
-        &["rdlt-connector", "rdlt-engine", "rdlt-host", "rdlt-sql"],
+        "nurt",
+        &["nurt-connector", "nurt-engine", "nurt-host", "nurt-sql"],
     ),
-    ("rdlt-adopt", &[]),
+    ("nurt-adopt", &[]),
     (
-        "rdlt-connector",
-        &["rdlt-adopt", "rdlt-connector-macros", "rdlt-wire"],
+        "nurt-connector",
+        &["nurt-adopt", "nurt-connector-macros", "nurt-wire"],
     ),
-    ("rdlt-connector-macros", &[]),
-    ("rdlt-wire", &[]),
-    ("rdlt-host", &["rdlt-adopt", "rdlt-connector", "rdlt-wire"]),
-    ("rdlt-engine", &["rdlt-connector", "rdlt-wire"]),
+    ("nurt-connector-macros", &[]),
+    ("nurt-wire", &[]),
+    ("nurt-host", &["nurt-adopt", "nurt-connector", "nurt-wire"]),
+    ("nurt-engine", &["nurt-connector", "nurt-wire"]),
     (
-        "rdlt-certify",
+        "nurt-certify",
         &[
-            "rdlt-connector",
-            "rdlt-connector-reference",
-            "rdlt-engine",
-            "rdlt-host",
-            "rdlt-wire",
+            "nurt-connector",
+            "nurt-connector-reference",
+            "nurt-engine",
+            "nurt-host",
+            "nurt-wire",
         ],
     ),
     (
-        "rdlt-cli",
+        "nurt-cli",
         &[
-            "rdlt",
-            "rdlt-certify",
-            "rdlt-connector",
-            "rdlt-host",
-            "rdlt-wire",
+            "nurt",
+            "nurt-certify",
+            "nurt-connector",
+            "nurt-host",
+            "nurt-wire",
         ],
     ),
-    ("rdlt-connector-reference", &["rdlt-connector", "rdlt-wire"]),
-    ("rdlt-python", &["rdlt", "rdlt-certify", "rdlt-connector"]),
+    ("nurt-connector-reference", &["nurt-connector", "nurt-wire"]),
+    ("nurt-python", &["nurt", "nurt-certify", "nurt-connector"]),
     (
-        "rdlt-sim",
+        "nurt-sim",
         &[
-            "rdlt-engine",
-            "rdlt-connector",
-            "rdlt-host",
-            "rdlt-sql",
-            "rdlt-testkit",
-            "rdlt-wire",
+            "nurt-engine",
+            "nurt-connector",
+            "nurt-host",
+            "nurt-sql",
+            "nurt-testkit",
+            "nurt-wire",
         ],
     ),
-    ("rdlt-sql", &["rdlt-connector", "rdlt-engine"]),
-    ("rdlt-testkit", &["rdlt-connector", "rdlt-wire"]),
+    ("nurt-sql", &["nurt-connector", "nurt-engine"]),
+    ("nurt-testkit", &["nurt-connector", "nurt-wire"]),
     ("xtask", &[]),
 ];
 
 /// Crates nothing may use as a dev-dependency: those nothing depends on at all, and the audited
 /// `unsafe` crate, which only the crates [`RULES`] names may use.
-const LEAVES: &[&str] = &["rdlt-adopt", "rdlt-cli", "rdlt-python", "rdlt-sim", "xtask"];
+const LEAVES: &[&str] = &["nurt-adopt", "nurt-cli", "nurt-python", "nurt-sim", "xtask"];
 
 /// Crates the crates beside them may not use at all, dev-dependencies included: what a crate
 /// builds on never depends on it, even in its tests.
 const BELOW: &[(&str, &[&str])] = &[(
-    "rdlt-sql",
-    &["rdlt-connector", "rdlt-engine", "rdlt-host", "rdlt-wire"],
+    "nurt-sql",
+    &["nurt-connector", "nurt-engine", "nurt-host", "nurt-wire"],
 )];
 
 /// A dependency of one workspace crate on another.

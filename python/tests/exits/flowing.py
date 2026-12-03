@@ -12,13 +12,13 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
-# Appended, so the installed `rdlt` still comes first on the path.
+# Appended, so the installed `nurt` still comes first on the path.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 import pyarrow as pa
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 called = threading.Event()
@@ -30,21 +30,21 @@ def rows() -> Iterator[object]:
         yield {"id": n, "amount": n * 1.5}
 
 
-@rdlt.transform()
+@nurt.transform()
 def kept(batch: pa.RecordBatch) -> pa.RecordBatch:
     called.set()
     return batch
 
 
 run = (
-    rdlt.pipeline(
+    nurt.pipeline(
         "flowing",
         source=rows,
-        destination=rdlt.local(memory.Memory, config={"store": "flowing"}),
-        streams=[rdlt.stream("rows", transform=[kept])],
-        commit=rdlt.Commit(rows=100),
+        destination=nurt.local(memory.Memory, config={"store": "flowing"}),
+        streams=[nurt.stream("rows", transform=[kept])],
+        commit=nurt.Commit(rows=100),
     )
-    .build(rdlt.Host())
+    .build(nurt.Host())
     .start()
 )
 sys.exit(7 if called.wait(30) else 3)

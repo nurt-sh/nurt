@@ -91,7 +91,7 @@ fn overwritten(text: &str, values: &[Value]) -> String {
 }
 
 /// The text of `refusal`, its `Debug`, its report, and each cause's text and `Debug`.
-fn said(refusal: &rdlt::Error) -> String {
+fn said(refusal: &nurt::Error) -> String {
     let mut said = format!("{refusal} {refusal:?} {:?}", refusal.report());
     let mut cause = std::error::Error::source(refusal);
     while let Some(held) = cause {
@@ -103,10 +103,10 @@ fn said(refusal: &rdlt::Error) -> String {
 
 fuzz_target!(|text: &str| {
     PEAK.reset_peak_usage();
-    match rdlt::Document::parse(text) {
+    match nurt::Document::parse(text) {
         Ok(document) => {
             if let Ok(written) = document.to_yaml() {
-                let again = rdlt::Document::parse(&written).expect("a written document reads");
+                let again = nurt::Document::parse(&written).expect("a written document reads");
                 assert_eq!(again, document);
             }
         }
@@ -121,7 +121,7 @@ fuzz_target!(|text: &str| {
                 .collect();
             if !quoted.is_empty() {
                 // The reader's own words may hold a value's text, and do still with it gone.
-                let fixed = rdlt::Document::parse(&overwritten(text, &values))
+                let fixed = nurt::Document::parse(&overwritten(text, &values))
                     .err()
                     .map_or_else(String::new, |refusal| said(&refusal));
                 for value in quoted {

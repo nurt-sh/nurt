@@ -14,7 +14,7 @@ what it plans must not lean on what only some databases have, nor on names that 
 - schema changes inside a commit's transaction, as a child table's root index created by the
   commit that publishes it, or the renames and drops that finish a replace generation, which not
   every database commits with its transaction;
-- derived names that meet a user table's, as `{target}__rdlt_root` would, or each other's once cut
+- derived names that meet a user table's, as `{target}__nurt_root` would, or each other's once cut
   to the dialect's longest identifier, as two long table names cut under a 32-bit hash may.
 
 ## Decision
@@ -46,11 +46,11 @@ what it plans must not lean on what only some databases have, nor on names that 
   what a commit finds rows in (the SQLite table writer runs each, and a test checks that a commit then
   changes no table or index):
   - the staging of a table its table writer appends to, by pipeline, epoch and segment
-    (`SqlPlanner::staged_index`, `_rdlt_staged__{staging}`), which a keyed table writer drops: a keyed
+    (`SqlPlanner::staged_index`, `_nurt_staged__{staging}`), which a keyed table writer drops: a keyed
     commit finds each key's staged rows by the key index, a lookup this index would take;
   - every merge table, its staging and, for a change stream, its tombstones, by the key
-    (`SqlPlanner::key_indexes`, `_rdlt_key__{table}`);
-  - a child table by its root id (`SqlPlanner::root_index`, `_rdlt_root__{target}`).
+    (`SqlPlanner::key_indexes`, `_nurt_key__{table}`);
+  - a child table by its root id (`SqlPlanner::root_index`, `_nurt_root__{target}`).
 
   The prefix is one no user table takes, each index is created through the dialect's
   `create_index`, whose default is `CREATE INDEX IF NOT EXISTS`, and the staged index is dropped

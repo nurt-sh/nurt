@@ -21,7 +21,7 @@ use crate::rules::{Finding, Rule};
 use crate::workspaces;
 
 /// The crate that holds the workspace's `unsafe` code, relative to the repository root.
-pub(crate) const AUDITED_CRATE: &str = "crates/rdlt-adopt";
+pub(crate) const AUDITED_CRATE: &str = "crates/nurt-adopt";
 
 /// Every file of the audited crate, relative to it.
 pub(crate) const AUDITED_FILES: &[&str] = &[

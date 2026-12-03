@@ -15,7 +15,7 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 
-import rdlt
+import nurt
 from tests.launchers import TESTS
 
 _EXTENSIONS = """\
@@ -50,8 +50,8 @@ class Pki:
     ca: Path
     server: tuple[Path, Path]
     """The connector's certificate and key, for `localhost`."""
-    host: rdlt.Tls
-    """The host's certificate and key, for `HOST`, and the CA, as `rdlt.Tls` holds them."""
+    host: nurt.Tls
+    """The host's certificate and key, for `HOST`, and the CA, as `nurt.Tls` holds them."""
 
 
 def _openssl(*arguments: str | Path) -> None:
@@ -77,14 +77,14 @@ def pki(directory: Path) -> Pki:
     extensions = directory / "extensions.cnf"
     extensions.write_text(_EXTENSIONS)
     made = ["req", "-x509", "-new", "-nodes", "-newkey", "rsa:2048", "-days", "2"]
-    made += ["-subj", "/CN=rdlt test ca", "-config", extensions, "-extensions", "ca"]
+    made += ["-subj", "/CN=nurt test ca", "-config", extensions, "-extensions", "ca"]
     _openssl(*made, "-keyout", directory / "ca.key", "-out", directory / "ca.pem")
     server = _issued(directory, "server", extensions, "server", 2)
     host = _issued(directory, HOST, extensions, "client", 3)
     return Pki(
         ca=directory / "ca.pem",
         server=(server, directory / "server.key"),
-        host=rdlt.Tls(cert=host, key=directory / f"{HOST}.key", ca=directory / "ca.pem"),
+        host=nurt.Tls(cert=host, key=directory / f"{HOST}.key", ca=directory / "ca.pem"),
     )
 
 
@@ -95,7 +95,7 @@ def listening(
     """Where what `served` names of `module` listens while the block runs.
 
     `module` is imported with `beside` on the path, such as `tests.connectors.inbox` beside the
-    package's tests. `served` is what the launcher hands `rdlt.connector.serve`, such as `Tickets`
+    package's tests. `served` is what the launcher hands `nurt.connector.serve`, such as `Tickets`
     or `acknowledging_source_factory(Inbox)`, every name in it imported from the module. It is
     served with `--listen` over mutual TLS with `found`'s certificates, and stops as a listening
     connector does at Ctrl-C once the block ends.
@@ -105,7 +105,7 @@ def listening(
     args += ["--tls-client-ca", str(found.ca), "--tls-allow-host", HOST]
     script = (
         f"import sys\nsys.path.append({str(beside)!r})\n"
-        "from rdlt.connector import *\n"
+        "from nurt.connector import *\n"
         f"from {module} import *\n"
         f"raise SystemExit(serve({served}, args={args!r}))\n"
     )

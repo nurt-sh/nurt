@@ -6,7 +6,7 @@ Status: accepted, 2026-10-01.
 
 ADR 0037 makes the host a peer a connector does not trust, and one database or one store a place
 several pipelines load into. The SQL planner `sqlgen`, the SQLite and memory destinations, the
-SDK's Arrow merge (`rdlt_connector::merge`), which the memory and files destinations use, and the
+SDK's Arrow merge (`nurt_connector::merge`), which the memory and files destinations use, and the
 generated sources each take something as given unless they check it:
 
 - `sqlgen` would plan a statement for any table name a session sends. An owner record (ADR 0025)
@@ -62,19 +62,19 @@ generated sources each take something as given unless they check it:
     catalog table the database holds in another case is a `table_name_clash`, checked before
     the catalog is created, where a table is created and where a table writer opens; the clash check
     between tables folds names as the dialect does.
-  - A name under `_rdlt_`, in any case, or one the dialect keeps (`SqlDialect::reserves_table`:
+  - A name under `_nurt_`, in any case, or one the dialect keeps (`SqlDialect::reserves_table`:
     for SQLite `sqlite_`, `pragma_`, and any name that is not its own lower case, since SQLite
     matches names without case) is refused as `table_name_reserved`, and so is a name holding a
     NUL, which no statement's text carries. A table that does not
     exist and no pipeline owns is no drop at all, as ADR 0033 has it.
-  - A path resolves to a table per pipeline: `_rdlt_tables` is keyed by pipeline and path. A
+  - A path resolves to a table per pipeline: `_nurt_tables` is keyed by pipeline and path. A
     generation finished for a path swaps the pipeline's own table or nothing.
   - A commit's child table is checked where it publishes, and an open discards the staging of
     the tables its pipeline owns and of no other.
   - The memory destination holds the same rules in its own store, and the files destination
     in its catalog, whose owner file only a creation writes and a refused creation removes.
 - **A cut name is a hash no uncut name can take.** A derived name longer than the dialect's
-  identifiers is `_rdlt_fit_` and the SHA-256 of the whole name, in base32. Every name derived
+  identifiers is `_nurt_fit_` and the SHA-256 of the whole name, in base32. Every name derived
   from a table is compared with every other the commit touches, and a clash is refused as
   `table_name_clash`. A dialect's identifiers hold at least 63 bytes, which fits the hash;
   `SqlPlanner::try_new` refuses a shorter one.
@@ -155,7 +155,7 @@ generated sources each take something as given unless they check it:
   the wider type cannot hold fails, and a pair outside the list is refused, a struct losing a
   field among them. An id or a sequence a destination keeps as text compares as the bytes of
   the text. A `Date64` that is no whole day is the day it falls in, as the engine reads it.
-  - Temporal values widen through `rdlt_connector::instants`, as the engine's do (ADR 0046): a
+  - Temporal values widen through `nurt_connector::instants`, as the engine's do (ADR 0046): a
     date is its midnight in UTC, and a zone never moves an instant.
   - A column that widens to `Json`, at any depth, holds each stored value as the JSON text the
     engine writes of a value of its type into a `Json` column: text a JSON string escaped as
@@ -274,7 +274,7 @@ generated sources each take something as given unless they check it:
     over a key's upserts find what each column was last set to: a commit of flagged updates
     costs its rows times its columns.
 - **The landed key is kept in the fence row.** A SQL destination keeps the key, time, rows and
-  bytes of the last commit that landed beside the pipeline's epoch in `_rdlt_epochs`. A commit
+  bytes of the last commit that landed beside the pipeline's epoch in `_nurt_epochs`. A commit
   reads the row under the transaction's write lock (`SqlDialect::lock_clause`: `FOR UPDATE`, or
   nothing in SQLite, whose transactions begin `IMMEDIATE`), answers by `answer` (ADR 0004), and
   where it applies writes its key in one `UPDATE` of the row before the transaction commits: two
@@ -360,7 +360,7 @@ generated sources each take something as given unless they check it:
 - The merge retypes a stored column by rules of its own: it converts the destination's stored
   Arrow types and refuses a 64-bit integer into a float outright, where the engine converts
   arriving values by logical type, judges each integer a float would take, and renders JSON and
-  text. Both widen a temporal value through `rdlt_connector::instants`.
+  text. Both widen a temporal value through `nurt_connector::instants`.
 - An Arrow merge table lists a file for each shape of its rows: the fifteen of most rows, and
   the others in groups, about one for each 2^20 cells the group's rows lack of each other's
   columns, so the count follows what was written and no constant bounds it short of the

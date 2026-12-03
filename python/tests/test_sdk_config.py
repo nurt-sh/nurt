@@ -9,8 +9,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from rdlt.connector import Config, InvalidConfig, Secret
-from rdlt.connector._config import validated
+from nurt.connector import Config, InvalidConfig, Secret
+from nurt.connector._config import validated
 
 
 class Endpoint(Config):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Literal
 
-from rdlt.connector import Config, Cursor, checkpoint, source, stream
+from nurt.connector import Config, Cursor, checkpoint, source, stream
 
 
 class NumbersConfig(Config):

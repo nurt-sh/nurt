@@ -12,7 +12,7 @@ children follow it wherever a merge or a policy takes it.
 
 - **Child tables merge by their root.** `MergeKey` has `root: Option<RootKey>`, naming the root
   table and its id and sequence columns. A child table's key is its root-id column, and its
-  `_rdlt_seq` holds its root row's sequence. A commit that publishes root rows removes every
+  `_nurt_seq` holds its root row's sequence. A commit that publishes root rows removes every
   published child row of those roots, then publishes the staged child rows of each root's winning
   row: the row with the greatest sequence. A root whose winning row has no children is left with
   none. The destination contract states this, and certification clause `D-CHILDREN` checks it,

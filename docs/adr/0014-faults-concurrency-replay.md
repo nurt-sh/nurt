@@ -119,7 +119,7 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   its path, as its comment says.
 - **Cancellation at every wait, beside the simulation.** A seed drops a call only where its faults
   and timing happen to. So each object a caller may call again after dropping a call to it is
-  also tested by `rdlt_testkit::cancel::at_every_point`: the partition sink and the emitter, the
+  also tested by `nurt_testkit::cancel::at_every_point`: the partition sink and the emitter, the
   remote writer, and the data plane's reader with its bounded body. The harness runs an operation
   to its end, then once for each time it waits, dropping it there. Each run builds afresh on a
   current-thread runtime of its own, its clock paused, so where the operation and its peers wait
@@ -133,7 +133,7 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   object's peers between polls, and `futures-test` adds spurious waits but never drops a future.
 - **Seeds side by side.** Every simulation test runs its seeds through `for_each_seed`: each seed
   on a thread of its own, with its own runtime or turmoil simulation, its own generators and its
-  own world, as many at once as the cores hold, the host's or as many as `RDLT_SIM_CORES` says.
+  own world, as many at once as the cores hold, the host's or as many as `NURT_SIM_CORES` says.
   Determinism is per seed, so a seed replays alike whatever runs beside it. No two runs of one
   seed are in flight in one process: they share their world's name, and registering a name twice
   panics. The simulation's tests therefore run under nextest, one process a test; `cargo test`,

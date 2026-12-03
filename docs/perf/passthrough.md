@@ -6,7 +6,7 @@ of which the part each batch pays is at most 13 %, and on the efficient cores at
 bound on the performance cores is what the paired cell reads with its cuts and lowerings on the
 partition's task, which buys sixteen partitions 5–7 % more throughput in batches of 1 000 and 8 000
 rows, and one served partition 17–38 % more in frames of 1 000 rows ("Cutting and lowering where
-nothing is copied"). Every table stores the `_rdlt_load_id` and `_rdlt_loaded_at` columns, which the
+nothing is copied"). Every table stores the `_nurt_load_id` and `_nurt_loaded_at` columns, which the
 writer encodes with each batch's own. Each batch crosses from its partition's thread to its writer's,
 and the runtime's workers, parked and woken for it, run at a lower clock than a thread that never
 waits. These two make the part each batch pays inherent. The overhead is a ratio measured on one
@@ -185,12 +185,12 @@ measurement lock. Nothing here changed the engine.
   making the batches (`fixtures::events`) or in the destination's own encode is not the engine's.
   The encode is inlined into the writer's write, so it is the samples holding `arrow_ipc`; a share
   leaving them in, which only lowers it, is given in brackets. The ledger and watch are the
-  engine's samples holding `rdlt_engine::budget` or `rdlt_engine::watch`; the coordinator those
-  holding `rdlt_engine::coordinator`. In the production slice only the host's process is
+  engine's samples holding `nurt_engine::budget` or `nurt_engine::watch`; the coordinator those
+  holding `nurt_engine::coordinator`. In the production slice only the host's process is
   classified, its encode for the wire left in: the destination encodes in a process of its own.
   The samples hashing the connector's binary as each run spawns it, before the timed run, are
   left out; the share with them in is given in brackets.
-- **A driver.** A program outside the repository, built against this tree's `rdlt_engine::bench`,
+- **A driver.** A program outside the repository, built against this tree's `nurt_engine::bench`,
   ran what no bench does: the passthrough on sixteen writers, its pool's jobs a batch, normalized
   JSON from several partitions within the default budget, and the core layouts. It is not kept.
 - **Shares past 100 %** are summed over tasks, as the readings above are. Where a verdict rests
@@ -574,7 +574,7 @@ average of 0.79–0.98.
   0–3 and the spawned destination on 4–11. Samples are classed by the frames on their stack; a
   sample whose leaf is `libc` (`memcpy`, mostly) goes to the first frame above it.
 - **Each side alone.** A driver outside the repository, built against this tree's
-  `rdlt_engine::bench` (`Passthrough`, `replay`, `ipc_sink`, `SinkWriter`), with the bench's
+  `nurt_engine::bench` (`Passthrough`, `replay`, `ipc_sink`, `SinkWriter`), with the bench's
   configuration and cores, runs one side many times and prints each engine run's report
   counters. It also times the bare loop over the batches the writer is handed, captured from one
   run. This measurement code is not kept. Run times are medians, the first three runs of each
@@ -624,7 +624,7 @@ The writer's writes take 27.2–27.5 ms against the bare loop's 24.2–25.2 ms f
 9–13 % more, inside the sink's `write` call, which returns without yielding. What goes with it:
 
 - **The metadata columns.** The writer is handed each batch with the two columns every table
-  stores, `_rdlt_load_id` and `_rdlt_loaded_at`, as dictionaries of one value with 8-bit keys.
+  stores, `_nurt_load_id` and `_nurt_loaded_at`, as dictionaries of one value with 8-bit keys.
   Each batch's Arrow IPC grows from 6 991 944 to 7 173 000 bytes (2.6 %), and one thread encodes
   the 64 lowered batches in 24.59 ms against 23.78 ms for the batches pushed (3.4 %; 30 blocks
   of both, interleaved; 2.3–3.8 % in three later invocations on one core).

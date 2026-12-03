@@ -21,9 +21,9 @@ const ENDED: &str = "run ended: Stopped";
 /// report's, and the counters of what landed.
 const VARYING: &[&str] = &[
     "Stopped: committed ",
-    "rdlt_bytes_committed_total{",
-    "rdlt_commits_total{",
-    "rdlt_rows_committed_total{",
+    "nurt_bytes_committed_total{",
+    "nurt_commits_total{",
+    "nurt_rows_committed_total{",
 ];
 
 /// What the program prints, loading into `database` with `arguments`, where it succeeds.
@@ -148,12 +148,12 @@ fn checked(printed: &str, stop_after: usize) -> (Vec<String>, u64) {
     let report = format!("Stopped: committed {total} rows in {} commits", rows.len());
     assert!(lines.contains(&report.as_str()), "{report}: {printed}");
     assert_eq!(
-        told(&lines, "rdlt_rows_committed_total{"),
+        told(&lines, "nurt_rows_committed_total{"),
         total,
         "{printed}"
     );
     let counted = u64::try_from(rows.len()).expect("a count of commits");
-    assert_eq!(told(&lines, "rdlt_commits_total{"), counted, "{printed}");
+    assert_eq!(told(&lines, "nurt_commits_total{"), counted, "{printed}");
     (others, total)
 }
 

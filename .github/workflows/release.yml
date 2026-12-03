@@ -148,10 +148,10 @@ jobs:
           MACHINE: ${{ matrix.machine }}
         run: |
           export CARGO_TARGET_DIR="${RUNNER_TEMP}/target"
-          cargo build --locked --package rdlt-connector-reference --features test-connectors --bin rdlt-connector-memory
+          cargo build --locked --package nurt-connector-reference --features test-connectors --bin nurt-connector-memory
           connectors="${RUNNER_TEMP}/connectors"
           mkdir -p "${connectors}"
-          cp "${CARGO_TARGET_DIR}/debug/rdlt-connector-memory" "${connectors}/"
+          cp "${CARGO_TARGET_DIR}/debug/nurt-connector-memory" "${connectors}/"
           for wheel in dist/*.whl; do
             case "${wheel}" in
               *-cp314t-*) python="${TRY_FREE_THREADED}" ;;
@@ -221,24 +221,24 @@ jobs:
           if [[ "${GITHUB_EVENT_NAME}" == push ]]; then
             version="${GITHUB_REF_NAME#v}"
           else
-            sdists=(dist/rdlt-*.tar.gz)
+            sdists=(dist/nurt-*.tar.gz)
             if [[ "${#sdists[@]}" -ne 1 ]]; then
               echo "dist holds ${#sdists[@]} sdists" >&2
               exit 1
             fi
-            version="${sdists[0]#dist/rdlt-}"
+            version="${sdists[0]#dist/nurt-}"
             version="${version%.tar.gz}"
           fi
           expected=(
-            "rdlt-${version}.tar.gz"
-            "rdlt-${version}-cp311-abi3-manylinux_2_28_x86_64.whl"
-            "rdlt-${version}-cp314-cp314t-manylinux_2_28_x86_64.whl"
-            "rdlt-${version}-cp311-abi3-manylinux_2_28_aarch64.whl"
-            "rdlt-${version}-cp314-cp314t-manylinux_2_28_aarch64.whl"
-            "rdlt-${version}-cp311-abi3-macosx_*_arm64.whl"
-            "rdlt-${version}-cp314-cp314t-macosx_*_arm64.whl"
-            "rdlt-${version}-cp311-abi3-macosx_*_x86_64.whl"
-            "rdlt-${version}-cp314-cp314t-macosx_*_x86_64.whl"
+            "nurt-${version}.tar.gz"
+            "nurt-${version}-cp311-abi3-manylinux_2_28_x86_64.whl"
+            "nurt-${version}-cp314-cp314t-manylinux_2_28_x86_64.whl"
+            "nurt-${version}-cp311-abi3-manylinux_2_28_aarch64.whl"
+            "nurt-${version}-cp314-cp314t-manylinux_2_28_aarch64.whl"
+            "nurt-${version}-cp311-abi3-macosx_*_arm64.whl"
+            "nurt-${version}-cp314-cp314t-macosx_*_arm64.whl"
+            "nurt-${version}-cp311-abi3-macosx_*_x86_64.whl"
+            "nurt-${version}-cp314-cp314t-macosx_*_x86_64.whl"
           )
           for name in "${expected[@]}"; do
             # A name may hold a glob, for macOS's deployment target.

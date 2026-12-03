@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rdlt.connector import SegmentRange, SegmentSet
+from nurt.connector import SegmentRange, SegmentSet
 
 
 def runs(ids: set[int]) -> SegmentSet:

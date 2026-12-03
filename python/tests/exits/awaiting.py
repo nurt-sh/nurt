@@ -16,13 +16,13 @@ import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-# Appended, so the installed `rdlt` still comes first on the path.
+# Appended, so the installed `nurt` still comes first on the path.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 import pyarrow as pa
 
-import rdlt
-from rdlt.connector import stream
+import nurt
+from nurt.connector import stream
 from tests.connectors import memory
 
 waited = threading.Event()
@@ -46,21 +46,21 @@ async def rows() -> AsyncIterator[object]:
         yielding = False
 
 
-@rdlt.transform()
+@nurt.transform()
 def slowed(batch: pa.RecordBatch) -> pa.RecordBatch:
     time.sleep(0.002)
     return batch
 
 
 run = (
-    rdlt.pipeline(
+    nurt.pipeline(
         "awaiting",
         source=rows,
-        destination=rdlt.local(memory.Memory, config={"store": "awaiting"}),
-        streams=[rdlt.stream("rows", transform=[slowed])],
-        commit=rdlt.Commit(rows=100),
+        destination=nurt.local(memory.Memory, config={"store": "awaiting"}),
+        streams=[nurt.stream("rows", transform=[slowed])],
+        commit=nurt.Commit(rows=100),
     )
-    .build(rdlt.Host())
+    .build(nurt.Host())
     .start()
 )
 sys.exit(7 if waited.wait(30) else 3)

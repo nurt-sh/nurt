@@ -9,12 +9,12 @@
 use arrow_array::RecordBatch;
 use libfuzzer_sys::arbitrary::{Error, Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
-use rdlt_connector::{Secret, StreamName};
-use rdlt_engine::bench::{Transformed, Untransformed};
-use rdlt_engine::{Literal, Mask, Op, StreamPlan, TransformStep, codes};
-use rdlt_sql::Sql;
-use rdlt_testkit::draw::draw;
-use rdlt_testkit::drawn::json::{batch, drawn};
+use nurt_connector::{Secret, StreamName};
+use nurt_engine::bench::{Transformed, Untransformed};
+use nurt_engine::{Literal, Mask, Op, StreamPlan, TransformStep, codes};
+use nurt_sql::Sql;
+use nurt_testkit::draw::draw;
+use nurt_testkit::drawn::json::{batch, drawn};
 
 /// Names a step may give a column, ones SQL must quote and fold among them.
 const NAMES: [&str; 5] = ["renamed", "x y", "q\"uote", "Ünï", "UPPER"];
@@ -116,12 +116,17 @@ fn step(
         }
         2 => {
             let key = Secret::new("k".to_owned());
-            (Some(Op::mask([column], Mask::hmac_sha256(key)).into()), None)
+            (
+                Some(Op::mask([column], Mask::hmac_sha256(key)).into()),
+                None,
+            )
         }
         3 => (Some(Op::mask([column], Mask::redact("***")).into()), None),
         4 => (Some(Op::mask([column], Mask::Null).into()), None),
         5 => (
-            sql(format!("SELECT * FROM input WHERE {column_sql} IS NOT NULL")),
+            sql(format!(
+                "SELECT * FROM input WHERE {column_sql} IS NOT NULL"
+            )),
             None,
         ),
         6 => (
@@ -163,7 +168,10 @@ fn answer(transformed: &Transformed, room: u64) -> String {
     match transformed.batches_within(room) {
         Ok(batches) => format!("{batches:?}"),
         Err(Untransformed::Refused(error)) if error.code() == Some(codes::ROW_EXCEEDS_BUDGET) => {
-            assert!(room != u64::MAX, "a row is too large for no limit: {error:?}");
+            assert!(
+                room != u64::MAX,
+                "a row is too large for no limit: {error:?}"
+            );
             "a row too large for the room".to_owned()
         }
         Err(other) => panic!("the stage refused a batch whose schema it accepted: {other:?}"),

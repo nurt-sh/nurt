@@ -13,8 +13,8 @@
 use arrow_array::RecordBatch;
 use bytes::Bytes;
 use libfuzzer_sys::fuzz_target;
-use rdlt_engine::bench::{self, ADMITTED, Parse, Refused};
-use rdlt_engine::codes;
+use nurt_engine::bench::{self, ADMITTED, Parse, Refused};
+use nurt_engine::codes;
 
 /// Bytes: a chunk larger than any input the fuzzer makes, so each push is one chunk.
 const LARGE_CHUNK: usize = 1 << 20;

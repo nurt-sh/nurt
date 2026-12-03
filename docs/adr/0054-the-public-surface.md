@@ -11,7 +11,7 @@ operates its host.
 
 ## Decision
 
-- **One model in one crate.** `rdlt` is the facade. A `Document`, or the `PipelineBuilder` that
+- **One model in one crate.** `nurt` is the facade. A `Document`, or the `PipelineBuilder` that
   builds one, is what a pipeline's author writes; a `Host` is what its operator allows, and
   nothing in a document widens it. One lowering takes a document onto the engine's plan and
   configuration, and the connectors' references come from its two sides, so a mistake fails with
@@ -22,7 +22,7 @@ operates its host.
   `readable`, `always_readable`, `allow_env`, `allow_files`, `secret_store`, `remote`, `source`,
   `destination`, `transform`. Author: `access: { read, write, network }`, secret references,
   `connector: <id>` or `{ id, version, digest, endpoint }`, `transform: [{ code: name }]`.
-  `rdlt-host`'s builders use the same words; its `Registry` keeps `trusted_source`, as `source`
+  `nurt-host`'s builders use the same words; its `Registry` keeps `trusted_source`, as `source`
   is its `Provider` method. The engine's concurrent destination writers are writers, each holding
   a table writer per table it writes.
 - **Placement follows the reference.** A registered id runs in process, a reference with an
@@ -95,17 +95,17 @@ operates its host.
   call but a write; none a batch. The host sends a W3C `traceparent` in each call's gRPC metadata,
   from a context source the facade's `otel` installs; `serve` reads it only when it is a
   lower-case version 00 context of 55 bytes and runs the call in a span naming the host's trace.
-  `rdlt::telemetry::otlp(level)` exports both over OTLP, configured by `OTEL_*`: an `https` collector
+  `nurt::telemetry::otlp(level)` exports both over OTLP, configured by `OTEL_*`: an `https` collector
   is verified against the operating system's roots or `OTEL_EXPORTER_OTLP_CERTIFICATE`, a failed
   export is logged through `tracing` and never stalls a run, and no error or log names an
   endpoint, which may hold credentials. No span, metric label or trace attribute holds a secret
   or a connector's configuration; connector text in them (a stream or partition name) is shown as
   the host shows it.
-- **The command line.** `rdlt` (crate `rdlt-cli`) is the facade with every feature, and
-  `rdlt certify` the certifier's command line. The host's policy comes from the operator's
-  `host.yaml` (`--host`, by default `$XDG_CONFIG_HOME/rdlt/host.yaml`) in the host's words, each
+- **The command line.** `nurt` (crate `nurt-cli`) is the facade with every feature, and
+  `nurt certify` the certifier's command line. The host's policy comes from the operator's
+  `host.yaml` (`--host`, by default `$XDG_CONFIG_HOME/nurt/host.yaml`) in the host's words, each
   flag given standing in place of the file's setting; with neither, the host is sandboxed, finds
-  connectors in `$XDG_DATA_HOME/rdlt/connectors` and allows no secret. Results go to standard
+  connectors in `$XDG_DATA_HOME/nurt/connectors` and allows no secret. Results go to standard
   output and notes to standard error; `--output json` makes every result and error JSON on
   standard output, `auto` is plain on a terminal and JSON elsewhere, in the forms `docs/cli.md`
   records (a failure is `{"error": …}`, an `ErrorReport` or the command line's own
@@ -117,19 +117,19 @@ operates its host.
   report says whether the stop was clean. A run's events and notes are written by tasks of their
   own, so a reader that stops reading holds up neither the run nor its signals, and the process
   ends without waiting on the runtime's blocking pool, so a hung read cannot hold its exit.
-  `rdlt state reset` opens a session and so fences a run in progress, as a write should; no verb
+  `nurt state reset` opens a session and so fences a run in progress, as a write should; no verb
   reads state back until the destination contract has a read that fences nothing. The binary
   links the certifier and the reference connectors it certifies with; it serves no connector and
   places none compiled in, so `cargo xtask shipped`, which holds connector binaries to no test
   surface, does not list it.
-- **Features.** `local` (default), `remote`, `sql` and `otel`. `rdlt::arrow` re-exports Arrow, and
-  `rdlt::Value` and `rdlt::json!` serde_json's, so an embedder never chases their versions. The
+- **Features.** `local` (default), `remote`, `sql` and `otel`. `nurt::arrow` re-exports Arrow, and
+  `nurt::Value` and `nurt::json!` serde_json's, so an embedder never chases their versions. The
   facade runs on tokio. `just public-api` holds the public API to a reviewed snapshot, in the
   lint job.
 
 ## Consequences
 
-- An embedder who needs a placement the facade does not offer uses `rdlt-host` directly.
+- An embedder who needs a placement the facade does not offer uses `nurt-host` directly.
 - `build` discovers the source's catalog, and `Engine::check` discovers it again.
 - One compute pool serves every pipeline of a host.
 - What the facade and the command line say (events, reports, errors, tracing, an OpenTelemetry

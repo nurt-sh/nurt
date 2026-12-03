@@ -11,8 +11,8 @@ from typing import Any, cast
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     Capabilities,
     CommitMeta,
     Config,
@@ -25,7 +25,7 @@ from rdlt.connector import (
     destination,
     stream,
 )
-from rdlt.model import Json
+from nurt.model import Json
 from tests.connectors import memory
 
 PEER_WAIT = 5.0
@@ -163,15 +163,15 @@ def halves(ctx: StreamContext) -> Iterator[object]:
     yield pa.record_batch({"id": list(range(start, start + 10))})
 
 
-def loaded(store: str, *, fails: bool) -> rdlt.Pipeline:
+def loaded(store: str, *, fails: bool) -> nurt.Pipeline:
     """A pipeline reading both halves at once into `Staging`, through two writers, one a half."""
-    return rdlt.pipeline(
+    return nurt.pipeline(
         store,
         source=halves,
-        destination=rdlt.local(Staging, config={"store": store, "fails": fails}),
-        resources=rdlt.Resources(writers=2, partitions=2),
-        retry=rdlt.Retry(max_attempts=1),
-    ).build(rdlt.Host())
+        destination=nurt.local(Staging, config={"store": store, "fails": fails}),
+        resources=nurt.Resources(writers=2, partitions=2),
+        retry=nurt.Retry(max_attempts=1),
+    ).build(nurt.Host())
 
 
 def test_an_engine_s_writers_stage_at_once_where_the_destination_runs_them_at_once() -> None:
@@ -183,7 +183,7 @@ def test_an_engine_s_writers_stage_at_once_where_the_destination_runs_them_at_on
 
 
 def test_a_writer_that_fails_beside_another_fails_the_attempt_and_publishes_neither() -> None:
-    with pytest.raises(rdlt.DestinationError) as failed:
+    with pytest.raises(nurt.DestinationError) as failed:
         loaded("failed-at-once", fails=True).run()
     assert failed.value.report().connector_code == "refused_rows"
     assert _OPENED["failed-at-once"] == 2

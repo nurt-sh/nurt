@@ -11,8 +11,8 @@ from typing import Any, NamedTuple
 import pyarrow as pa
 import pytest
 
-import rdlt
-from rdlt.connector import (
+import nurt
+from nurt.connector import (
     OP_COLUMN,
     SEQ_COLUMN,
     UNCHANGED_COLUMN,
@@ -178,14 +178,14 @@ def _replaced(column: str, values: pa.Array[Any]) -> pa.RecordBatch:
 @pytest.mark.parametrize(
     "refused",
     [
-        lambda: _without("_rdlt_op"),
-        lambda: _replaced("_rdlt_op", pa.array([0, 0, 0], pa.int32())),
-        lambda: _replaced("_rdlt_op", pa.array([0, 9, 0], pa.int8())),
-        lambda: _replaced("_rdlt_op", pa.array([0, None, 0], pa.int8())),
-        lambda: _without("_rdlt_seq"),
-        lambda: _replaced("_rdlt_seq", pa.array([b"\x00" * 8] * 3, pa.binary(8))),
-        lambda: _replaced("_rdlt_seq", pa.array([bytes(16), None, bytes(16)], pa.binary(16))),
-        lambda: _replaced("_rdlt_unchanged", pa.array(["", "", ""], pa.string())),
+        lambda: _without("_nurt_op"),
+        lambda: _replaced("_nurt_op", pa.array([0, 0, 0], pa.int32())),
+        lambda: _replaced("_nurt_op", pa.array([0, 9, 0], pa.int8())),
+        lambda: _replaced("_nurt_op", pa.array([0, None, 0], pa.int8())),
+        lambda: _without("_nurt_seq"),
+        lambda: _replaced("_nurt_seq", pa.array([b"\x00" * 8] * 3, pa.binary(8))),
+        lambda: _replaced("_nurt_seq", pa.array([bytes(16), None, bytes(16)], pa.binary(16))),
+        lambda: _replaced("_nurt_unchanged", pa.array(["", "", ""], pa.string())),
     ],
     ids=[
         "no-op",
@@ -202,7 +202,7 @@ def test_a_change_batch_without_its_columns_as_rust_reads_them_fails_coded_chang
     refused: Callable[[], pa.RecordBatch], tmp_path: Path, connectors: Path
 ) -> None:
     rows = stream("rows", primary_key="id", cursor=Position, read_modes=["cdc"])(_sync([refused()]))
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         cdc("refused", rows, tmp_path).build(host(tmp_path, connectors)).run()
     assert raised.value.report().connector_code == "change_batch"
     assert not raised.value.retryable
@@ -231,15 +231,15 @@ def test_a_push_of_another_kind_than_the_read_mode_reads_fails_as_rust_s_does(
     connectors: Path,
 ) -> None:
     rows = stream("rows", primary_key="id", cursor=Position, **declared)(reading())  # pyright: ignore[reportArgumentType]
-    write = rdlt.merge("id") if read == "cdc" else rdlt.append()
-    built = rdlt.pipeline(
+    write = nurt.merge("id") if read == "cdc" else nurt.append()
+    built = nurt.pipeline(
         "unexpected",
         source=rows,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("rows", read=read, write=write)],  # pyright: ignore[reportArgumentType]
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("rows", read=read, write=write)],  # pyright: ignore[reportArgumentType]
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.SourceError) as raised:
+    with pytest.raises(nurt.SourceError) as raised:
         built.build(host(tmp_path, connectors)).run()
     assert raised.value.report().code == "push_unexpected"
 
@@ -249,13 +249,13 @@ def test_changes_take_arrow_alone() -> None:
         changes({"id": 1})
 
 
-@rdlt.transform(passes=["id", "value"])
+@nurt.transform(passes=["id", "value"])
 def tagged(batch: pa.RecordBatch) -> pa.RecordBatch:
     """Each row tagged, `id` and `value` passed on as they arrived."""
     return batch.append_column("tag", pa.array(["t"] * batch.num_rows, pa.string()))
 
 
-@rdlt.transform()
+@nurt.transform()
 def retagged(batch: pa.RecordBatch) -> pa.RecordBatch:
     """Each row tagged, saying nothing of what it passes on."""
     return batch.append_column("tag", pa.array(["t"] * batch.num_rows, pa.string()))
@@ -265,7 +265,7 @@ def retagged(batch: pa.RecordBatch) -> pa.RecordBatch:
     ("transform", "kept"), [(tagged, "before"), (retagged, None)], ids=["passing", "saying-nothing"]
 )
 def test_a_change_log_keeps_a_delete_s_values_in_the_columns_its_transform_passes_on_alone(
-    transform: rdlt.Transform, kept: str | None, tmp_path: Path, connectors: Path
+    transform: nurt.Transform, kept: str | None, tmp_path: Path, connectors: Path
 ) -> None:
     sent = [
         Change(ChangeOp.INSERT, CAPTURED, 0, "kept", 1, unchanged=False),
@@ -274,15 +274,15 @@ def test_a_change_log_keeps_a_delete_s_values_in_the_columns_its_transform_passe
     rows = stream("rows", primary_key="id", cursor=Position, read_modes=["cdc"])(
         _sync([changed(sent)])
     )
-    logged = rdlt.stream("rows", read="cdc", transform=[transform])
-    rdlt.pipeline(
+    logged = nurt.stream("rows", read="cdc", transform=[transform])
+    nurt.pipeline(
         "logged",
         source=rows,
         destination=into_sqlite(tmp_path),
         streams=[logged],
-        retry=rdlt.Retry(max_attempts=1),
+        retry=nurt.Retry(max_attempts=1),
     ).build(host(tmp_path, connectors)).run()
     with closing(sqlite3.connect(tmp_path / "out.db")) as database:
-        query = 'SELECT _rdlt_op, value, tag FROM "rows" ORDER BY _rdlt_seq'
+        query = 'SELECT _nurt_op, value, tag FROM "rows" ORDER BY _nurt_seq'
         landed = database.execute(query).fetchall()
     assert landed == [(int(ChangeOp.INSERT), "kept", "t"), (int(ChangeOp.DELETE), kept, None)]

@@ -10,8 +10,8 @@ its tests, against a local server.
 | [`src/lib.rs`](src/lib.rs) | The connector: its configuration, its two streams and their cursor |
 | [`src/client.rs`](src/client.rs) | Its HTTP client, and what each failure is to the engine |
 | [`src/main.rs`](src/main.rs) | A program that loads both streams into SQLite in process |
-| [`src/bin/rdlt-connector-pokeapi.rs`](src/bin/rdlt-connector-pokeapi.rs) | The connector as its own binary, which a host spawns |
-| [`rdlt.yaml`](rdlt.yaml) | A pipeline document that places that binary and grants it the network |
+| [`src/bin/nurt-connector-pokeapi.rs`](src/bin/nurt-connector-pokeapi.rs) | The connector as its own binary, which a host spawns |
+| [`nurt.yaml`](nurt.yaml) | A pipeline document that places that binary and grants it the network |
 | [`tests/it`](tests/it) | Its certification and tests, against [a local server](tests/it/server.rs) |
 
 ## The connector
@@ -49,7 +49,7 @@ Its id is `io.example.pokeapi`, and its configuration's JSON Schema says what ea
   | Any other 4xx | `Config`, naming the status and the path | Ends the run |
   | A body of another shape | `Data` | Ends the run |
 
-- **It asks gently:** it names itself `rdlt-example-pokeapi` in its `User-Agent`, holds one
+- **It asks gently:** it names itself `nurt-example-pokeapi` in its `User-Agent`, holds one
   request in flight across both streams, gives each request 30 s, its body read, and stops at the
   list's end or at `limit`, whichever comes first. PokeAPI is free and asks to be used gently, so
   the defaults read 151 pokemon, about 160 requests a run, one at a time.
@@ -77,27 +77,27 @@ Succeeded: committed 0 rows
 The first run commits the first 151 pokemon and the 21 types the API lists. The second commits
 nothing: each stream resumes after the last page the first committed.
 `sqlite3 /tmp/pokeapi-rust/pokeapi.db .tables` shows `pokemon` and `types` beside the
-destination's bookkeeping, the `_rdlt_*` tables. A pokemon's `types`, `abilities` and `stats` land
+destination's bookkeeping, the `_nurt_*` tables. A pokemon's `types`, `abilities` and `stats` land
 as JSON in its row; `.nested(Nested::Normalize { max_depth: 1 })` on the `pokemon` stream lands
 them in child tables instead, as the document below does. The program exits 0 once its run
 succeeds, and 1, printing the error, where the pipeline cannot be built or its run fails.
 
 ### As its own binary, from the command line
 
-A connector's binary serves it: its `main` calls `rdlt_connector::serve` and nothing else. A host
-finds it by its name, `rdlt-connector-pokeapi`, in its connectors' directory, and spawns it.
-[`rdlt.yaml`](rdlt.yaml) is the program's pipeline as a document, loading into
+A connector's binary serves it: its `main` calls `nurt_connector::serve` and nothing else. A host
+finds it by its name, `nurt-connector-pokeapi`, in its connectors' directory, and spawns it.
+[`nurt.yaml`](nurt.yaml) is the program's pipeline as a document, loading into
 `/tmp/pokeapi/pokeapi.db`, with each pokemon's nested lists normalized into the child tables
 `pokemon__types`, `pokemon__abilities` and `pokemon__stats`. It asks for the network for the
 source, with `access: { network: true }`, which the host allows with `--allow-network`. With
-`rdlt` and the reference connectors installed as the repository's README
+`nurt` and the reference connectors installed as the repository's README
 [shows](../../../README.md#from-the-command-line), from `examples/rust`:
 
 ```sh
-cargo build -p pokeapi --bin rdlt-connector-pokeapi
-cp ../../target/debug/rdlt-connector-pokeapi "${XDG_DATA_HOME:-$HOME/.local/share}/rdlt/connectors/"
+cargo build -p pokeapi --bin nurt-connector-pokeapi
+cp ../../target/debug/nurt-connector-pokeapi "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors/"
 mkdir -p /tmp/pokeapi
-rdlt run pokeapi/rdlt.yaml --writable /tmp/pokeapi --allow-network
+nurt run pokeapi/nurt.yaml --writable /tmp/pokeapi --allow-network
 ```
 
 On Linux both connectors run in bubblewrap, the source with the host's network. macOS has no
@@ -110,7 +110,7 @@ The tests run against [a local server](tests/it/server.rs) that generates pages 
 shape, as many as each test asks, and answers a path once with a failure or a body where a test
 says. No test reaches the network. From `examples/rust`, `cargo nextest run -p pokeapi` runs them:
 
-- **Certification** in process, `rdlt_connector::testing::certify_source`, passes S-CHECK,
+- **Certification** in process, `nurt_connector::testing::certify_source`, passes S-CHECK,
   S-DISCOVER, S-PLAN, S-RESUME and S-STOP. S-PARTITION does not apply, as each stream plans a
   partition that never ends; nor S-BARRIER, as a stream checkpoints after its pages and not on
   demand; nor S-ACK, as the source keeps no position outside the engine. The Python source is

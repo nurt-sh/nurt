@@ -1,0 +1,28 @@
+---
+source: crates/nurt-cli/tests/it/contract.rs
+expression: "serde_json::to_string_pretty(&checked).unwrap()"
+---
+{
+  "destination": {
+    "id": "sh.nurt.sqlite",
+    "placement": {
+      "process": {
+        "path": "<path>"
+      }
+    },
+    "version": "0.0.0"
+  },
+  "pipeline": "split",
+  "source": {
+    "id": "sh.nurt.memory",
+    "placement": {
+      "process": {
+        "path": "<path>"
+      }
+    },
+    "version": "0.0.0"
+  },
+  "streams": [
+    "users"
+  ]
+}

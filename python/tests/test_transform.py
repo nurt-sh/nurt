@@ -22,34 +22,34 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
 
-import rdlt
+import nurt
 from tests.documents import generated
 
 
-def host(tmp_path: Path, connectors: Path) -> rdlt.Host:
-    return rdlt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+def host(tmp_path: Path, connectors: Path) -> nurt.Host:
+    return nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
 
 
-def into_sqlite(tmp_path: Path) -> rdlt.Connector:
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+def into_sqlite(tmp_path: Path) -> nurt.Connector:
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": str(tmp_path / "out.db")},
-        access=rdlt.Access(write=[tmp_path]),
+        access=nurt.Access(write=[tmp_path]),
     )
 
 
-@rdlt.connector.stream(name="orders")
+@nurt.connector.stream(name="orders")
 def orders() -> Iterator[object]:
     yield pa.record_batch({"id": list(range(10)), "amount": [n * 1.5 for n in range(10)]})
 
 
-@rdlt.transform()
+@nurt.transform()
 def cents(batch: pa.RecordBatch) -> pa.RecordBatch:
     amount = cast("pa.Array[Any]", batch.column("amount"))
     return batch.append_column("cents", pc.multiply(amount, pa.scalar(100.0)))
 
 
-@rdlt.filter()
+@nurt.filter()
 def large(batch: pa.RecordBatch) -> object:
     amount = cast("pa.Array[Any]", batch.column("amount"))
     return pc.greater(amount, pa.scalar(6.0))  # pyright: ignore[reportUnknownMemberType]
@@ -70,11 +70,11 @@ def landed(tmp_path: Path) -> int:
 def test_a_transform_and_a_filter_reshape_and_select_a_stream(
     tmp_path: Path, connectors: Path
 ) -> None:
-    rdlt.pipeline(
+    nurt.pipeline(
         "transformed",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[large, cents])],
+        streams=[nurt.stream("orders", transform=[large, cents])],
     ).build(host(tmp_path, connectors)).run()
     assert selected(tmp_path, 'SELECT id, cents FROM "orders" ORDER BY id') == [
         (n, n * 150.0) for n in range(5, 10)
@@ -83,11 +83,11 @@ def test_a_transform_and_a_filter_reshape_and_select_a_stream(
 
 def test_a_sql_step_reshapes_and_selects_a_stream(tmp_path: Path, connectors: Path) -> None:
     query = "SELECT id, amount * 100 AS cents FROM input WHERE amount > 6"
-    rdlt.pipeline(
+    nurt.pipeline(
         "queried",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[{"sql": query}])],
+        streams=[nurt.stream("orders", transform=[{"sql": query}])],
     ).build(host(tmp_path, connectors)).run()
     assert selected(tmp_path, 'SELECT id, cents FROM "orders" ORDER BY id') == [
         (n, n * 150.0) for n in range(5, 10)
@@ -101,41 +101,41 @@ def marked(batch: pa.RecordBatch) -> pa.RecordBatch:
 def test_a_document_names_a_transform_the_host_registered(tmp_path: Path, connectors: Path) -> None:
     document = generated("named", 10, tmp_path / "out.db")
     document["streams"] = [{"name": "rows", "transform": [{"code": "marked"}]}]
-    with pytest.raises(rdlt.ConfigError):
-        rdlt.Pipeline.from_document(document).build(host(tmp_path, connectors))
+    with pytest.raises(nurt.ConfigError):
+        nurt.Pipeline.from_document(document).build(host(tmp_path, connectors))
     registered = host(tmp_path, connectors).transform("marked", marked)
-    rdlt.Pipeline.from_document(document).build(registered).run()
+    nurt.Pipeline.from_document(document).build(registered).run()
     assert selected(tmp_path, 'SELECT count(marked) FROM "rows"') == [(10,)]
 
 
 def test_a_filter_on_a_merge_fed_by_full_reads_is_refused_at_build(
     tmp_path: Path, connectors: Path
 ) -> None:
-    builder = rdlt.pipeline(
+    builder = nurt.pipeline(
         "refused",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", write=rdlt.merge("id"), transform=[large])],
+        streams=[nurt.stream("orders", write=nurt.merge("id"), transform=[large])],
     )
-    with pytest.raises(rdlt.ConfigError):
+    with pytest.raises(nurt.ConfigError):
         builder.build(host(tmp_path, connectors))
 
 
 def test_a_transform_s_exception_fails_the_run_with_its_traceback(
     tmp_path: Path, connectors: Path
 ) -> None:
-    @rdlt.transform(output=pa.schema([("id", pa.int64())]))
+    @nurt.transform(output=pa.schema([("id", pa.int64())]))
     def broken(batch: pa.RecordBatch) -> pa.RecordBatch:
         raise ArithmeticError("the rate is unknown")
 
-    builder = rdlt.pipeline(
+    builder = nurt.pipeline(
         "broken",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[broken])],
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("orders", transform=[broken])],
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.TransformError) as raised:
+    with pytest.raises(nurt.TransformError) as raised:
         builder.build(host(tmp_path, connectors)).run()
     report = raised.value.report()
     assert report.code == "transform_failed"
@@ -145,16 +145,16 @@ def test_a_transform_s_exception_fails_the_run_with_its_traceback(
 
 
 def test_two_different_transforms_may_not_share_a_name(tmp_path: Path, connectors: Path) -> None:
-    @rdlt.transform(name="cents")
+    @nurt.transform(name="cents")
     def other(batch: pa.RecordBatch) -> pa.RecordBatch:
         return batch
 
     with pytest.raises(ValueError, match="cents"):
-        rdlt.pipeline(
+        nurt.pipeline(
             "clashing",
             source=orders,
             destination=into_sqlite(tmp_path),
-            streams=[rdlt.stream("orders", transform=[cents, other])],
+            streams=[nurt.stream("orders", transform=[cents, other])],
         )
 
 
@@ -170,16 +170,16 @@ def test_a_host_refuses_a_second_transform_of_one_name(tmp_path: Path, connector
 def test_a_host_and_a_pipeline_may_not_name_different_transforms_alike(
     tmp_path: Path, connectors: Path
 ) -> None:
-    @rdlt.transform(name="cents")
+    @nurt.transform(name="cents")
     def other(batch: pa.RecordBatch) -> pa.RecordBatch:
         return batch
 
     registered = host(tmp_path, connectors).transform("cents", cents)
-    builder = rdlt.pipeline(
+    builder = nurt.pipeline(
         "clashing",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[other])],
+        streams=[nurt.stream("orders", transform=[other])],
     )
     with pytest.raises(ValueError, match="cents"):
         builder.build(registered)
@@ -189,11 +189,11 @@ def test_a_pipeline_may_use_a_transform_its_host_registered(
     tmp_path: Path, connectors: Path
 ) -> None:
     registered = host(tmp_path, connectors).transform("cents", cents)
-    rdlt.pipeline(
+    nurt.pipeline(
         "shared",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[cents])],
+        streams=[nurt.stream("orders", transform=[cents])],
     ).build(registered).run()
     assert len(selected(tmp_path, 'SELECT cents FROM "orders"')) == 10
 
@@ -206,18 +206,18 @@ def test_an_async_transform_or_filter_fails_the_run_naming_itself(
         return batch
 
     made = (
-        rdlt.filter()(late)
+        nurt.filter()(late)
         if kind == "filter"
-        else rdlt.transform(output=pa.schema([("id", pa.int64())]))(late)
+        else nurt.transform(output=pa.schema([("id", pa.int64())]))(late)
     )
-    builder = rdlt.pipeline(
+    builder = nurt.pipeline(
         "late",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[made])],
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("orders", transform=[made])],
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.TransformError) as raised:
+    with pytest.raises(nurt.TransformError) as raised:
         builder.build(host(tmp_path, connectors)).run()
     report = raised.value.report()
     assert f"{kind} 'late'" in " ".join([report.message, *report.causes])
@@ -237,16 +237,16 @@ class _Exported:
 def test_a_filter_answering_what_exports_a_boolean_array_selects_its_rows(
     tmp_path: Path, connectors: Path
 ) -> None:
-    @rdlt.filter()
+    @nurt.filter()
     def exported(batch: pa.RecordBatch) -> object:
         amount = cast("pa.Array[Any]", batch.column("amount"))
         return _Exported(pc.greater(amount, pa.scalar(6.0)))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
 
-    rdlt.pipeline(
+    nurt.pipeline(
         "exported",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[exported])],
+        streams=[nurt.stream("orders", transform=[exported])],
     ).build(host(tmp_path, connectors)).run()
     assert selected(tmp_path, 'SELECT id FROM "orders" ORDER BY id') == [(n,) for n in range(5, 10)]
 
@@ -257,18 +257,18 @@ def test_a_filter_answering_what_exports_a_boolean_array_selects_its_rows(
 def test_a_filter_answering_an_array_of_another_type_is_refused(
     tmp_path: Path, connectors: Path, mask: object
 ) -> None:
-    @rdlt.filter()
+    @nurt.filter()
     def not_a_mask(batch: pa.RecordBatch) -> object:
         return mask
 
-    builder = rdlt.pipeline(
+    builder = nurt.pipeline(
         "unmasked",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[not_a_mask])],
-        retry=rdlt.Retry(max_attempts=1),
+        streams=[nurt.stream("orders", transform=[not_a_mask])],
+        retry=nurt.Retry(max_attempts=1),
     )
-    with pytest.raises(rdlt.TransformError) as raised:
+    with pytest.raises(nurt.TransformError) as raised:
         builder.build(host(tmp_path, connectors)).run()
     assert "TypeError" in raised.value.report().causes[0]
     assert landed(tmp_path) == 0
@@ -280,44 +280,44 @@ def test_a_filter_answering_only_nulls_keeps_nothing(
     connectors: Path,
     typed: bool,  # noqa: FBT001
 ) -> None:
-    @rdlt.filter()
+    @nurt.filter()
     def nothing(batch: pa.RecordBatch) -> object:
         return pa.array([None] * batch.num_rows) if typed else [None] * batch.num_rows
 
     outcome = (
-        rdlt.pipeline(
+        nurt.pipeline(
             "nothing",
             source=orders,
             destination=into_sqlite(tmp_path),
-            streams=[rdlt.stream("orders", transform=[nothing])],
+            streams=[nurt.stream("orders", transform=[nothing])],
         )
         .build(host(tmp_path, connectors))
         .run()
     )
-    assert outcome.report.status is rdlt.RunStatus.SUCCEEDED
+    assert outcome.report.status is nurt.RunStatus.SUCCEEDED
     assert landed(tmp_path) == 0
 
 
 def test_a_filter_may_answer_a_list_of_booleans(tmp_path: Path, connectors: Path) -> None:
-    @rdlt.filter()
+    @nurt.filter()
     def first_half(batch: pa.RecordBatch) -> object:
         return [index < batch.num_rows / 2 for index in range(batch.num_rows)]
 
-    rdlt.pipeline(
+    nurt.pipeline(
         "halved",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[first_half])],
+        streams=[nurt.stream("orders", transform=[first_half])],
     ).build(host(tmp_path, connectors)).run()
     assert landed(tmp_path) == 5
 
 
 def test_one_transform_may_be_used_twice(tmp_path: Path, connectors: Path) -> None:
-    rdlt.pipeline(
+    nurt.pipeline(
         "twice",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[large, large])],
+        streams=[nurt.stream("orders", transform=[large, large])],
     ).build(host(tmp_path, connectors)).run()
     assert len(selected(tmp_path, 'SELECT id FROM "orders"')) == 5
 
@@ -325,32 +325,32 @@ def test_one_transform_may_be_used_twice(tmp_path: Path, connectors: Path) -> No
 class Slow(NamedTuple):
     """A built run whose commit waits on `transform` until `release` is set or 60 s pass."""
 
-    built: rdlt.Pipeline
+    built: nurt.Pipeline
     entered: threading.Event
     release: threading.Event
-    transform: rdlt.Transform
-    stream: rdlt.connector.ReadStream
+    transform: nurt.Transform
+    stream: nurt.connector.ReadStream
 
 
 def slow_run(tmp_path: Path, connectors: Path) -> Slow:
     entered = threading.Event()
     release = threading.Event()
 
-    @rdlt.connector.stream(name="orders")
+    @nurt.connector.stream(name="orders")
     def rows() -> Iterator[object]:
         yield pa.record_batch({"id": list(range(10)), "amount": [n * 1.5 for n in range(10)]})
 
-    @rdlt.transform()
+    @nurt.transform()
     def waits(batch: pa.RecordBatch) -> pa.RecordBatch:
         entered.set()
         release.wait(60)
         return batch
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "slow",
         source=rows,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[waits])],
+        streams=[nurt.stream("orders", transform=[waits])],
     ).build(host(tmp_path, connectors))
     return Slow(built, entered, release, waits, rows)
 
@@ -414,7 +414,7 @@ def test_a_cancelled_await_raises_at_once_while_a_transform_holds_the_commit(
     slow = slow_run(tmp_path, connectors)
     built, entered, release = slow.built, slow.entered, slow.release
 
-    async def main() -> rdlt.Outcome:
+    async def main() -> nurt.Outcome:
         run = built.start()
         waiting = asyncio.ensure_future(run.wait_async())
         await entered_within(entered)
@@ -426,13 +426,13 @@ def test_a_cancelled_await_raises_at_once_while_a_transform_holds_the_commit(
         release.set()
         return await asyncio.wait_for(run.wait_async(), timeout=30)
 
-    assert asyncio.run(main()).report.status is rdlt.RunStatus.STOPPED
+    assert asyncio.run(main()).report.status is nurt.RunStatus.STOPPED
 
 
 def test_a_detached_run_holds_what_it_runs_until_it_ends(tmp_path: Path, connectors: Path) -> None:
     slow = slow_run(tmp_path, connectors)
 
-    async def detach(built: rdlt.Pipeline, entered: threading.Event) -> None:
+    async def detach(built: nurt.Pipeline, entered: threading.Event) -> None:
         run = built.start()
         waiting = asyncio.ensure_future(run.wait_async())
         await entered_within(entered)
@@ -457,7 +457,7 @@ def test_a_detached_run_holds_what_it_runs_until_it_ends(tmp_path: Path, connect
 class Holder:
     """What a transform keeps, which holds the pipeline the transform serves."""
 
-    pipeline: rdlt.Pipeline | None = None
+    pipeline: nurt.Pipeline | None = None
 
     def marks(self, batch: pa.RecordBatch) -> pa.RecordBatch:
         """Adds a column saying whether it holds a pipeline."""
@@ -468,12 +468,12 @@ def test_a_transform_holding_its_own_pipeline_is_collected(
     tmp_path: Path, connectors: Path
 ) -> None:
     holder = Holder()
-    marks = rdlt.transform(name="marks")(holder.marks)
-    holder.pipeline = rdlt.pipeline(
+    marks = nurt.transform(name="marks")(holder.marks)
+    holder.pipeline = nurt.pipeline(
         "cycle",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[marks])],
+        streams=[nurt.stream("orders", transform=[marks])],
     ).build(host(tmp_path, connectors))
     collected = weakref.ref(holder)
     del holder, marks
@@ -488,7 +488,7 @@ def test_a_transform_a_host_registers_holding_its_own_pipeline_is_collected(
     document = generated("cycle", 1, tmp_path / "out.db")
     document["streams"] = [{"name": "rows", "transform": [{"code": "marks"}]}]
     registered = host(tmp_path, connectors).transform("marks", holder.marks)
-    holder.pipeline = rdlt.Pipeline.from_document(document).build(registered)
+    holder.pipeline = nurt.Pipeline.from_document(document).build(registered)
     collected = weakref.ref(holder)
     del holder, registered
     gc.collect()
@@ -496,15 +496,15 @@ def test_a_transform_a_host_registers_holding_its_own_pipeline_is_collected(
 
 
 def test_a_built_pipeline_and_its_run_keep_its_transform(tmp_path: Path, connectors: Path) -> None:
-    @rdlt.transform()
+    @nurt.transform()
     def passes(batch: pa.RecordBatch) -> pa.RecordBatch:
         return batch
 
-    built = rdlt.pipeline(
+    built = nurt.pipeline(
         "kept",
         source=orders,
         destination=into_sqlite(tmp_path),
-        streams=[rdlt.stream("orders", transform=[passes])],
+        streams=[nurt.stream("orders", transform=[passes])],
     ).build(host(tmp_path, connectors))
     kept = weakref.ref(passes)
     del passes
@@ -519,27 +519,27 @@ def test_a_built_pipeline_and_its_run_keep_its_transform(tmp_path: Path, connect
 
 EXITING_SCRIPT = """
 import sys, threading
-import rdlt
+import nurt
 
 started = threading.Event()
 @@BODY@@
 
-@rdlt.connector.stream(name="orders")
+@nurt.connector.stream(name="orders")
 def orders():
     for n in range(1_000_000):
         yield {"id": n, "amount": n * 1.5}
 
-built = rdlt.pipeline(
+built = nurt.pipeline(
     "exiting",
     source=orders,
-    destination=rdlt.Connector(
-        "io.rapidbyte.sqlite",
+    destination=nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": @@OUT@@},
-        access=rdlt.Access(write=[@@TMP@@]),
+        access=nurt.Access(write=[@@TMP@@]),
     ),
-    streams=[rdlt.stream("orders", transform=[slow])],
-    commit=rdlt.Commit(rows=100),
-).build(rdlt.Host(connectors=@@CONNECTORS@@, writable=[@@TMP@@], trust_binaries=True))
+    streams=[nurt.stream("orders", transform=[slow])],
+    commit=nurt.Commit(rows=100),
+).build(nurt.Host(connectors=@@CONNECTORS@@, writable=[@@TMP@@], trust_binaries=True))
 run = built.start()
 if not started.wait(30):
     sys.exit(3)
@@ -561,7 +561,7 @@ STUCK_SCRIPT = """
 import _thread, itertools, os, sys, threading
 
 import pyarrow as pa
-import rdlt
+import nurt
 
 # Ends the process, with a status the test reads, if anything below hangs.
 watchdog = threading.Timer(90, os._exit, (4,))
@@ -574,23 +574,23 @@ release = threading.Event()
 
 
 def into(name):
-    return rdlt.Connector(
-        "io.rapidbyte.sqlite",
+    return nurt.Connector(
+        "sh.nurt.sqlite",
         config={"path": f"{tmp}/{name}.db"},
-        access=rdlt.Access(write=[tmp]),
+        access=nurt.Access(write=[tmp]),
     )
 
 
 def host():
-    return rdlt.Host(connectors=connectors, writable=[tmp], trust_binaries=True)
+    return nurt.Host(connectors=connectors, writable=[tmp], trust_binaries=True)
 
 
-@rdlt.connector.stream(name="orders")
+@nurt.connector.stream(name="orders")
 def orders():
     yield {"id": 1}
 
 
-@rdlt.transform(output=pa.schema([("id", pa.int64())]))
+@nurt.transform(output=pa.schema([("id", pa.int64())]))
 def stuck(batch):
     entered.set()
     release.wait(600)
@@ -600,18 +600,18 @@ def stuck(batch):
 flowing = threading.Event()
 
 
-@rdlt.connector.stream(name="endless")
+@nurt.connector.stream(name="endless")
 def endless():
     for n in itertools.count():
         yield {"id": n}
         flowing.set()
 
 
-built = rdlt.pipeline(
+built = nurt.pipeline(
     "stuck",
     source=orders,
     destination=into("stuck"),
-    streams=[rdlt.stream("orders", transform=[stuck])],
+    streams=[nurt.stream("orders", transform=[stuck])],
 ).build(host())
 run = built.start()
 if not entered.wait(60):
@@ -619,11 +619,11 @@ if not entered.wait(60):
 run.cancel()
 
 # With one runtime worker, a cancel that waited there would stop this run from finishing.
-other = rdlt.pipeline("other", source=orders, destination=into("other")).build(host()).run()
-if other.report.status is not rdlt.RunStatus.SUCCEEDED:
+other = nurt.pipeline("other", source=orders, destination=into("other")).build(host()).run()
+if other.report.status is not nurt.RunStatus.SUCCEEDED:
     sys.exit(5)
 
-third = rdlt.pipeline("third", source=endless, destination=into("third")).build(host()).start()
+third = nurt.pipeline("third", source=endless, destination=into("third")).build(host()).start()
 if not flowing.wait(60):
     sys.exit(6)
 threading.Timer(0.5, _thread.interrupt_main).start()
@@ -656,7 +656,7 @@ def test_a_process_exits_while_a_transform_runs(tmp_path: Path, connectors: Path
     body = textwrap.dedent(
         """
         import time
-        @rdlt.transform()
+        @nurt.transform()
         def slow(batch):
             started.set()
             time.sleep(600)
@@ -671,7 +671,7 @@ def test_a_process_exits_while_a_transform_runs(tmp_path: Path, connectors: Path
 def test_a_process_exits_while_transforms_flow(tmp_path: Path, connectors: Path) -> None:
     body = textwrap.dedent(
         """
-        @rdlt.transform()
+        @nurt.transform()
         def slow(batch):
             started.set()
             return batch

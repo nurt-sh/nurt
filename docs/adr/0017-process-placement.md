@@ -4,7 +4,7 @@ Status: accepted, 2026-09-26.
 
 ## Context
 
-Production runs connectors as processes of their own over a socket pair. `rdlt-host` finds a
+Production runs connectors as processes of their own over a socket pair. `nurt-host` finds a
 connector through a `Provider` and the `Registry`, spawns its binary with its socket, supervises
 it and spawns it again when it is lost, and the placement matrix runs the engine's suite against
 connectors placed so. Placing connectors on the network is ADR 0018's, and simulating the host
@@ -13,22 +13,22 @@ over a network ADR 0019's.
 ## Decision
 
 - **`serve::<C>()` is a connector binary's whole `main`.**
-  - It takes the host's socket with `--rdlt-fd N`, and serves it with its own runtime, so a
-    connector's manifest lists `rdlt-connector` alone.
+  - It takes the host's socket with `--nurt-fd N`, and serves it with its own runtime, so a
+    connector's manifest lists `nurt-connector` alone.
   - It shuts down gracefully once its standard input ends or it receives `SIGTERM`.
   - It leads a process group of its own, which the host owns, so neither a terminal's Ctrl-C nor
     its hanging up reaches it. A host listens for `SIGINT`, `SIGTERM`, `SIGHUP` and `SIGQUIT`
-    (`rdlt_host::Interrupts`) and stops what it spawned (`rdlt_host::stop_spawned`, or the guard
-    `rdlt_host::StopsSpawned`) before it exits; `rdlt run` and `rdlt certify` do (ADR 0050).
+    (`nurt_host::Interrupts`) and stops what it spawned (`nurt_host::stop_spawned`, or the guard
+    `nurt_host::StopsSpawned`) before it exits; `nurt run` and `nurt certify` do (ADR 0050).
   - On Linux, it asks for `SIGTERM` when its parent dies (`PR_SET_PDEATHSIG`). Standard input
     ending covers a host that died before it asked. A host killed outright runs no code: these
     two end the connector, and nothing ends what the connector started and left in its group.
   - The `#[source]` and `#[destination]` attributes implement `Serve` for the connector, so the
     binary names only its type. A binary serving two types, or a type with both roles, uses
     `serve::Served::serve`, given a closure that builds the roles it serves.
-- **The workspace's `unsafe` code is one audited crate, `rdlt-adopt`** (ADR 0048).
+- **The workspace's `unsafe` code is one audited crate, `nurt-adopt`** (ADR 0048).
   - `serve::<C>()`, before it builds the connector's factory, turns file descriptor 3 into an
-    owned socket through `rdlt_adopt::adopt`, which needs `OwnedFd::from_raw_fd` and checks what
+    owned socket through `nurt_adopt::adopt`, which needs `OwnedFd::from_raw_fd` and checks what
     it can, leaving to its caller that nothing else in the process owns the descriptor (ADR
     0048's ruling):
     - it refuses the standard streams, which the standard library owns;
@@ -39,9 +39,9 @@ over a network ADR 0019's.
     - it adopts once per process.
   - Miri runs the test of `adopt` (`just miri`, in CI's coverage job).
   - Every target's root forbids `unsafe` code, and `cargo xtask lint` fails on `unsafe` anywhere
-    outside `rdlt-adopt` and on a target root that does not forbid it.
+    outside `nurt-adopt` and on a target root that does not forbid it.
   - The host passes the descriptor with `command-fds`, whose API is safe, and the child
-    inherits no descriptor but its standard streams and its socket: `rdlt_adopt::inheriting_only`
+    inherits no descriptor but its standard streams and its socket: `nurt_adopt::inheriting_only`
     marks every other close-on-exec between `fork` and `exec` (ADR 0043).
 - **Providers.**
   - A `Provider` places the source or destination a `ConnectorRef` names. A `ConnectorRef` has an
@@ -63,7 +63,7 @@ over a network ADR 0019's.
 - **`Local` places connectors in processes**, in a sandbox unless its binaries are stated to be
   trusted (`Local::sandboxed`, `Local::trusting_binaries`; ADR 0043).
   - Resolution takes the reference's path first. Without one, it looks for
-    `rdlt-connector-<the id's last segment>` in the connector directories alone; `PATH` and the
+    `nurt-connector-<the id's last segment>` in the connector directories alone; `PATH` and the
     working directory are never searched. The binary is opened once and hashed from that open
     file, at placement and before every spawn; on Linux it is executed from it too, so a respawn
     runs the same file. macOS cannot execute an open file: there a digest is refused and a
@@ -76,9 +76,9 @@ over a network ADR 0019's.
     the connection's setup with its handshake, the resolution of its configuration's secrets,
     and its configuration. A start whose every step is slow takes up to that many connect
     deadlines in all.
-  - The connector starts with its socket on file descriptor 3 (`--rdlt-fd=3`) and a piped standard
+  - The connector starts with its socket on file descriptor 3 (`--nurt-fd=3`) and a piped standard
     input. Its environment is cleared, keeping only the variables `env_passthrough` names. The host
-    sets no `RDLT_*` variables; it sets glibc's malloc tunables,
+    sets no `NURT_*` variables; it sets glibc's malloc tunables,
     `glibc.malloc.trim_threshold=268435456` and `glibc.malloc.mmap_threshold=33554432`, in
     `GLIBC_TUNABLES`, keeping any the operator passes (in a passed `GLIBC_TUNABLES`, or glibc's
     `MALLOC_TRIM_THRESHOLD_` and `MALLOC_MMAP_THRESHOLD_`). They are a no-op where glibc is not the
@@ -98,7 +98,7 @@ over a network ADR 0019's.
   - Dropping a placed connector stops it: before the drop returns its standard input closes
     and its process group receives `SIGTERM`, and after the grace period (10 s by default) the
     thread that owns the group sends `SIGKILL`. That kill needs a host still running, so a host
-    calls `rdlt_host::stop_spawned` before it exits (ADR 0050). A lost connector's process is not
+    calls `nurt_host::stop_spawned` before it exits (ADR 0050). A lost connector's process is not
     given that grace: it is killed, and its end awaited, before the next call respawns it.
   - A connector whose binary serves another id, or another version than accepted, is refused.
 - **Supervision.**
@@ -117,9 +117,9 @@ over a network ADR 0019's.
     waits on a reap the kernel holds.
   - The engine's retry of the attempt reaches the new process and resumes from committed state.
   - A respawned destination must declare the capabilities it first declared.
-- **The simulation plays a connector's process.** `rdlt-host`'s `sim` feature gives `Local` a
+- **The simulation plays a connector's process.** `nurt-host`'s `sim` feature gives `Local` a
   launch whose process is a script in the host's own process. The host checks, drains, witnesses,
-  stops and kills it as it does a spawned one, and only `rdlt-sim` enables the feature. One seed
+  stops and kills it as it does a spawned one, and only `nurt-sim` enables the feature. One seed
   in four of those the network leaves, in either oracle, places its connectors so (ADR 0052). Its
   socket carries each write after a while below four milliseconds, drawn apart for each process
   and each way, as a socket between processes takes, so a kill, a stall or a crash of the engine
@@ -136,7 +136,7 @@ over a network ADR 0019's.
   - The memory destination keeps its store in its process's memory, so it has no spawned leg.
   - A spawned generator feeds one scenario.
   - The spawned connectors are examples of the tests' crates, which the test build builds. The
-    reference crate ships the real binaries, `rdlt-connector-{memory,generator,files,sqlite}`.
+    reference crate ships the real binaries, `nurt-connector-{memory,generator,files,sqlite}`.
 - **The host's tests against a scripted connector** include `sigint_leaves_no_orphaned_connectors`,
   `connector_writing_stdout_keeps_running`, `connector_crash_error_carries_stderr_tail` and
   `env_passthrough_reaches_connector`.

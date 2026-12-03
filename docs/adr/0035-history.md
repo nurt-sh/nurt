@@ -5,8 +5,8 @@ Status: accepted, 2026-09-30.
 ## Context
 
 A `history` write mode keeps every version of each key: a change closes the key's current
-version where the next begins (SCD2), with `_rdlt_valid_from`, `_rdlt_valid_to`,
-`_rdlt_is_current` and `_rdlt_row_hash`, and every destination that keeps history publishes the
+version where the next begins (SCD2), with `_nurt_valid_from`, `_nurt_valid_to`,
+`_nurt_is_current` and `_nurt_row_hash`, and every destination that keeps history publishes the
 same chain, which `D-HIST` checks. Two cases need more than a row's versions: a normalized
 stream, whose child rows would need versions of their own, and an update that leaves columns
 unchanged, whose hash the engine cannot compute without the columns it never sees.
@@ -33,7 +33,7 @@ unchanged, whose hash the engine cannot compute without the columns it never see
 - **The engine writes whole versions**: every row carries `valid_from`, a null `valid_to`, a true
   `is_current` and its `row_hash`; batches are not compacted, since every version counts.
   - `valid_from` is the stream's change time (`StreamSpec::with_change_time`), a top-level date or
-    timestamp column, or else when its batch arrived. Beginning versions at `_rdlt_loaded_at`
+    timestamp column, or else when its batch arrived. Beginning versions at `_nurt_loaded_at`
     would begin every version of a run at its start, so a run following its source for days
     would leave each version an empty span. A change time of another type, or beyond what
     microseconds hold, is `change_time_invalid`, refused where the catalog declares it and else
@@ -69,7 +69,7 @@ unchanged, whose hash the engine cannot compute without the columns it never see
   rows in sequence order, each step decided by the key's last version or upsert before it and
   whether a delete came since: a skipped upsert holds the data of the version it matched, and a
   deleted version the data of the one it closed. SQLite declares `history`. The SDK's Arrow
-  merge (`rdlt_connector::merge`) keeps it for the memory and files destinations and for the
+  merge (`nurt_connector::merge`) keeps it for the memory and files destinations and for the
   simulated destination.
 - **Certification.** `D-HIST` commits plain and change streams' histories, hard and soft, with
   replays, re-inserts after deletes and truncates, and compares every version with expectations

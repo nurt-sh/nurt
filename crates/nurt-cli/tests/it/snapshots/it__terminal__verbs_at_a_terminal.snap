@@ -1,0 +1,38 @@
+---
+source: crates/nurt-cli/tests/it/terminal.rs
+expression: "screens.join(\"\\n\\n\")"
+---
+check:
+✓ shown  memory → sqlite · 1 stream: users
+
+discover:
+  STREAM   READS   KEY   COLUMNS
+  users    full    -     -
+
+connectors:
+  CONNECTOR                  PATH
+  nurt-connector-generator   <scratch>/connectors/nurt-connector-generator
+  nurt-connector-memory      <scratch>/connectors/nurt-connector-memory
+  nurt-connector-sqlite      <scratch>/connectors/nurt-connector-sqlite
+
+  Local connectors run trusted, in no sandbox
+  Remote connectors are not reached
+
+init:
+✓ Created written.yaml
+  Next: nurt check written.yaml
+  Next: nurt run written.yaml
+
+connector new:
+✓ Created ./nurt-connector-tickets
+  Next: cd ./nurt-connector-tickets && cargo test
+
+state reset:
+✓ Reset  at epoch 2
+
+  RESET    NAME
+  stream   users
+
+failed check:
+✗ the document absent.yaml cannot be read: No such file or directory (os error 2)
+  hint: `nurt init` writes a starter document

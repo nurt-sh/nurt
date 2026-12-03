@@ -119,7 +119,7 @@ given. A host enforces that only where it closes each of these:
     and queues, and what is written there goes with the sandbox, as shared memory does. Each
     is a tmpfs of the kernel's default size, half the machine's memory, which the operator's
     control groups or container bound as they bound the connector's own memory.
-  - `Bubblewrap` is the sandbox rdlt ships, for Linux. The connector sees the host's system
+  - `Bubblewrap` is the sandbox nurt ships, for Linux. The connector sees the host's system
     directories read only, a `/proc` of its own, which is a kernel interface and no storage, a
     `/tmp` and a `/dev` of its own, read only but for the device nodes and a private
     `/dev/shm`, the scratch directory `TMPDIR` names, and what it was granted;
@@ -168,8 +168,8 @@ given. A host enforces that only where it closes each of these:
     the kernel resolves it: each directory it passes through as reached, and each a link on
     the way is read from. A directory others may write passes only where it is sticky, as
     `/tmp` is, and the entry in it, a link included, is the user's or the superuser's.
-  - A connector may be a directory. Where `rdlt-connector-<name>` in a connector directory, or
-    the path a reference names, is a directory, its `bin/rdlt-connector` is the binary, reached
+  - A connector may be a directory. Where `nurt-connector-<name>` in a connector directory, or
+    the path a reference names, is a directory, its `bin/nurt-connector` is the binary, reached
     through no link, the directory and `bin` held to the rule a binary's directories are. The
     tree is known by where it lies, every link resolved, and a sandbox binds the directory
     opened and checked, by its descriptor, read only there, whatever its path names by then, so
@@ -208,8 +208,8 @@ given. A host enforces that only where it closes each of these:
   kernel once, and the child fails the spawn should the call fail there. A trusted connector,
   on an older kernel and on macOS, has each descriptor marked in turn up to the process's
   soft limit or 65,536, whichever is less: a measure of hygiene, which misses a descriptor numbered
-  above that, for a binary trusted as the host is. This hook, `rdlt_adopt::inheriting_only`,
-  is the workspace's only `pre_exec` hook, audited in `rdlt-adopt` (ADR 0048). It marks and
+  above that, for a binary trusted as the host is. This hook, `nurt_adopt::inheriting_only`,
+  is the workspace's only `pre_exec` hook, audited in `nurt-adopt` (ADR 0048). It marks and
   closes nothing, so a program executed through `/proc/self/fd` is open still when `exec`
   opens it, and the host's own descriptors are untouched.
 - **A connector's output is bounded.** Each stream is read at a megabyte a second after a
@@ -218,7 +218,7 @@ given. A host enforces that only where it closes each of these:
   and the lines beyond are counted and said twice: once as they start being dropped, once
   with their count as the stream ends. Lines of nothing are no events.
 - **Connector text is shown and bounded where the host receives it.** One function,
-  `rdlt_connector::text::shown`, escapes every character a terminal obeys or a reader cannot
+  `nurt_connector::text::shown`, escapes every character a terminal obeys or a reader cannot
   see, makes a run of spaces one, and cuts at a limit with a mark; showing twice changes
   nothing. It is applied to an error's message and causes as the wire delivers them, once the
   end that receives them has scrubbed them of what it sent the connector, and to its code,
@@ -248,8 +248,8 @@ given. A host enforces that only where it closes each of these:
     non-empty prefix; `allow_files` the private directories listed, beneath which a
     file is reached one name at a time through no link, and through no directory another user
     may write, `..` refused; and for `${secret:..}`
-    a store of named secrets (`Secrets::secret_store`; `EnvSecrets::named("RDLT_SECRET_")` reads
-    `RDLT_SECRET_<NAME>`). A reference outside them is refused (`secret_refused`), naming the
+    a store of named secrets (`Secrets::secret_store`; `EnvSecrets::named("NURT_SECRET_")` reads
+    `NURT_SECRET_<NAME>`). A reference outside them is refused (`secret_refused`), naming the
     field, never the reference. An author reaches what the operator listed, and the
     connector's own configuration; nothing else of the host's.
   - Every resolved value is kept in the `Redactions` of the placement, every start's
@@ -283,7 +283,7 @@ given. A host enforces that only where it closes each of these:
     configuration error, in process and out of it alike. Its
     code, `named_by_secret`, is the host's: the error's cause is a `HostRefusal`, which the host
     gives and a connector's own causes, kept only as text, never are.
-  - `rdlt certify` reads a configuration from a file or standard input, never the command
+  - `nurt certify` reads a configuration from a file or standard input, never the command
     line, resolves the references `--allow-env` and `--allow-files` allow, scrubs what the
     connector says, its errors and its output, of them before any of it is shown, as a host
     does, and its report's texts before JSON escapes them, and certifies a binary inside the

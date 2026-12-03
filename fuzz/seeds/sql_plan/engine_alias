@@ -1,1 +1,1 @@
-SELECT n AS _rdlt_seq FROM input
+SELECT n AS _nurt_seq FROM input
