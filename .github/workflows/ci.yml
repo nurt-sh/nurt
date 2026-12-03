@@ -294,8 +294,9 @@ jobs:
   # both built here with one toolchain; a case more than 2% above the base, or that one side alone
   # has, fails unless a commit's `Instructions-Accepted:` trailer names it. A pull request's
   # checkout is the change merged into its base, so the base is that merge's first parent; on
-  # main each push is compared with the one before. The cache keeps both sides' dependencies,
-  # which build into `target/instructions`.
+  # main each push is compared with the one before, or, where the push creates the branch and
+  # GitHub names no commit before it, with its head's parent. The cache keeps both sides'
+  # dependencies, which build into `target/instructions`.
   instructions:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -325,7 +326,7 @@ jobs:
           valgrind --version
       - run: just instructions "${BASE}"
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          BASE: ${{ (github.event_name == 'pull_request' || github.event.before == '0000000000000000000000000000000000000000') && 'HEAD^1' || github.event.before }}
       - name: Show the report
         if: always()
         run: if [[ -f target/instructions/report.md ]]; then cat target/instructions/report.md >> "$GITHUB_STEP_SUMMARY"; fi
@@ -335,7 +336,8 @@ jobs:
   # touched` reads from `cargo metadata`, and the specs under `specs/` where it touches them; all
   # of both where it touches the tools, the recipes or this workflow. A pull request's checkout is
   # the change merged into its base, so the base is that merge's first parent; on main each push
-  # is compared with the one before. The job builds xtask, from a cache of its own.
+  # is compared with the one before, or, where the push creates the branch and GitHub names no
+  # commit before it, with its head's parent. The job builds xtask, from a cache of its own.
   formal-plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -362,7 +364,7 @@ jobs:
           parts=$(just --quiet formal-parts "${BASE}")
           echo "parts=${parts}" >> "$GITHUB_OUTPUT"
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          BASE: ${{ (github.event_name == 'pull_request' || github.event.before == '0000000000000000000000000000000000000000') && 'HEAD^1' || github.event.before }}
 
   # Each part on a runner of its own, side by side, so that each, not their sum, is within its
   # limit.
