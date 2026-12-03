@@ -50,7 +50,7 @@ fn git(root: &Path, args: &[&str]) {
 
 fn found(root: &Path, roots: &[&str]) -> Vec<(String, Rule)> {
     let roots: Vec<PathBuf> = roots.iter().map(PathBuf::from).collect();
-    check_tree(root, &roots)
+    check_tree(root, &roots, true)
         .unwrap()
         .into_iter()
         .map(|(path, finding)| (path.display().to_string(), finding.rule))
@@ -125,7 +125,14 @@ fn a_target_root_that_cannot_be_read_as_rust_is_reported() {
         assert_eq!(found, expected, "source: {source:?}");
     }
     let root = tree();
-    assert!(check_tree(root.path(), &[PathBuf::from("crates/a/src/missing.rs")]).is_err());
+    assert!(
+        check_tree(
+            root.path(),
+            &[PathBuf::from("crates/a/src/missing.rs")],
+            true
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -219,7 +226,7 @@ fn a_file_git_ignores_in_the_audited_crate_is_no_finding() {
 }
 
 fn in_file(path: &str, source: &str) -> Vec<(Rule, usize)> {
-    check_file(Path::new(path), source)
+    check_file(Path::new(path), source, true)
         .into_iter()
         .map(|finding| (finding.rule, finding.line))
         .collect()
@@ -426,7 +433,7 @@ fn the_roots_of_every_kind_of_target_are_found() {
 
 #[test]
 fn this_repository_forbids_unsafe_code_outside_its_audited_crate() {
-    let found: Vec<_> = check(&repository())
+    let found: Vec<_> = check(&repository(), true)
         .unwrap()
         .into_iter()
         .map(|(path, finding)| (path, finding.rule))

@@ -36,7 +36,12 @@ struct Cli {
 enum Command {
     /// Check comments, structure and error style in every Rust file, where `unsafe` code is, and
     /// that ADRs state their decisions.
-    Lint,
+    Lint {
+        /// Lint the repository at this directory, none of whose crates is audited, instead of this
+        /// one.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
     /// Check that workspace crates depend only on what the architecture allows.
     Deps,
     /// Check every workspace's locked dependencies for advisories, bans, licenses and sources.
@@ -102,7 +107,14 @@ enum Command {
 fn main() -> anyhow::Result<ExitCode> {
     let root = workspace_root();
     match Cli::parse().command {
-        Command::Lint => lint::run(&root),
+        Command::Lint { root: other } => match other {
+            None => lint::run(&root, true),
+            Some(other) => {
+                let other = other.canonicalize()?;
+                let own = other == root.canonicalize()?;
+                lint::run(&other, own)
+            }
+        },
         Command::Deps => deps::run(&root),
         Command::Deny => deny::run(&root),
         Command::Tools => tools::run(&root),

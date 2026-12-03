@@ -35,9 +35,10 @@ pub(crate) const AUDITED_FILES: &[&str] = &[
 /// Macros that compile another file's contents into the file that calls them.
 const INCLUDES: &[&str] = &["include", "include_str", "include_bytes"];
 
-/// Every finding about `unsafe` code in the repository at `root`.
-pub(crate) fn check(root: &Path) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
-    let mut all = check_tree(root, &target_roots(root)?)?;
+/// Every finding about `unsafe` code in the repository at `root`, which is this one when `own`
+/// is set: no other holds the audited crate.
+pub(crate) fn check(root: &Path, own: bool) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
+    let mut all = check_tree(root, &target_roots(root)?, own)?;
     let members = workspaces::members(root)?;
     all.extend(unchecked(workspaces::unlisted(
         &workspaces::manifests(root)?,
@@ -78,11 +79,11 @@ pub(crate) fn target_roots(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 
 /// Every finding in the tokens of the Rust file at `path`, relative to the repository root.
 ///
-/// Outside the audited crate, `unsafe` is reported wherever it is a token, a macro's body
+/// Outside the audited crate, which only this repository (`own`) has, `unsafe` is reported wherever it is a token, a macro's body
 /// included, and so is code brought in from a file the lint does not read. In the audited crate,
 /// any file brought in is.
-pub(crate) fn check_file(path: &Path, source: &str) -> Vec<Finding> {
-    let audited = path.starts_with(AUDITED_CRATE);
+pub(crate) fn check_file(path: &Path, source: &str, own: bool) -> Vec<Finding> {
+    let audited = own && path.starts_with(AUDITED_CRATE);
     let mut findings = Vec::new();
     match source.parse::<TokenStream>() {
         Ok(tokens) => {
@@ -108,14 +109,17 @@ pub(crate) fn check_file(path: &Path, source: &str) -> Vec<Finding> {
     findings
 }
 
-/// Every finding in the tree under `root`, whose targets' root files are `roots`.
+/// Every finding in the tree under `root`, whose targets' root files are `roots`; `own` says it
+/// is this repository, the only one with an audited crate.
 pub(crate) fn check_tree(
     root: &Path,
     roots: &[PathBuf],
+    own: bool,
 ) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
     let audited = Path::new(AUDITED_CRATE);
     let mut all = Vec::new();
-    for path in roots.iter().filter(|path| !path.starts_with(audited)) {
+    let held = |path: &PathBuf| own && path.starts_with(audited);
+    for path in roots.iter().filter(|path| !held(path)) {
         let file = root.join(path);
         let source =
             fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
@@ -124,7 +128,12 @@ pub(crate) fn check_tree(
             all.push((path.clone(), finding(1, Rule::UnforbiddenUnsafe, message)));
         }
     }
-    for path in workspaces::tracked(root, &[AUDITED_CRATE])? {
+    let audited_files = if own {
+        workspaces::tracked(root, &[AUDITED_CRATE])?
+    } else {
+        Vec::new()
+    };
+    for path in audited_files {
         if !AUDITED_FILES.iter().any(|file| path == audited.join(file)) {
             let message = format!("{AUDITED_CRATE} holds only its audited files");
             all.push((path, finding(1, Rule::UnauditedFile, message)));

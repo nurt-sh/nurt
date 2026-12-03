@@ -51,7 +51,8 @@ decisions and their reasons are in `docs/adr/`. Read those before changing code.
 `cargo xtask lint` checks comments and code beyond clippy: banned words, one-sentence doc
 summaries, `biased;` in every `select!`, no `mod.rs`. The workspace's clippy lints require
 `#[expect(.., reason = "..")]` instead of `allow`. Run `just lint` rather than guessing what they
-accept.
+accept. `cargo xtask lint --root <dir>` lints another repository the same way, with no
+audited crate in it.
 
 `unsafe` code lives in `nurt-adopt` alone, which holds its two audited files and nothing else
 (ADR 0048). Two checks hold that, and neither is enough alone:
