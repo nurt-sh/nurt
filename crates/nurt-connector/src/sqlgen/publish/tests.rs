@@ -3,7 +3,9 @@ use rusqlite::types::Value;
 use super::super::tests::{
     apply, create, database, pipeline, query, run_all, segments, table, value,
 };
-use super::super::{BulkStage, Column, STAGING_COLUMNS, SqlPlanner, Sqlite, Staged, Statement};
+use super::super::{
+    BulkStage, Column, STAGING_COLUMNS, SqlDialect, SqlPlanner, Sqlite, Staged, Statement,
+};
 use crate::commit::ChildTable;
 use crate::destination::{ChangeColumns, Deletion, HistoryColumns, MergeKey, RootKey};
 use crate::error::{COLUMN_MISSING, ConnectorErrorKind, Result};
@@ -239,10 +241,8 @@ fn staging_rows(
     planner: &SqlPlanner<Sqlite>,
     table: &str,
 ) -> Vec<Vec<Value>> {
-    let sql = format!(
-        "SELECT * FROM \"{}\" ORDER BY id",
-        planner.staging_table(table)
-    );
+    let staging = planner.dialect().quote(&planner.staging_table(table));
+    let sql = format!("SELECT * FROM {staging} ORDER BY id");
     query(
         connection,
         &Statement {
@@ -253,8 +253,15 @@ fn staging_rows(
 }
 
 /// The rows of `table`, in a fixed order.
-fn rows_in(connection: &rusqlite::Connection, table: &str) -> Vec<Vec<Value>> {
-    let sql = format!("SELECT id, name FROM \"{table}\" ORDER BY id");
+fn rows_in(
+    connection: &rusqlite::Connection,
+    planner: &SqlPlanner<Sqlite>,
+    table: &str,
+) -> Vec<Vec<Value>> {
+    let sql = format!(
+        "SELECT id, name FROM {} ORDER BY id",
+        planner.dialect().quote(table)
+    );
     query(
         connection,
         &Statement {
@@ -266,11 +273,16 @@ fn rows_in(connection: &rusqlite::Connection, table: &str) -> Vec<Vec<Value>> {
 
 /// One `INSERT` of every row of `rows` into the table `bulk` names, as a database's bulk copy
 /// writes them.
-fn copied_in(bulk: &BulkStage, rows: &[[Value; 2]]) -> (String, Vec<Value>) {
+fn copied_in(
+    planner: &SqlPlanner<Sqlite>,
+    bulk: &BulkStage,
+    rows: &[[Value; 2]],
+) -> (String, Vec<Value>) {
+    let dialect = planner.dialect();
     let names: Vec<String> = bulk
         .columns
         .iter()
-        .map(|name| format!("\"{name}\""))
+        .map(|name| dialect.quote(name))
         .collect();
     let mut params = Vec::new();
     let mut tuples = Vec::new();
@@ -279,13 +291,13 @@ fn copied_in(bulk: &BulkStage, rows: &[[Value; 2]]) -> (String, Vec<Value>) {
         params.extend(row.iter().cloned());
         let first = params.len() - bulk.columns.len();
         let marks: Vec<String> = (1..=bulk.columns.len())
-            .map(|offset| format!("?{}", first + offset))
+            .map(|offset| dialect.placeholder(first + offset))
             .collect();
         tuples.push(format!("({})", marks.join(", ")));
     }
     let sql = format!(
-        "INSERT INTO \"{}\" ({}) VALUES {}",
-        bulk.table,
+        "INSERT INTO {} ({}) VALUES {}",
+        dialect.quote(&bulk.table),
         names.join(", "),
         tuples.join(", ")
     );
@@ -363,7 +375,7 @@ fn a_bulk_stage_names_what_a_row_stage_writes() {
             .execute(&statement.sql, rusqlite::params_from_iter(params))
             .unwrap();
     }
-    let (sql, params) = copied_in(&bulk, &rows);
+    let (sql, params) = copied_in(&planner, &bulk, &rows);
     connection
         .execute(&sql, rusqlite::params_from_iter(params))
         .unwrap();
@@ -375,9 +387,9 @@ fn a_bulk_stage_names_what_a_row_stage_writes() {
     for name in ["rowwise", "bulkwise"] {
         published_as(&connection, &planner, name, [epoch.0, segment.0]);
     }
-    let published = rows_in(&connection, "bulkwise");
+    let published = rows_in(&connection, &planner, "bulkwise");
     assert_eq!(published.len(), 3);
-    assert_eq!(published, rows_in(&connection, "rowwise"));
+    assert_eq!(published, rows_in(&connection, &planner, "rowwise"));
 }
 
 #[test]
@@ -403,19 +415,11 @@ fn a_bulk_stage_refuses_a_reserved_column() {
 }
 
 #[test]
-fn a_bulk_stage_refuses_another_tables_witness() {
+fn a_bulk_stage_refuses_a_table_yet_to_be_created() {
     let (_, planner) = database();
-    let owned = planner.own(&pipeline("mine"), "a");
-    let (epoch, segment) = (Epoch(1), SegmentId(1));
-    let refused = planner
-        .stage_bulk(&owned, &table("b"), epoch, segment, &["id"])
+    let claiming = planner.claiming(&pipeline("mine"), "orders");
+    let error = planner
+        .stage_bulk(&claiming, &table("orders"), Epoch(1), SegmentId(1), &["id"])
         .unwrap_err();
-    let as_stage = planner
-        .stage(&owned, &table("b"), epoch, segment, &["id"])
-        .unwrap_err();
-    assert_eq!(refused.kind(), ConnectorErrorKind::Internal);
-    assert_eq!(
-        (refused.kind(), refused.code(), refused.to_string()),
-        (as_stage.kind(), as_stage.code(), as_stage.to_string())
-    );
+    assert_eq!(error.kind(), ConnectorErrorKind::Internal);
 }

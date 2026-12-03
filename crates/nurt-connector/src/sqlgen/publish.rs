@@ -44,13 +44,18 @@ pub struct Staged {
 /// PostgreSQL's `COPY`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BulkStage {
-    /// The staging table's identifier, unquoted.
+    /// The staging table's identifier, unquoted: quote it with the planner's dialect
+    /// ([`SqlDialect::quote`]).
     pub table: String,
     /// Every column a staged row holds, unquoted, in order: the staging columns, then `columns` as
-    /// given.
+    /// given; quote each with the planner's dialect ([`SqlDialect::quote`]).
     pub columns: Vec<String>,
     /// The values of the staging columns, which every row of the statement repeats: pipeline,
     /// epoch, segment, generation.
+    ///
+    /// They fill columns the dialect declares as its text type, then its integer type for the
+    /// epoch, the segment and the generation, the last nullable: the generation is null for the
+    /// table itself. The integers hold a `u64` id's bits, read back as the same id.
     pub leading: [SqlValue; 4],
 }
 
@@ -91,8 +96,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// Where `segment`'s rows of `columns` for `table`, which `owned` names, are staged by a
     /// statement of the database's own that writes many rows at once.
     ///
-    /// It refuses what [`SqlPlanner::stage`] refuses, as a column named as a staging column, a
-    /// `Config` error coded `column_name_reserved`.
+    /// It refuses what [`SqlPlanner::stage`] refuses: a column named as a staging column, a
+    /// `Config` error coded `column_name_reserved`, and `owned` the witness of another table or
+    /// of one yet to be created, an `Internal` error. The caller passes `columns` as the field
+    /// names of the batch [`staged_batch`](super::staged_batch) returns, and records the
+    /// segment's rows with [`SqlPlanner::record_segment`] as it does for [`SqlPlanner::stage`].
     pub fn stage_bulk(
         &self,
         owned: &Owned<'_>,
