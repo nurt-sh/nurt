@@ -243,6 +243,20 @@ fn a_commit_without_a_truncate_reads_only_the_rows_of_its_keys() {
 /// A database holding `orders` with `width` columns beside its key, sequence and deletion
 /// time, whose changes may flag columns unchanged and whose deletes are `hard` or soft.
 fn wide_orders(width: usize, hard: bool) -> (Connection, SqlPlanner<Sqlite>, Staged) {
+    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
+    let fields: Vec<(&str, LogicalType)> = names
+        .iter()
+        .map(|name| (name.as_str(), LogicalType::Int64))
+        .collect();
+    flagging_orders(&fields, hard)
+}
+
+/// A database holding `orders` with the nullable columns `data` beside its key, sequence and
+/// deletion time, whose changes may flag columns unchanged and whose deletes are `hard` or soft.
+fn flagging_orders(
+    data: &[(&str, LogicalType)],
+    hard: bool,
+) -> (Connection, SqlPlanner<Sqlite>, Staged) {
     let (connection, planner) = database();
     let mut merge = key(if hard {
         Deletion::Hard
@@ -256,16 +270,14 @@ fn wide_orders(width: usize, hard: bool) -> (Connection, SqlPlanner<Sqlite>, Sta
         merge: Some(merge),
         ..table("orders")
     };
-    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
     let mut fields = vec![
         ("id", LogicalType::Int64, false),
         ("seq", LogicalType::Binary, false),
         ("deleted_at", LogicalType::Int64, true),
     ];
     fields.extend(
-        names
-            .iter()
-            .map(|name| (name.as_str(), LogicalType::Int64, true)),
+        data.iter()
+            .map(|(name, logical)| (*name, logical.clone(), true)),
     );
     apply(&connection, &planner, &create(&orders, &fields)).unwrap();
     let tables = [
@@ -350,6 +362,44 @@ fn flagged_updates_cost_their_rows_and_columns_not_the_columns_squared() {
         assert!(
             many < few * 5,
             "hard: {hard}: 40 rows took {few} steps, 160 took {many}"
+        );
+    }
+}
+
+#[test]
+fn a_flagged_column_of_bytes_keeps_what_was_last_set_in_it() {
+    for hard in [true, false] {
+        let data = [("photo", LogicalType::Binary), ("qty", LogicalType::Int64)];
+        let (connection, planner, staged) = flagging_orders(&data, hard);
+        let staging = planner.staging_table("orders");
+        // The flags of a change leaving `photo`, the fourth column, unchanged.
+        let unchanged = "X'00000001'";
+        let filled = format!(
+            "INSERT INTO orders (id, seq, photo, qty) VALUES (1, {one}, X'aa', 1); \
+             INSERT INTO \"{staging}\" (_nurt_pipeline, _nurt_epoch, _nurt_segment, id, seq, op, \
+             unchanged, photo, qty) VALUES ('mine', 1, 1, 1, {two}, 1, {unchanged}, NULL, 2), \
+             ('mine', 1, 1, 2, {three}, 0, NULL, X'bb', 3), \
+             ('mine', 1, 1, 2, {four}, 1, {unchanged}, NULL, 4)",
+            one = digits("1"),
+            two = digits("2"),
+            three = digits("3"),
+            four = digits("4"),
+        );
+        connection.execute_batch(&filled).unwrap();
+        run_all(&connection, &committing(&connection, &planner, &staged, 1));
+        let mut read = connection
+            .prepare("SELECT id, photo, qty FROM orders ORDER BY id")
+            .unwrap();
+        let rows: Vec<(i64, Vec<u8>, i64)> = read
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // The row the table held keeps its photo; a key whose insert set one keeps that.
+        assert_eq!(
+            rows,
+            [(1, vec![0xaa], 2), (2, vec![0xbb], 4)],
+            "hard: {hard}"
         );
     }
 }

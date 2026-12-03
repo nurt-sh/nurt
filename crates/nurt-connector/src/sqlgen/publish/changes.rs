@@ -11,9 +11,11 @@ mod soft;
 #[cfg(test)]
 mod tests;
 
+use bytes::Bytes;
+
 use super::super::tables::STAGING_COLUMNS;
-use super::super::{Column, Sql, SqlDialect, SqlPlanner, Statement};
-use super::keyed::{Of, unused};
+use super::super::{Column, Sql, SqlDialect, SqlPlanner, SqlValue, Statement};
+use super::keyed::{Nulls, Of, unused};
 use crate::destination::{ChangeColumns, Deletion, MergeKey};
 use crate::error::{ConnectorError, Result};
 
@@ -29,11 +31,18 @@ const BOUND: i8 = 7;
 /// The alias a row stands under in [`Changed::flag_bytes`], until a statement names the row.
 const FLAGGING: &str = "_nurt_flagging";
 
+/// The table of one row whose one column holds the byte of a flag that is set, bound once in a
+/// statement that reads flags: standard SQL writes bytes as `X'01'`, which PostgreSQL reads as
+/// bits.
+const FLAG: &str = "_nurt_flag";
+
 /// The names one change table's commit shares across its statements, quoted.
 pub(super) struct Changed<'a> {
     of: &'a Of<'a>,
     /// The table's columns, in order.
     columns: Vec<String>,
+    /// Each column's null, of its type.
+    nulls: Nulls,
     target: String,
     staging: String,
     tombstones: String,
@@ -44,9 +53,11 @@ pub(super) struct Changed<'a> {
     /// Where rows may flag columns unchanged, the byte of a row's flags at each column's ordinal,
     /// as the dialect reads it, the row named [`FLAGGING`].
     flag_bytes: Vec<String>,
-    /// The alias of a computed sequence, and of a staged row's rank, which no column is named.
+    /// The alias of a computed sequence, of a staged row's rank, and of a row's place in an
+    /// order, which no column is named.
     q: String,
     rank: String,
+    pos: String,
     /// The aliases of what the ordered pass over keys and truncates computes of each key.
     pass: Pass,
 }
@@ -62,6 +73,8 @@ pub(super) struct Pass {
     pub(super) kind: String,
     /// The first truncate past a key that says when it deleted.
     pub(super) next: String,
+    /// The count of truncates the pass meets up to a row.
+    pub(super) passed: String,
 }
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -81,7 +94,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 "a change stream merges into its table, never a generation",
             ));
         }
-        let merging = Changed::new(self, target, (key, changes), columns, of);
+        let merging = Changed::new(self, target, (key, changes), columns, of)?;
         let computed = match &changes.deletion {
             Deletion::Hard => self.hard(&merging),
             Deletion::Soft { at } => self.soft(&merging, at)?,
@@ -110,8 +123,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
         Ok(plan)
     }
 
-    /// The start of the statement computing rows into staging: the insert, then the common table
-    /// expressions [`SqlPlanner::admitting`] writes.
+    /// The start of the statement computing rows into staging: the insert, then where rows may
+    /// flag columns the byte of a set flag, then the common table expressions
+    /// [`SqlPlanner::admitting`] writes.
     fn computing<'a>(&'a self, changed: &Changed<'_>) -> Sql<'a, D> {
         let mut sql = self.sql();
         let staging_columns: Vec<String> = STAGING_COLUMNS.iter().map(|c| self.quote(c)).collect();
@@ -122,6 +136,17 @@ impl<D: SqlDialect> SqlPlanner<D> {
             changed.names(""),
             changed.op,
         ));
+        if changed.unchanged.is_some() {
+            let set = sql.bind(SqlValue::Blob(Bytes::from_static(&[1])));
+            let from = self
+                .dialect
+                .values_table()
+                .map_or_else(String::new, |values| format!(" FROM {values}"));
+            sql.push(&format!(
+                "{FLAG} AS (SELECT CAST({set} AS {}) AS {}{from}), ",
+                self.blob, changed.q
+            ));
+        }
         self.admitting(&mut sql, changed);
         sql
     }
@@ -156,7 +181,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let first = &changed.keys[0];
         sql.push(&format!(
             " AND {op} IN (0, 1, 2, 3)) _nurt_ranked WHERE {rank} = 1), \
-             _nurt_bound AS (SELECT MAX({seq}) AS {q} FROM {tombstones} WHERE {first} IS NULL), \
+             _nurt_bound AS (SELECT {seq} AS {q} FROM {tombstones} WHERE {first} IS NULL), \
              _nurt_admitted AS (SELECT _nurt_s.* FROM _nurt_staged _nurt_s WHERE NOT EXISTS \
              (SELECT 1 FROM _nurt_bound _nurt_b WHERE _nurt_s.{seq} < _nurt_b.{q}) AND \
              (_nurt_s.{op} = 3 OR (NOT EXISTS (SELECT 1 FROM {tombstones} _nurt_t WHERE {} AND \
@@ -210,13 +235,13 @@ impl<D: SqlDialect> SqlPlanner<D> {
             ..
         } = changed;
         let first = &changed.keys[0];
-        // The commit's bound, as a query of one row, and with `raised` only where there is one.
-        let bound = |sql: &mut Sql<'_, D>, column: &str, raised: &str| {
+        // The bound the commit computed, which it computes one of at most, as a query.
+        let bound = |sql: &mut Sql<'_, D>, column: &str| {
             sql.push(&format!("(SELECT {column} FROM {staging} _nurt_s WHERE "));
             self.computed_rows(sql, changed);
-            sql.push(&format!(" AND _nurt_s.{op} = {BOUND}{raised})"));
+            sql.push(&format!(" AND _nurt_s.{op} = {BOUND})"));
         };
-        let newest = format!("MAX(_nurt_s.{seq})");
+        let newest = format!("_nurt_s.{seq}");
         let mut keyed = self.sql();
         // The derived table keeps the delete from reading the table it changes, which some
         // databases refuse.
@@ -224,21 +249,20 @@ impl<D: SqlDialect> SqlPlanner<D> {
             "DELETE FROM {table} WHERE {table}.{first} IN (SELECT {first} FROM (SELECT \
              _nurt_p.{first} FROM "
         ));
-        let raised = format!(" HAVING {newest} IS NOT NULL");
-        bound(&mut keyed, &format!("{newest} AS {q}"), &raised);
+        bound(&mut keyed, &format!("{newest} AS {q}"));
         keyed.push(&format!(
             " _nurt_c CROSS JOIN {table} _nurt_p WHERE _nurt_p.{seq} < _nurt_c.{q}) _nurt_d) AND \
              {table}.{seq} < "
         ));
-        bound(&mut keyed, &newest, "");
+        bound(&mut keyed, &newest);
         let mut keyless = self.sql();
         keyless.push(&format!(
             "DELETE FROM {table} WHERE {table}.{first} IS NULL AND EXISTS "
         ));
-        bound(&mut keyless, "1", "");
+        bound(&mut keyless, "1");
         if !bound_too {
             keyless.push(&format!(" AND {table}.{seq} < "));
-            bound(&mut keyless, &newest, "");
+            bound(&mut keyless, &newest);
         }
         [keyed.finish(), keyless.finish()]
     }
@@ -265,18 +289,20 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
 impl<'a> Changed<'a> {
     /// The names `of`'s commit into the change stream's table `target`, whose columns are
-    /// `columns`, shares, quoted by `planner`.
+    /// `columns`, shares, quoted by `planner`; a column of a type the dialect does not declare is
+    /// a `Data` error coded `schema_conflict`.
     pub(super) fn new<D: SqlDialect>(
         planner: &SqlPlanner<D>,
         target: &str,
         (key, changes): (&MergeKey, &ChangeColumns),
         columns: &[Column],
         of: &'a Of<'a>,
-    ) -> Self {
+    ) -> Result<Self> {
         let quote = |name: &str| planner.quote(name);
-        Self {
+        Ok(Self {
             of,
             columns: columns.iter().map(|column| quote(&column.name)).collect(),
+            nulls: planner.nulls(target, columns)?,
             target: quote(target),
             staging: quote(&planner.staging_table(&of.staged.name)),
             tombstones: quote(&planner.tombstone_table(&of.staged.name)),
@@ -295,13 +321,15 @@ impl<'a> Changed<'a> {
             },
             q: quote(&unused("_nurt_q", columns)),
             rank: quote(&unused("_nurt_rank", columns)),
+            pos: quote(&unused("_nurt_pos", columns)),
             pass: Pass {
                 low: quote(&unused("_nurt_low", columns)),
                 past: quote(&unused("_nurt_past", columns)),
                 kind: quote(&unused("_nurt_kind", columns)),
                 next: quote(&unused("_nurt_next", columns)),
+                passed: quote(&unused("_nurt_passed", columns)),
             },
-        }
+        })
     }
 }
 
@@ -356,12 +384,13 @@ impl Changed<'_> {
     }
 
     /// The condition that the row `alias` flags the column at `ordinal` unchanged: the byte of
-    /// its flags at the ordinal is 1, read at its position, whatever the table's width.
+    /// its flags at the ordinal is a set flag's, read at its position, whatever the table's width.
     fn flagged(&self, alias: &str, ordinal: usize) -> String {
         match (&self.unchanged, self.flag_bytes.get(ordinal)) {
             (Some(unchanged), Some(byte)) => format!(
-                "({alias}.{unchanged} IS NOT NULL AND {} = X'01')",
-                byte.replace(FLAGGING, alias)
+                "({alias}.{unchanged} IS NOT NULL AND {} = (SELECT {} FROM {FLAG}))",
+                byte.replace(FLAGGING, alias),
+                self.q,
             ),
             _ => "1 = 0".to_owned(),
         }
@@ -381,13 +410,16 @@ impl Changed<'_> {
     }
 
     /// The common table expressions of what a key's upserts leave in each column a row may flag:
-    /// `_nurt_set`, the sequence of its last upsert not flagging the column, under the column's
-    /// name, and `_nurt_vals`, the value that upsert sets, under it too.
+    /// `_nurt_numbered`, each key's upserts numbered in sequence order, `_nurt_set`, the number
+    /// of its last upsert not flagging the column, under the column's name, and `_nurt_vals`, the
+    /// value that upsert sets, under it too.
     ///
-    /// Two passes over the upserts, each of every column at once, take the place of a search
-    /// through a key's upserts for each of its columns.
+    /// A pass over the upserts finds each column's number, and a window over each key's upserts
+    /// takes each column's value at its number, every column at once: no search through a key's
+    /// upserts for each of its columns, and no aggregate of the values, which not every database
+    /// has for every type, as PostgreSQL has no `MAX` of a boolean.
     fn settings(&self) -> String {
-        let seq = &self.seq;
+        let (seq, pos) = (&self.seq, &self.pos);
         let flaggable = || {
             self.columns
                 .iter()
@@ -397,28 +429,31 @@ impl Changed<'_> {
         let set: Vec<String> = flaggable()
             .map(|(ordinal, column)| {
                 let flag = self.flagged("_nurt_v", ordinal);
-                format!("MAX(CASE WHEN NOT {flag} THEN _nurt_v.{seq} END) AS {column}")
+                format!("MAX(CASE WHEN NOT {flag} THEN _nurt_v.{pos} END) AS {column}")
             })
             .collect();
+        let keyed = self.keyed("_nurt_v");
         let values: Vec<String> = flaggable()
             .map(|(_, column)| {
                 format!(
-                    "MAX(CASE WHEN _nurt_v.{seq} = _nurt_s.{column} THEN _nurt_v.{column} END) AS \
-                     {column}"
+                    "NTH_VALUE(_nurt_v.{column}, CAST(COALESCE(_nurt_s.{column}, 1) AS INTEGER)) \
+                     OVER (PARTITION BY {keyed} ORDER BY _nurt_v.{pos} ROWS BETWEEN UNBOUNDED \
+                     PRECEDING AND UNBOUNDED FOLLOWING) AS {column}"
                 )
             })
             .collect();
+        let names: Vec<&str> = flaggable().map(|(_, column)| column.as_str()).collect();
+        let keys = self.keys.join(", ");
         format!(
-            "_nurt_set AS (SELECT {}, {} FROM _nurt_upserts _nurt_v GROUP BY {}), \
-             _nurt_vals AS (SELECT {}, {} FROM _nurt_upserts _nurt_v JOIN _nurt_set _nurt_s ON {} \
-             GROUP BY {})",
-            self.keyed("_nurt_v"),
+            "_nurt_numbered AS (SELECT _nurt_u.*, ROW_NUMBER() OVER (PARTITION BY {keys} ORDER BY \
+             {seq}) AS {pos} FROM _nurt_upserts _nurt_u), \
+             _nurt_set AS (SELECT {keyed}, {} FROM _nurt_numbered _nurt_v GROUP BY {keyed}), \
+             _nurt_vals AS (SELECT {keys}, {} FROM (SELECT {keyed}, _nurt_v.{pos}, {} FROM \
+             _nurt_numbered _nurt_v JOIN _nurt_set _nurt_s ON {}) _nurt_w WHERE {pos} = 1)",
             set.join(", "),
-            self.keyed("_nurt_v"),
-            self.keyed("_nurt_v"),
+            names.join(", "),
             values.join(", "),
             self.on("_nurt_s", "_nurt_v"),
-            self.keyed("_nurt_v"),
         )
     }
 }

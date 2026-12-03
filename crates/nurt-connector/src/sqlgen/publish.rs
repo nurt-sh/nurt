@@ -5,6 +5,7 @@ mod changes;
 mod children;
 mod history;
 mod keyed;
+mod ranked;
 mod recorded;
 mod swap;
 #[cfg(test)]

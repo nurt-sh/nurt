@@ -17,6 +17,7 @@
 //! whatever times a source sends.
 use super::super::super::tables::STAGING_COLUMNS;
 use super::super::super::{Sql, SqlDialect, SqlPlanner};
+use super::super::ranked::{End, ended, first_past};
 use super::{BOUND, BURIED, CLOSED, OPENED, Versioned};
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -33,7 +34,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         ));
         self.events(&mut sql, versioned);
         sql.push(&chain(versioned));
-        outcomes(&mut sql, versioned);
+        outcomes(self, &mut sql, versioned);
         sql
     }
 
@@ -90,27 +91,24 @@ fn truncating(versioned: &Versioned<'_>, op: &str) -> String {
     // Each anchor and upsert of a key meets the truncates in one ordered pass, which finds the
     // first truncate past it: the only one that can act on what it left. The table is read
     // whole only where the commit truncates: `_nurt_latest` then holds a row to join from.
-    let (mark, first, q) = (&aliases.gone, &aliases.next, &aliases.q);
-    let nulls: Vec<&str> = versioned.keys.iter().map(|_| "NULL").collect();
+    let (mark, first, q, pos) = (&aliases.gone, &aliases.next, &aliases.q, &aliases.pos);
     format!(
         ", _nurt_truncates AS (SELECT {} FROM _nurt_admitted WHERE {op} = 3), \
-         _nurt_latest AS (SELECT MAX({seq}) AS {q} FROM _nurt_truncates HAVING MAX({seq}) IS \
-         NOT NULL), \
+         _nurt_latest AS ({}), \
          _nurt_keys AS (SELECT {keys} FROM _nurt_admitted WHERE {op} <> 3 UNION SELECT {} FROM \
          _nurt_latest _nurt_c CROSS JOIN {target} _nurt_p WHERE _nurt_p.{is_current} AND \
          _nurt_p.{seq} < _nurt_c.{q}), {}, \
          _nurt_marks AS (SELECT {keys}, {seq} AS {q}, 1 AS {mark} FROM _nurt_anchors UNION ALL \
          SELECT {keys}, {seq}, 1 FROM _nurt_admitted WHERE {op} IN (0, 1) UNION ALL SELECT \
          {nulls}, {seq}, 0 FROM _nurt_truncates), \
-         _nurt_after AS (SELECT {keys}, {mark}, MIN(CASE WHEN {mark} = 0 THEN {q} END) OVER \
-         (ORDER BY {q} DESC, {mark} DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS \
-         {first} FROM _nurt_marks), \
+         {after}, \
          _nurt_events AS (SELECT {names}, 0 AS {kind} FROM _nurt_anchors UNION ALL SELECT \
          {names}, CASE WHEN {op} = 2 THEN 2 ELSE 1 END FROM _nurt_admitted WHERE {op} <> 3 \
          UNION ALL SELECT {}, 3 FROM (SELECT DISTINCT {keys}, {first} FROM _nurt_after WHERE \
          {mark} = 1 AND {first} IS NOT NULL) _nurt_k JOIN _nurt_truncates _nurt_t ON \
          _nurt_t.{seq} = _nurt_k.{first})",
         truncated.join(", "),
+        ended(&[], seq, "_nurt_truncates", End::Greatest, [q, pos]),
         kept_keys.join(", "),
         anchors(versioned),
         versioned.projected(|column| {
@@ -119,17 +117,27 @@ fn truncating(versioned: &Versioned<'_>, op: &str) -> String {
             } else if versioned.keys.iter().any(|key| key == column) {
                 format!("_nurt_k.{column}")
             } else {
-                "NULL".to_owned()
+                versioned.nulls.of(column).to_owned()
             }
         }),
-        nulls = nulls.join(", "),
+        nulls = versioned.nulls.listed(&versioned.keys),
+        after = first_past(
+            "_nurt_after",
+            "_nurt_marks",
+            &keys,
+            [q, mark, &aliases.passed, first],
+        ),
     )
 }
 
 /// Writes the rows the commit computes into `sql`: each version an upsert or a soft delete
 /// opens, each current version the table held as the commit closes it, and where deletes are
 /// hard, each key's last delete no upsert follows and the commit's last truncate.
-fn outcomes<D: SqlDialect>(sql: &mut Sql<'_, D>, versioned: &Versioned<'_>) {
+fn outcomes<D: SqlDialect>(
+    planner: &SqlPlanner<D>,
+    sql: &mut Sql<'_, D>,
+    versioned: &Versioned<'_>,
+) {
     let Versioned {
         seq,
         valid_from,
@@ -138,14 +146,14 @@ fn outcomes<D: SqlDialect>(sql: &mut Sql<'_, D>, versioned: &Versioned<'_>) {
     } = versioned;
     let (kind, next, pos, q) = (&aliases.kind, &aliases.next, &aliases.pos, &aliases.q);
     let code = format!("CASE WHEN _nurt_a.{kind} = 0 THEN {CLOSED} ELSE {OPENED} END");
-    let staged = versioned.of.staged_by(sql, &code);
+    let staged = planner.computed_by(sql, versioned.of, Some(&code));
     sql.push(&format!(
         " SELECT {staged}, {} FROM _nurt_acting _nurt_a WHERE _nurt_a.{kind} = 1 OR \
          (_nurt_a.{kind} = 0 AND _nurt_a.{next} IS NOT NULL)",
         versioned.version(|column| format!("_nurt_a.{column}"))
     ));
     if let Some(at) = &versioned.at {
-        let staged = versioned.of.staged_by(sql, &OPENED.to_string());
+        let staged = planner.computed_by(sql, versioned.of, Some(&OPENED.to_string()));
         let deleting = [seq, valid_from, at];
         sql.push(&format!(
             " UNION ALL SELECT {staged}, {} FROM _nurt_acting _nurt_a JOIN _nurt_acting \
@@ -161,21 +169,28 @@ fn outcomes<D: SqlDialect>(sql: &mut Sql<'_, D>, versioned: &Versioned<'_>) {
     let Some(op) = versioned.op.as_ref().filter(|_| versioned.hard) else {
         return;
     };
-    let keys = versioned.keys.join(", ");
-    let staged = versioned.of.staged_by(sql, &BURIED.to_string());
+    // Each key's last delete no upsert follows, at or past the commit's last truncate.
+    let buried = ended(
+        &versioned.keys,
+        seq,
+        &format!(
+            "_nurt_admitted _nurt_x WHERE _nurt_x.{op} = 2 AND NOT EXISTS (SELECT 1 FROM \
+             _nurt_admitted _nurt_u WHERE {} AND _nurt_u.{op} IN (0, 1) AND _nurt_u.{seq} > \
+             _nurt_x.{seq}) AND NOT EXISTS (SELECT 1 FROM _nurt_latest _nurt_c WHERE \
+             _nurt_x.{seq} < _nurt_c.{q})",
+            versioned.on("_nurt_u", "_nurt_x"),
+        ),
+        End::Greatest,
+        [q, pos],
+    );
+    let staged = planner.computed_by(sql, versioned.of, Some(&BURIED.to_string()));
     sql.push(&format!(
-        " UNION ALL SELECT {staged}, {} FROM (SELECT {keys}, MAX({seq}) AS {q} FROM \
-         _nurt_admitted _nurt_x WHERE _nurt_x.{op} = 2 AND NOT EXISTS (SELECT 1 FROM \
-         _nurt_admitted _nurt_u WHERE {} AND _nurt_u.{op} IN (0, 1) AND _nurt_u.{seq} > \
-         _nurt_x.{seq}) AND NOT _nurt_x.{seq} < COALESCE((SELECT MAX(_nurt_t.{seq}) FROM \
-         _nurt_truncates _nurt_t), _nurt_x.{seq}) GROUP BY {keys}) _nurt_d",
+        " UNION ALL SELECT {staged}, {} FROM ({buried}) _nurt_d",
         versioned.removal(Some("_nurt_d")),
-        versioned.on("_nurt_u", "_nurt_x"),
     ));
-    let staged = versioned.of.staged_by(sql, &BOUND.to_string());
+    let staged = planner.computed_by(sql, versioned.of, Some(&BOUND.to_string()));
     sql.push(&format!(
-        " UNION ALL SELECT {staged}, {} FROM (SELECT MAX({seq}) AS {q} FROM _nurt_truncates) \
-         _nurt_d WHERE _nurt_d.{q} IS NOT NULL",
+        " UNION ALL SELECT {staged}, {} FROM _nurt_latest _nurt_d",
         versioned.removal(None),
     ));
 }
@@ -294,7 +309,7 @@ impl Versioned<'_> {
             Some(alias) if self.keys.iter().any(|key| key == column) => {
                 format!("{alias}.{column}")
             }
-            _ => "NULL".to_owned(),
+            _ => self.nulls.of(column).to_owned(),
         })
     }
 }

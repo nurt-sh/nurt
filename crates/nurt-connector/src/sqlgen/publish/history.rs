@@ -16,7 +16,7 @@ mod tests;
 use super::super::tables::STAGING_COLUMNS;
 use super::super::{Column, Sql, SqlDialect, SqlPlanner, Statement};
 use super::changes::Changed;
-use super::keyed::{Of, unused};
+use super::keyed::{Nulls, Of, unused};
 use crate::destination::{Deletion, HistoryColumns, MergeKey};
 use crate::error::{ConnectorError, Result};
 
@@ -36,6 +36,8 @@ struct Versioned<'a> {
     changed: Option<Changed<'a>>,
     /// The table's columns, in order.
     columns: Vec<String>,
+    /// Each column's null, of its type.
+    nulls: Nulls,
     target: String,
     staging: String,
     tombstones: String,
@@ -74,6 +76,9 @@ struct Aliases {
     began: String,
     /// When the key's next event that acts begins.
     next: String,
+    /// The count of truncates the pass over a key's anchor, upserts and the truncates meets up to
+    /// one of them.
+    passed: String,
     /// The position of the version a soft delete keeps the data of.
     from: String,
     /// A computed sequence.
@@ -105,7 +110,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 "a history table's rows are whole: its hashes need every column",
             ));
         }
-        let versioned = Versioned::new(self, target, (key, history), columns, of);
+        let versioned = Versioned::new(self, target, (key, history), columns, of)?;
         let codes = [OPENED, CLOSED, BURIED, BOUND];
         let mut plan = vec![
             self.chained(&versioned).finish(),
@@ -260,14 +265,15 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
 impl<'a> Versioned<'a> {
     /// The names `of`'s commit into the history table `target`, whose columns are `columns`,
-    /// shares, quoted by `planner`.
+    /// shares, quoted by `planner`; a column of a type the dialect does not declare is a `Data`
+    /// error coded `schema_conflict`.
     fn new<D: SqlDialect>(
         planner: &SqlPlanner<D>,
         target: &str,
         (key, history): (&MergeKey, &HistoryColumns),
         columns: &[Column],
         of: &'a Of<'a>,
-    ) -> Self {
+    ) -> Result<Self> {
         let quote = |name: &str| planner.quote(name);
         let alias = |name: &str| quote(&unused(name, columns));
         let changes = key.changes.as_ref();
@@ -275,11 +281,13 @@ impl<'a> Versioned<'a> {
             Deletion::Soft { at } => Some(quote(at)),
             Deletion::Hard => None,
         });
-        Self {
+        Ok(Self {
             of,
             changed: changes
-                .map(|changes| Changed::new(planner, target, (key, changes), columns, of)),
+                .map(|changes| Changed::new(planner, target, (key, changes), columns, of))
+                .transpose()?,
             columns: columns.iter().map(|column| quote(&column.name)).collect(),
+            nulls: planner.nulls(target, columns)?,
             target: quote(target),
             staging: quote(&planner.staging_table(&of.staged.name)),
             tombstones: quote(&planner.tombstone_table(&of.staged.name)),
@@ -302,10 +310,11 @@ impl<'a> Versioned<'a> {
                 floor: alias("_nurt_floor"),
                 began: alias("_nurt_began"),
                 next: alias("_nurt_next"),
+                passed: alias("_nurt_passed"),
                 from: alias("_nurt_from"),
                 q: alias("_nurt_q"),
             },
-        }
+        })
     }
 
     /// The table's columns.

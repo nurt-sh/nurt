@@ -64,6 +64,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
     /// Narrows `sql`'s staged child rows to those of each root's winning row: whose root id and
     /// sequence are a staged root row's id and greatest sequence.
+    ///
+    /// The greatest is the first of a root's rows ranked by sequence rather than their aggregate:
+    /// a sequence may be bytes, which not every database takes the greatest of.
     pub(super) fn of_winning_roots(
         &self,
         sql: &mut Sql<'_, D>,
@@ -74,15 +77,16 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let staging = self.quote(&self.staging_table(&root.table));
         let children = self.quote(&self.staging_table(&of.staged.name));
         let id = format!("{staging}.{}", self.quote(&root.id));
+        let seq = format!("{staging}.{}", self.quote(&root.seq));
         sql.push(&format!(
-            " AND EXISTS (SELECT 1 FROM (SELECT {id} AS _nurt_id, MAX({staging}.{}) AS _nurt_newest \
-             FROM {staging} WHERE ",
-            self.quote(&root.seq),
+            " AND EXISTS (SELECT 1 FROM (SELECT {id} AS _nurt_id, {seq} AS _nurt_newest, \
+             ROW_NUMBER() OVER (PARTITION BY {id} ORDER BY {seq} DESC) AS _nurt_rank FROM \
+             {staging} WHERE "
         ));
         self.rows_of(sql, of.staged, of.pipeline, of.epoch, of.segments);
         sql.push(&format!(
-            " GROUP BY {id}) _nurt_winners WHERE _nurt_winners._nurt_id = {children}.{} AND \
-             _nurt_winners._nurt_newest = {children}.{})",
+            " AND {seq} IS NOT NULL) _nurt_winners WHERE _nurt_winners._nurt_rank = 1 AND \
+             _nurt_winners._nurt_id = {children}.{} AND _nurt_winners._nurt_newest = {children}.{})",
             self.quote(root_id),
             self.quote(&key.seq),
         ));
