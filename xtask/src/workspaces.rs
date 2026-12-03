@@ -28,10 +28,21 @@ pub(crate) fn manifests(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
     tracked(root, &["Cargo.toml", "*/Cargo.toml"])
 }
 
-/// What cargo knows of each workspace in [`MANIFESTS`], in the repository at `root`.
-pub(crate) fn metadata(root: &Path) -> anyhow::Result<Vec<Metadata>> {
+/// The workspaces of [`MANIFESTS`] the repository at `root` has: every one but the first, the
+/// root's own, may be missing.
+fn listed(root: &Path) -> impl Iterator<Item = &'static str> {
+    let root = root.to_path_buf();
     MANIFESTS
         .iter()
+        .copied()
+        .enumerate()
+        .filter(move |&(index, manifest)| index == 0 || root.join(manifest).is_file())
+        .map(|(_, manifest)| manifest)
+}
+
+/// What cargo knows of each workspace in [`MANIFESTS`] that the repository at `root` has.
+pub(crate) fn metadata(root: &Path) -> anyhow::Result<Vec<Metadata>> {
+    listed(root)
         .map(|manifest| {
             MetadataCommand::new()
                 .manifest_path(root.join(manifest))
@@ -42,10 +53,10 @@ pub(crate) fn metadata(root: &Path) -> anyhow::Result<Vec<Metadata>> {
         .collect()
 }
 
-/// The manifest of every workspace in [`MANIFESTS`] and of each of its packages, relative to
-/// `root`.
+/// The manifest of every workspace in [`MANIFESTS`] that the repository at `root` has and of each
+/// of its packages, relative to `root`.
 pub(crate) fn members(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    let mut members: BTreeSet<PathBuf> = MANIFESTS.iter().map(PathBuf::from).collect();
+    let mut members: BTreeSet<PathBuf> = listed(root).map(PathBuf::from).collect();
     for package in metadata(root)?
         .iter()
         .flat_map(|workspace| &workspace.packages)

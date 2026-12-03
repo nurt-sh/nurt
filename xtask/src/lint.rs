@@ -25,9 +25,10 @@ const SOURCE_ROOTS: &[&str] = &["crates", "examples", "fuzz", "xtask"];
 
 /// Every finding in the tree under `root`, with paths relative to `root`.
 ///
-/// The code generated from the protocol's definitions, its messages and their forms, is held to
-/// no comment or style rule, and to every rule about `unsafe` code.
-pub(crate) fn lint_tree(root: &Path) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
+/// `own` says the tree is this repository's, which alone holds the audited crate and the
+/// generated protocol code. That code, the messages and their forms, is held to no comment or
+/// style rule, and to every rule about `unsafe` code.
+pub(crate) fn lint_tree(root: &Path, own: bool) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
     let mut all = Vec::new();
     let mut unwinding = Unwinding::default();
     for dir in SOURCE_ROOTS
@@ -47,15 +48,16 @@ pub(crate) fn lint_tree(root: &Path) -> anyhow::Result<Vec<(PathBuf, Finding)>> 
                 fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
             let relative = path.strip_prefix(root).unwrap_or(path).to_path_buf();
             let mut findings = Vec::new();
-            if ![GENERATED, FORMS]
-                .iter()
-                .any(|file| relative == Path::new(file))
+            if !own
+                || ![GENERATED, FORMS]
+                    .iter()
+                    .any(|file| relative == Path::new(file))
             {
                 let (role, scanned) = (FileRole::of(&relative), scan(&source));
                 unwinding.read(&relative, role, &scanned, &source);
                 findings = rules::check(role, &scanned);
             }
-            findings.extend(unsafe_code::check_file(&relative, &source));
+            findings.extend(unsafe_code::check_file(&relative, &source, own));
             all.extend(
                 findings
                     .into_iter()
@@ -68,14 +70,19 @@ pub(crate) fn lint_tree(root: &Path) -> anyhow::Result<Vec<(PathBuf, Finding)>> 
     Ok(all)
 }
 
+/// Every finding in the repository at `root`, which is this one when `own` is set.
+pub(crate) fn findings(root: &Path, own: bool) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
+    let mut findings = lint_tree(root, own)?;
+    findings.extend(unsafe_code::check(root, own)?);
+    findings.extend(crate::adr::check(root)?);
+    Ok(findings)
+}
+
 /// Prints every finding under `root` and fails when any has error severity.
 #[expect(clippy::print_stdout, reason = "findings are the command's output")]
-pub(crate) fn run(root: &Path) -> anyhow::Result<ExitCode> {
-    let mut findings = lint_tree(root)?;
-    findings.extend(unsafe_code::check(root)?);
-    findings.extend(crate::adr::check(root)?);
+pub(crate) fn run(root: &Path, own: bool) -> anyhow::Result<ExitCode> {
     let mut errors = 0;
-    for (path, finding) in &findings {
+    for (path, finding) in &findings(root, own)? {
         let level = match finding.rule.severity() {
             Severity::Error => {
                 errors += 1;

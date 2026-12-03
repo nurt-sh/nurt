@@ -20,7 +20,7 @@ fn unguarded(files: &[(&str, &str)]) -> Vec<(String, usize)> {
     for (path, contents) in files {
         write(root.path(), path, contents);
     }
-    let findings = lint_tree(root.path()).unwrap().into_iter();
+    let findings = lint_tree(root.path(), true).unwrap().into_iter();
     findings
         .filter(|(_, finding)| finding.rule == Rule::UnguardedUnwind)
         .map(|(path, finding)| (path.display().to_string(), finding.line))
