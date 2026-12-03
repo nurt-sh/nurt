@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::{AUDITED_CRATE, check, check_file, check_tree, target_roots, unchecked};
 use crate::rules::Rule;
+use crate::testing::git;
 
 const FORBIDS: &str = "//! A crate.\n\n#![forbid(unsafe_code)]\n\nfn f() {}\n";
 
@@ -32,20 +32,6 @@ fn tree() -> tempfile::TempDir {
         write(root.path(), &format!("{AUDITED_CRATE}/{file}"), contents);
     }
     root
-}
-
-fn git(root: &Path, args: &[&str]) {
-    // `git rebase --exec` exports these, which would send this at the repository being rebased.
-    let status = Command::new("git")
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .arg("-C")
-        .arg(root)
-        .args(args)
-        .status()
-        .unwrap();
-    assert!(status.success(), "git {args:?}");
 }
 
 fn found(root: &Path, roots: &[&str]) -> Vec<(String, Rule)> {

@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
-use super::{findings, lint_tree};
+use super::{findings, lint_tree, target};
 use crate::codegen::{FORMS, GENERATED};
 use crate::rules::Rule;
+use crate::testing::git;
 
 fn write(root: &Path, relative: &str, contents: &str) {
     let path = root.join(relative);
@@ -109,17 +109,7 @@ fn a_directory_named_like_build_output_or_generated_code_is_linted() {
 /// A repository of one crate, `crates/<name>`, as cargo and git read it.
 fn repository(name: &str, lib: &str) -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
-    // `git rebase --exec` exports these, which would send this at the repository being rebased.
-    let status = Command::new("git")
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .arg("-C")
-        .arg(root.path())
-        .args(["init", "--quiet"])
-        .status()
-        .unwrap();
-    assert!(status.success());
+    git(root.path(), &["init", "--quiet"]);
     write(
         root.path(),
         "Cargo.toml",
@@ -182,4 +172,41 @@ fn the_generated_files_are_linted_in_a_foreign_root() {
         .map(|(_, finding)| finding.rule)
         .collect();
     assert_eq!(rules, vec![Rule::TodoWithoutIssue]);
+}
+
+#[test]
+fn a_foreign_root_with_records_has_the_adr_rule_applied() {
+    let root = repository("a", "#![forbid(unsafe_code)]\n");
+    write(
+        root.path(),
+        "docs/adr/0001-a.md",
+        "This was amended later.\n",
+    );
+    assert_eq!(
+        found(root.path(), false),
+        vec![("docs/adr/0001-a.md".to_owned(), Rule::RecordHistory)]
+    );
+}
+
+#[test]
+fn the_engines_own_root_given_as_a_root_is_own() {
+    let own = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let canonical = own.path().canonicalize().unwrap();
+    assert_eq!(target(None, own.path()).unwrap(), (canonical.clone(), true));
+    let roundabout = own.path().join("../").join(own.path().file_name().unwrap());
+    assert_eq!(
+        target(Some(roundabout), own.path()).unwrap(),
+        (canonical, true)
+    );
+    let (dir, is_own) = target(Some(other.path().to_path_buf()), own.path()).unwrap();
+    assert_eq!((dir, is_own), (other.path().canonicalize().unwrap(), false));
+}
+
+#[test]
+fn a_root_that_is_missing_is_named_in_the_error() {
+    let own = tempfile::tempdir().unwrap();
+    let missing = own.path().join("missing");
+    let error = target(Some(missing.clone()), own.path()).unwrap_err();
+    assert!(format!("{error:#}").contains(&missing.display().to_string()));
 }

@@ -70,6 +70,24 @@ pub(crate) fn lint_tree(root: &Path, own: bool) -> anyhow::Result<Vec<(PathBuf, 
     Ok(all)
 }
 
+/// The directory `lint` reads and whether it is this repository, whose root is `own_root`: the
+/// `given` directory, canonicalized, or `own_root` itself when none is given.
+pub(crate) fn target(given: Option<PathBuf>, own_root: &Path) -> anyhow::Result<(PathBuf, bool)> {
+    let canonical = |dir: &Path| {
+        dir.canonicalize()
+            .with_context(|| format!("reading the root {}", dir.display()))
+    };
+    let own_root = canonical(own_root)?;
+    match given {
+        None => Ok((own_root, true)),
+        Some(dir) => {
+            let dir = canonical(&dir)?;
+            let own = dir == own_root;
+            Ok((dir, own))
+        }
+    }
+}
+
 /// Every finding in the repository at `root`, which is this one when `own` is set.
 pub(crate) fn findings(root: &Path, own: bool) -> anyhow::Result<Vec<(PathBuf, Finding)>> {
     let mut findings = lint_tree(root, own)?;

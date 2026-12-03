@@ -10,9 +10,12 @@ use std::process::Command;
 use anyhow::Context as _;
 use cargo_metadata::{Metadata, MetadataCommand};
 
+/// The manifest of the repository's own workspace, which every repository has.
+const ROOT_MANIFEST: &str = "Cargo.toml";
+
 /// The manifests of the repository's workspaces, relative to its root.
 pub(crate) const MANIFESTS: &[&str] =
-    &["Cargo.toml", "examples/rust/Cargo.toml", "fuzz/Cargo.toml"];
+    &[ROOT_MANIFEST, "examples/rust/Cargo.toml", "fuzz/Cargo.toml"];
 
 /// The manifests among `manifests` that are no member of a listed workspace, `members`.
 pub(crate) fn unlisted(manifests: &[PathBuf], members: &[PathBuf]) -> Vec<PathBuf> {
@@ -28,21 +31,19 @@ pub(crate) fn manifests(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
     tracked(root, &["Cargo.toml", "*/Cargo.toml"])
 }
 
-/// The workspaces of [`MANIFESTS`] the repository at `root` has: every one but the first, the
-/// root's own, may be missing.
-fn listed(root: &Path) -> impl Iterator<Item = &'static str> {
-    let root = root.to_path_buf();
+/// The manifests in [`MANIFESTS`] the repository at `root` has: its own, and each other present.
+fn listed(root: &Path) -> Vec<&'static str> {
     MANIFESTS
         .iter()
         .copied()
-        .enumerate()
-        .filter(move |&(index, manifest)| index == 0 || root.join(manifest).is_file())
-        .map(|(_, manifest)| manifest)
+        .filter(|manifest| *manifest == ROOT_MANIFEST || root.join(manifest).is_file())
+        .collect()
 }
 
 /// What cargo knows of each workspace in [`MANIFESTS`] that the repository at `root` has.
 pub(crate) fn metadata(root: &Path) -> anyhow::Result<Vec<Metadata>> {
     listed(root)
+        .into_iter()
         .map(|manifest| {
             MetadataCommand::new()
                 .manifest_path(root.join(manifest))
@@ -56,7 +57,7 @@ pub(crate) fn metadata(root: &Path) -> anyhow::Result<Vec<Metadata>> {
 /// The manifest of every workspace in [`MANIFESTS`] that the repository at `root` has and of each
 /// of its packages, relative to `root`.
 pub(crate) fn members(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    let mut members: BTreeSet<PathBuf> = listed(root).map(PathBuf::from).collect();
+    let mut members: BTreeSet<PathBuf> = listed(root).into_iter().map(PathBuf::from).collect();
     for package in metadata(root)?
         .iter()
         .flat_map(|workspace| &workspace.packages)

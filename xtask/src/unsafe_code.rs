@@ -79,9 +79,9 @@ pub(crate) fn target_roots(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 
 /// Every finding in the tokens of the Rust file at `path`, relative to the repository root.
 ///
-/// Outside the audited crate, which only this repository (`own`) has, `unsafe` is reported wherever it is a token, a macro's body
-/// included, and so is code brought in from a file the lint does not read. In the audited crate,
-/// any file brought in is.
+/// Outside the audited crate, which only this repository (`own`) has, `unsafe` is reported
+/// wherever it is a token, a macro's body included, and so is code brought in from a file the
+/// lint does not read. In the audited crate, any file brought in is.
 pub(crate) fn check_file(path: &Path, source: &str, own: bool) -> Vec<Finding> {
     let audited = own && path.starts_with(AUDITED_CRATE);
     let mut findings = Vec::new();
