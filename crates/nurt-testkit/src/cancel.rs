@@ -10,10 +10,33 @@
 //! where one is cut, and a run that never ends fails at the paused clock's bound rather than
 //! hanging.
 //!
-//! Two things are not checked. A run that waits at other points than the first, with as many
+//! [`at_every_wait`] does the same on the real clock, for an operation that waits on a peer off
+//! its runtime, as a database client waits on its server. A paused clock jumps to its next timer
+//! whenever its runtime has no task to run, so it fails such a run at its bound as soon as the run
+//! waits for the peer. Each run's runtime is current-thread as well, which is all a database
+//! client needs: a task the operation spawned, such as the client's connection, runs whenever the
+//! operation waits, which is when the operation needs it. One thread also keeps the two polled in
+//! the order the peer's answers come, where a multi-thread runtime would poll them side by side
+//! and let runs wait less alike. The caller bounds each run on the real clock.
+//!
+//! Three things are not checked. A run that waits at other points than the first, with as many
 //! waits, is cut somewhere else unseen, so an operation must wait alike on every run: no unbiased
 //! `select!`, no watch with several waiters. A panic in a task the operation spawns is held by
-//! its handle and never reaches the harness, so a spawned fake reports its own failures.
+//! its handle and never reaches the harness, so a spawned fake reports its own failures. A run
+//! that blocks its thread is not bounded, since the bound is a timer, which fires only where the
+//! run waits.
+//!
+//! On the real clock, runs are alike only as far as the peer answers alike. A server answers at
+//! its own pace, and a socket may bring an answer in one read or in several, so a run may wait at
+//! other points than the first did, or more or fewer times. [`at_every_wait`] cuts each run at its
+//! *n*th wait wherever that is, and fails where a run returns before it rather than hand the check
+//! a run it never cut: every cut drops the operation, but the waits cut are as many as the first
+//! run's, not those same waits, and a run that would wait more often than the first is never cut
+//! past the first's count. An operation that reaches its peer through a task it spawned, as a
+//! database client does, waits at least once for each answer, since the task sends nothing until
+//! the operation waits; one that writes to the socket itself may find the answer there already
+//! when its thread is slow, and wait less often. The operation's own timers fire as the host's
+//! load lets them, where the paused clock fires them in one order.
 
 #[cfg(test)]
 mod tests;
@@ -87,11 +110,97 @@ pub enum Ended<T> {
 /// check take more than an hour of the paused clock; and where `check` panics. Each message names
 /// the run it failed in.
 pub fn at_every_point<S, T>(
+    make: impl AsyncFnMut() -> S,
+    operation: impl AsyncFnMut(&mut S) -> T,
+    check: impl AsyncFnMut(&mut S, Ended<T>),
+) -> usize {
+    cut_at_each(Clock::Paused, make, operation, check)
+}
+
+/// Runs `operation` on what `make` builds, on the real clock, to its end and then cut at each
+/// time it waits, has `check` go on with what each run left, and returns how many waits it was
+/// cut at.
+///
+/// It is [`at_every_point`] for an operation that waits on a peer off its runtime, such as a
+/// database server. Every run builds afresh with `make`, on a current-thread runtime of its own
+/// whose clock is real, and must end, from `make` to the end of `check`, within `within`. A run's
+/// tasks end with its runtime, so whatever spawns one, such as a database client, is built in
+/// `make`. A run that returns before the wait it is cut at fails the harness, rather than reach
+/// `check` uncut.
+///
+/// # Example
+///
+/// ```
+/// use std::time::Duration;
+///
+/// use nurt_testkit::cancel::{Ended, at_every_wait};
+/// use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+/// use tokio::net::{TcpListener, TcpStream};
+///
+/// // A stream to an echo a task of the run serves, which the paused clock could cut as well; a
+/// // server off the runtime, as a database is, is what needs the real one. A call cut while it
+/// // waits for its echo leaves the echo to come.
+/// let points = at_every_wait(
+///     Duration::from_secs(10),
+///     async || {
+///         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
+///         let address = listener.local_addr().expect("a bound address");
+///         let stream = TcpStream::connect(address).await.expect("a connection");
+///         let (mut served, _) = listener.accept().await.expect("an accepted connection");
+///         tokio::spawn(async move {
+///             let (mut read, mut write) = served.split();
+///             tokio::io::copy(&mut read, &mut write).await
+///         });
+///         stream
+///     },
+///     async |stream: &mut TcpStream| {
+///         stream.write_u8(1).await.expect("a request");
+///         stream.read_u8().await.expect("its echo")
+///     },
+///     async |stream: &mut TcpStream, ended: Ended<u8>| {
+///         if let Ended::Cancelled { .. } = ended {
+///             assert_eq!(stream.read_u8().await.expect("the dropped call's echo"), 1);
+///         }
+///         stream.write_u8(2).await.expect("a request");
+///         assert_eq!(stream.read_u8().await.expect("its echo"), 2);
+///     },
+/// );
+/// assert_eq!(points, 1);
+/// ```
+///
+/// # Panics
+///
+/// Where it is called within a tokio runtime; where the operation never waits, waits more than
+/// [`POINTS`] times, or returns before the wait it is cut at when run again; where a run takes
+/// more than `within` of the real clock; and where `check` panics. Each message names the run it
+/// failed in.
+pub fn at_every_wait<S, T>(
+    within: Duration,
+    make: impl AsyncFnMut() -> S,
+    operation: impl AsyncFnMut(&mut S) -> T,
+    check: impl AsyncFnMut(&mut S, Ended<T>),
+) -> usize {
+    cut_at_each(Clock::Real { within }, make, operation, check)
+}
+
+/// The clock of each run's runtime, and how long a run may take on it.
+#[derive(Clone, Copy)]
+enum Clock {
+    /// Paused, for at most [`RUN`].
+    Paused,
+    /// Real, for at most `within`.
+    Real { within: Duration },
+}
+
+/// Runs `operation` to its end and then cut at each time it waits, each run on a runtime of its
+/// own keeping `clock`, with `check` after each; returns how many waits it was cut at.
+fn cut_at_each<S, T>(
+    clock: Clock,
     mut make: impl AsyncFnMut() -> S,
     mut operation: impl AsyncFnMut(&mut S) -> T,
     mut check: impl AsyncFnMut(&mut S, Ended<T>),
 ) -> usize {
-    let points = paused("run to its end", async {
+    let points = on_its_own(clock, "run to its end", async {
         let mut state = make().await;
         let (ended, waits) = run(operation(&mut state), None).await;
         check(&mut state, ended).await;
@@ -102,7 +211,8 @@ pub fn at_every_point<S, T>(
         "the operation never waited: no point to cut it at"
     );
     for at in 1..=points {
-        paused(&format!("cancelled at wait {at} of {points}"), async {
+        let point = format!("cancelled at wait {at} of {points}");
+        on_its_own(clock, &point, async {
             let mut state = make().await;
             let (ended, waits) = run(operation(&mut state), Some(at)).await;
             assert!(
@@ -139,19 +249,25 @@ async fn run<T>(operation: impl Future<Output = T>, cut: Option<usize>) -> (Ende
     (ended, waits)
 }
 
-/// Runs `work` within an hour on a runtime of its own whose clock is paused; a panic in it is
-/// raised again prefixed with `point`.
-fn paused<F: Future>(point: &str, work: F) -> F::Output {
+/// Runs `work` on a current-thread runtime of its own keeping `clock`, within the time `clock`
+/// gives a run; a panic in it is raised again prefixed with `point`.
+fn on_its_own<F: Future>(clock: Clock, point: &str, work: F) -> F::Output {
+    let (within, kept) = match clock {
+        Clock::Paused => (RUN, "paused"),
+        Clock::Real { within } => (within, "real"),
+    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .start_paused(true)
+        .start_paused(matches!(clock, Clock::Paused))
         .build()
         .expect("a current-thread runtime builds");
     let ran = catch_unwind(AssertUnwindSafe(|| {
         runtime.block_on(async {
-            tokio::time::timeout(RUN, work).await.unwrap_or_else(|_| {
-                panic!("the run did not end within {RUN:?} of the paused clock")
-            })
+            tokio::time::timeout(within, work)
+                .await
+                .unwrap_or_else(|_| {
+                    panic!("the run did not end within {within:?} of the {kept} clock")
+                })
         })
     }));
     ran.unwrap_or_else(|panic| {

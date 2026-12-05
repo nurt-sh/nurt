@@ -128,9 +128,19 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   asserts its model. An operation that never waits, waits more than 256 times or returns before
   the wait it is cut at when run again fails its test, and so does a run longer than an hour of
   the paused clock. A run that waits elsewhere as often, and a panic in a task the operation
-  spawns, go unseen: a spawned fake reports its own failures. The project writes the harness
-  rather than taking a crate: `tokio-test` polls a future by hand with no runtime to run the
-  object's peers between polls, and `futures-test` adds spurious waits but never drops a future.
+  spawns, go unseen: a spawned fake reports its own failures. A run that blocks its thread is not
+  bounded, since the bound is a timer, which fires only where the run waits. The project writes
+  the harness rather than taking a crate: `tokio-test` polls a future by hand with no runtime to
+  run the object's peers between polls, and `futures-test` adds spurious waits but never drops a
+  future.
+  `at_every_wait` is the same harness on the real clock, for an object whose call waits on a peer
+  off its runtime, as a connector's does on its database server: a paused clock jumps to its next
+  timer whenever its runtime has no task to run, so it meets the run's bound as soon as the call
+  waits on the server. Its runs are current-thread as well, so a task the call spawned, such as
+  the client's connection, runs whenever the call waits, and its caller bounds each run on the
+  real clock. A server answers at its own pace, so a run may wait elsewhere, or more or fewer
+  times, than the first: each run is cut at its *n*th wait wherever that is, and one that returns
+  before it fails its test, so no run reaches its check uncut.
 - **Seeds side by side.** Every simulation test runs its seeds through `for_each_seed`: each seed
   on a thread of its own, with its own runtime or turmoil simulation, its own generators and its
   own world, as many at once as the cores hold, the host's or as many as `NURT_SIM_CORES` says.
