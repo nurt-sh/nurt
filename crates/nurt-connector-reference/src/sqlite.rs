@@ -76,8 +76,8 @@ impl DestinationConnector for SqliteDestination {
         let planner = Arc::clone(&self.planner);
         database
             .transaction(move |transaction| {
-                session::owners::catalog(transaction, &planner)?;
-                database::run_all(transaction, &planner.bootstrap())
+                let standing = session::owners::catalog(transaction, &planner)?;
+                database::run_all(transaction, &planner.bootstrap(&standing))
             })
             .await
     }

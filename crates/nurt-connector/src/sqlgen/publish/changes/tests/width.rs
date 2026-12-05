@@ -185,7 +185,7 @@ impl<D: SqlDialect> Orders<D> {
     pub(super) fn new(dialect: D, width: usize, hard: bool, flags: bool) -> Self {
         let connection = connection();
         let planner = SqlPlanner::try_new(dialect).unwrap();
-        run_all(&connection, &planner.bootstrap());
+        run_all(&connection, &planner.bootstrap(&[]));
         let orders = TableRef {
             merge: Some(key(hard, flags)),
             ..table("orders")

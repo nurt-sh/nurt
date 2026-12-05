@@ -273,7 +273,7 @@ fn derived_from(target: &[Column]) -> [crate::error::Result<Vec<Statement>>; 3] 
     let owned = planner.own(&pipeline("mine"), "orders");
     [
         planner.change_of(&change, [target, &[], &[]]),
-        planner.generation(&owned, &generation, target),
+        planner.generation(&owned, &generation, [&[], target]),
         planner.change_tables_of(&changes, [target, target, &[]]),
     ]
 }
@@ -328,7 +328,7 @@ fn no_statement_is_planned_for_a_table_from_the_owner_check_of_another() {
     let (epoch, segment, set) = (Epoch(1), SegmentId(1), segments(&[1]));
     let refused = [
         planner.register(&orders, &users).map(drop),
-        planner.generation(&orders, &users, columns).map(drop),
+        planner.generation(&orders, &users, [columns; 2]).map(drop),
         planner.change(&orders, &change, [columns; 3]).map(drop),
         planner
             .change_tables(&orders, &users, [columns; 3])
@@ -624,7 +624,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         base: &[Column],
     ) -> Vec<Statement> {
         let owned = self.own(&pipeline("mine"), &table.name);
-        self.generation(&owned, table, base).unwrap()
+        self.generation(&owned, table, [&[], base]).unwrap()
     }
 
     pub(in crate::sqlgen) fn change_of(
@@ -809,7 +809,7 @@ fn the_test_database_reads_a_double_quoted_name_as_a_name_alone() {
 pub(super) fn database() -> (Connection, SqlPlanner<Sqlite>) {
     let connection = connection();
     let planner = SqlPlanner::try_new(Sqlite).unwrap();
-    for statement in planner.bootstrap() {
+    for statement in planner.bootstrap(&[]) {
         run(&connection, &statement);
     }
     (connection, planner)
@@ -1044,7 +1044,7 @@ fn a_column_named_as_a_staging_column_is_refused_where_it_is_declared_and_staged
 #[test]
 fn the_catalog_bootstraps_again_without_change() {
     let (connection, planner) = database();
-    run_all(&connection, &planner.bootstrap());
+    run_all(&connection, &planner.bootstrap(&planner.catalog()));
     let catalog = [
         "_nurt_epochs",
         "_nurt_state",
@@ -1210,7 +1210,7 @@ proptest! {
     fn chunked_state_changes_write_what_the_changes_in_order_would(commits in state_operations()) {
         let connection = connection();
         let planner = SqlPlanner::try_new(Narrow).unwrap();
-        run_all(&connection, &planner.bootstrap());
+        run_all(&connection, &planner.bootstrap(&[]));
         let mine = pipeline("mine");
         let mut model = std::collections::BTreeMap::new();
         for commit in &commits {

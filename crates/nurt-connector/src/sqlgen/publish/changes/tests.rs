@@ -267,7 +267,7 @@ fn flagging_orders<D: SqlDialect>(
 ) -> (Connection, SqlPlanner<D>, Staged) {
     let connection = connection();
     let planner = SqlPlanner::try_new(dialect).unwrap();
-    run_all(&connection, &planner.bootstrap());
+    run_all(&connection, &planner.bootstrap(&[]));
     let mut merge = key(if hard {
         Deletion::Hard
     } else {
