@@ -6,15 +6,17 @@
 
 use std::sync::Arc;
 
-use arrow_array::{ArrayRef, BinaryArray, Int8Array, Int64Array, RecordBatch, StringArray};
+use arrow_array::{
+    ArrayRef, BinaryArray, BooleanArray, Int8Array, Int64Array, RecordBatch, StringArray,
+};
 use arrow_schema::{DataType, Field as ArrowField, Schema};
 use nurt_connector::sqlgen::{SqlPlanner, Sqlite};
 use nurt_connector::{
     COLUMN_MISSING, ChangeColumns, ChangeOp, ChildTable, CommitKey, CommitMeta, ConnectContext,
-    ConnectorErrorKind, Deletion, Destination, Epoch, Field, GenerationId, LogicalType, MergeKey,
-    OP_COLUMN, OpenContext, OpenedSession, PipelineId, RootKey, SEQ_COLUMN, SchemaVersion,
-    SegmentId, Session as _, TableChange, TablePath, TableRef, TableSchema, TableWriter as _,
-    UNCHANGED_COLUMN, destination_factory,
+    ConnectorErrorKind, DELETED_AT_COLUMN, Deletion, Destination, Epoch, Field, GenerationId,
+    HistoryColumns, LogicalType, MergeKey, OP_COLUMN, OpenContext, OpenedSession, PipelineId,
+    RootKey, SEQ_COLUMN, SchemaVersion, SegmentId, Session as _, TableChange, TablePath, TableRef,
+    TableSchema, TableWriter as _, UNCHANGED_COLUMN, destination_factory,
 };
 use parking_lot::Mutex;
 use rusqlite::trace::TraceEvent;
@@ -285,7 +287,7 @@ fn started(event: TraceEvent<'_>) {
 }
 
 #[tokio::test]
-async fn a_commit_of_an_append_a_merge_and_a_child_table_runs_26_statements_two_of_its_fence() {
+async fn a_commit_of_an_append_a_merge_and_a_child_table_runs_29_statements_two_of_its_fence() {
     let directory = tempfile::tempdir().expect("a temporary directory");
     let database = Database::open(directory.path().join("counted.db"))
         .await
@@ -327,7 +329,16 @@ async fn a_commit_of_an_append_a_merge_and_a_child_table_runs_26_statements_two_
         .iter()
         .filter(|sql| !sql.starts_with("--"))
         .collect();
-    assert_eq!(run.len(), 26, "{run:#?}");
+    assert_eq!(run.len(), 29, "{run:#?}");
+    // Each staging holds the commit's rows alone, so the commit empties it.
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    for table in ["events", "items", "roots"] {
+        let emptied = format!("DELETE FROM \"{}\"", planner.staging_table(table));
+        assert!(
+            run.iter().any(|sql| **sql == emptied),
+            "{emptied}: {run:#?}"
+        );
+    }
     // The fence row is read under the write lock, then given the commit's key: no other statement
     // of the commit reads or writes it.
     let fenced: Vec<&&String> = run
@@ -831,4 +842,384 @@ async fn a_commit_whose_append_inserted_fewer_rows_than_staged_lands_nothing() {
         .query_row("SELECT landed_seq FROM _nurt_epochs", [], |row| row.get(0))
         .expect("the fence row reads");
     assert_eq!(landed, None, "the fence row records no landed commit");
+}
+
+/// The table `events` merging a change stream by `id`, whose deletes are `deletion`.
+fn change_stream(deletion: Deletion) -> TableRef {
+    let key = MergeKey {
+        columns: vec!["id".into()],
+        seq: SEQ_COLUMN.into(),
+        root: None,
+        changes: Some(ChangeColumns {
+            op: OP_COLUMN.into(),
+            unchanged: Some(UNCHANGED_COLUMN.into()),
+            deletion,
+        }),
+        history: None,
+    };
+    table("events", Some(key))
+}
+
+/// The table `versions`, a history by `id` of rows that are all upserts.
+fn history() -> TableRef {
+    let key = MergeKey {
+        columns: vec!["id".into()],
+        seq: SEQ_COLUMN.into(),
+        root: None,
+        changes: None,
+        history: Some(HistoryColumns {
+            valid_from: "valid_from".into(),
+            valid_to: "valid_to".into(),
+            is_current: "is_current".into(),
+            row_hash: "row_hash".into(),
+        }),
+    };
+    table("versions", Some(key))
+}
+
+/// The tables of each keyed kind a commit may empty: a merge, a change stream whose deletes
+/// remove and one whose deletes mark, and a history.
+fn keyed_kinds() -> [TableRef; 4] {
+    let (roots, _) = roots_and_items();
+    [
+        roots,
+        change_stream(Deletion::Hard),
+        change_stream(Deletion::Soft {
+            at: DELETED_AT_COLUMN.into(),
+        }),
+        history(),
+    ]
+}
+
+/// A row of `table`, a keyed table, whose `id` is `id`: for a change stream, an insert.
+fn keyed_row(table: &TableRef, id: i64) -> RecordBatch {
+    let mut columns: Vec<(&str, ArrayRef)> = vec![
+        ("id", Arc::new(Int64Array::from(vec![id]))),
+        (
+            SEQ_COLUMN,
+            Arc::new(BinaryArray::from_iter_values([[0_u8; 16]])),
+        ),
+    ];
+    if table
+        .merge
+        .as_ref()
+        .is_some_and(|key| key.history.is_some())
+    {
+        columns.extend([
+            (
+                "valid_from",
+                Arc::new(Int64Array::from(vec![id])) as ArrayRef,
+            ),
+            ("valid_to", Arc::new(Int64Array::from(vec![None]))),
+            ("is_current", Arc::new(BooleanArray::from(vec![true]))),
+            (
+                "row_hash",
+                Arc::new(BinaryArray::from_iter_values([[1_u8]])),
+            ),
+        ]);
+    }
+    let changes = table.merge.as_ref().and_then(|key| key.changes.as_ref());
+    if let Some(changes) = changes {
+        if matches!(changes.deletion, Deletion::Soft { .. }) {
+            columns.push((DELETED_AT_COLUMN, Arc::new(Int64Array::from(vec![None]))));
+        }
+        let op = Int8Array::from(vec![ChangeOp::Insert.code()]);
+        columns.push((OP_COLUMN, Arc::new(op)));
+        let unchanged = BinaryArray::from(vec![None::<&[u8]>]);
+        columns.push((UNCHANGED_COLUMN, Arc::new(unchanged)));
+    }
+    RecordBatch::try_from_iter(columns).expect("a valid batch")
+}
+
+/// A session of the pipeline `keyed` on a database of its own in `directory`, and the database.
+async fn keyed_session(directory: &std::path::Path) -> (Database, SqliteSession, Epoch) {
+    let database = Database::open(directory.join("keyed.db"))
+        .await
+        .expect("the database opens");
+    let planner = Arc::new(SqlPlanner::try_new(Sqlite).expect("a planner"));
+    let pipeline = PipelineId::parse("keyed").expect("a valid pipeline id");
+    let opened = SqliteSession::open(database.clone(), planner, pipeline)
+        .await
+        .expect("a session opens");
+    (database, opened.session, opened.epoch)
+}
+
+/// Creates `table`, a keyed table, and stages in each of `segments` the row whose id is the
+/// segment's.
+async fn staged_keyed(session: &mut SqliteSession, table: &TableRef, segments: &[u64]) {
+    let mut fields = vec![
+        Field::new("id", LogicalType::Int64, false),
+        Field::new(SEQ_COLUMN, LogicalType::Binary, false),
+    ];
+    let changes = table.merge.as_ref().and_then(|key| key.changes.as_ref());
+    if changes.is_some_and(|changes| matches!(changes.deletion, Deletion::Soft { .. })) {
+        fields.push(Field::new(DELETED_AT_COLUMN, LogicalType::Int64, true));
+    }
+    if table
+        .merge
+        .as_ref()
+        .is_some_and(|key| key.history.is_some())
+    {
+        fields.extend([
+            Field::new("valid_from", LogicalType::Int64, false),
+            Field::new("valid_to", LogicalType::Int64, true),
+            Field::new("is_current", LogicalType::Bool, false),
+            Field::new("row_hash", LogicalType::Binary, true),
+        ]);
+    }
+    let create = TableChange::Create {
+        table: table.clone(),
+        schema: TableSchema::new(fields).expect("the schema is valid"),
+    };
+    session
+        .apply_schema(&create)
+        .await
+        .expect("the table is created");
+    let mut writer = session.writer(table).await.expect("a table writer opens");
+    for segment in segments {
+        let id = i64::try_from(*segment).expect("an id");
+        writer
+            .write(SegmentId(*segment), keyed_row(table, id))
+            .await
+            .expect("the write buffers");
+    }
+    writer.flush().await.expect("the flush stages");
+}
+
+#[tokio::test]
+async fn a_keyed_table_keeps_the_rows_staged_for_the_next_commit_which_publishes_them_once() {
+    for (kind, keyed) in keyed_kinds().iter().enumerate() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let (database, mut session, epoch) = keyed_session(directory.path()).await;
+        let path = directory.path().join("keyed.db");
+        staged_keyed(&mut session, keyed, &[1, 2]).await;
+        let staging = SqlPlanner::try_new(Sqlite)
+            .expect("a planner")
+            .staging_table(&keyed.name);
+        // The first commit deletes its rows, the second, alone, empties the staging.
+        for (seq, published_then, staged_then) in [(1, 1, 1), (2, 2, 0)] {
+            STARTED.lock().clear();
+            database.trace(Some(started));
+            let landed = session.commit(&commit_of(epoch, seq, seq)).await;
+            database.trace(None);
+            landed.expect("the commit lands");
+            let name = &keyed.name;
+            assert_eq!(
+                published(&path, name),
+                published_then,
+                "{kind}: commit {seq}"
+            );
+            assert_eq!(
+                published(&path, &staging),
+                staged_then,
+                "{kind}: commit {seq}"
+            );
+            let emptied = format!("DELETE FROM \"{staging}\"");
+            let ran = STARTED.lock().contains(&emptied);
+            assert_eq!(ran, seq == 2, "{kind}: commit {seq} emptied");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_keyed_commit_missing_a_staged_row_lands_nothing_whether_it_empties_or_deletes() {
+    // Alone, the commit empties; with a segment staged ahead, it deletes.
+    for (kind, keyed) in keyed_kinds().iter().enumerate() {
+        for staged in [&[1][..], &[1, 2]] {
+            let directory = tempfile::tempdir().expect("a temporary directory");
+            let (_, mut session, epoch) = keyed_session(directory.path()).await;
+            let path = directory.path().join("keyed.db");
+            staged_keyed(&mut session, keyed, staged).await;
+            let staging = SqlPlanner::try_new(Sqlite)
+                .expect("a planner")
+                .staging_table(&keyed.name);
+            let outside = rusqlite::Connection::open(&path).expect("the database opens");
+            outside
+                .execute(&format!("DELETE FROM \"{staging}\" WHERE \"id\" = 1"), [])
+                .expect("a staged row is deleted behind the destination");
+            let error = session
+                .commit(&commit_of(epoch, 1, 1))
+                .await
+                .expect_err("the commit is refused");
+            assert_eq!(
+                error.kind(),
+                ConnectorErrorKind::Internal,
+                "{kind} {staged:?}: {error}"
+            );
+            assert_eq!(published(&path, &keyed.name), 0, "{kind} {staged:?}");
+        }
+    }
+}
+
+/// Commit `seq` of a session at `epoch`, of `segments`, abandoning `abandoned`.
+fn abandoning(epoch: Epoch, seq: u64, segments: &[u64], abandoned: &[u64]) -> CommitMeta {
+    CommitMeta {
+        segments: segments.iter().copied().map(SegmentId).collect(),
+        abandoned: abandoned.iter().copied().map(SegmentId).collect(),
+        ..commit_of(epoch, seq, 1)
+    }
+}
+
+/// Whether the statements traced while `committing` ran emptied `staging` whole; panics where
+/// the commit does not land.
+async fn emptied(
+    database: &Database,
+    staging: &str,
+    committing: impl Future<Output = nurt_connector::Result<nurt_connector::Receipt>>,
+) -> bool {
+    STARTED.lock().clear();
+    database.trace(Some(started));
+    let landed = committing.await;
+    database.trace(None);
+    landed.expect("the commit lands");
+    STARTED
+        .lock()
+        .contains(&format!("DELETE FROM \"{staging}\""))
+}
+
+#[tokio::test]
+async fn a_keyed_commit_clears_the_rows_of_the_segments_it_abandons_with_its_own() {
+    // Alone, the commit empties; with a segment staged ahead, it deletes, the abandoned rows
+    // with its own.
+    for (kind, keyed) in keyed_kinds().iter().enumerate() {
+        for staged in [&[1, 2][..], &[1, 2, 3]] {
+            let directory = tempfile::tempdir().expect("a temporary directory");
+            let (database, mut session, epoch) = keyed_session(directory.path()).await;
+            let path = directory.path().join("keyed.db");
+            staged_keyed(&mut session, keyed, staged).await;
+            let staging = SqlPlanner::try_new(Sqlite)
+                .expect("a planner")
+                .staging_table(&keyed.name);
+            let meta = abandoning(epoch, 1, &[1], &[2]);
+            let alone = staged.len() == 2;
+            assert_eq!(
+                emptied(&database, &staging, session.commit(&meta)).await,
+                alone,
+                "{kind} {staged:?}"
+            );
+            assert_eq!(published(&path, &keyed.name), 1, "{kind} {staged:?}");
+            let left = i64::from(!alone);
+            assert_eq!(published(&path, &staging), left, "{kind} {staged:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_change_stream_s_clear_counts_an_append_s_rows_beside_its_own() {
+    // The append's rows, in an abandoned segment of the same staging, hold no op.
+    let (stream, appended) = (change_stream(Deletion::Hard), table("events", None));
+    for staged in [&[1][..], &[1, 3]] {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let (database, mut session, epoch) = keyed_session(directory.path()).await;
+        let path = directory.path().join("keyed.db");
+        staged_keyed(&mut session, &stream, staged).await;
+        staged_keyed(&mut session, &appended, &[2]).await;
+        let staging = SqlPlanner::try_new(Sqlite)
+            .expect("a planner")
+            .staging_table("events");
+        let meta = abandoning(epoch, 1, &[1], &[2]);
+        let alone = staged.len() == 1;
+        let ran = emptied(&database, &staging, session.commit(&meta)).await;
+        assert_eq!(ran, alone, "{staged:?}");
+        assert_eq!(published(&path, "events"), 1, "{staged:?}");
+        let left = i64::from(!alone);
+        assert_eq!(published(&path, &staging), left, "{staged:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_child_table_and_its_root_keep_the_rows_staged_for_the_next_commit() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let (database, mut session, epoch) = keyed_session(directory.path()).await;
+    let path = directory.path().join("keyed.db");
+    let (roots, items) = roots_and_items();
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    for (table, key) in [(&roots, "id"), (&items, "root")] {
+        session
+            .apply_schema(&create(table, key))
+            .await
+            .expect("the table is created");
+        let mut writer = session.writer(table).await.expect("a table writer opens");
+        for segment in [1, 2] {
+            let row = RecordBatch::try_from_iter([
+                (key, Arc::new(Int64Array::from(vec![segment])) as ArrayRef),
+                (
+                    SEQ_COLUMN,
+                    Arc::new(BinaryArray::from_iter_values([[0_u8; 16]])) as _,
+                ),
+            ])
+            .expect("a valid batch");
+            let segment = u64::try_from(segment).expect("a segment");
+            writer
+                .write(SegmentId(segment), row)
+                .await
+                .expect("the write buffers");
+        }
+        writer.flush().await.expect("the flush stages");
+    }
+    let staging = planner.staging_table("items");
+    // The first commit deletes the child's rows, the second, alone, empties its staging.
+    for seq in [1, 2] {
+        let meta = commit_of(epoch, seq, seq);
+        let ran = emptied(&database, &staging, session.commit(&meta)).await;
+        assert_eq!(ran, seq == 2, "commit {seq}");
+        let published_then = i64::try_from(seq).expect("a count");
+        assert_eq!(published(&path, "items"), published_then, "commit {seq}");
+        assert_eq!(published(&path, "roots"), published_then, "commit {seq}");
+        assert_eq!(
+            published(&path, &staging),
+            2 - published_then,
+            "commit {seq}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_keyed_staging_holding_a_row_no_record_names_is_deleted_from_rather_than_emptied() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let (database, mut session, epoch) = keyed_session(directory.path()).await;
+    let (roots, _) = roots_and_items();
+    staged_keyed(&mut session, &roots, &[1]).await;
+    let staging = SqlPlanner::try_new(Sqlite)
+        .expect("a planner")
+        .staging_table(&roots.name);
+    let path = directory.path().join("keyed.db");
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    let unrecorded = format!(
+        "INSERT INTO \"{staging}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \"_nurt_segment\", \
+         \"id\", \"{SEQ_COLUMN}\") VALUES ('keyed', ?1, 9, 9, X'00')"
+    );
+    let at = i64::try_from(epoch.0).expect("an epoch");
+    outside
+        .execute(&unrecorded, [at])
+        .expect("a row is staged without its record");
+    STARTED.lock().clear();
+    database.trace(Some(started));
+    let landed = session.commit(&commit_of(epoch, 1, 1)).await;
+    database.trace(None);
+    landed.expect("the commit lands");
+    let emptied = format!("DELETE FROM \"{staging}\"");
+    assert!(!STARTED.lock().contains(&emptied));
+    assert_eq!(published(&path, &roots.name), 1);
+    assert_eq!(published(&path, &staging), 1, "the unrecorded row stays");
+}
+
+#[tokio::test]
+async fn a_commit_keeps_the_rows_staged_for_the_next_which_publishes_them_once() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("ahead.db");
+    let mut opened = open_session(&path).await;
+    staged_names(&mut opened, &table("events", None), &[1, 2]).await;
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let staging = planner.staging_table("events");
+    for (seq, published_then, staged_then) in [(1, 2, 2), (2, 4, 0)] {
+        let meta = commit_of(opened.epoch, seq, seq);
+        opened
+            .session
+            .commit(&meta)
+            .await
+            .expect("the commit lands");
+        assert_eq!(published(&path, "events"), published_then, "commit {seq}");
+        assert_eq!(published(&path, &staging), staged_then, "commit {seq}");
+    }
 }

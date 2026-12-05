@@ -72,6 +72,10 @@ pub struct TableRef {
     #[serde(deserialize_with = "Option::deserialize")]
     pub generation: Option<GenerationId>,
     /// For a merge table, how published rows are matched; `None` appends every row.
+    ///
+    /// The engine writes a table and a generation of it under one merge key within a commit's
+    /// segments, so a commit reads each table's staged rows one way; a SQL destination refuses
+    /// a commit whose segments staged one under two keys.
     #[serde(deserialize_with = "Option::deserialize")]
     pub merge: Option<MergeKey>,
 }

@@ -3,6 +3,7 @@
 
 mod changes;
 mod children;
+mod clear;
 mod history;
 mod keyed;
 mod ranked;
@@ -13,6 +14,7 @@ mod tests;
 
 use std::collections::BTreeSet;
 
+pub use clear::{Clear, Removal};
 pub(super) use keyed::keyless;
 use keyed::{Of, holds_key};
 use recorded::encode_merge_key;
@@ -52,7 +54,9 @@ pub struct Publish {
     ///
     /// A destination refuses the commit before it lands where the database says that statement
     /// inserted another count, as where a staged row was deleted behind the destination: the
-    /// commit would land without it.
+    /// commit would land without it. One that does not check, as where a user's insert trigger or
+    /// rule on the target changes the count, deletes the table's staging rather than emptying
+    /// it ([`SqlPlanner::clear`]): this count is what covers an appending table's emptying.
     pub appends: Option<u64>,
 }
 
@@ -81,7 +85,8 @@ impl<D: SqlDialect> SqlPlanner<D> {
     ///
     /// Its parameters hold who staged the row; bind the row's values after them, in the order of
     /// `columns`. A column named as a staging column is a `Config` error coded
-    /// `column_name_reserved`.
+    /// `column_name_reserved`. Record the segment's rows ([`SqlPlanner::record_segment`]) in the
+    /// transaction that stages them.
     pub fn stage(
         &self,
         owned: &Owned<'_>,
@@ -116,7 +121,8 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// `Config` error coded `column_name_reserved`, and `owned` the witness of another table or
     /// of one yet to be created, an `Internal` error. The caller passes `columns` as the field
     /// names of the batch [`staged_batch`](super::staged_batch) returns, and records the
-    /// segment's rows with [`SqlPlanner::record_segment`] as it does for [`SqlPlanner::stage`].
+    /// segment's rows with [`SqlPlanner::record_segment`] as it does for [`SqlPlanner::stage`],
+    /// in the transaction that stages them.
     pub fn stage_bulk(
         &self,
         owned: &Owned<'_>,
@@ -148,6 +154,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
     /// The statement recording that `rows` rows of `bytes` bytes were staged for `table`, which
     /// `owned` names, in `segment`, with how the table writer's table merges.
+    ///
+    /// It runs in the transaction that stages those rows, so no row is staged unrecorded: a
+    /// commit empties a staging the catalog records nothing else in ([`SqlPlanner::clear`]).
     pub fn record_segment(
         &self,
         owned: &Owned<'_>,
@@ -214,10 +223,15 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// [`SqlPlanner::staged`] returned, and each of `listed`, the child tables the commit lists,
     /// that staged nothing while its root did, since a child table follows its root.
     ///
-    /// Child tables come first: they read their roots' staged rows, which a root's publish
-    /// removes. Each is published through [`SqlPlanner::publish`], which takes the owner check
-    /// of its table.
-    pub fn publishing(&self, staged: Vec<Staged>, listed: &[ChildTable]) -> Vec<Staged> {
+    /// Child tables come first: they read their roots' staged rows, beside which a root's publish
+    /// may compute rows of its own. Each is published through [`SqlPlanner::publish`], which takes
+    /// the owner check of its table.
+    ///
+    /// Two rows of `staged` of one table and generation, staged under two merge keys, are an
+    /// `Internal` error: a publish reads every row its table's commit staged, so each would
+    /// publish the other's rows too. A table's merge key is fixed within a load, so the engine
+    /// stages none.
+    pub fn publishing(&self, staged: Vec<Staged>, listed: &[ChildTable]) -> Result<Vec<Staged>> {
         let mut publishing = staged;
         for child in listed {
             let root = child.merge.root.as_ref().map(|root| &*root.table);
@@ -234,16 +248,28 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 });
             }
         }
+        let mut seen = BTreeSet::new();
+        for staged in &publishing {
+            if !seen.insert((&staged.name, staged.generation)) {
+                return Err(ConnectorError::internal(format!(
+                    "table {}: the commit's segments staged its rows under two merge keys, which \
+                     one commit cannot publish once",
+                    staged.name
+                )));
+            }
+        }
         publishing.sort_by_key(|staged| staged.merge.as_ref().is_none_or(|key| key.root.is_none()));
-        publishing
+        Ok(publishing)
     }
 
     /// The statements publishing the rows of `staged`, whose table `owned` names, that its
     /// pipeline staged at `epoch` in `segments` with the columns `written` into its target,
-    /// whose columns are `columns`, from its staging, whose columns are `staged_columns`, then
-    /// removing them from staging; a target without columns does not exist, a `Data` error.
+    /// whose columns are `columns`, from its staging, whose columns are `staged_columns`; a
+    /// target without columns does not exist, a `Data` error.
     ///
-    /// An append states the rows its statement inserts ([`Publish::appends`]).
+    /// An append states the rows its statement inserts ([`Publish::appends`]). The staged rows
+    /// stay staged: the commit clears them once every table is published
+    /// ([`SqlPlanner::clear`]).
     ///
     /// A column the rows were written with that the target lacks, as one dropped outside the
     /// pipeline, is a `Data` error coded `column_missing` that names each: the commit publishes
@@ -303,7 +329,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         if let Some(key) = &staged.merge {
             holds_key(&name, key, columns)?;
         }
-        let mut plan = match &staged.merge {
+        let plan = match &staged.merge {
             None => vec![self.appended(tables, &of).finish()],
             Some(key) if key.root.is_some() => {
                 let mut insert = self.appended(tables, &of);
@@ -319,10 +345,6 @@ impl<D: SqlDialect> SqlPlanner<D> {
                     .to_vec(),
             },
         };
-        let mut delete = self.sql();
-        delete.push(&format!("DELETE FROM {staging} WHERE "));
-        self.rows_of(&mut delete, staged, of.pipeline, epoch, segments);
-        plan.push(delete.finish());
         Ok(Publish {
             statements: self.bounded(plan)?,
             appends: staged.merge.is_none().then_some(staged.rows),
@@ -413,27 +435,6 @@ impl<D: SqlDialect> SqlPlanner<D> {
         insert
     }
 
-    /// The statement removing what `pipeline` staged at `epoch` in `table`, the generation of it
-    /// `staged` names, in `segments`, segments the load abandoned, which nothing publishes.
-    ///
-    /// # Errors
-    ///
-    /// `table` is the witness of another table than `staged`'s.
-    pub fn abandon(
-        &self,
-        table: &Owned<'_>,
-        staged: &Staged,
-        (pipeline, epoch): (&PipelineId, Epoch),
-        segments: &SegmentSet,
-    ) -> Result<Statement> {
-        table.names(&staged.name)?;
-        let staging = self.quote(&self.staging_table(&staged.name));
-        let mut sql = self.sql();
-        sql.push(&format!("DELETE FROM {staging} WHERE "));
-        self.rows_of(&mut sql, staged, pipeline, epoch, segments);
-        self.single(sql.finish())
-    }
-
     /// The statement forgetting what `pipeline` staged at `epoch` in `segments`, once published.
     pub fn forget(
         &self,
@@ -503,20 +504,31 @@ impl<D: SqlDialect> SqlPlanner<D> {
         epoch: Epoch,
         segments: &SegmentSet,
     ) {
-        self.staged_by(
+        self.rows_in(sql, staged.generation, (pipeline, epoch), &[segments]);
+    }
+
+    /// A condition on staging rows: those of `generation` `pipeline` staged at `epoch` in any of
+    /// `sets`.
+    fn rows_in(
+        &self,
+        sql: &mut Sql<'_, D>,
+        generation: Option<GenerationId>,
+        who: (&PipelineId, Epoch),
+        sets: &[&SegmentSet],
+    ) {
+        self.staged_in(
             sql,
-            pipeline,
-            epoch,
-            segments,
+            who,
+            sets,
             [STAGING_COLUMNS[0], STAGING_COLUMNS[1], STAGING_COLUMNS[2]],
         );
-        let generation = self.quote(STAGING_COLUMNS[3]);
-        match staged.generation {
+        let column = self.quote(STAGING_COLUMNS[3]);
+        match generation {
             Some(value) => {
                 let value = sql.bind(integer(value.0));
-                sql.push(&format!(" AND {generation} = {value}"));
+                sql.push(&format!(" AND {column} = {value}"));
             }
-            None => sql.push(&format!(" AND {generation} IS NULL")),
+            None => sql.push(&format!(" AND {column} IS NULL")),
         }
     }
 }

@@ -1,8 +1,11 @@
-//! What a commit's transaction does: reading the fence row, then publishing, swapping
-//! generations in, and dropping tables, each table checked against its owner record first.
+//! What a commit's transaction does: reading the fence row, then publishing, clearing staging,
+//! swapping generations in, and dropping tables, each table checked against its owner record
+//! first.
+
+use std::collections::BTreeMap;
 
 use nurt_connector::prelude::*;
-use nurt_connector::sqlgen::{self, Owned, Publish, SqlPlanner, Sqlite, Staged};
+use nurt_connector::sqlgen::{self, Clear, Owned, Publish, SqlPlanner, Sqlite, Staged};
 use nurt_connector::{Epoch, Fence, GenerationId, PipelineId, SegmentSet};
 use nurt_wire::limits::count;
 use rusqlite::Transaction;
@@ -53,7 +56,8 @@ pub(super) fn fence(
 
 /// Publishes what this session staged in `meta`'s segments into each table its pipeline owns,
 /// the child tables that follow a staged root included, its rows of each table with the columns
-/// `noted` holds for it; returns the rows and bytes published.
+/// `noted` holds for it, then clears what it published and abandoned from staging; returns the
+/// rows and bytes published.
 pub(super) fn publish(
     transaction: &Transaction<'_>,
     planner: &SqlPlanner<Sqlite>,
@@ -61,19 +65,49 @@ pub(super) fn publish(
     meta: &CommitMeta,
     noted: &Columns,
 ) -> Result<(u64, u64)> {
+    let staged = staged_in(transaction, planner, (pipeline, epoch), &meta.segments)?;
+    let abandoned = staged_in(transaction, planner, (pipeline, epoch), &meta.abandoned)?;
     let (mut rows, mut bytes) = (0, 0);
-    let mut staged = Vec::new();
-    for row in query(
-        transaction,
-        &planner.staged(pipeline, epoch, &meta.segments)?,
-    )? {
-        let (table, size) = staged_segment(&row)?;
+    for (table, size) in &staged {
         rows += table.rows;
         bytes += size;
-        staged.push(table);
     }
+    let mut cleared: BTreeMap<String, Vec<Staged>> = BTreeMap::new();
+    for (table, _) in staged.iter().chain(&abandoned) {
+        let of_table = cleared.entry(table.name.clone()).or_default();
+        of_table.push(table.clone());
+    }
+    let staged = staged.into_iter().map(|(table, _)| table).collect();
+    let mut owners = publish_tables(transaction, planner, (pipeline, epoch), meta, noted, staged)?;
+    for (name, staged) in &cleared {
+        let table = match owners.remove(name) {
+            Some(table) => table,
+            None => owned(transaction, planner, pipeline, name)?,
+        };
+        let sets = [&meta.segments, &meta.abandoned];
+        clear(transaction, &planner.clear(&table, staged, epoch, sets)?)?;
+    }
+    for segments in [&meta.segments, &meta.abandoned] {
+        if !segments.is_empty() {
+            run(transaction, &planner.forget(pipeline, epoch, segments)?)?;
+        }
+    }
+    Ok((rows, bytes))
+}
+
+/// Publishes `staged`, what the commit staged, into each table, the child tables that follow a
+/// staged root included; returns the owner check of each table it published.
+fn publish_tables<'t>(
+    transaction: &'t Transaction<'_>,
+    planner: &SqlPlanner<Sqlite>,
+    (pipeline, epoch): (&PipelineId, Epoch),
+    meta: &CommitMeta,
+    noted: &Columns,
+    staged: Vec<Staged>,
+) -> Result<BTreeMap<String, Owned<'t>>> {
+    let mut owners = BTreeMap::new();
     let written: Vec<String> = staged.iter().map(|staged| staged.name.clone()).collect();
-    for staged in planner.publishing(staged, &meta.child_tables) {
+    for staged in planner.publishing(staged, &meta.child_tables)? {
         let target = match staged.generation {
             Some(generation) => planner.generation_table(&staged.name, generation),
             None => staged.name.clone(),
@@ -95,13 +129,58 @@ pub(super) fn publish(
         let tables = [columns.as_slice(), staged_columns.as_slice()];
         let plan = planner.publish(&table, &staged, tables, &names, epoch, &meta.segments)?;
         published(transaction, &staged.name, &plan)?;
+        owners.insert(staged.name, table);
     }
-    run(
-        transaction,
-        &planner.forget(pipeline, epoch, &meta.segments)?,
-    )?;
-    abandon(transaction, planner, (pipeline, epoch), &meta.abandoned)?;
-    Ok((rows, bytes))
+    Ok(owners)
+}
+
+/// What this session staged in `segments`, a table and generation a row, with its bytes; none
+/// where `segments` is empty.
+fn staged_in(
+    transaction: &Transaction<'_>,
+    planner: &SqlPlanner<Sqlite>,
+    (pipeline, epoch): (&PipelineId, Epoch),
+    segments: &SegmentSet,
+) -> Result<Vec<(Staged, u64)>> {
+    if segments.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = query(transaction, &planner.staged(pipeline, epoch, segments)?)?;
+    rows.iter().map(|row| staged_segment(row)).collect()
+}
+
+/// Runs `clear` on one staging: empties it where `deciding` allows, and otherwise deletes the
+/// commit's and its abandoned segments' rows, each deletion checked against its records.
+///
+/// The immediate transaction holds the database, so no session stages while it reads: SQLite's
+/// dialect takes no lock, and `deciding`, read alone, decides.
+fn clear(transaction: &Transaction<'_>, clear: &Clear) -> Result<()> {
+    if let Some(empty) = &clear.empty
+        && clear.empties(answer(transaction, &clear.deciding)?)?
+    {
+        run(transaction, empty)?;
+        return Ok(());
+    }
+    for removal in &clear.delete {
+        let removed = count(run(transaction, &removal.statement)?);
+        clear.removed(removal, removed)?;
+    }
+    Ok(())
+}
+
+/// The integer `deciding` answers, its only value.
+fn answer(transaction: &Transaction<'_>, deciding: &sqlgen::Statement) -> Result<i64> {
+    match &query(transaction, deciding)?[..] {
+        [row] => match &row[..] {
+            [answer] => integer(answer),
+            _ => Err(ConnectorError::internal(
+                "the query deciding a staging's clear answered no single value",
+            )),
+        },
+        _ => Err(ConnectorError::internal(
+            "the query deciding a staging's clear answered no single row",
+        )),
+    }
 }
 
 /// Runs `plan`, which publishes the table `name`; an append that inserts another count than
@@ -124,29 +203,6 @@ fn published(transaction: &Transaction<'_>, name: &str, plan: &Publish) -> Resul
         )));
     }
     run_all(transaction, rest)
-}
-
-/// Removes what this session staged in `abandoned`, segments the load abandoned, which nothing
-/// publishes.
-fn abandon(
-    transaction: &Transaction<'_>,
-    planner: &SqlPlanner<Sqlite>,
-    (pipeline, epoch): (&PipelineId, Epoch),
-    abandoned: &SegmentSet,
-) -> Result<()> {
-    if abandoned.is_empty() {
-        return Ok(());
-    }
-    for row in query(transaction, &planner.staged(pipeline, epoch, abandoned)?)? {
-        let (staged, _) = staged_segment(&row)?;
-        let table = owned(transaction, planner, pipeline, &staged.name)?;
-        run(
-            transaction,
-            &planner.abandon(&table, &staged, (pipeline, epoch), abandoned)?,
-        )?;
-    }
-    run(transaction, &planner.forget(pipeline, epoch, abandoned)?)?;
-    Ok(())
 }
 
 /// A row of [`SqlPlanner::staged`]: what a table staged, with its rows and bytes.
