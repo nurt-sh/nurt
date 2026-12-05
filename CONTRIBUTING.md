@@ -222,7 +222,10 @@ and durations are `Duration`, never integer milliseconds.
   tested across at least two runs.
 - An object a caller may call again after dropping a call to it is tested with
   `nurt_testkit::cancel::at_every_point`, which drops the call at each point it waits and has a
-  check call the object again and assert its model.
+  check call the object again and assert its model. Where the call waits on a peer off its
+  runtime, such as a database server, which a paused clock cannot wait for,
+  `nurt_testkit::cancel::at_every_wait` does the same on the real clock, for runs that wait more
+  or fewer times from one to the next.
 - Simulation tests run their seeds through `nurt_sim::for_each_seed`, which runs them side by side; a sweep takes its seeds from `nurt_sim::seeds`, or from `nurt_sim::picked` where it runs only seeds that reach one path, a tenth as many. They run under nextest, one process a test. A failing seed replays with `just sim <seed>`, a failing stress seed reruns, not exactly, with `NURT_SIM_SEED=<seed> just stress`, and `just sim "" <count> <first>` runs `<count>` seeds of each sweep from `<first>`, as each shard does; the fixed-seed tests run in `just test` alone. The replay test runs twenty seeds in `just test` and a thousand nightly through `just sim-replay`; a seed that no longer replays alike replays with `just sim-replay <seed>`. A test's seeds share the host's cores, or as many as `NURT_SIM_CORES` says, which the simulation's recipes also take as their last argument.
 - Snapshot tests (`insta`) hold output a person reads, such as the `nurt` command line's help and reports. When it changes on purpose, record it again with `INSTA_UPDATE=always`, and review the snapshots' diff before committing.
 

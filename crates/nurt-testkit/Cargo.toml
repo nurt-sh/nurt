@@ -51,6 +51,9 @@ tracing-core.workspace = true
 [dev-dependencies]
 hyper = { workspace = true, features = ["client", "http2"] }
 nurt-connector = { workspace = true, features = ["strategy"] }
+# Loopback sockets, a server off the runtime of the run that waits on it, and a client of it
+# whose connection is a task, for the cancel harness's tests and example.
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "sync"] }
 
 [lints]
 workspace = true

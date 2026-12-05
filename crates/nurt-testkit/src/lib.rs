@@ -8,7 +8,8 @@
 //! simulation draws the same values from its seed.
 //!
 //! [`cancel`] drops a call at each point it waits and checks what the call left, for every object
-//! a caller may call again after a call it dropped.
+//! a caller may call again after a call it dropped: on the paused clock, or on the real one where
+//! the call waits on a peer off its runtime, such as a database server.
 //!
 //! [`fake`], with the `fake` feature, serves a connector that answers the handshake and then
 //! breaks the protocol, over any transport and on the clock of the runtime that serves it.
