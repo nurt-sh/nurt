@@ -6,7 +6,8 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::{
-    Column, Owned, SqlDialect, SqlPlanner, SqlValue, Sqlite, Staged, Statement, micros, receipt,
+    Column, Owned, Publish, SqlDialect, SqlPlanner, SqlValue, Sqlite, Staged, Statement, micros,
+    receipt,
 };
 use crate::commit::SegmentSet;
 use crate::destination::{MergeKey, RootKey, TableChange, TableRef};
@@ -528,6 +529,20 @@ impl<D: SqlDialect> SqlPlanner<D> {
         epoch: Epoch,
         segments: &SegmentSet,
     ) -> crate::error::Result<Vec<Statement>> {
+        let publish = self.publish_of(staged, columns, pipeline, epoch, segments)?;
+        Ok(publish.statements)
+    }
+
+    /// What [`SqlPlanner::publish`] plans for `staged`, written with the columns of its target,
+    /// `columns`, which its staging holds.
+    pub(in crate::sqlgen) fn publish_of(
+        &self,
+        staged: &Staged,
+        columns: &[Column],
+        pipeline: &PipelineId,
+        epoch: Epoch,
+        segments: &SegmentSet,
+    ) -> crate::error::Result<Publish> {
         let owned = self.own(pipeline, &staged.name);
         let written: Vec<&str> = columns.iter().map(|column| column.name.as_str()).collect();
         self.publish(
@@ -1952,6 +1967,44 @@ fn a_commit_publishes_exactly_the_rows_its_pipeline_staged_at_its_epoch_in_its_s
         [4, 10, 20, 30],
         "only the published rows leave staging"
     );
+}
+
+#[test]
+fn an_append_publish_states_the_rows_it_inserts() {
+    let (connection, planner) = database();
+    let mine = staged_orders(&connection, &planner);
+    let committed = segments(&[1, 2, 5]);
+    // The table's own rows of the commit, then its generation's.
+    for (generation, rows) in [(None, 3), (Some(GenerationId(3)), 1)] {
+        let target = planner.target(&TableRef {
+            generation,
+            ..table("orders")
+        });
+        let columns = columns(&connection, &planner, &target);
+        let orders = Staged {
+            rows,
+            ..staged("orders", generation, None)
+        };
+        let publish = planner
+            .publish_of(&orders, &columns, &mine, Epoch(2), &committed)
+            .unwrap();
+        assert_eq!(publish.appends, Some(rows), "{target}");
+        let inserted = run(&connection, &publish.statements[0]);
+        assert_eq!(u64::try_from(inserted).unwrap(), rows, "{target}");
+    }
+    // A merge inserts the rows it computes, whatever it staged.
+    let (connection, planner) = database();
+    let fields = [
+        ("id", LogicalType::Int64, false),
+        ("seq", LogicalType::Binary, false),
+    ];
+    apply(&connection, &planner, &create(&keyed("orders"), &fields)).unwrap();
+    let columns = columns(&connection, &planner, "orders");
+    let merge = staged("orders", None, keyed("orders").merge);
+    let publish = planner
+        .publish_of(&merge, &columns, &mine, Epoch(2), &committed)
+        .unwrap();
+    assert_eq!(publish.appends, None);
 }
 
 #[test]
