@@ -2395,7 +2395,8 @@ fn registered_tables_are_found_by_path_with_their_generations() {
         query(&connection, &planner.generation_tables()),
         [[
             text(&planner.generation_table("events", GenerationId(4))),
-            text("events")
+            text("events"),
+            Value::Integer(4)
         ]]
     );
     let generations = query(&connection, &planner.generations("events"));

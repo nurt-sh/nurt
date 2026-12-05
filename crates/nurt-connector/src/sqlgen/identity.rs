@@ -8,9 +8,9 @@ mod tests;
 use std::collections::BTreeSet;
 
 use super::catalog::SEGMENTS;
-use super::tables::TABLE_PREFIX;
-use super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement};
+use super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement, unsigned};
 use crate::error::{ConnectorError, Result};
+use crate::id::GenerationId;
 
 /// A table the destination keeps that its database holds without the identity the dialect gives
 /// the tables the planner creates, and the statement giving it that identity.
@@ -46,9 +46,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// rows of [`SqlPlanner::generation_tables`].
     ///
     /// A database holds such a table where its dialect gave no identity as the table was
-    /// created. The rows only select among the tables the planner keeps: a statement names a
-    /// table as the planner derives it, or a generation table, under the prefix no destination
-    /// table takes, as the catalog lists it, never as a row names it.
+    /// created. The rows only select among the tables the planner keeps, and every statement
+    /// names a table as the planner derives it, never as a row names it: a generation table is
+    /// taken where the catalog lists, for the table, the name the planner derives for that
+    /// generation of it.
     ///
     /// Each statement may wait for a lock a load holds, so the destination runs each apart, in a
     /// savepoint or a transaction of its own that fails rather than wait for a lock, and leaves a
@@ -56,11 +57,12 @@ impl<D: SqlDialect> SqlPlanner<D> {
     ///
     /// # Errors
     ///
-    /// `Internal`, for a witness of a table yet to be created or a row that is no name.
+    /// `Internal`, for a witness of a table yet to be created, a row of `unidentified` that is no
+    /// name, or a row of `generations` that is not a generation table's.
     pub fn identities(
         &self,
         tables: &[Owned<'_>],
-        generations: &[(String, String)],
+        generations: &[Vec<SqlValue>],
         unidentified: &[Vec<SqlValue>],
     ) -> Result<Vec<Identity>> {
         let lacking = unidentified
@@ -82,10 +84,22 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 self.staging_table(name),
                 self.tombstone_table(name),
             ]);
-            let generated = generations
-                .iter()
-                .filter(|(generation, base)| base == name && generation.starts_with(TABLE_PREFIX));
-            kept.extend(generated.map(|(generation, _)| generation.clone()));
+            for row in generations {
+                let [
+                    SqlValue::Text(listed),
+                    SqlValue::Text(base),
+                    SqlValue::Integer(generation),
+                ] = &row[..]
+                else {
+                    return Err(ConnectorError::internal(
+                        "a generation table's row is not its name, its base and its generation",
+                    ));
+                };
+                let derived = self.generation_table(name, GenerationId(unsigned(*generation)));
+                if base == name && *listed == derived {
+                    kept.push(derived);
+                }
+            }
         }
         let mut plan = Vec::new();
         for table in kept {

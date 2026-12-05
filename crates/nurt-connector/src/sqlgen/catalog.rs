@@ -315,11 +315,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
         sql.finish()
     }
 
-    /// The query returning every generation table as a row of its identifier and its base
-    /// table's.
+    /// The query returning every generation table as a row of its identifier, its base table's
+    /// and its generation, which [`unsigned`](super::unsigned) reads.
     pub fn generation_tables(&self) -> Statement {
         Statement {
-            sql: format!("SELECT name, base FROM {GENERATIONS} ORDER BY name"),
+            sql: format!("SELECT name, base, generation FROM {GENERATIONS} ORDER BY name"),
             params: Vec::new(),
         }
     }
