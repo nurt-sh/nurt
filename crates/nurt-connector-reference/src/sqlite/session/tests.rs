@@ -234,7 +234,7 @@ fn a_catalog_that_cannot_be_read_is_an_error_where_a_table_is_read_back() {
     let path = directory.path().join("orders.db");
     let connection = database::connect(&path).expect("the database opens");
     let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
-    database::run_all(&connection, &planner.bootstrap()).expect("the catalog is made");
+    database::run_all(&connection, &planner.bootstrap(&[])).expect("the catalog is made");
     // Statements as long as the query of a table's columns fail to prepare; that of what the
     // database takes a name for is shorter, and runs.
     let listing = Sqlite.columns("_nurt_owners").sql.len();
@@ -249,6 +249,26 @@ fn a_catalog_that_cannot_be_read_is_an_error_where_a_table_is_read_back() {
     connection.set_limit(length, 1_000_000).expect("a limit");
     let read = super::owners::published(&connection, &planner, "orders");
     assert_eq!(read.expect("the catalog reads"), None);
+}
+
+#[test]
+fn the_catalog_tables_that_stand_are_told_to_the_bootstrap() {
+    let directory = crate::scratch::tempdir().expect("a temporary directory");
+    let path = directory.path().join("orders.db");
+    let mut connection = database::connect(&path).expect("the database opens");
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let transaction = connection.transaction().expect("a transaction");
+    let standing = super::owners::catalog(&transaction, &planner).expect("the catalog is checked");
+    assert!(standing.is_empty(), "{standing:?}");
+    let made = planner.bootstrap(&standing);
+    database::run_all(&transaction, &made).expect("the catalog is made");
+    let standing = super::owners::catalog(&transaction, &planner).expect("the catalog is checked");
+    assert_eq!(standing, planner.catalog());
+    transaction
+        .execute_batch("DROP TABLE _nurt_segments")
+        .expect("a table is dropped");
+    let standing = super::owners::catalog(&transaction, &planner).expect("the catalog is checked");
+    assert_eq!(standing, planner.catalog()[..5]);
 }
 
 /// The text of each statement started on a connection whose trace is [`started`].

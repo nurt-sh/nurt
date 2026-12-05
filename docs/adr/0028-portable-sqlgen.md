@@ -20,7 +20,10 @@ what it plans must not lean on what only some databases have, nor on names that 
 - a placeholder or a null a union selects, which a database typing a union's columns from its
   branches, as PostgreSQL does, types as text where no branch states a type;
 - the greatest or least of a value, which not every database has for every type: PostgreSQL has
-  no `MAX` of bytes before 16, which sequences are, and none of a boolean, a `json` or a `uuid`.
+  no `MAX` of bytes before 16, which sequences are, and none of a boolean, a `json` or a `uuid`;
+- a table with no key, whose rows PostgreSQL refuses to update or delete (SQLSTATE 55000) while a
+  publication of those changes covers it, as one `FOR ALL TABLES` does, unless the table has a
+  replica identity: a primary key, an index named for it, or `REPLICA IDENTITY FULL`.
 
 ## Decision
 
@@ -112,6 +115,61 @@ what it plans must not lean on what only some databases have, nor on names that 
   their staging, tombstones, root index or key indexes, and a generation table with its
   indexes, cut to the dialect's identifiers. A cut name is a SHA-256 of the whole name under a
   prefix no table may take (ADR 0049).
+- **Every table the planner creates carries the identity its dialect asks for.** None of them has
+  a key: no key fits a staging table, tombstones or `_nurt_segments`, and a target's key index is
+  not unique, so a merge takes a table that appended repeated keys (ADR 0006). A dialect says how
+  a table takes an identity (`SqlDialect::identify(table) -> Option<String>`, the table named as
+  a statement names it, none by default; PostgreSQL's is `ALTER TABLE … REPLICA IDENTITY FULL`),
+  and the planner plans it right after each table it creates, in the plan that creates it:
+  - a staging table, wherever a create or an added column makes it, and tombstones, where a
+    change stream's tables are readied;
+  - every target a create makes, whatever its write mode: appended, merged, a history, a change
+    stream's or a child table; and a replace's generation table, which the swap renames into the
+    table with its identity;
+  - `_nurt_segments`, where `bootstrap`, told which catalog tables stand, creates it. The
+    catalog's other tables have primary keys.
+
+  It is never planned for a table that stands but by the migration below: PostgreSQL's statement
+  locks the table out of every other session even where it changes nothing, and every flush
+  writes `_nurt_segments`. So `bootstrap` and `generation` are told what stands, as a create and
+  a change stream's tables are by their columns, each read in the plan's own transaction while
+  no other session can create the same tables, as the PostgreSQL destination's advisory lock of
+  its schema holds them off; two sessions that both found a table missing would have the second
+  lock the table the first created.
+  - A database holds tables without one where their dialect gave none as they were created.
+    A destination gives them theirs where a pipeline opens, before its discard deletes from
+    them. A dialect says how to find the tables with neither a key nor its identity
+    (`SqlDialect::unidentified() -> Option<Statement>`, none by default; PostgreSQL's reads
+    `pg_class.relreplident` and `pg_index` alone), which waits for no lock and finds none of
+    the destination's tables once each has its identity. `SqlPlanner::identities` reads its
+    answer and plans `identify` for each table it names that the pipeline keeps, as an
+    `Identity` of the table and its statement: `_nurt_segments`, each table the pipeline owns,
+    whatever its write mode, its staging, its tombstones and its generation tables. A target
+    is covered as its staging is: the planner created both, and one created before differs
+    from one created after only in when. The answer only selects among the tables the planner
+    keeps, each named as the planner derives it: a generation table is taken where the
+    catalog's row of it, which `SqlPlanner::generation_tables` reads with its generation, names
+    for its base the table the planner derives for that generation. A table a user made keeps
+    its identity, and so does a table the planner keeps that a user gave a key or an identity
+    other than the default.
+  - Each statement of `identities` takes a lock a running load may hold. The destination runs
+    them in a transaction that does nothing else and commits at once, each in a savepoint after
+    taking the lock without waiting (PostgreSQL's `LOCK TABLE … NOWAIT`), skips a table it could
+    not lock, and gives it its identity at a later open. A lock a savepoint took is held until
+    its transaction commits, so that transaction is never the open's, which discards staged rows
+    while it holds its locks. Under a publication of a skipped table's deletes, that open's
+    deletes from the table would fail, so the destination refuses the open as retryable before
+    it deletes, rather than meet the database's refusal.
+  - `FULL` rather than a key the planner adds. At `wal_level = replica` it costs nothing. At
+    `logical`, PostgreSQL logs the whole old row of each row deleted from or updated in a table
+    whose identity is `FULL`, whether or not a publication covers the table. Every commit
+    deletes the rows it publishes from staging, as an abandon and a discard delete theirs, in
+    every write mode, an append's too: each staged row is logged about once more, its bytes
+    with toasted values inline, beside each row of a target a merge replaces or a history
+    closes. On rows of about 100 bytes, deleting a million logged about 62 MB and took 0.2–0.3 s
+    more at `logical` (PostgreSQL 18). A key the planner added would cost every load at every
+    `wal_level`: a million such rows inserted with `INSERT … SELECT` logged about 74 MB and took
+    0.6–0.8 s more with a primary key on an identity column.
 
 ## Consequences
 
@@ -133,6 +191,18 @@ what it plans must not lean on what only some databases have, nor on names that 
   table too wide for both ways of reading flagged columns is refused before its rows are staged:
   on PostgreSQL, past 829 columns, or 826 where deletes mark.
 - Implementing `SqlDialect` requires `transactional_ddl`.
+- A PostgreSQL destination whose dialect gives this identity loads every write mode under a
+  publication of every table's updates and deletes; a table it did not create needs an identity
+  of its own. The subscribers of a publication covering its tables receive each deleted or
+  updated row whole, and also every staged row, inserted then deleted, the catalog's rows as
+  they change, and each new staging and generation table.
+- At `wal_level = logical`, each row a commit deletes from staging is logged whole. A commit
+  whose staging holds its own rows alone could empty it with `TRUNCATE` instead, which logs no
+  row and needs no identity; the planner plans none.
+- The planner gives `FULL` to a table it keeps where the table has no key and the default
+  identity. An explicit `REPLICA IDENTITY DEFAULT` on such a table reads as none, and the next
+  open makes it `FULL`. A replace swaps its `FULL` generation table in for its table, so an
+  identity a user gave a replace target does not outlive the next replace.
 - A claim is no call of its own: creating a table plans it (ADR 0049).
 - A second table whose derived tables would take a first's name fails its first load, where it
   would have mixed rows with the first.

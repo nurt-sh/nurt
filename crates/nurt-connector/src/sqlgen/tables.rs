@@ -159,17 +159,19 @@ impl<D: SqlDialect> SqlPlanner<D> {
         }
     }
 
-    /// The statements creating the generation table `table`, which `owned` names, writes with
-    /// the columns of its base table, `base`, where the generation was never created; nothing
-    /// when the base is missing.
+    /// The statements creating and registering the generation table `table`, which `owned` names,
+    /// writes with the columns of its base table, given the columns the generation's table and
+    /// the base have now, empty where a table is missing, read in the plan's own transaction;
+    /// nothing, no registration either, where the generation's table stands or the base is
+    /// missing.
     pub fn generation(
         &self,
         owned: &Owned<'_>,
         table: &TableRef,
-        base: &[Column],
+        [target, base]: [&[Column]; 2],
     ) -> Result<Vec<Statement>> {
         owned.is(&table.name)?;
-        if table.generation.is_none() || base.is_empty() {
+        if table.generation.is_none() || !target.is_empty() || base.is_empty() {
             return Ok(Vec::new());
         }
         let name = self.target(table);
@@ -180,7 +182,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 Ok(format!("{} {declared}", self.quote(&column.name)))
             })
             .collect::<Result<Vec<_>>>()?;
-        let mut plan = vec![self.create(&name, columns.into_iter())];
+        let mut plan = self.create(&name, columns.into_iter());
         plan.extend(self.register(owned, table)?);
         Ok(plan)
     }
@@ -327,12 +329,12 @@ impl<D: SqlDialect> SqlPlanner<D> {
         }
         let mut plan = Vec::new();
         if target.is_empty() {
-            plan.push(self.create_target(target_name, fields, &declared));
+            plan.extend(self.create_target(target_name, fields, &declared));
         } else {
             plan.extend(self.add_missing(target_name, target, &declared));
         }
         if staging.is_empty() {
-            plan.push(self.create_staging([target_name, staging_name], target, &declared)?);
+            plan.extend(self.create_staging([target_name, staging_name], target, &declared)?);
         } else {
             plan.extend(self.add_missing(staging_name, staging, &declared));
         }
@@ -345,7 +347,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         name: &str,
         fields: &[&Field],
         declared: &[(&str, String)],
-    ) -> Statement {
+    ) -> Vec<Statement> {
         let columns = fields
             .iter()
             .zip(declared)
@@ -363,7 +365,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         [target_name, name]: [&String; 2],
         target: &[Column],
         declared: &[(&str, String)],
-    ) -> Result<Statement> {
+    ) -> Result<Vec<Statement>> {
         let mut columns: Vec<(&str, String)> = Vec::new();
         for column in target {
             if !declared.iter().any(|(field, _)| *field == column.name) {
@@ -402,15 +404,24 @@ impl<D: SqlDialect> SqlPlanner<D> {
         })
     }
 
-    fn create(&self, name: &str, columns: impl Iterator<Item = String>) -> Statement {
-        Statement {
+    /// The plan creating the table `name` with `columns`, then giving it the identity the dialect
+    /// gives the tables the planner creates; planned only where the table is missing.
+    pub(super) fn create(
+        &self,
+        name: &str,
+        columns: impl Iterator<Item = String>,
+    ) -> Vec<Statement> {
+        let quoted = self.quote(name);
+        let create = Statement {
             sql: format!(
-                "CREATE TABLE IF NOT EXISTS {} ({})",
-                self.quote(name),
+                "CREATE TABLE IF NOT EXISTS {quoted} ({})",
                 columns.collect::<Vec<_>>().join(", ")
             ),
             params: Vec::new(),
-        }
+        };
+        std::iter::once(create)
+            .chain(self.identity(&quoted))
+            .collect()
     }
 
     /// Adds each of `declared` that `columns` lacks to the table `name`, as nullable.

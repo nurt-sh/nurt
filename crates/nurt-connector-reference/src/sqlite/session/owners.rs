@@ -145,15 +145,21 @@ pub(super) fn derived(
     Ok(())
 }
 
-/// Refuses a database that takes the name of a catalog table for a table named otherwise.
+/// The catalog tables the database holds; a database that takes the name of a catalog table for
+/// a table named otherwise is refused.
 pub(in crate::sqlite) fn catalog(
     transaction: &Transaction<'_>,
     planner: &SqlPlanner<Sqlite>,
-) -> Result<()> {
+) -> Result<Vec<&'static str>> {
+    let mut standing = Vec::new();
     for name in planner.catalog() {
-        planner.exact(name, &answers(transaction, &planner.resolves(name))?)?;
+        let resolved = answers(transaction, &planner.resolves(name))?;
+        planner.exact(name, &resolved)?;
+        if !resolved.is_empty() {
+            standing.push(name);
+        }
     }
-    Ok(())
+    Ok(standing)
 }
 
 /// Removes what sessions of `pipeline` older than `epoch` staged in the tables it owns, and

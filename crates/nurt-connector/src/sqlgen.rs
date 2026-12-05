@@ -17,6 +17,7 @@
 
 mod catalog;
 mod changes;
+mod identity;
 mod owned;
 mod publish;
 mod sqlite;
@@ -34,6 +35,7 @@ use crate::types::LogicalType;
 
 pub use catalog::{micros, receipt};
 pub use changes::staged_batch;
+pub use identity::Identity;
 pub use owned::{Check, Owned, Standing};
 pub use publish::{BulkStage, Staged, merge_key};
 pub use sqlite::Sqlite;
@@ -264,6 +266,36 @@ pub trait SqlDialect: Send + Sync {
     fn reserves_table(&self, name: &str) -> bool {
         let _ = name;
         false
+    }
+
+    /// The statement giving `table`, a table the planner creates with no key, named as a
+    /// statement names it, the identity the database needs to update or delete its rows while a
+    /// publication of those changes covers it, none by default:
+    /// `ALTER TABLE … REPLICA IDENTITY FULL` in PostgreSQL.
+    ///
+    /// The planner plans it right after the statement creating the table, in the same plan, and
+    /// for no other table that stands but those [`SqlPlanner::identities`] finds without it, as
+    /// a database made before the dialect gave one holds: PostgreSQL locks the table out of every
+    /// other session for it, even where it changes nothing (ADR 0028).
+    ///
+    /// The plan that creates a table reads whether it stands in the plan's own transaction,
+    /// while no other session can create it, as the PostgreSQL destination's lock of its schema
+    /// holds them off; otherwise a session that finds a table missing may run this against the
+    /// table another session just created.
+    fn identify(&self, table: &str) -> Option<String> {
+        let _ = table;
+        None
+    }
+
+    /// The query returning, as rows of one identifier, every table where the destination keeps
+    /// its tables that has neither a key nor the identity [`SqlDialect::identify`] gives, none by
+    /// default: in PostgreSQL, those whose replica identity is the default and that have no
+    /// primary key.
+    ///
+    /// It reads the database's catalog alone, so it waits for no lock a load holds, and returns
+    /// none of the destination's tables once each has its identity.
+    fn unidentified(&self) -> Option<Statement> {
+        None
     }
 }
 

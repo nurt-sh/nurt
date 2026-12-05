@@ -93,8 +93,8 @@ impl SqliteSession {
         let (plan, name) = (Arc::clone(&planner), pipeline.clone());
         let (fence, state, owned) = database
             .transaction(move |transaction| {
-                catalog(transaction, &plan)?;
-                run_all(transaction, &plan.bootstrap())?;
+                let standing = catalog(transaction, &plan)?;
+                run_all(transaction, &plan.bootstrap(&standing))?;
                 run_all(transaction, &plan.open(&name))?;
                 let fence = fence(transaction, &plan, &name)?;
                 let state = query(transaction, &plan.state(&name))?

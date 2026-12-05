@@ -30,10 +30,18 @@ pub(super) const CATALOG: [&str; 6] = [EPOCHS, STATE, TABLES, OWNERS, GENERATION
 
 impl<D: SqlDialect> SqlPlanner<D> {
     /// Creates the catalog tables, and the index commits find their segments by, where they are
-    /// missing.
-    pub fn bootstrap(&self) -> Vec<Statement> {
+    /// missing; `standing` names the catalog tables the database holds.
+    ///
+    /// The segments table, alone of the catalog's tables without a key, takes the identity the
+    /// dialect gives the tables the planner creates where this creates it, never where it stands:
+    /// every flush writes it, and the dialect's statement may lock it even where it changes
+    /// nothing. So `standing` is read in the plan's own transaction, while no other session can
+    /// create the catalog, as the PostgreSQL destination's lock of its schema holds them off; a
+    /// `standing` that leaves out a segments table that stands, as `&[]` at every open would,
+    /// plans that statement against it.
+    pub fn bootstrap(&self, standing: &[&str]) -> Vec<Statement> {
         let (text, integer, blob) = (&self.text, &self.integer, &self.blob);
-        [
+        let tables = [
             format!(
                 "{EPOCHS} (pipeline {text} PRIMARY KEY, epoch {integer} NOT NULL, \
                  landed_epoch {integer}, landed_seq {integer}, landed_at {integer}, \
@@ -58,19 +66,24 @@ impl<D: SqlDialect> SqlPlanner<D> {
                  merge_key {text}, merge_seq {text}, rows {integer} NOT NULL, \
                  bytes {integer} NOT NULL)"
             ),
-        ]
-        .into_iter()
-        .map(|table| Statement {
-            sql: format!("CREATE TABLE IF NOT EXISTS {table}"),
-            params: Vec::new(),
-        })
-        .chain(std::iter::once(Statement {
+        ];
+        let mut plan: Vec<Statement> = tables
+            .into_iter()
+            .map(|table| Statement {
+                sql: format!("CREATE TABLE IF NOT EXISTS {table}"),
+                params: Vec::new(),
+            })
+            .collect();
+        if !standing.contains(&SEGMENTS) {
+            plan.extend(self.identity(SEGMENTS));
+        }
+        plan.push(Statement {
             sql: self
                 .dialect
                 .create_index(SEGMENTS_STAGED, SEGMENTS, "pipeline, epoch, segment"),
             params: Vec::new(),
-        }))
-        .collect()
+        });
+        plan
     }
 
     /// Increments `pipeline`'s epoch, starting it at 1; read it back with [`SqlPlanner::fence`].
@@ -305,11 +318,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
         sql.finish()
     }
 
-    /// The query returning every generation table as a row of its identifier and its base
-    /// table's.
+    /// The query returning every generation table as a row of its identifier, its base table's
+    /// and its generation, which [`unsigned`](super::unsigned) reads.
     pub fn generation_tables(&self) -> Statement {
         Statement {
-            sql: format!("SELECT name, base FROM {GENERATIONS} ORDER BY name"),
+            sql: format!("SELECT name, base, generation FROM {GENERATIONS} ORDER BY name"),
             params: Vec::new(),
         }
     }

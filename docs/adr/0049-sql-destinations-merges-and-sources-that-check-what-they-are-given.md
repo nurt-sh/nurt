@@ -144,7 +144,9 @@ generated sources each take something as given unless they check it:
   `table_unowned`. Read-back names no pipeline, so any pipeline's published table is read.
 - **The catalog has one shape.** It is this project's own and has no release to carry forward:
   it is created where it is missing, and a database written in another shape is recreated or
-  its tables loaded again; nothing detects or converts it.
+  its tables loaded again; nothing detects or converts it. The identity a dialect gives the
+  tables the planner keeps is apart from that shape: a pipeline's open gives it to each of its
+  tables that lacks one (ADR 0028).
 - **SQLite stages a row at a time and refuses a float it would change.** A float that is no
   number, or negative zero, is a `Data` error coded `float_unstorable` before its row is bound,
   and nothing of its batch stays. Storing them exactly needs a column without `REAL` affinity,

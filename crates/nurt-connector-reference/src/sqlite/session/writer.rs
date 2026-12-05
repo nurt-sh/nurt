@@ -49,7 +49,7 @@ pub(super) fn ready(
         distinct(transaction, planner, table)?;
         run_all(
             transaction,
-            &planner.generation(&table_owner, table, &base)?,
+            &planner.generation(&table_owner, table, [&target, &base])?,
         )?;
     }
     let mut indexes = vec![planner.staged_index(&table_owner, table)?];
