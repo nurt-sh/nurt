@@ -433,6 +433,7 @@ fn answered(rows: Vec<Vec<Value>>) -> Vec<Vec<SqlValue>> {
             row.into_iter()
                 .map(|value| match value {
                     Value::Text(text) => SqlValue::Text(text),
+                    Value::Integer(integer) => SqlValue::Integer(integer),
                     other => panic!("{other:?}"),
                 })
                 .collect()
@@ -444,6 +445,15 @@ fn names(rows: &[&str]) -> Vec<Vec<SqlValue>> {
     rows.iter()
         .map(|name| vec![SqlValue::Text((*name).to_owned())])
         .collect()
+}
+
+/// A row of the catalog's generation tables: the table `name` holding `generation` of `base`.
+fn generation_row(name: &str, base: &str, generation: i64) -> Vec<SqlValue> {
+    vec![
+        SqlValue::Text(name.to_owned()),
+        SqlValue::Text(base.to_owned()),
+        SqlValue::Integer(generation),
+    ]
 }
 
 /// The tables `identities` gives an identity, each by the identifying dialect's statement.
@@ -519,14 +529,7 @@ fn the_tables_a_database_made_before_holds_without_an_identity_take_it_once() {
         .iter()
         .map(|mode| planner.own(&mine, &mode.table.name))
         .collect();
-    let generations: Vec<(String, String)> =
-        answered(query(&connection, &planner.generation_tables()))
-            .into_iter()
-            .map(|row| match &row[..] {
-                [SqlValue::Text(name), SqlValue::Text(base)] => (name.clone(), base.clone()),
-                other => panic!("{other:?}"),
-            })
-            .collect();
+    let generations = answered(query(&connection, &planner.generation_tables()));
     let unidentified = planner.unidentified().unwrap();
     let rows = answered(query(&connection, &unidentified));
     let identities = planner.identities(&owned, &generations, &rows).unwrap();
@@ -571,10 +574,15 @@ fn only_the_tables_the_planner_keeps_for_the_pipeline_take_an_identity() {
         "_nurt_epochs",
         "_nurt_staging__theirs",
         "_nurt_generation_7__theirs",
+        "_nurt_generation_8__events",
     ];
+    // Rows of the catalog that name a generation of the pipeline's table, but a table the planner
+    // derives for no generation of it, or a generation of another pipeline's table.
     let generations = [
-        ("users".to_owned(), "events".to_owned()),
-        ("_nurt_generation_7__theirs".to_owned(), "theirs".to_owned()),
+        generation_row("_nurt_staging__theirs", "events", 7),
+        generation_row("users", "events", 7),
+        generation_row("_nurt_generation_7__events", "events", 8),
+        generation_row("_nurt_generation_7__theirs", "theirs", 7),
     ];
     let none = planner
         .identities(std::slice::from_ref(&events), &generations, &names(&others))
@@ -586,21 +594,35 @@ fn only_the_tables_the_planner_keeps_for_the_pipeline_take_an_identity() {
         "_NURT_STAGING__EVENTS",
         "_nurt_segments",
         "events",
+        "_nurt_generation_8__events",
     ]);
-    let own = planner.identities(&[events], &generations, &rows).unwrap();
+    let listed = [generation_row("_nurt_generation_8__events", "events", 8)];
+    let own = planner.identities(&[events], &listed, &rows).unwrap();
     assert_eq!(
         tables_of(&own),
-        ["_nurt_segments", "events", "_nurt_staging__events"]
+        [
+            "_nurt_segments",
+            "events",
+            "_nurt_staging__events",
+            "_nurt_generation_8__events"
+        ]
     );
 }
 
 #[test]
-fn a_row_that_is_no_name_or_a_table_yet_to_be_created_plans_no_identity() {
+fn a_row_that_is_no_name_or_no_generation_or_a_table_yet_to_be_created_plans_no_identity() {
     let planner = SqlPlanner::try_new(Identifying).unwrap();
     let mine = pipeline("mine");
     let numbered = [vec![SqlValue::Integer(1)]];
     let events = planner.own(&mine, "events");
-    let refused = planner.identities(&[events], &[], &numbered).unwrap_err();
+    let refused = planner
+        .identities(std::slice::from_ref(&events), &[], &numbered)
+        .unwrap_err();
+    assert_eq!(refused.kind(), ConnectorErrorKind::Internal);
+    let unnumbered = [names(&["_nurt_generation_7__events", "events"]).concat()];
+    let refused = planner
+        .identities(&[events], &unnumbered, &names(&["events"]))
+        .unwrap_err();
     assert_eq!(refused.kind(), ConnectorErrorKind::Internal);
     let claimed = planner.claiming(&mine, "events");
     let refused = planner

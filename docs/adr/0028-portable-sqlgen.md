@@ -144,9 +144,10 @@ what it plans must not lean on what only some databases have, nor on names that 
     whatever its write mode, its staging, its tombstones and its generation tables. A target
     is covered as its staging is: the planner created both, and one created before differs
     from one created after only in when. The answer only selects among the tables the planner
-    keeps, each named as the planner derives it, a generation table under the prefix no
-    destination table takes as the catalog lists it: a table a user made, or one whose
-    identity a user chose, keeps its own.
+    keeps, each named as the planner derives it: a generation table is taken where the
+    catalog's row of it, which `SqlPlanner::generation_tables` reads with its generation, names
+    for its base the table the planner derives for that generation. A table a user made, or
+    one whose identity a user chose, keeps its own.
   - A statement of `identities` may wait for a lock a running load holds, so the destination
     runs each apart, in a savepoint or a transaction of its own that fails rather than wait
     (PostgreSQL's `LOCK TABLE … NOWAIT` or a `lock_timeout`), skips a table it could not lock,
