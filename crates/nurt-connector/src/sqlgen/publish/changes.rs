@@ -47,6 +47,10 @@ const BURIED: i8 = 6;
 /// The bound a hard truncate raised, naming no key.
 const BOUND: i8 = 7;
 
+/// The codes of the rows a commit computes into a change stream's staging, which its clear
+/// deletes apart from what writers staged, the codes of a change's op.
+pub(super) const COMPUTED: [i8; 4] = [MERGED, MARKED, BURIED, BOUND];
+
 /// The alias a row stands under in [`Changed::flag_bytes`], until a statement names the row.
 const FLAGGING: &str = "_nurt_flagging";
 

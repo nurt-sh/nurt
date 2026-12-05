@@ -31,11 +31,47 @@ landed key must hold across a database's transactions and a file system's operat
   pipelines; a load of one commit pays for the index as it stages, about a third more time (2.74 s
   against 2.05 s for a million rows; docs/perf/sqlite.md). A keyed table writer drops the index
   (ADR 0028): a keyed commit scans its staging and finds each key's rows by its key index, a
-  lookup an index by who staged a row would take. An append's publish states the rows its
-  statement inserts, the rows its segments staged, and a destination refuses a commit whose
-  database inserted another count before it lands, as `Internal`: a staged row deleted outside
-  the destination fails the commit rather than landing without it. No retry of the commit in
-  place finds the row; a new attempt discards the epoch's staging and stages it again.
+  lookup an index by who staged a row would take.
+- **A commit clears its staging once every table is published.** It removes what it published
+  and what its abandoned segments staged (`SqlPlanner::clear`). It empties the staging where the
+  catalog records no segment of the table but its own and those it abandons, whatever their
+  pipeline, epoch or generation, and the dialect empties a table within a transaction
+  (`SqlDialect::empty_table`, ADR 0028); otherwise it deletes those rows by who staged them, a
+  generation at a time. Emptying rests on a duty every destination keeps: each staged row is
+  recorded in the transaction that stages it. With no other record, the staging holds only the
+  commit's rows and rows nothing publishes, a fenced session's late rows or an older epoch's.
+  - A destination whose database lets a flush stage while the commit reads takes a lock that
+    fails rather than waits (`SqlDialect::lock_alone`), in a savepoint opened before it where a
+    failed statement ends the transaction. A refused lock, a deciding read that does not allow
+    emptying, or a refused emptying rolls back to that savepoint, then deletes. The deciding
+    read sees every transaction committed before the lock was granted, as a statement of its
+    own does at `READ COMMITTED`; a destination whose commit reads one snapshot for the whole
+    transaction does not empty. SQLite's immediate transaction holds the database, so it needs
+    no lock.
+  - The checks count the rows a writer staged, which its records name, never the rows a
+    commit's publish computes into its staging, a change stream's ops 4 to 7, which it deletes
+    apart; a history's publish removes what it computes before the clear. Each deletion is
+    checked against the records of its generation. Where a staging holds a keyed table's rows,
+    the deciding read also counts it under the lock, as a whole and in the commit's segments,
+    in one scan: fewer of the commit's rows than recorded refuse the commit as `Internal`, more,
+    or any row outside them, delete instead. An appending table's staging is not counted, since
+    its append's count covers it. In a keyed staging, a row staged without its record is caught
+    by that count on the snapshot that empties; in an appending one it is emptied, and nothing
+    is lost, since no record names it for a commit to publish. A stale snapshot, or a
+    destination that empties despite another record, removes a later commit's rows, whose
+    records survive, so that commit's own checks refuse it before it lands, as they refuse a
+    commit whose row's record came after the row was emptied.
+  - A deletion runs in the commit's transaction, or only once the commit is known to have
+    landed: a commit sent again publishes from staging.
+  - A commit whose segments staged one table and generation under two merge keys is refused as
+    `Internal`, since one predicate reads both; a table's merge key is fixed within a load.
+- **An append's publish states its count.** It states the rows its statement inserts, the rows
+  its segments staged, and a destination refuses a commit whose database inserted another count
+  before it lands, as `Internal`: a staged row deleted outside the destination fails the commit
+  rather than landing without it. No retry of the commit in place finds the row; a new attempt
+  discards the epoch's staging and stages it again. A destination that does not check the
+  count, as where a user's insert trigger or rule on the target changes it, deletes the table's
+  staging rather than emptying it.
 - **A destination that copies rows in asks the planner where.** A destination that stages with
   the database's bulk statement, as PostgreSQL's `COPY`, asks the planner for the staging table,
   its columns in order and who staged them, and gets the refusals of a one-row stage: another

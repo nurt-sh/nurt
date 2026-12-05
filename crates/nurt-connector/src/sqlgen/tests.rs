@@ -6,8 +6,8 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::{
-    Column, Owned, Publish, SqlDialect, SqlPlanner, SqlValue, Sqlite, Staged, Statement, micros,
-    receipt,
+    Clear, Column, Owned, Publish, SqlDialect, SqlPlanner, SqlValue, Sqlite, Staged, Statement,
+    micros, receipt,
 };
 use crate::commit::SegmentSet;
 use crate::destination::{MergeKey, RootKey, TableChange, TableRef};
@@ -217,14 +217,16 @@ fn a_commit_publishes_child_tables_first_and_those_listed_that_follow_a_staged_r
     let roots = staged("roots", None, keyed("roots").merge);
     let items = staged("items", None, Some(child("roots")));
     let plain = staged("plain", None, None);
-    let published = planner.publishing(
-        vec![roots.clone(), plain.clone(), items.clone()],
-        &[
-            listed("items", "roots"),
-            listed("tags", "roots"),
-            listed("strays", "absent"),
-        ],
-    );
+    let published = planner
+        .publishing(
+            vec![roots.clone(), plain.clone(), items.clone()],
+            &[
+                listed("items", "roots"),
+                listed("tags", "roots"),
+                listed("strays", "absent"),
+            ],
+        )
+        .unwrap();
     let names: Vec<&str> = published
         .iter()
         .map(|staged| staged.name.as_str())
@@ -239,6 +241,7 @@ fn a_commit_publishes_child_tables_first_and_those_listed_that_follow_a_staged_r
     assert!(
         planner
             .publishing(Vec::new(), &[listed("tags", "roots")])
+            .unwrap()
             .is_empty()
     );
 }
@@ -347,6 +350,12 @@ fn no_statement_is_planned_for_a_table_from_the_owner_check_of_another() {
             .map(drop),
         planner
             .publish(&orders, &staged, [columns, columns], &["id"], epoch, &set)
+            .map(drop),
+        planner
+            .clear(&orders, [&staged], epoch, [&set, &set])
+            .map(drop),
+        planner
+            .clear(&planner.claiming(&mine, "users"), [], epoch, [&set, &set])
             .map(drop),
     ];
     for (index, outcome) in refused.into_iter().enumerate() {
@@ -530,7 +539,24 @@ impl<D: SqlDialect> SqlPlanner<D> {
         segments: &SegmentSet,
     ) -> crate::error::Result<Vec<Statement>> {
         let publish = self.publish_of(staged, columns, pipeline, epoch, segments)?;
-        Ok(publish.statements)
+        let clear = self.clear_of(&[staged], pipeline, epoch, [segments, &SegmentSet::new()]);
+        let mut plan = publish.statements;
+        plan.extend(clear.delete.into_iter().map(|removal| removal.statement));
+        Ok(plan)
+    }
+
+    /// How a commit of `segments`, abandoning `abandoned`, clears the staging of the table each of
+    /// `staged` names.
+    pub(in crate::sqlgen) fn clear_of(
+        &self,
+        staged: &[&Staged],
+        pipeline: &PipelineId,
+        epoch: Epoch,
+        sets: [&SegmentSet; 2],
+    ) -> Clear {
+        let owned = self.own(pipeline, &staged[0].name);
+        self.clear(&owned, staged.iter().copied(), epoch, sets)
+            .unwrap()
     }
 
     /// What [`SqlPlanner::publish`] plans for `staged`, written with the columns of its target,
@@ -553,18 +579,6 @@ impl<D: SqlDialect> SqlPlanner<D> {
             epoch,
             segments,
         )
-    }
-
-    pub(in crate::sqlgen) fn abandon_as(
-        &self,
-        staged: &Staged,
-        pipeline: &PipelineId,
-        epoch: Epoch,
-        segments: &SegmentSet,
-    ) -> Statement {
-        let owned = self.own(pipeline, &staged.name);
-        self.abandon(&owned, staged, (pipeline, epoch), segments)
-            .unwrap()
     }
 
     pub(in crate::sqlgen) fn stage_as(

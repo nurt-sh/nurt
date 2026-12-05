@@ -37,7 +37,7 @@ pub use catalog::{micros, receipt};
 pub use changes::staged_batch;
 pub use identity::Identity;
 pub use owned::{Check, Owned, Standing};
-pub use publish::{BulkStage, Publish, Staged, merge_key};
+pub use publish::{BulkStage, Clear, Publish, Removal, Staged, merge_key};
 pub use sqlite::Sqlite;
 pub use tables::{STAGING_COLUMNS, TABLE_PREFIX};
 pub use upsert::Upserts;
@@ -187,6 +187,38 @@ pub trait SqlDialect: Send + Sync {
     /// Swapping a replace generation in renames tables, so the planner refuses the swap where a
     /// failed commit would leave them half renamed.
     fn transactional_ddl(&self) -> bool;
+
+    /// The statement emptying `table`, quoted, which commits and rolls back with the transaction
+    /// it runs in, as PostgreSQL's `TRUNCATE` does; none by default.
+    ///
+    /// A dialect offers it only where emptying is transactional: a commit empties a staging table
+    /// with it, and a commit that fails after must leave the staging as it was, for the commit
+    /// sent again to publish it. A commit empties only a staging that holds nothing a later
+    /// commit publishes ([`SqlPlanner::clear`]); where the database refuses it, as for a role
+    /// without the privilege, the destination rolls back to the savepoint it took the lock in and
+    /// deletes.
+    fn empty_table(&self, table: &str) -> Option<String> {
+        let _ = table;
+        None
+    }
+
+    /// The statement locking `table`, quoted, against every other session's reads and writes,
+    /// which fails at once rather than wait for a lock another session holds, as PostgreSQL's
+    /// `LOCK TABLE … IN ACCESS EXCLUSIVE MODE NOWAIT`; none by default.
+    ///
+    /// A destination takes it before the read that decides whether the staging holds only the
+    /// commit's rows ([`SqlPlanner::clear`]), where its refusal is recoverable: where a failed
+    /// statement ends the transaction, in a savepoint opened before it. A refused lock, a read
+    /// that does not allow emptying, or a refused emptying rolls back to that savepoint, then
+    /// deletes the commit's rows. The deciding read comes after the grant, in a statement of its
+    /// own whose snapshot sees every transaction committed before it; a destination whose
+    /// transaction reads one snapshot does not empty. Where a dialect empties without a lock,
+    /// the destination's transaction holds off every session that stages, as SQLite's immediate
+    /// transaction holds the database.
+    fn lock_alone(&self, table: &str) -> Option<String> {
+        let _ = table;
+        None
+    }
 
     /// The statement creating the index `name` of `table` on `columns`, a list, all quoted,
     /// unless it exists.
@@ -360,6 +392,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
     /// `plan`, refused where one of its statements binds more values than the dialect takes:
     /// a commit's segments in more ranges than one statement can name.
+    ///
+    /// A clear's reads and deletions bind the commit's ranges and its abandoned segments'
+    /// together, so the two sets together must fit one statement ([`SqlPlanner::clear`]).
     pub(super) fn bounded(&self, plan: Vec<Statement>) -> Result<Vec<Statement>> {
         let limit = self.dialect.max_params();
         match plan.iter().map(|statement| statement.params.len()).max() {
@@ -379,6 +414,17 @@ impl<D: SqlDialect> SqlPlanner<D> {
         pipeline: &PipelineId,
         epoch: Epoch,
         segments: &SegmentSet,
+        columns: [&str; 3],
+    ) {
+        self.staged_in(sql, (pipeline, epoch), &[segments], columns);
+    }
+
+    /// A condition on the staging columns: rows `pipeline` staged at `epoch` in any of `sets`.
+    fn staged_in(
+        &self,
+        sql: &mut Sql<'_, D>,
+        (pipeline, epoch): (&PipelineId, Epoch),
+        sets: &[&SegmentSet],
         [pipeline_column, epoch_column, segment_column]: [&str; 3],
     ) {
         let pipeline = sql.bind(SqlValue::Text(pipeline.to_string()));
@@ -388,10 +434,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
             self.quote(pipeline_column),
             self.quote(epoch_column)
         ));
-        if segments.is_empty() {
+        let ranges = sets.iter().flat_map(|set| set.ranges());
+        if sets.iter().all(|set| set.is_empty()) {
             sql.push("1 = 0");
         }
-        for (index, range) in segments.ranges().iter().enumerate() {
+        for (index, range) in ranges.enumerate() {
             if index > 0 {
                 sql.push(" OR ");
             }

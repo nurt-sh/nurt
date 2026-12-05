@@ -213,7 +213,7 @@ fn a_child_table_that_follows_its_root_publishes_told_no_columns() {
         table: "orders".into(),
         merge: child,
     };
-    let publishing = planner.publishing(vec![roots], &[listed]);
+    let publishing = planner.publishing(vec![roots], &[listed]).unwrap();
     let follows = publishing.iter().find(|staged| staged.name == "orders");
     let follows = follows.expect("the child table follows its root");
     let owned = planner.own(&pipeline("mine"), "orders");

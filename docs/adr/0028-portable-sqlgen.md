@@ -97,6 +97,14 @@ what it plans must not lean on what only some databases have, nor on names that 
   The prefix is one no user table takes, each index is created through the dialect's
   `create_index`, whose default is `CREATE INDEX IF NOT EXISTS`, and the staged index is dropped
   through its `drop_index`.
+
+  A commit empties a staging table only through the dialect's `empty_table`, which a dialect
+  declares only where emptying commits and rolls back with the transaction, as a swap is gated
+  by `transactional_ddl`: PostgreSQL's `TRUNCATE` changes no index and rolls back, but some
+  databases commit an emptying on its own, which would lose the staging of a commit that then
+  fails. `empty_table` and `lock_alone`, the lock a destination takes without waiting before it
+  empties, are none by default; SQLite's `empty_table` is its whole-table `DELETE`, under the
+  immediate transaction that holds the database, and it takes no lock.
 - **A replace generation swaps in only where schema changes commit with their transaction.**
   Every dialect declares `transactional_ddl`, which has no default. The planner refuses a swap
   that renames or drops a generation table for one that does not, as `Unsupported`; a generation
@@ -162,11 +170,11 @@ what it plans must not lean on what only some databases have, nor on names that 
     it deletes, rather than meet the database's refusal.
   - `FULL` rather than a key the planner adds. At `wal_level = replica` it costs nothing. At
     `logical`, PostgreSQL logs the whole old row of each row deleted from or updated in a table
-    whose identity is `FULL`, whether or not a publication covers the table. Every commit
-    deletes the rows it publishes from staging, as an abandon and a discard delete theirs, in
-    every write mode, an append's too: each staged row is logged about once more, its bytes
-    with toasted values inline, beside each row of a target a merge replaces or a history
-    closes. On rows of about 100 bytes, deleting a million logged about 62 MB and took 0.2–0.3 s
+    whose identity is `FULL`, whether or not a publication covers the table. A commit that
+    does not empty its staging deletes the rows it publishes and abandons from it, as a discard
+    deletes its rows, in every write mode, an append's too: each such staged row is logged
+    about once more, its bytes with toasted values inline, beside each row of a target a merge
+    replaces or a history closes. On rows of about 100 bytes, deleting a million logged about 62 MB and took 0.2–0.3 s
     more at `logical` (PostgreSQL 18). A key the planner added would cost every load at every
     `wal_level`: a million such rows inserted with `INSERT … SELECT` logged about 74 MB and took
     0.6–0.8 s more with a primary key on an identity column.
@@ -197,8 +205,8 @@ what it plans must not lean on what only some databases have, nor on names that 
   updated row whole, and also every staged row, inserted then deleted, the catalog's rows as
   they change, and each new staging and generation table.
 - At `wal_level = logical`, each row a commit deletes from staging is logged whole. A commit
-  whose staging holds its own rows alone could empty it with `TRUNCATE` instead, which logs no
-  row and needs no identity; the planner plans none.
+  whose staging holds its own rows alone empties it where the dialect offers `empty_table`, as
+  PostgreSQL's `TRUNCATE`, which logs no row and needs no identity.
 - The planner gives `FULL` to a table it keeps where the table has no key and the default
   identity. An explicit `REPLICA IDENTITY DEFAULT` on such a table reads as none, and the next
   open makes it `FULL`. A replace swaps its `FULL` generation table in for its table, so an

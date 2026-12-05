@@ -40,6 +40,11 @@ impl SqlDialect for Sqlite {
         true
     }
 
+    fn empty_table(&self, table: &str) -> Option<String> {
+        // SQLite's delete of every row, which it runs as a truncate, within the transaction.
+        Some(format!("DELETE FROM {table}"))
+    }
+
     fn lock_clause(&self) -> &'static str {
         ""
     }
