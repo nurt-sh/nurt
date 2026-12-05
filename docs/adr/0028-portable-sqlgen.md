@@ -58,10 +58,19 @@ what it plans must not lean on what only some databases have, nor on names that 
     found by its number among the key's upserts, an aggregate of integers. What is aggregated is
     integers and a history's validity times, whose types every database orders.
   - A dialect says how it reads that value (`SqlDialect::value_at`): by default in standard SQL,
-    `FIRST_VALUE` over the key's upserts ordered with that one first, a sort for each column a
-    row may flag; or `NTH_VALUE` at the number, one pass for every column, where the database
-    reads the number from each row, as SQLite, which declares it, and PostgreSQL do. Standard SQL
-    takes only a constant there, MySQL a literal, and SQL Server has no `NTH_VALUE`.
+    `FIRST_VALUE` over the key's rows, its upserts numbered first, ordered with that one first, a
+    sort for each column a row may flag; or `NTH_VALUE` at the number, one pass for every column,
+    where the database reads the number from each row, as SQLite, which declares it, and
+    PostgreSQL do. Standard SQL takes only a constant there, MySQL a literal, and SQL Server has
+    no `NTH_VALUE`.
+  - A dialect says how many columns one select list, or a row a select sorts, holds
+    (`SqlDialect::max_columns`, by default 1,000, Oracle's; PostgreSQL's is
+    `POSTGRESQL_MAX_COLUMNS`, 1,664; SQLite's 2,000), and how many windows of their own one
+    statement reads (`SqlDialect::max_windows`, 64 by default, as SQLite's), each sorting the
+    rows apart. Reading by number holds about twice a table's columns in a row, and with
+    `FIRST_VALUE` sorts about four times as many, so a change stream's merge past that reads
+    column by column, a `FIRST_VALUE` a column in passes as wide as the limit leaves room for,
+    where the windows allow, and is refused where neither fits (ADR 0027).
   - SQLite takes each of these forms. The planner's tests run every plan on a SQLite whose `MAX`
     and `MIN` refuse bytes, as PostgreSQL 15's do, run change merges in both ways of reading a
     flagged value, and check that no plan holds a literal of bytes, that each placeholder and
@@ -118,6 +127,11 @@ what it plans must not lean on what only some databases have, nor on names that 
 - A dialect that reads `NTH_VALUE`'s number from each row declares it (`ValueAt::NthValue`); one
   that does not pays a sort for each column a change stream's rows may flag, wherever a commit
   holds partial updates.
+- A dialect declares its database's limits of the columns of a select list and of a row it
+  sorts, where they are below the default, or a change stream's merge may be planned past them;
+  one whose database holds more sorts at once may lift the windows' default. A change stream's
+  table too wide for both ways of reading flagged columns is refused before its rows are staged:
+  on PostgreSQL, past 829 columns, or 826 where deletes mark.
 - Implementing `SqlDialect` requires `transactional_ddl`.
 - A claim is no call of its own: creating a table plans it (ADR 0049).
 - A second table whose derived tables would take a first's name fails its first load, where it

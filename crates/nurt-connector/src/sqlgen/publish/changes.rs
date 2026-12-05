@@ -11,14 +11,21 @@
 //! The first joins nothing it computes with anything else it computes: what it computes of
 //! each key, windows over the key's rows compute, and the table is joined to each key's row by its
 //! key. A database plans a join by the rows it expects of each side, and nothing describes the
-//! rows of a common table expression: PostgreSQL planned such joins as nested loops reading one
-//! side whole for each row of the other.
+//! rows of a common table expression: PostgreSQL, taking them for few, plans such a join as a
+//! nested loop reading one side whole for each row of the other.
+//!
+//! Where rows flag columns, a flagged column's value is read by number, one pass for every column,
+//! or, where that holds more columns in one row than the dialect takes in a select list or a row
+//! it sorts ([`SqlDialect::max_columns`]), column by column, in passes as wide as that leaves room
+//! for, where the dialect's windows allow one a column ([`SqlDialect::max_windows`]); a table
+//! whose merge fits neither way is refused where its rows are staged.
 
 mod flags;
 mod hard;
 mod soft;
 #[cfg(test)]
 mod tests;
+mod width;
 
 use bytes::Bytes;
 
@@ -28,6 +35,8 @@ use super::keyed::{Nulls, Of, unused};
 use crate::destination::{ChangeColumns, Deletion, MergeKey};
 use crate::error::{ConnectorError, Result};
 use crate::types::LogicalType;
+use width::Reading;
+pub(in crate::sqlgen) use width::Shape;
 
 /// A key's row once the commit's changes apply, with an applied insert or update among them.
 const MERGED: i8 = 4;
@@ -74,12 +83,19 @@ pub(super) struct Changed<'a> {
     pos: String,
     /// The alias of whether a row is one of its key's upserts that set columns.
     upserting: String,
+    /// The alias of the sequence of the commit's last truncate, beside each row of a key.
+    cut: String,
     /// By each column's ordinal, the alias of the number of the key's last upsert not flagging the
     /// column, and of the value that upsert sets, which no column is named.
     set: Vec<String>,
     value: Vec<String>,
     /// The aliases of what the passes over keys and truncates compute of each key.
     pass: Pass,
+    /// How the commit reads flagged columns, so its statement fits the dialect's select lists;
+    /// none where rows flag no column.
+    reading: Option<Reading>,
+    /// The columns each pass reading flagged columns column by column reads.
+    per_pass: usize,
     /// How the dialect reads a flagged column's value in one of a key's upserts.
     value_at: ValueAt,
     /// The dialect's type of 32-bit integers, which `NTH_VALUE` reads a number of.
@@ -99,9 +115,9 @@ pub(super) struct Pass {
     /// The greatest sequence of the key's deletes.
     pub(super) deleted: String,
     /// The first of the key's deletes that says when it deleted, past its last upsert setting
-    /// that, and its time: of all of them, and of those past its first upsert.
-    pub(super) timed: [String; 2],
-    pub(super) later: [String; 2],
+    /// that: of all of them, and of those past its first upsert.
+    pub(super) timed: Timed,
+    pub(super) later: Timed,
     /// When a truncate says it deleted.
     pub(super) said: String,
     /// Whether the table holds a row of the key.
@@ -118,9 +134,43 @@ pub(super) struct Pass {
     /// The sequence a delete or a truncate marks the key's row at, where one does.
     pub(super) marking: String,
     pub(super) truncated: String,
-    /// The first deletion past the key's last upsert setting its deletion time that says when,
-    /// and the time it says.
-    pub(super) timing: [String; 2],
+    /// The first deletion past the key's last upsert setting its deletion time that says when.
+    pub(super) timing: Timed,
+}
+
+impl Pass {
+    /// The aliases, each a name no column has as `named` gives it.
+    fn new(named: impl Fn(&str) -> String) -> Self {
+        let timed = |name: &str| Timed {
+            seq: named(name),
+            at: named(&format!("{name}_at")),
+        };
+        Self {
+            first: named("_nurt_first"),
+            last: named("_nurt_last"),
+            assigned: named("_nurt_assigned"),
+            assigned_at: named("_nurt_assigned_at"),
+            deleted: named("_nurt_deleted"),
+            timed: timed("_nurt_timed"),
+            later: timed("_nurt_later"),
+            said: named("_nurt_said"),
+            held: named("_nurt_held"),
+            low: named("_nurt_low"),
+            kind: named("_nurt_kind"),
+            passed: named("_nurt_passed"),
+            next: named("_nurt_next"),
+            next_at: named("_nurt_next_at"),
+            marking: named("_nurt_marking"),
+            truncated: named("_nurt_truncated"),
+            timing: timed("_nurt_timing"),
+        }
+    }
+}
+
+/// The aliases of a deletion that says when it deleted: of its sequence and of its time.
+pub(super) struct Timed {
+    pub(super) seq: String,
+    pub(super) at: String,
 }
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -352,6 +402,7 @@ impl<'a> Changed<'a> {
                 .map(|ordinal| named(&format!("{name}_{ordinal}")))
                 .collect()
         };
+        let shape = Shape::of(columns.len(), key, changes);
         Ok(Self {
             of,
             columns: columns.iter().map(|column| quote(&column.name)).collect(),
@@ -376,29 +427,14 @@ impl<'a> Changed<'a> {
             rank: quote(&unused("_nurt_rank", columns)),
             pos: quote(&unused("_nurt_pos", columns)),
             upserting: named("_nurt_upserting"),
+            cut: named("_nurt_cut_seq"),
+            reading: Shape::merging(&planner.dialect, columns.len(), key, changes)?,
+            per_pass: shape.pass(planner.dialect.max_columns()),
             set: by_ordinal("_nurt_set"),
             value: by_ordinal("_nurt_value"),
             value_at: planner.dialect.value_at(),
             int32: planner.dialect.column_type(&LogicalType::Int32),
-            pass: Pass {
-                first: named("_nurt_first"),
-                last: named("_nurt_last"),
-                assigned: named("_nurt_assigned"),
-                assigned_at: named("_nurt_assigned_at"),
-                deleted: named("_nurt_deleted"),
-                timed: [named("_nurt_timed"), named("_nurt_timed_at")],
-                later: [named("_nurt_later"), named("_nurt_later_at")],
-                said: named("_nurt_said"),
-                held: named("_nurt_held"),
-                low: named("_nurt_low"),
-                kind: named("_nurt_kind"),
-                passed: named("_nurt_passed"),
-                next: named("_nurt_next"),
-                next_at: named("_nurt_next_at"),
-                marking: named("_nurt_marking"),
-                truncated: named("_nurt_truncated"),
-                timing: [named("_nurt_timing"), named("_nurt_timing_at")],
-            },
+            pass: Pass::new(named),
         })
     }
 }
@@ -475,12 +511,6 @@ impl Changed<'_> {
             Some(_) => format!("{from} CROSS JOIN {FLAG} {SET}"),
             None => from.to_owned(),
         }
-    }
-
-    /// Whether rows may flag any column unchanged: the table has one beside its key and its
-    /// sequence, and its stream carries flags.
-    fn flags(&self) -> bool {
-        self.columns.iter().any(|column| self.flaggable(column))
     }
 
     /// Whether a row may flag `column` unchanged: every column but the key's and the sequence.

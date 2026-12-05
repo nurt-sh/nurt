@@ -6,6 +6,7 @@ mod tests;
 
 use super::super::{Column, Sql, SqlDialect, SqlPlanner, SqlValue, integer};
 use super::Staged;
+use super::changes::Shape;
 use crate::commit::SegmentSet;
 use crate::destination::{Deletion, MergeKey, TableRef};
 use crate::error::{ConnectorError, Result};
@@ -149,9 +150,18 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// Refuses a table writer of `table` unless `columns`, the columns the table has, hold every
     /// column its merge key names there, as [`SqlPlanner::publish`] refuses its commit: a `Data`
     /// error coded `merge_key_invalid`; a table that does not merge has no key to hold.
+    ///
+    /// A change stream's table whose merge no statement fits the dialect's limits of columns
+    /// ([`SqlDialect::max_columns`]) and of windows ([`SqlDialect::max_windows`]) is refused too,
+    /// as its commit would be, before any of its rows is staged: a `Data` error coded
+    /// `limit_exceeded`. A history or a child table of changes plans no change merge.
     pub fn merges(&self, table: &TableRef, columns: &[Column]) -> Result<()> {
-        match &table.merge {
-            Some(key) => holds_key(&table.name, key, columns),
+        let Some(key) = &table.merge else {
+            return Ok(());
+        };
+        holds_key(&table.name, key, columns)?;
+        match &key.changes {
+            Some(changes) => Shape::merging(&self.dialect, columns.len(), key, changes).map(drop),
             None => Ok(()),
         }
     }

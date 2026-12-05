@@ -824,3 +824,29 @@ fn a_key_opened_again_after_a_delete_begins_no_earlier_than_its_deletion() {
         assert_eq!((*from, *current), (20, true), "{published:?}");
     }
 }
+
+#[test]
+fn a_history_of_changes_wider_than_a_change_merge_takes_commits_where_a_stream_is_refused() {
+    // SQLite takes two thousand columns in a select list, and a change stream whose deletes mark
+    // merges with 21 more than its table's: one of 1,980 is refused where its rows are staged. A
+    // history of as many plans no change merge, and is held to no limit of one.
+    let extra: Vec<String> = (0..1_972).map(|column| format!("x{column}")).collect();
+    let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
+    let history = History::with_columns(Kind::Soft, &extra);
+    let columns = columns(&history.connection, &history.planner, "orders");
+    assert_eq!(columns.len(), 1_980);
+    let stream = TableRef {
+        merge: Some(MergeKey {
+            history: None,
+            ..history_key(Kind::Soft)
+        }),
+        ..history.table.clone()
+    };
+    let refused = history.planner.merges(&stream, &columns).unwrap_err();
+    assert_eq!(refused.code(), Some("limit_exceeded"));
+    history.planner.merges(&history.table, &columns).unwrap();
+    history.stage(&[upsert(1, "a", 1, 10), delete(1, 2, 20)], &extra);
+    run_all(&history.connection, &history.plan().unwrap());
+    let expected = [closed(1, "a", 1, 10, 20), deleted(1, "a", 2, 20, None)];
+    assert_eq!(history.versions(), sorted(expected.to_vec()));
+}

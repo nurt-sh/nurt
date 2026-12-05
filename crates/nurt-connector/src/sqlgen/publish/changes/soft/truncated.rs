@@ -2,7 +2,7 @@
 
 use super::super::super::super::tables::STAGING_COLUMNS;
 use super::super::super::super::{Sql, SqlDialect, SqlPlanner, Statement};
-use super::super::super::ranked::{End, ended};
+use super::super::super::ranked::{ended, first_past};
 use super::super::{Changed, MARKED, MERGED, Pass};
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -14,7 +14,8 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// It reads the commit's truncates from staging, and the table whole from its last truncate,
     /// which has no row where the commit truncates nothing, so that the table is then not read; a
     /// row's key it finds among the computed rows by the key's index of staging, and the first
-    /// truncate past each row in one ordered pass over the rows and the truncates.
+    /// truncate past each row in one ordered pass over the rows and the truncates
+    /// ([`first_past`]).
     pub(in crate::sqlgen::publish) fn truncated(
         &self,
         changed: &Changed<'_>,
@@ -82,15 +83,14 @@ impl<D: SqlDialect> SqlPlanner<D> {
         sql.push(&format!(
             " AND _nurt_s.{op} = 3 AND NOT EXISTS (SELECT 1 FROM _nurt_bound _nurt_b WHERE \
              _nurt_s.{seq} < _nurt_b.{q})), _nurt_latest AS ({})",
-            ended(&[], seq, "_nurt_truncates", End::Greatest, [q, rank]),
+            ended(&[], seq, "_nurt_truncates", [q, rank]),
         ));
     }
 
     /// Writes into `sql` the common table expressions `_nurt_line`, the rows of the table the
     /// last truncate is past whose key has no computed row, at their own sequence, with their
-    /// deletion time `at`, and each truncate that says when it deleted, at its own; `_nurt_runs`,
-    /// each numbered, greatest sequence first, by the count of truncates met; and `_nurt_nexts`,
-    /// which holds with each row the time of the first truncate past it, its run's first.
+    /// deletion time `at`, and each truncate that says when it deleted, at its own; and
+    /// `_nurt_nexts`, which holds with each row the time of the first truncate past it.
     fn untouched(&self, sql: &mut Sql<'_, D>, changed: &Changed<'_>, at: &str) {
         let Changed {
             staging,
@@ -114,16 +114,18 @@ impl<D: SqlDialect> SqlPlanner<D> {
             changed.names("_nurt_p"),
         ));
         self.computed_rows(sql, changed);
-        let order = format!("ORDER BY {q} DESC, {kind} DESC");
         sql.push(&format!(
             " AND _nurt_d.{op} IN ({MERGED}, {MARKED}) AND {}) UNION ALL SELECT {}, _nurt_t.{at}, \
-             _nurt_t.{seq}, 0 FROM _nurt_truncates _nurt_t WHERE _nurt_t.{at} IS NOT NULL), \
-             _nurt_runs AS (SELECT _nurt_l.*, COUNT(CASE WHEN {kind} = 0 THEN 1 END) OVER ({order} \
-             ROWS UNBOUNDED PRECEDING) AS {passed} FROM _nurt_line _nurt_l), \
-             _nurt_nexts AS (SELECT _nurt_runs.*, CASE WHEN {passed} > 0 THEN FIRST_VALUE({said}) \
-             OVER (PARTITION BY {passed} {order}) END AS {next_at} FROM _nurt_runs)",
+             _nurt_t.{seq}, 0 FROM _nurt_truncates _nurt_t WHERE _nurt_t.{at} IS NOT NULL), {}",
             changed.on("_nurt_d", "_nurt_p"),
             changed.names("_nurt_t"),
+            first_past(
+                "_nurt_nexts",
+                "_nurt_line",
+                "_nurt_runs.*",
+                [q, kind, passed],
+                &[(said, next_at)],
+            ),
         ));
     }
 }

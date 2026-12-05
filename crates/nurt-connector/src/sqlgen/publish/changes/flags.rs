@@ -1,5 +1,5 @@
 //! What a key's upserts leave in each column its rows may flag unchanged, read in passes over the
-//! keys' rows.
+//! keys' rows: by number ([`Changed::settings`]), or column by column ([`Changed::ordered`]).
 
 use super::super::super::ValueAt;
 use super::Changed;
@@ -10,6 +10,77 @@ impl Changed<'_> {
         (0..self.columns.len())
             .filter(|&ordinal| self.flaggable(&self.columns[ordinal]))
             .collect()
+    }
+
+    /// The common table expressions ending in `_nurt_merged`: each row of `from`, a row of a key
+    /// or a row the table holds of it, with each column a row may flag, but those at the ordinals
+    /// `raw`, read in a window of its own over the key's rows: as the key's last upsert setting
+    /// it, a row `setter` holds of given its alias and the column's ordinal, sets it, or else as
+    /// the table's row, a row `held` holds of, holds it; beside the other columns, the op and
+    /// `carried`, which `from` holds, as `read`, which `setter` and `held` read beside the op, the
+    /// sequence and the flags.
+    ///
+    /// Each window sorts the key's rows once, and a row holds the table's columns once. A pass
+    /// reads as many columns as `Changed::per_pass` says, and each after it reads the next: a
+    /// database may form the rows it sorts with the key of each sort of the select beside them,
+    /// and refuse a row wider than it takes, as PostgreSQL does.
+    pub(super) fn ordered(
+        &self,
+        from: &str,
+        (setter, held): (impl Fn(&str, usize) -> String, &str),
+        raw: &[usize],
+        (carried, read): (&[&str], &[&str]),
+    ) -> String {
+        let (keyed, seq) = (self.keyed("_nurt_o"), &self.seq);
+        let read_now: Vec<usize> = self
+            .flaggable_ordinals()
+            .into_iter()
+            .filter(|ordinal| !raw.contains(ordinal))
+            .collect();
+        let mut passes: Vec<&[usize]> = read_now.chunks(self.per_pass).collect();
+        if passes.is_empty() {
+            passes.push(&[]);
+        }
+        let mut written = Vec::with_capacity(passes.len());
+        let mut previous = from.to_owned();
+        for (index, pass) in passes.iter().enumerate() {
+            let last = index + 1 == passes.len();
+            let mut listed: Vec<String> = self
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(ordinal, column)| {
+                    if !pass.contains(&ordinal) {
+                        return format!("_nurt_o.{column}");
+                    }
+                    let sets = setter("_nurt_o", ordinal);
+                    format!(
+                        "FIRST_VALUE(CASE WHEN {sets} OR {held} THEN _nurt_o.{column} END) OVER \
+                         (PARTITION BY {keyed} ORDER BY CASE WHEN {sets} THEN 0 WHEN {held} THEN \
+                         1 ELSE 2 END, _nurt_o.{seq} DESC) AS {column}"
+                    )
+                })
+                .collect();
+            listed.push(format!("_nurt_o.{}", self.op));
+            listed.extend(carried.iter().map(|alias| format!("_nurt_o.{alias}")));
+            if !last {
+                let unchanged = self.unchanged.iter().map(String::as_str);
+                let read = unchanged.chain(read.iter().copied());
+                listed.extend(read.map(|alias| format!("_nurt_o.{alias}")));
+            }
+            let name = if last {
+                "_nurt_merged".to_owned()
+            } else {
+                format!("_nurt_merged_{index}")
+            };
+            written.push(format!(
+                "{name} AS (SELECT {} FROM {})",
+                listed.join(", "),
+                self.flagging(&format!("{previous} _nurt_o"))
+            ));
+            previous = name;
+        }
+        written.join(", ")
     }
 
     /// The common table expressions of what a key's upserts leave in each column a row may flag,
