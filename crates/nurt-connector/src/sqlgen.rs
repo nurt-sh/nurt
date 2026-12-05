@@ -35,6 +35,7 @@ use crate::types::LogicalType;
 
 pub use catalog::{micros, receipt};
 pub use changes::staged_batch;
+pub use identity::Identity;
 pub use owned::{Check, Owned, Standing};
 pub use publish::{BulkStage, Staged, merge_key};
 pub use sqlite::Sqlite;
@@ -277,6 +278,17 @@ pub trait SqlDialect: Send + Sync {
     /// it, even where it changes nothing.
     fn identify(&self, table: &str) -> Option<String> {
         let _ = table;
+        None
+    }
+
+    /// The query returning, as rows of one identifier, every table where the destination keeps
+    /// its tables that has neither a key nor the identity [`SqlDialect::identify`] gives, none by
+    /// default: in PostgreSQL, those whose replica identity is the default and that have no
+    /// primary key.
+    ///
+    /// It reads the database's catalog alone, so it waits for no lock a load holds, and returns
+    /// none of the destination's tables once each has its identity.
+    fn unidentified(&self) -> Option<Statement> {
         None
     }
 }
