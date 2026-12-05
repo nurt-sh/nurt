@@ -269,6 +269,35 @@ fn the_default_dialect_identifies_no_table() {
         default.generation_of(&generation, &target),
         unidentified(&identifying.generation_of(&generation, &target)),
     );
+    let changed = of_every_mode()
+        .into_iter()
+        .find(|mode| *mode.table.name == *"changed")
+        .unwrap()
+        .table;
+    let declared = [("id", "INTEGER"), ("seq", "BLOB"), ("op", "INTEGER")];
+    let columns: Vec<Column> = declared
+        .into_iter()
+        .map(|(name, declared)| Column {
+            name: name.to_owned(),
+            declared: declared.to_owned(),
+        })
+        .collect();
+    let readied = default
+        .change_tables_of(&changed, [&columns, &columns, &[]])
+        .unwrap();
+    assert!(
+        readied
+            .iter()
+            .any(|statement| statement.sql.starts_with("CREATE TABLE"))
+    );
+    assert_eq!(
+        readied,
+        unidentified(
+            &identifying
+                .change_tables_of(&changed, [&columns, &columns, &[]])
+                .unwrap()
+        ),
+    );
 }
 
 #[test]
