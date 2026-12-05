@@ -133,6 +133,24 @@ what it plans must not lean on what only some databases have, nor on names that 
   every other session even where it changes nothing, and every flush writes `_nurt_segments`. So
   `bootstrap` and `generation` are told what stands, as a create and a change stream's tables
   are by their columns.
+  - A database holds tables without one where their dialect gave none as they were created.
+    A destination gives them theirs where a pipeline opens, before its discard deletes from
+    them. A dialect says how to find the tables with neither a key nor its identity
+    (`SqlDialect::unidentified() -> Option<Statement>`, none by default; PostgreSQL's reads
+    `pg_class.relreplident` and `pg_index` alone), which waits for no lock and finds none of
+    the destination's tables once each has its identity. `SqlPlanner::identities` reads its
+    answer and plans `identify` for each table it names that the pipeline keeps, as an
+    `Identity` of the table and its statement: `_nurt_segments`, each table the pipeline owns,
+    whatever its write mode, its staging, its tombstones and its generation tables. A target
+    is covered as its staging is: the planner created both, and one created before differs
+    from one created after only in when. The answer only selects among the tables the planner
+    keeps, each named as the planner derives it, a generation table under the prefix no
+    destination table takes as the catalog lists it: a table a user made, or one whose
+    identity a user chose, keeps its own.
+  - A statement of `identities` may wait for a lock a running load holds, so the destination
+    runs each apart, in a savepoint or a transaction of its own that fails rather than wait
+    (PostgreSQL's `LOCK TABLE … NOWAIT` or a `lock_timeout`), skips a table it could not lock,
+    and gives it its identity at a later open.
   - `FULL` rather than a key the planner adds: at `wal_level = replica` it costs nothing. At
     `logical`, the log holds each deleted or updated row's old image, about 62 MB and 0.2–0.3 s
     more for a million rows deleted, which only the rows a load deletes or a history closes pay.

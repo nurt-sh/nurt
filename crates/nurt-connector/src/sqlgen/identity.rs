@@ -1,10 +1,26 @@
 //! The identity a dialect gives every table the planner creates with no key, which a database
-//! needs to update or delete the table's rows while a publication of those changes covers it.
+//! needs to update or delete the table's rows while a publication of those changes covers it,
+//! and giving it to the tables a database holds without one.
 
 #[cfg(test)]
 mod tests;
 
-use super::{SqlDialect, SqlPlanner, Statement};
+use std::collections::BTreeSet;
+
+use super::catalog::SEGMENTS;
+use super::tables::TABLE_PREFIX;
+use super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement};
+use crate::error::{ConnectorError, Result};
+
+/// A table the destination keeps that its database holds without the identity the dialect gives
+/// the tables the planner creates, and the statement giving it that identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// The table's identifier.
+    pub table: String,
+    /// The statement giving the table its identity, which may wait for a lock a load holds.
+    pub statement: Statement,
+}
 
 impl<D: SqlDialect> SqlPlanner<D> {
     /// The statement giving `table`, named as a statement names it, the identity the dialect
@@ -14,5 +30,77 @@ impl<D: SqlDialect> SqlPlanner<D> {
             sql,
             params: Vec::new(),
         })
+    }
+
+    /// The query returning the tables without a key or the identity the dialect gives the tables
+    /// the planner creates, which [`SqlPlanner::identities`] reads; none where the dialect does
+    /// not say.
+    pub fn unidentified(&self) -> Option<Statement> {
+        self.dialect.unidentified()
+    }
+
+    /// The statements giving the identity the dialect gives the tables the planner creates to
+    /// each table the destination keeps for `tables`, tables a pipeline owns, that `unidentified`,
+    /// the rows [`SqlPlanner::unidentified`] returned, says lacks one: `_nurt_segments`, then each
+    /// table with its staging, its tombstones and its generation tables among `generations`, the
+    /// rows of [`SqlPlanner::generation_tables`].
+    ///
+    /// A database holds such a table where its dialect gave no identity as the table was
+    /// created. The rows only select among the tables the planner keeps: a statement names a
+    /// table as the planner derives it, or a generation table, under the prefix no destination
+    /// table takes, as the catalog lists it, never as a row names it.
+    ///
+    /// Each statement may wait for a lock a load holds, so the destination runs each apart, in a
+    /// savepoint or a transaction of its own that fails rather than wait for a lock, and leaves a
+    /// table it could not lock to a later open.
+    ///
+    /// # Errors
+    ///
+    /// `Internal`, for a witness of a table yet to be created or a row that is no name.
+    pub fn identities(
+        &self,
+        tables: &[Owned<'_>],
+        generations: &[(String, String)],
+        unidentified: &[Vec<SqlValue>],
+    ) -> Result<Vec<Identity>> {
+        let lacking = unidentified
+            .iter()
+            .map(|row| match &row[..] {
+                [SqlValue::Text(name)] => Ok(self.dialect.folds(name)),
+                _ => Err(ConnectorError::internal(
+                    "the query of the tables without an identity answered with a row that is no \
+                     name",
+                )),
+            })
+            .collect::<Result<BTreeSet<String>>>()?;
+        let mut kept = vec![SEGMENTS.to_owned()];
+        for table in tables {
+            let name = table.name();
+            table.is(name)?;
+            kept.extend([
+                name.to_owned(),
+                self.staging_table(name),
+                self.tombstone_table(name),
+            ]);
+            let generated = generations
+                .iter()
+                .filter(|(generation, base)| base == name && generation.starts_with(TABLE_PREFIX));
+            kept.extend(generated.map(|(generation, _)| generation.clone()));
+        }
+        let mut plan = Vec::new();
+        for table in kept {
+            if !lacking.contains(&self.dialect.folds(&table)) {
+                continue;
+            }
+            let named = if table == SEGMENTS {
+                table.clone()
+            } else {
+                self.quote(&table)
+            };
+            if let Some(statement) = self.identity(&named) {
+                plan.push(Identity { table, statement });
+            }
+        }
+        Ok(plan)
     }
 }
