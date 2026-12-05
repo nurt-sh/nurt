@@ -62,11 +62,11 @@ commits, beside merges by key.
     ranked and read by windows over them, a pass after another, the table is joined to each
     key's row by its key, and the last truncate is read apart from any row. A database plans a
     join by the rows it expects of each side, and nothing describes a common table expression's
-    rows: PostgreSQL planned the joins of the commit's computed rows as nested loops reading one
-    side whole for each row of the other, so that a commit of 2,000 changes to a change stream
-    whose rows flag columns did not finish in two minutes, nor one of 20,000 with its staged
-    rows analyzed. Counted in SQLite with its automatic indexes off, as PostgreSQL builds none on
-    a common table expression, four times the changes take about four times the steps.
+    rows: PostgreSQL, taking them for few, plans such a join as a nested loop reading one side
+    whole for each row of the other, which a commit of a few thousand changes does not live
+    through. Counted in SQLite with its automatic indexes off, as PostgreSQL builds none on a
+    common table expression, four times the changes, a truncate among them, take about four times
+    the steps, flagged columns read either way below.
   - The statement computing each key's row reads the table only by its key. A database plans a
     statement by the rows it expects each read to give, and expects a read of the table before
     the commit's last truncate to give a share of the table, whether the commit truncates or not:
@@ -76,11 +76,78 @@ commits, beside merges by key.
     statement's, which holds a quarter of the expressions, and reads none of the table's rows
     where the commit truncates nothing. SQLite's plan of the first statement reads the table only
     by key, and a commit of twenty changes takes as many steps into a table of ten thousand rows
-    as into one of a thousand, deletes removing or marking.
-  - Where rows flag columns, each key's row is carried through those passes with the number and
-    the value of each column it flags beside it: about twice the table's columns in one row,
-    where PostgreSQL takes at most 1,664 in a select list, so such a stream merges into a table
-    of at most about 800 columns there.
+    as into one of a thousand, deletes removing or marking, flagged columns read either way.
+  - Every merged change stream whose table has a column beside its key and its sequence reads
+    flagged columns, since the engine gives every one unchanged flags. It reads them by number
+    where the statement then fits the dialect's limit of columns (`SqlDialect::max_columns`):
+    each key's rows numbered, a column's number taken beside the column in one pass, and its value
+    read at that number, in one more pass where the dialect reads `NTH_VALUE`, in a sort a column
+    with `FIRST_VALUE`. Past that, where the dialect's windows allow, it reads column by column:
+    the table's rows of the commit's keys, found by key, are rows of their keys too, and each
+    column is read in a window of its own, its upserts setting it first and the table's row next,
+    a sort for each column, in passes of as many columns as the limit leaves room for, with a
+    column to spare.
+  - The limit counts a select list's columns, and those of a row a select sorts where it sorts
+    one for each column: PostgreSQL forms the rows of a select's windows with the key of each of
+    its sorts and the value of each window beside the row it reads, and refuses one of more than
+    1,664 columns, as it refuses such a select list. PostgreSQL 19 forms exactly the row a pass
+    of hard deletes is planned to; the spare column keeps a database forming one more from
+    refusing a commit after its rows are staged. With N the table's columns, K its key's, and
+    F = N − K − 1 the columns a row may flag, a merge takes a limit of at least:
+
+    | | By number, `NTH_VALUE` | By number, `FIRST_VALUE` | Column by column | Nothing flagged |
+    |---|---|---|---|---|
+    | Deletes remove | 2N + 6 − K | 4N + 3 − 3K | N + 8 | N + 5 |
+    | Deletes mark | max(N + 21, 2N + 13 − K) | max(N + 21, 4N + 10 − 3K) | N + 21 | N + 21 |
+
+    With a one-column key, PostgreSQL's dialect declares 1,664 (`POSTGRESQL_MAX_COLUMNS`) and
+    reads `NTH_VALUE`: it reads by number a table of up to 829 columns, 826 where deletes mark.
+    SQLite, in its 2,000, reads by number one of up to 997, 994 where deletes mark.
+  - A dialect says how many windows of their own a statement reads (`SqlDialect::max_windows`):
+    64 by default, which SQLite declares too, for it refuses a select of about 85 as deeper than
+    its 1,000 levels of an expression. Reading column by column reads one for each column, as
+    reading by number with `FIRST_VALUE` does, and each sorts the rows apart: a database holds
+    those sorts at once, so the statement's memory and time grow as its columns times its rows.
+    On PostgreSQL 19, through the destination, ten thousand changes into a table of 829 columns
+    read by number took 10.3 s and 0.29 GiB of the server's memory; into one of 830 read column
+    by column, in two passes, 167 to 177 s and 1.25 GiB; into one of 1,594, in passes of 28,
+    about five minutes and 5.5 GiB; and three changes into one of 992, in 989 passes of a
+    column, were killed past 22 minutes in 11 GiB, not measured (the times under a load of 0.5 to
+    5.4). So a merge reads column by column only where that takes at most the dialect's windows:
+    in the default's 1,000 columns and 64 windows, by `FIRST_VALUE`, a table of up to 66 columns
+    is read by number, and where deletes mark, one of 67 column by column.
+  - A change stream fitting by number nowhere, and needing more windows column by column, is
+    refused where its rows are staged. So PostgreSQL merges a change stream into a table of at
+    most 829 columns, or 826 where deletes mark, and SQLite into one of at most 997 or 994;
+    PostgreSQL stages wider tables, of up to about 1,594 columns, and before, merging one past
+    about 833 columns failed at the commit, untyped, by the planner's reading, not run.
+  - That is the one exception to every table that merged before still merging: SQLite stages a
+    table of about 1,995 columns, and a change stream that wide, 1,979 where deletes mark, was
+    planned to merge before. It stands because SQLite is the reference destination, not one a
+    pipeline lands its widest tables in; because a change stream of a thousand columns is
+    improbable; because such a table is refused before anything is staged, as the limit it
+    exceeds, not failed at a commit; and because reading it would take a join of the commit's
+    computed rows, which only a dialect whose database indexes such a join could plan, against
+    the decision above that the statement joins nothing it computes.
+  - A PostgreSQL destination runs its change merges without JIT compilation. PostgreSQL 15 to
+    18 compile a statement past a cost into machine code, and compiled the wide merge into
+    hundreds of functions: at 829 columns and ten thousand rows, the backend passed 4.5 GiB of
+    memory, against 263 MiB without it. The Postgres connector turns it off for its sessions.
+  - Reading wider tables would take no window a column: the commit could compute groups of a
+    table's columns by number into staging tables of their own, analyzed and indexed, and join
+    those by the key, a join of tables whose rows a database has statistics of, which the
+    decision above, of rows the statement computes, does not forbid. It is not built.
+  - A change stream's table whose merge fits the dialect's limits no way is refused where its
+    rows are staged (`SqlPlanner::merges`, which a table writer runs) and at its commit, as the
+    limit it exceeds (`limit_exceeded`), not by the database at the commit. A history of changes
+    or a child table plans no change merge, and is held to no limit of one. Tests run each reading
+    on SQLite at the select list it says, which SQLite takes, and one column short, which it
+    refuses; check each limit's figures above, and the default's 64 windows, refusing a merge
+    that needs 65; read columns one by one in passes as wide as the limit leaves room for;
+    commit a history wider than a change merge takes; and commit random
+    changes read each way, by number with `NTH_VALUE` and with `FIRST_VALUE`, and column by
+    column in passes of one column and of several, checking that they leave the same rows and
+    tombstones.
   - A change table, its staging and its tombstones are indexed by the key, where rows are
     staged, and a commit finds every row its changes touch by the key: it reads the table whole
     only to apply a truncate. That holds where deletes are soft too, and a commit meets its

@@ -1,3 +1,6 @@
+mod plans;
+mod width;
+
 use super::super::super::tests::{
     apply, columns, connection, counting, create, database, digits, pipeline, planned, query,
     run_all, segments, table,
@@ -5,8 +8,9 @@ use super::super::super::tests::{
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
-use super::super::super::{SqlDialect, SqlPlanner, Sqlite, Statement, Upserts};
+use super::super::super::{SqlDialect, SqlPlanner, Sqlite, Statement, Upserts, ValueAt};
 use super::super::Staged;
+use super::width::Reading;
 use crate::destination::{ChangeColumns, Deletion, MergeKey};
 use crate::error::ConnectorErrorKind;
 use crate::id::{Epoch, GenerationId};
@@ -518,17 +522,22 @@ fn only_a_stream_that_flags_columns_merges_through_passes_over_its_flags() {
     }
 }
 
-/// The steps a commit of `rows` changes to `orders` of `width` columns takes on a database that
-/// builds no index of its own, as PostgreSQL builds none on a common table expression: of every
-/// four, an update setting every column of a key the table holds, an update of one flagging each
-/// column unchanged, a delete of one, and an insert of a key it does not hold.
-fn unindexed_commit(rows: u32, width: usize, hard: bool) -> u64 {
-    let (connection, planner, staged) = wide_orders(width, hard);
+/// The steps a commit of `rows` changes to `orders` of `width` columns, planned for `dialect`,
+/// takes on a database that builds no index of its own, as PostgreSQL builds none on a common table
+/// expression: of every four, an update setting every column of a key the table holds, an update
+/// of one flagging each column unchanged, a delete of one, and an insert of a key it does not
+/// hold; and a truncate past every row the table holds, before the changes.
+fn unindexed_commit<D: SqlDialect>(dialect: D, rows: u32, width: usize, hard: bool) -> u64 {
+    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
+    let fields: Vec<(&str, LogicalType)> = names
+        .iter()
+        .map(|name| (name.as_str(), LogicalType::Int64))
+        .collect();
+    let (connection, planner, staged) = flagging_orders(dialect, &fields, hard);
     connection
         .execute_batch("PRAGMA automatic_index = OFF")
         .unwrap();
     let staging = planner.staging_table("orders");
-    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
     let listed = names.join(", ");
     let (sevens, eights) = (vec!["7"; width].join(", "), vec!["8"; width].join(", "));
     let filled = format!(
@@ -537,10 +546,13 @@ fn unindexed_commit(rows: u32, width: usize, hard: bool) -> u64 {
          deleted_at, op, unchanged, {listed}) SELECT 'mine', 1, 1, \
          CASE WHEN i % 4 = 3 THEN 1000000 + i ELSE i END, {new}, CASE WHEN i % 4 = 2 THEN i END, \
          CASE i % 4 WHEN 2 THEN 2 WHEN 3 THEN 0 ELSE 1 END, \
-         CASE WHEN i % 4 = 1 THEN {flags} END, {eights} FROM _n",
+         CASE WHEN i % 4 = 1 THEN {flags} END, {eights} FROM _n; \
+         INSERT INTO \"{staging}\" (_nurt_pipeline, _nurt_epoch, _nurt_segment, seq, deleted_at, \
+         op) VALUES ('mine', 1, 1, {truncate}, 5, 3)",
         count = counting(rows),
         old = digits("i"),
         new = digits("1000000 + i"),
+        truncate = digits("999999"),
         flags = every_column_flagged(width),
     );
     connection.execute_batch(&filled).unwrap();
@@ -549,34 +561,47 @@ fn unindexed_commit(rows: u32, width: usize, hard: bool) -> u64 {
 
 #[test]
 fn a_commit_costs_its_changes_where_the_database_indexes_nothing_it_computes() {
-    // Of deletes hard and soft, the steps of 25 changes and of 100.
-    let costs = [true, false].map(|hard| {
-        (
-            hard,
-            unindexed_commit(25, 4, hard),
-            unindexed_commit(100, 4, hard),
+    // Of deletes hard and soft, the steps of 25 changes and of 100, flagged columns read by
+    // number, and column by column where a dialect's select lists hold fewer columns.
+    let width = 8;
+    let ordered = |hard: bool| {
+        let shape = width::shape(width, hard, true);
+        width::Limited::new(
+            shape.widest(Some(Reading::Ordered), ValueAt::NthValue),
+            ValueAt::NthValue,
         )
-    });
+    };
+    let mut costs = Vec::new();
+    for hard in [true, false] {
+        let steps = |rows| unindexed_commit(Sqlite, rows, width, hard);
+        costs.push((hard, Reading::Numbered, steps(25), steps(100)));
+        let steps = |rows| unindexed_commit(ordered(hard), rows, width, hard);
+        costs.push((hard, Reading::Ordered, steps(25), steps(100)));
+    }
     // Four times the changes, about four times the steps. A plan matching what it computes of
     // each key against what it computes of every other took sixteen times as many, or more.
     assert!(
-        costs.iter().all(|(_, few, many)| *many < few * 6),
-        "(hard, steps of 25, steps of 100): {costs:?}"
+        costs.iter().all(|(_, _, few, many)| *many < few * 6),
+        "(hard, reading, steps of 25, steps of 100): {costs:?}"
     );
 }
 
 /// The steps each statement of a commit of 20 changes takes, into a table of `held` rows of
-/// `orders` of 8 columns, on a database that builds no index of its own: of every four, an update
-/// setting every column of a key the table holds, an update of one flagging each column
-/// unchanged, a delete of one, and an insert of a key it does not hold.
-fn few_changes(held: u32, hard: bool) -> Vec<u64> {
+/// `orders` of 8 columns planned for `dialect`, on a database that builds no index of its own: of
+/// every four, an update setting every column of a key the table holds, an update of one flagging
+/// each column unchanged, a delete of one, and an insert of a key it does not hold.
+fn few_changes<D: SqlDialect>(dialect: D, held: u32, hard: bool) -> Vec<u64> {
     let width = 8;
-    let (connection, planner, staged) = wide_orders(width, hard);
+    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
+    let fields: Vec<(&str, LogicalType)> = names
+        .iter()
+        .map(|name| (name.as_str(), LogicalType::Int64))
+        .collect();
+    let (connection, planner, staged) = flagging_orders(dialect, &fields, hard);
     connection
         .execute_batch("PRAGMA automatic_index = OFF")
         .unwrap();
     let staging = planner.staging_table("orders");
-    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
     let listed = names.join(", ");
     let (sevens, eights) = (vec!["7"; width].join(", "), vec!["8"; width].join(", "));
     let filled = format!(
@@ -603,50 +628,82 @@ fn few_changes(held: u32, hard: bool) -> Vec<u64> {
 fn a_commit_of_few_changes_costs_them_not_the_table() {
     // Twenty changes into a table of a thousand rows and of ten thousand: a commit reaching the
     // table's rows by key takes about the same steps, one reading it whole ten times as many.
-    let costs =
-        [true, false].map(|hard| (hard, few_changes(1_000, hard), few_changes(10_000, hard)));
+    let width = 8;
+    let ordered = |hard: bool| {
+        let shape = width::shape(width, hard, true);
+        width::Limited::new(
+            shape.widest(Some(Reading::Ordered), ValueAt::NthValue),
+            ValueAt::NthValue,
+        )
+    };
+    let mut costs = Vec::new();
+    for hard in [true, false] {
+        let steps = |held| few_changes(Sqlite, held, hard);
+        costs.push((hard, Reading::Numbered, steps(1_000), steps(10_000)));
+        let steps = |held| few_changes(ordered(hard), held, hard);
+        costs.push((hard, Reading::Ordered, steps(1_000), steps(10_000)));
+    }
     let total = |steps: &[u64]| steps.iter().sum::<u64>();
     assert!(
         costs
             .iter()
-            .all(|(_, small, large)| total(large) < total(small) * 2),
-        "(hard, steps of each statement into 1,000 rows, into 10,000): {costs:?}"
+            .all(|(_, _, small, large)| total(large) < total(small) * 2),
+        "(hard, reading, steps of each statement into 1,000 rows, into 10,000): {costs:?}"
     );
 }
 
 #[test]
 fn a_commit_computes_its_rows_reading_the_table_only_by_key() {
     // The statement computing each key's row reads the table, `_nurt_p`, only by its key's index,
-    // deletes hard or soft (ADR 0027).
+    // deletes hard or soft, flagged columns read either way (ADR 0027).
+    let width = 8;
+    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
+    let fields: Vec<(&str, LogicalType)> = names
+        .iter()
+        .map(|name| (name.as_str(), LogicalType::Int64))
+        .collect();
     for hard in [true, false] {
-        let (connection, planner, staged) = wide_orders(8, hard);
-        let plan = committing(&connection, &planner, &staged, 1);
-        let computed = &plan[0];
-        let explained = query(
-            &connection,
-            &Statement {
-                sql: format!("EXPLAIN QUERY PLAN {}", computed.sql),
-                params: computed.params.clone(),
+        let shape = width::shape(width, hard, true);
+        let ordered = shape.widest(Some(Reading::Ordered), ValueAt::NthValue);
+        let plans = [
+            {
+                let (connection, planner, staged) = flagging_orders(Sqlite, &fields, hard);
+                (committing(&connection, &planner, &staged, 1), connection)
             },
-        );
-        let reads: Vec<String> = explained
-            .iter()
-            .filter_map(|row| match row.last() {
-                Some(Value::Text(detail))
-                    if detail.contains(" _nurt_p ") || detail.ends_with(" _nurt_p") =>
-                {
-                    Some(detail.clone())
-                }
-                _ => None,
-            })
-            .collect();
-        assert!(!reads.is_empty(), "hard: {hard}: {explained:?}");
-        assert!(
-            reads
+            {
+                let dialect = width::Limited::new(ordered, ValueAt::NthValue);
+                let (connection, planner, staged) = flagging_orders(dialect, &fields, hard);
+                (committing(&connection, &planner, &staged, 1), connection)
+            },
+        ];
+        for (plan, connection) in plans {
+            let computed = &plan[0];
+            let explained = query(
+                &connection,
+                &Statement {
+                    sql: format!("EXPLAIN QUERY PLAN {}", computed.sql),
+                    params: computed.params.clone(),
+                },
+            );
+            let reads: Vec<String> = explained
                 .iter()
-                .all(|read| read.starts_with("SEARCH _nurt_p USING")
-                    && read.contains("INDEX _nurt_key__orders (id=?)")),
-            "hard: {hard}: {reads:?}"
-        );
+                .filter_map(|row| match row.last() {
+                    Some(Value::Text(detail))
+                        if detail.contains(" _nurt_p ") || detail.ends_with(" _nurt_p") =>
+                    {
+                        Some(detail.clone())
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert!(!reads.is_empty(), "hard: {hard}: {explained:?}");
+            assert!(
+                reads
+                    .iter()
+                    .all(|read| read.starts_with("SEARCH _nurt_p USING")
+                        && read.contains("INDEX _nurt_key__orders (id=?)")),
+                "hard: {hard}: {reads:?}"
+            );
+        }
     }
 }

@@ -17,7 +17,7 @@
 //! whatever times a source sends.
 use super::super::super::tables::STAGING_COLUMNS;
 use super::super::super::{Sql, SqlDialect, SqlPlanner};
-use super::super::ranked::{End, ended, first_past};
+use super::super::ranked::{ended, first_past};
 use super::{BOUND, BURIED, CLOSED, OPENED, Versioned};
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -108,7 +108,7 @@ fn truncating(versioned: &Versioned<'_>, op: &str) -> String {
          {mark} = 1 AND {first} IS NOT NULL) _nurt_k JOIN _nurt_truncates _nurt_t ON \
          _nurt_t.{seq} = _nurt_k.{first})",
         truncated.join(", "),
-        ended(&[], seq, "_nurt_truncates", End::Greatest, [q, pos]),
+        ended(&[], seq, "_nurt_truncates", [q, pos]),
         kept_keys.join(", "),
         anchors(versioned),
         versioned.projected(|column| {
@@ -124,8 +124,9 @@ fn truncating(versioned: &Versioned<'_>, op: &str) -> String {
         after = first_past(
             "_nurt_after",
             "_nurt_marks",
-            &keys,
-            [q, mark, &aliases.passed, first],
+            &format!("{keys}, {mark}"),
+            [q, mark, &aliases.passed],
+            &[(q, first)],
         ),
     )
 }
@@ -180,7 +181,6 @@ fn outcomes<D: SqlDialect>(
              _nurt_x.{seq} < _nurt_c.{q})",
             versioned.on("_nurt_u", "_nurt_x"),
         ),
-        End::Greatest,
         [q, pos],
     );
     let staged = planner.computed_by(sql, versioned.of, Some(&BURIED.to_string()));

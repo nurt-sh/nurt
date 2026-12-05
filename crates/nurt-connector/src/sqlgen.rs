@@ -62,6 +62,10 @@ pub struct Statement {
     pub params: Vec<SqlValue>,
 }
 
+/// The most columns one PostgreSQL select list, or row a select sorts, holds, which a PostgreSQL
+/// dialect declares as its [`SqlDialect::max_columns`].
+pub const POSTGRESQL_MAX_COLUMNS: usize = 1_664;
+
 /// A column of an existing table, as the database declares it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Column {
@@ -230,6 +234,28 @@ pub trait SqlDialect: Send + Sync {
     /// statement the planner writes binds: by default 999, the fewest a supported database takes.
     fn max_params(&self) -> usize {
         999
+    }
+
+    /// The most columns one select list, or a row a select sorts, may hold: by default a
+    /// thousand, the fewest a supported database takes, Oracle's; PostgreSQL takes
+    /// [`POSTGRESQL_MAX_COLUMNS`] and SQLite two thousand.
+    ///
+    /// PostgreSQL forms the rows of a select's windows with the key of each of its sorts and the
+    /// value of each window beside the row it reads. A change stream's merge is planned to fit
+    /// it, and a table whose merge fits it no way is refused where its rows are staged.
+    fn max_columns(&self) -> usize {
+        1_000
+    }
+
+    /// The most windows of their own, each over its rows in an order of its own, one statement
+    /// may read: by default 64, or none where the dialect lifts the bound.
+    ///
+    /// A change stream's merge reading flagged columns one by one, or by number with
+    /// `FIRST_VALUE`, reads a window for each, each sorting the rows apart, and a database holds
+    /// those sorts at once, so its cost grows as the columns times the rows. It is planned
+    /// another way, or refused where its rows are staged, where it would read more (ADR 0027).
+    fn max_windows(&self) -> Option<usize> {
+        Some(64)
     }
 
     /// Whether no destination table may take the name `name`: the database keeps it for itself,
