@@ -274,8 +274,14 @@ pub trait SqlDialect: Send + Sync {
     /// `ALTER TABLE … REPLICA IDENTITY FULL` in PostgreSQL.
     ///
     /// The planner plans it right after the statement creating the table, in the same plan, and
-    /// never for a table that stands: PostgreSQL locks the table out of every other session for
-    /// it, even where it changes nothing.
+    /// for no other table that stands but those [`SqlPlanner::identities`] finds without it, as
+    /// a database made before the dialect gave one holds: PostgreSQL locks the table out of every
+    /// other session for it, even where it changes nothing (ADR 0028).
+    ///
+    /// The plan that creates a table reads whether it stands in the plan's own transaction,
+    /// while no other session can create it, as the PostgreSQL destination's lock of its schema
+    /// holds them off; otherwise a session that finds a table missing may run this against the
+    /// table another session just created.
     fn identify(&self, table: &str) -> Option<String> {
         let _ = table;
         None

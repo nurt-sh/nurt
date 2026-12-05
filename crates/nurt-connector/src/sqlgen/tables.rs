@@ -159,10 +159,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
         }
     }
 
-    /// The statements creating the generation table `table`, which `owned` names, writes with
-    /// the columns of its base table, given the columns the generation's table and the base have
-    /// now, empty where a table is missing; nothing where the generation's table stands or the
-    /// base is missing.
+    /// The statements creating and registering the generation table `table`, which `owned` names,
+    /// writes with the columns of its base table, given the columns the generation's table and
+    /// the base have now, empty where a table is missing, read in the plan's own transaction;
+    /// nothing, no registration either, where the generation's table stands or the base is
+    /// missing.
     pub fn generation(
         &self,
         owned: &Owned<'_>,
