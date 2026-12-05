@@ -138,9 +138,17 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   timer whenever its runtime has no task to run, so it meets the run's bound as soon as the call
   waits on the server. Its runs are current-thread as well, so a task the call spawned, such as
   the client's connection, runs whenever the call waits, and its caller bounds each run on the
-  real clock. A server answers at its own pace, so a run may wait elsewhere, or more or fewer
-  times, than the first: each run is cut at its *n*th wait wherever that is, and one that returns
-  before it fails its test, so no run reaches its check uncut.
+  real clock. A server answers at its own pace, and an answer comes in one read or in several, so
+  one run waits more or fewer times than another: a connector's commit against its database waits
+  14 to 19 times. So the harness runs the call to its end three times, then cuts it at each wait
+  from the first, making the object again, up to twenty runs a wait, until a run reaches that
+  wait; a run that returns first is checked as returned. Each wait up to the fewest the three runs
+  made, and at least the first, must be reached, or the test fails; above that it cuts on while a
+  run reaches the wait, up to the most they made. The floor is the fewest rather than the median:
+  over a call whose answers come in up to four pieces, the median leaves about three tests in a
+  thousand with a wait that no run of twenty reaches, the fewest none of two thousand. A numbered
+  wait is then not the same point in every run, waits above the floor may go uncut, and the check
+  sees runs that returned as well as those that were cut.
 - **Seeds side by side.** Every simulation test runs its seeds through `for_each_seed`: each seed
   on a thread of its own, with its own runtime or turmoil simulation, its own generators and its
   own world, as many at once as the cores hold, the host's or as many as `NURT_SIM_CORES` says.

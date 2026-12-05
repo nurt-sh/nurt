@@ -26,17 +26,28 @@
 //! that blocks its thread is not bounded, since the bound is a timer, which fires only where the
 //! run waits.
 //!
-//! On the real clock, runs are alike only as far as the peer answers alike. A server answers at
-//! its own pace, and a socket may bring an answer in one read or in several, so a run may wait at
-//! other points than the first did, or more or fewer times. [`at_every_wait`] cuts each run at its
-//! *n*th wait wherever that is, and fails where a run returns before it rather than hand the check
-//! a run it never cut: every cut drops the operation, but the waits cut are as many as the first
-//! run's, not those same waits, and a run that would wait more often than the first is never cut
-//! past the first's count. An operation that reaches its peer through a task it spawned, as a
-//! database client does, waits at least once for each answer, since the task sends nothing until
-//! the operation waits; one that writes to the socket itself may find the answer there already
-//! when its thread is slow, and wait less often. The operation's own timers fire as the host's
-//! load lets them, where the paused clock fires them in one order.
+//! On the real clock, runs are alike only as far as the peer answers alike: a server answers at
+//! its own pace, and a socket brings an answer in one read or in several, so one run waits more or
+//! fewer times than another. [`at_every_wait`] therefore runs the operation to its end [`MEASURED`]
+//! times, then cuts it at each wait from the first, making and running it again, up to [`TRIES`]
+//! times a wait, until a run reaches that wait. Each wait up to the fewest any measured run made,
+//! and at least the first, must be reached, or the harness fails; above that it cuts on while a run
+//! reaches the wait, up to the most any measured run made. So, where [`at_every_point`] holds every
+//! run to the first:
+//!
+//! - A numbered wait is not the same point in every run: where one run's answer comes in two reads
+//!   and another's in one, their later waits are at different points, so a point of the operation
+//!   may be cut at more than one number, or at none.
+//! - Waits above the fewest any measured run made may go uncut, and those of a run that waits more
+//!   than every measured one do.
+//! - A run that returns before the wait it is to be cut at is checked as returned, as the measured
+//!   runs are, so `check` sees runs that returned besides those it cut.
+//!
+//! An operation that reaches its peer through a task it spawned, as a database client does, waits
+//! at least once for each answer, since the task sends nothing until the operation waits; one that
+//! writes to the socket itself may find the answer there already when its thread is slow, and wait
+//! less often. The operation's own timers fire as the host's load lets them, where the paused clock
+//! fires them in one order.
 
 #[cfg(test)]
 mod tests;
@@ -50,6 +61,12 @@ use std::time::Duration;
 /// The most times an operation may wait: one that waits more fails, since it would no longer be
 /// cut at every point.
 pub const POINTS: usize = 256;
+
+/// How many runs [`at_every_wait`] runs to their end to count the waits to cut at.
+pub const MEASURED: usize = 3;
+
+/// How many runs [`at_every_wait`] makes, at most, to reach one wait.
+pub const TRIES: usize = 20;
 
 /// How long one run of an operation and its check may take on the paused clock.
 const RUN: Duration = Duration::from_mins(60);
@@ -117,16 +134,17 @@ pub fn at_every_point<S, T>(
     cut_at_each(Clock::Paused, make, operation, check)
 }
 
-/// Runs `operation` on what `make` builds, on the real clock, to its end and then cut at each
-/// time it waits, has `check` go on with what each run left, and returns how many waits it was
-/// cut at.
+/// Runs `operation` on what `make` builds, on the real clock, to its end [`MEASURED`] times and
+/// then cut at each time it waits, has `check` go on with what each run left, and returns how many
+/// waits it was cut at.
 ///
 /// It is [`at_every_point`] for an operation that waits on a peer off its runtime, such as a
-/// database server. Every run builds afresh with `make`, on a current-thread runtime of its own
-/// whose clock is real, and must end, from `make` to the end of `check`, within `within`. A run's
-/// tasks end with its runtime, so whatever spawns one, such as a database client, is built in
-/// `make`. A run that returns before the wait it is cut at fails the harness, rather than reach
-/// `check` uncut.
+/// database server, and so waits more or fewer times from one run to the next. Every run builds
+/// afresh with `make`, on a current-thread runtime of its own whose clock is real, and must end,
+/// from `make` to the end of `check`, within `within`. A run's tasks end with its runtime, so
+/// whatever spawns one, such as a database client, is built in `make`. A run that returns before
+/// the wait it is to be cut at is checked as returned, and the next is made, up to [`TRIES`] runs a
+/// wait; the [module](self) says which waits must be reached.
 ///
 /// # Example
 ///
@@ -170,17 +188,59 @@ pub fn at_every_point<S, T>(
 ///
 /// # Panics
 ///
-/// Where it is called within a tokio runtime; where the operation never waits, waits more than
-/// [`POINTS`] times, or returns before the wait it is cut at when run again; where a run takes
-/// more than `within` of the real clock; and where `check` panics. Each message names the run it
-/// failed in.
+/// Where it is called within a tokio runtime; where no measured run waits, or a run waits more
+/// than [`POINTS`] times; where no run of [`TRIES`] reaches a wait that must be reached; where a
+/// run takes more than `within` of the real clock; and where `check` panics. Each message names
+/// the run or the wait it failed at.
 pub fn at_every_wait<S, T>(
     within: Duration,
-    make: impl AsyncFnMut() -> S,
-    operation: impl AsyncFnMut(&mut S) -> T,
-    check: impl AsyncFnMut(&mut S, Ended<T>),
+    mut make: impl AsyncFnMut() -> S,
+    mut operation: impl AsyncFnMut(&mut S) -> T,
+    mut check: impl AsyncFnMut(&mut S, Ended<T>),
 ) -> usize {
-    cut_at_each(Clock::Real { within }, make, operation, check)
+    let clock = Clock::Real { within };
+    let mut measured = [0; MEASURED];
+    for (index, waits) in measured.iter_mut().enumerate() {
+        let point = format!("measured run {} of {MEASURED}", index + 1);
+        *waits = on_its_own(clock, &point, async {
+            let mut state = make().await;
+            let (ended, waits) = run(operation(&mut state), None).await;
+            check(&mut state, ended).await;
+            waits
+        });
+    }
+    let most = measured.iter().copied().max().unwrap_or_default();
+    assert!(
+        most > 0,
+        "the operation never waited: no point to cut it at"
+    );
+    for at in 1..=most {
+        let reached = (1..=TRIES).any(|attempt| {
+            let point = format!("cancelled at wait {at}, run {attempt} of {TRIES}");
+            on_its_own(clock, &point, async {
+                let mut state = make().await;
+                let (ended, _) = run(operation(&mut state), Some(at)).await;
+                let reached = matches!(ended, Ended::Cancelled { .. });
+                check(&mut state, ended).await;
+                reached
+            })
+        });
+        if !reached {
+            assert!(
+                at > floor(&measured),
+                "no run of {TRIES} reached wait {at}, which must be cut: the measured runs \
+                 waited {measured:?} times"
+            );
+            return at - 1;
+        }
+    }
+    most
+}
+
+/// The waits [`at_every_wait`] must cut at, of runs that waited `measured` times: up to the fewest
+/// any made, and at least the first.
+fn floor(measured: &[usize]) -> usize {
+    measured.iter().copied().min().unwrap_or_default().max(1)
 }
 
 /// The clock of each run's runtime, and how long a run may take on it.
