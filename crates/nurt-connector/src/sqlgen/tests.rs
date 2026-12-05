@@ -1,4 +1,4 @@
-mod staging;
+pub(super) mod staging;
 
 use bytes::Bytes;
 use proptest::prelude::*;
@@ -84,7 +84,7 @@ impl SqlDialect for Bytesless {
 
 /// SQLite whose identifiers are at most `MAX` bytes.
 #[derive(Debug)]
-struct Short<const MAX: usize>;
+pub(super) struct Short<const MAX: usize>;
 
 impl<const MAX: usize> SqlDialect for Short<MAX> {
     fn placeholder(&self, index: usize) -> String {
@@ -109,6 +109,10 @@ impl<const MAX: usize> SqlDialect for Short<MAX> {
 
     fn max_identifier(&self) -> Option<usize> {
         Some(MAX)
+    }
+
+    fn indexes_led_by(&self, column: &str) -> Option<Statement> {
+        Sqlite.indexes_led_by(column)
     }
 }
 

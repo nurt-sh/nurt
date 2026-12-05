@@ -1,6 +1,6 @@
 //! A session's table writers index what a commit finds rows in, so a commit changes no table or
-//! index: an appending table writer the staging by who staged its rows, which a keyed table writer
-//! drops, and a keyed table writer its tables by key.
+//! index: an appending table writer the staging by when its rows were staged, which a keyed table
+//! writer drops, and a keyed table writer its tables by key.
 //!
 //! A commit runs a fixed count of statements for each table it publishes.
 
@@ -99,7 +99,8 @@ fn create(table: &TableRef, key: &str) -> TableChange {
 }
 
 /// Checks that `staged`, the tables and indexes once `events`, `roots` and `items` are staged,
-/// index the append table's staging by who staged its rows, and the keyed tables by key alone.
+/// index the append table's staging by when its rows were staged, and the keyed tables by key
+/// alone.
 fn indexed_as_a_commit_finds_rows(staged: &[(String, String)]) {
     for (index, table) in [
         by_stager("events"),
@@ -116,7 +117,7 @@ fn indexed_as_a_commit_finds_rows(staged: &[(String, String)]) {
     }
 }
 
-/// The index of the staging of the table `name` by who staged its rows, and that staging.
+/// The index of the staging of the table `name` by when its rows were staged, and that staging.
 fn by_stager(name: &str) -> (String, String) {
     let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
     let staging = planner.staging_table(name);
@@ -1222,4 +1223,190 @@ async fn a_commit_keeps_the_rows_staged_for_the_next_which_publishes_them_once()
         assert_eq!(published(&path, "events"), published_then, "commit {seq}");
         assert_eq!(published(&path, &staging), staged_then, "commit {seq}");
     }
+}
+
+/// The names of the indexes the planner retires that the database at `path` holds.
+fn unretired(path: &std::path::Path) -> Vec<Vec<rusqlite::types::Value>> {
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let connection = database::connect(path).expect("the database opens");
+    let read = planner.unretired().expect("SQLite lists indexes by column");
+    database::query(&connection, &read).expect("the indexes are listed")
+}
+
+#[tokio::test]
+async fn an_open_drops_the_staging_index_by_pipeline_then_finds_none_to_drop() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("retired.db");
+    let mut opened = open_session(&path).await;
+    // A table of each kind the planner indexes: an append, under a name PostgreSQL would cut; a
+    // merge and its child; a change stream, with its tombstones; a generation of the merge.
+    let long = "orders_by_region_and_by_customer_segment_north_of_the_river";
+    let appended = table(long, None);
+    let (roots, items) = roots_and_items();
+    let (changes, _) = changed_events();
+    for (written, key) in [
+        (&appended, "id"),
+        (&roots, "id"),
+        (&items, "root"),
+        (&changes, "id"),
+    ] {
+        opened
+            .session
+            .apply_schema(&create(written, key))
+            .await
+            .expect("the table is created");
+        drop(
+            opened
+                .session
+                .writer(written)
+                .await
+                .expect("a table writer opens"),
+        );
+    }
+    let generation = TableRef {
+        generation: Some(GenerationId(7)),
+        ..roots.clone()
+    };
+    drop(
+        opened
+            .session
+            .writer(&generation)
+            .await
+            .expect("a table writer opens"),
+    );
+    drop(opened);
+    let made = schema_objects(&path);
+    assert!(unretired(&path).is_empty(), "{made:?}");
+    // The append's staging, as a database made with the index by pipeline holds it.
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let staging = planner.staging_table(long);
+    let retired = format!("_nurt_staged__{staging}");
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    let by_pipeline = format!(
+        "CREATE INDEX \"{retired}\" ON \"{staging}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \
+         \"_nurt_segment\")"
+    );
+    outside
+        .execute(&by_pipeline, [])
+        .expect("the index is made");
+    drop(outside);
+    assert_eq!(unretired(&path), [[rusqlite::types::Value::Text(retired)]]);
+    for _ in 0..2 {
+        drop(open_session(&path).await);
+        assert!(unretired(&path).is_empty());
+        assert_eq!(schema_objects(&path), made);
+    }
+}
+
+#[tokio::test]
+async fn an_open_retires_around_a_table_held_under_another_name_and_past_no_other_refusal() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("renamed.db");
+    let mut opened = open_session(&path).await;
+    for name in ["audit", "events"] {
+        let written = table(name, None);
+        opened
+            .session
+            .apply_schema(&create(&written, "id"))
+            .await
+            .expect("the table is created");
+        drop(
+            opened
+                .session
+                .writer(&written)
+                .await
+                .expect("a table writer opens"),
+        );
+    }
+    drop(opened);
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let retired = |name: &str| format!("_nurt_staged__{}", planner.staging_table(name));
+    let by_pipeline = |name: &str| {
+        format!(
+            "CREATE INDEX \"{}\" ON \"{}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \
+             \"_nurt_segment\")",
+            retired(name),
+            planner.staging_table(name)
+        )
+    };
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    // The database takes `events`, which the pipeline owns, for a table named otherwise.
+    outside
+        .execute_batch("DROP TABLE \"events\"; CREATE TABLE \"EVENTS\" (\"id\" INTEGER)")
+        .expect("the table is made again in another case");
+    for name in ["audit", "events"] {
+        outside
+            .execute(&by_pipeline(name), [])
+            .expect("the index is made");
+    }
+    drop(open_session(&path).await);
+    let left = [[rusqlite::types::Value::Text(retired("events"))]];
+    assert_eq!(unretired(&path), left);
+    // An owner record the planner refuses, whose staging holds the index, fails the session's
+    // open, before the discard that would refuse it too.
+    let staging = planner.staging_table("Reserved");
+    outside
+        .execute_batch(&format!(
+            "INSERT INTO _nurt_owners (name, pipeline) VALUES ('Reserved', 'indexes'); \
+             CREATE TABLE \"{staging}\" (\"_nurt_pipeline\" TEXT, \"_nurt_epoch\" INTEGER, \
+             \"_nurt_segment\" INTEGER)"
+        ))
+        .expect("an owner record and its staging are written by hand");
+    outside
+        .execute(&by_pipeline("Reserved"), [])
+        .expect("the index is made");
+    let database = Database::open(path).await.expect("the database opens");
+    let pipeline = PipelineId::parse("indexes").expect("a valid pipeline id");
+    let opening = SqliteSession::open(database, Arc::new(planner), pipeline).await;
+    let refused = opening.map(drop).expect_err("the open is refused");
+    assert_eq!(refused.code(), Some("table_name_reserved"), "{refused}");
+}
+
+#[tokio::test]
+async fn an_open_beside_another_pipeline_s_index_to_retire_checks_none_of_its_own_tables() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let database = Database::open(directory.path().join("shared.db"))
+        .await
+        .expect("the database opens");
+    let planner = Arc::new(SqlPlanner::try_new(Sqlite).expect("a planner"));
+    let [mine, theirs] = ["mine", "theirs"].map(|name| PipelineId::parse(name).expect("an id"));
+    for (pipeline, name) in [(&mine, "events"), (&theirs, "orders")] {
+        let opened = SqliteSession::open(database.clone(), Arc::clone(&planner), pipeline.clone())
+            .await
+            .expect("a session opens");
+        let mut session = opened.session;
+        let written = table(name, None);
+        session
+            .apply_schema(&create(&written, "id"))
+            .await
+            .expect("the table is created");
+        drop(
+            session
+                .writer(&written)
+                .await
+                .expect("a table writer opens"),
+        );
+    }
+    // The other pipeline's staging, as a database made with the index by pipeline holds it.
+    let staging = planner.staging_table("orders");
+    let by_pipeline = format!(
+        "CREATE INDEX \"_nurt_staged__{staging}\" ON \"{staging}\" (\"_nurt_pipeline\", \
+         \"_nurt_epoch\", \"_nurt_segment\")"
+    );
+    let outside =
+        rusqlite::Connection::open(directory.path().join("shared.db")).expect("the database opens");
+    outside
+        .execute(&by_pipeline, [])
+        .expect("the index is made");
+    database.trace(Some(started));
+    let opened = SqliteSession::open(database.clone(), Arc::clone(&planner), mine).await;
+    database.trace(None);
+    drop(opened.expect("a session opens"));
+    let checked: Vec<String> = STARTED
+        .lock()
+        .iter()
+        .filter(|sql| sql.contains("FROM _nurt_owners WHERE name"))
+        .cloned()
+        .collect();
+    assert_eq!(checked, Vec::<String>::new());
 }
