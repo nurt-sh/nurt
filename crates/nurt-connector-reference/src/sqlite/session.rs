@@ -18,7 +18,7 @@ use rusqlite::types::Value;
 
 use super::database::{Database, columns, query, run, run_all, text};
 use commit::{drop_tables, fence, finish, publish};
-use owners::{catalog, changed, created, discard, distinct};
+use owners::{catalog, changed, created, discard, distinct, retire};
 
 pub use writer::SqliteWriter;
 
@@ -116,6 +116,7 @@ impl SqliteSession {
                         )),
                     })
                     .collect::<Result<Vec<Arc<str>>>>()?;
+                retire(transaction, &plan, &name, &owned)?;
                 Ok((fence, state, owned))
             })
             .await?;

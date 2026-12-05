@@ -18,7 +18,8 @@ use super::owners::{changed, derived, distinct, owned};
 /// Readies `table`, which its pipeline created, for a table writer of `pipeline`'s session: readies
 /// a change stream's tables, checks that it holds its merge key, creates the generation table it
 /// fills where that is missing, and indexes what a commit finds rows in, which a commit never does
-/// itself: the staging by who staged its rows while the table appends, and by key where it merges.
+/// itself: the staging by the epoch and segment its rows were staged in while the table appends,
+/// and by key where it merges.
 pub(super) fn ready(
     transaction: &Transaction<'_>,
     planner: &SqlPlanner<Sqlite>,

@@ -77,7 +77,10 @@ generated sources each take something as given unless they check it:
   identifiers is `_nurt_fit_` and the SHA-256 of the whole name, in base32. Every name derived
   from a table is compared with every other the commit touches, and a clash is refused as
   `table_name_clash`. A dialect's identifiers hold at least 63 bytes, which fits the hash;
-  `SqlPlanner::try_new` refuses a shorter one.
+  `SqlPlanner::try_new` refuses a shorter one. A cut name keeps nothing of the name it was cut
+  from, its prefix included, so the planner finds an object it derived again only by its name in
+  full, as it derives it for each table a pipeline owns, or by what the object is: the staging
+  index it retires, by its leading column (ADR 0028).
 - **No statement carries text the database or the host chose.**
   - A column type copied from the catalog is written only where it is one the dialect itself
     declares (`SqlDialect::declares`), as the dialect renders it.

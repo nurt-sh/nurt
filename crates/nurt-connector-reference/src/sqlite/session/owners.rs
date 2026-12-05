@@ -1,6 +1,8 @@
 //! Who owns a destination table, and how the database takes its name: the check every change of
 //! a table starts from, in the transaction that makes the change.
 
+use std::sync::Arc;
+
 use bytes::Bytes;
 use nurt_connector::prelude::*;
 use nurt_connector::sqlgen::{Owned, SqlPlanner, SqlValue, Sqlite, Standing};
@@ -8,7 +10,7 @@ use nurt_connector::{Epoch, PipelineId};
 use rusqlite::types::Value;
 use rusqlite::{Connection, Transaction};
 
-use super::super::database::{columns, query, run_all, text};
+use super::super::database::{columns, query, run, run_all, text};
 
 /// The rows `statement` answers, as the planner reads them.
 fn answers(
@@ -188,6 +190,35 @@ pub(super) fn discard(
         }
     }
     run_all(transaction, &planner.discard(pipeline, epoch, &staged))
+}
+
+/// Drops from the stagings of `names`, the tables `pipeline` owns, the indexes the planner
+/// retires, where the database holds them.
+///
+/// It runs in the open's transaction: SQLite's immediate transaction holds the database, so no
+/// flush holds a staging it drops an index of, and the dialect takes no lock.
+pub(super) fn retire(
+    transaction: &Transaction<'_>,
+    planner: &SqlPlanner<Sqlite>,
+    pipeline: &PipelineId,
+    names: &[Arc<str>],
+) -> Result<()> {
+    let Some(unretired) = planner.unretired() else {
+        return Ok(());
+    };
+    let listed = answers(transaction, &unretired)?;
+    let mut tables = Vec::new();
+    for name in planner.retiring(names.iter().map(|name| &**name), &listed)? {
+        match owned(transaction, planner, pipeline, name) {
+            Ok(table) => tables.push(table),
+            Err(refused) if refused.code() == Some("table_unowned") => {}
+            Err(error) => return Err(error),
+        }
+    }
+    for retirement in planner.retirements(&tables, &listed)? {
+        run(transaction, &retirement.statement)?;
+    }
+    Ok(())
 }
 
 /// Refuses `table` where another table's derived tables or indexes would take a name of its own.

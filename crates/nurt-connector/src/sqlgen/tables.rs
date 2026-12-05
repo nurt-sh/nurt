@@ -36,17 +36,21 @@ impl<D: SqlDialect> SqlPlanner<D> {
         self.fitted(format!("_nurt_generation_{generation}__{name}"))
     }
 
-    /// The name of the index of the staging table `staging` by who staged its rows.
+    /// The name of the index of the staging table `staging` by the epoch and segment its rows
+    /// were staged in.
     pub fn staged_index_name(&self, staging: &str) -> String {
-        self.fitted(format!("_nurt_staged__{staging}"))
+        self.fitted(format!("_nurt_segment__{staging}"))
     }
 
-    /// The statement indexing the staging of `table`, which `owned` names, by who staged its
-    /// rows where `table` has no merge key, and dropping that index where it has one.
+    /// The statement indexing the staging of `table`, which `owned` names, by the epoch and
+    /// segment its rows were staged in where `table` has no merge key, and dropping that index
+    /// where it has one.
     ///
     /// It runs where the table's rows are staged, so the index stands while the table's table
-    /// writer appends: an append commit finds its own rows by it. A keyed commit scans its staging
-    /// and finds each key's rows by its key index, a lookup this index would take.
+    /// writer appends: an append commit finds its own rows by it. A staging has one owner, so the
+    /// pipeline does not tell its rows apart, and the epoch does, since segment ids restart every
+    /// attempt. A keyed commit scans its staging and finds each key's rows by its key index, a
+    /// lookup this index would take.
     pub fn staged_index(&self, owned: &Owned<'_>, table: &TableRef) -> Result<Statement> {
         owned.is(&table.name)?;
         let staging = self.staging_table(&table.name);
@@ -56,11 +60,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
         );
         let sql = match table.merge {
             None => {
-                let [pipeline, epoch, segment, _] =
-                    STAGING_COLUMNS.map(|column| self.quote(column));
-                let columns = [pipeline, epoch, segment];
+                let [_, epoch, segment, _] = STAGING_COLUMNS.map(|column| self.quote(column));
                 self.dialect
-                    .create_index(&name, &indexed, &columns.join(", "))
+                    .create_index(&name, &indexed, &format!("{epoch}, {segment}"))
             }
             Some(_) => self.dialect.drop_index(&name, &indexed),
         };

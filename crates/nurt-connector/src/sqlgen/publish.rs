@@ -283,9 +283,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// replaces, would empty it, so it is a `Data` error coded `column_unstaged` that names each.
     ///
     /// While a table writer of the table appends, a commit reads its own staged rows by the staging
-    /// table's index of who staged them, which [`SqlPlanner::staged_index`] creates where the rows
-    /// are staged and a keyed table writer drops; a keyed commit scans its staging and finds each
-    /// key's rows by its key index.
+    /// table's index of the epoch and segment they were staged in, which
+    /// [`SqlPlanner::staged_index`] creates where the rows are staged and a keyed table writer
+    /// drops; a keyed commit scans its staging and finds each key's rows by its key index.
     ///
     /// A merge keeps one row per key: a staged row replaces the published rows with its key, and
     /// among staged rows of one key the greatest sequence wins. It needs no unique key: the key

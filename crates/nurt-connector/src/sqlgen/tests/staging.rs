@@ -57,8 +57,8 @@ fn indexes_of(connection: &Connection, name: &str) -> Vec<Vec<Value>> {
     query(connection, &statement)
 }
 
-/// Readies `table` for a table writer as a session does: indexes its staging by who staged its rows
-/// or drops that index, and indexes what a commit finds by key.
+/// Readies `table` for a table writer as a session does: indexes its staging by when its rows were
+/// staged or drops that index, and indexes what a commit finds by key.
 fn ready(connection: &Connection, planner: &SqlPlanner<Sqlite>, table: &TableRef) {
     run_all(connection, &[planner.staged_index_of(table)]);
     run_all(connection, &planner.key_indexes_of(table));
@@ -121,7 +121,7 @@ fn a_staging_index_stands_while_its_table_s_writer_appends() {
     for statement in &plan {
         let steps = explained(&connection, statement);
         assert!(
-            !steps.iter().any(|step| step.contains("_nurt_staged__")),
+            !steps.iter().any(|step| step.contains("_nurt_segment__")),
             "{}\n{steps:#?}",
             statement.sql
         );
@@ -523,7 +523,7 @@ fn a_change_stream_s_delete_counts_what_its_writers_staged_and_not_what_its_comm
 /// SQLite, with a lock that fails rather than waits, emptying a table as SQLite does where
 /// `EMPTIES`.
 #[derive(Debug)]
-struct Locking<const EMPTIES: bool>;
+pub(in crate::sqlgen) struct Locking<const EMPTIES: bool>;
 
 impl<const EMPTIES: bool> SqlDialect for Locking<EMPTIES> {
     fn placeholder(&self, index: usize) -> String {
@@ -597,4 +597,19 @@ fn two_staged_of_one_table_and_generation_are_refused_rather_than_published_twic
     let generation = staged("orders", Some(GenerationId(3)), None);
     let publishing = planner.publishing(vec![appended, generation], &[]);
     assert_eq!(publishing.unwrap().len(), 2);
+}
+
+#[test]
+fn an_appending_staging_is_indexed_by_epoch_and_segment_under_a_name_of_its_own() {
+    let (connection, planner) = orders(&table("orders"), &table("orders"));
+    let staging = planner.staging_table("orders");
+    let name = planner.staged_index_name(&staging);
+    assert_eq!(name, format!("_nurt_segment__{staging}"));
+    let columns = Statement {
+        sql: format!("SELECT name FROM pragma_index_info('{name}') ORDER BY seqno"),
+        params: Vec::new(),
+    };
+    let columns: Vec<Vec<Value>> = query(&connection, &columns);
+    let named = |name: &str| vec![Value::Text(name.to_owned())];
+    assert_eq!(columns, [named("_nurt_epoch"), named("_nurt_segment")]);
 }

@@ -87,9 +87,11 @@ what it plans must not lean on what only some databases have, nor on names that 
 - **No commit changes a table's indexes.** Where a table's rows are staged, its table writer indexes
   what a commit finds rows in (the SQLite table writer runs each, and a test checks that a commit then
   changes no table or index):
-  - the staging of a table its table writer appends to, by pipeline, epoch and segment
-    (`SqlPlanner::staged_index`, `_nurt_staged__{staging}`), which a keyed table writer drops: a keyed
-    commit finds each key's staged rows by the key index, a lookup this index would take;
+  - the staging of a table its table writer appends to, by epoch and segment
+    (`SqlPlanner::staged_index`, `_nurt_segment__{staging}`), which a keyed table writer drops: a
+    keyed commit finds each key's staged rows by the key index, a lookup this index would take. A
+    staging has one owner, so the pipeline does not tell its rows apart, and the epoch does, since
+    segment ids restart every attempt;
   - every merge table, its staging and, for a change stream, its tombstones, by the key
     (`SqlPlanner::key_indexes`, `_nurt_key__{table}`);
   - a child table by its root id (`SqlPlanner::root_index`, `_nurt_root__{target}`).
@@ -97,6 +99,27 @@ what it plans must not lean on what only some databases have, nor on names that 
   The prefix is one no user table takes, each index is created through the dialect's
   `create_index`, whose default is `CREATE INDEX IF NOT EXISTS`, and the staged index is dropped
   through its `drop_index`.
+
+  A database may hold a staging's index by pipeline, epoch and segment, `_nurt_staged__{staging}`,
+  which the planner does not make and `IF NOT EXISTS` keeps beside the index it makes under its
+  own name: each staged row pays for it, and no statement reads by it. A destination drops it where
+  a pipeline opens, as it gives tables their identity, never in a commit or a table writer's open.
+  It reads the indexes the dialect finds led by `_nurt_pipeline` (`SqlDialect::indexes_led_by`,
+  none by default; SQLite's reads `pragma_index_info`), which waits for no lock. None of the
+  indexes the planner makes leads with that column, so the read answers no rows once no index
+  where the destination keeps its tables does: while another pipeline's staging keeps the index,
+  or a user's index leads with a column of that name, it answers rows none of which may be this
+  pipeline's. The index is found by its column rather than its name, since a name cut to the
+  dialect's identifiers keeps no prefix (ADR 0049). `SqlPlanner::retiring` names the tables the
+  pipeline owns whose staging's index the answer lists, and the destination takes the owner check
+  of those alone; `SqlPlanner::retirements` then plans, for each, the staging's lock without
+  waiting (`lock_alone`) and the index's `drop_index`, as a `Retirement`. The destination runs
+  them as it runs `identities`, and may read both queries at once and run both plans in one
+  transaction that does nothing else, each table in a savepoint opened before its lock, so a
+  refused lock rolls back to it; a table it could not lock keeps both indexes until a later open,
+  which slows its staging and changes no row a commit reads. Without a lock, the destination's
+  transaction must hold off every session that stages: SQLite's open drops the index in the
+  open's own transaction, which holds the database.
 
   A commit empties a staging table only through the dialect's `empty_table`, which a dialect
   declares only where emptying commits and rolls back with the transaction, as a swap is gated
@@ -174,10 +197,10 @@ what it plans must not lean on what only some databases have, nor on names that 
     does not empty its staging deletes the rows it publishes and abandons from it, as a discard
     deletes its rows, in every write mode, an append's too: each such staged row is logged
     about once more, its bytes with toasted values inline, beside each row of a target a merge
-    replaces or a history closes. On rows of about 100 bytes, deleting a million logged about 62 MB and took 0.2–0.3 s
-    more at `logical` (PostgreSQL 18). A key the planner added would cost every load at every
-    `wal_level`: a million such rows inserted with `INSERT … SELECT` logged about 74 MB and took
-    0.6–0.8 s more with a primary key on an identity column.
+    replaces or a history closes. On rows of about 100 bytes, deleting a million logged about
+    62 MB and took 0.2–0.3 s more at `logical` (PostgreSQL 18). A key the planner added would
+    cost every load at every `wal_level`: a million such rows inserted with `INSERT … SELECT`
+    logged about 74 MB and took 0.6–0.8 s more with a primary key on an identity column.
 
 ## Consequences
 

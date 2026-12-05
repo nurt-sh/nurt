@@ -25,13 +25,14 @@ landed key must hold across a database's transactions and a file system's operat
   rows, so a fenced table writer's late rows are never published, and `discard_staged` removes only
   what older sessions staged, so a discard that waits behind a newer session and lands late
   never removes its staging (the memory destination keys its staging by epoch for the same
-  reason). While a table writer of the table appends, its staging is indexed by pipeline, epoch and segment,
-  as is the catalog of staged segments, so an append commit finds its own rows, and every commit
-  its tables, rows and bytes, without scanning what is staged for later commits or by other
-  pipelines; a load of one commit pays for the index as it stages, about a third more time (2.74 s
-  against 2.05 s for a million rows; docs/perf/sqlite.md). A keyed table writer drops the index
-  (ADR 0028): a keyed commit scans its staging and finds each key's rows by its key index, a
-  lookup an index by who staged a row would take.
+  reason). While a table writer of the table appends, its staging is indexed by epoch and segment,
+  and the catalog of staged segments by pipeline, epoch and segment, so an append commit finds its
+  own rows, and every commit its tables, rows and bytes, without scanning what is staged for later
+  commits or by older sessions. A staging has one owner, so the pipeline tells none of its rows
+  apart; led by the epoch rather than the pipeline's text, the index costs less to stage into, a
+  million rows' flush taking 1.07 s against 1.20 s on SQLite (docs/perf/sqlite.md). A keyed table
+  writer drops the index (ADR 0028): a keyed commit scans its staging and finds each key's rows by
+  its key index, a lookup an index by when a row was staged would take.
 - **A commit clears its staging once every table is published.** It removes what it published
   and what its abandoned segments staged (`SqlPlanner::clear`). It empties the staging where the
   catalog records no segment of the table but its own and those it abandons, whatever their

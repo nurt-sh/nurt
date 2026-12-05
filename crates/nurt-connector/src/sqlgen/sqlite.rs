@@ -103,6 +103,18 @@ impl SqlDialect for Sqlite {
         name.to_ascii_lowercase()
     }
 
+    fn indexes_led_by(&self, column: &str) -> Option<Statement> {
+        // An index's columns, in order, as the schema holds the index: what `columns` reads of a
+        // table, for an index.
+        Some(Statement {
+            sql: "SELECT _nurt_i.name FROM sqlite_schema _nurt_i, pragma_index_info(_nurt_i.name) \
+                  _nurt_c WHERE _nurt_i.type = 'index' AND _nurt_c.seqno = 0 AND _nurt_c.name = ?1 \
+                  ORDER BY _nurt_i.name"
+                .to_owned(),
+            params: vec![SqlValue::Text(column.to_owned())],
+        })
+    }
+
     fn columns(&self, table: &str) -> Statement {
         // Only a table the schema holds has columns: the pragma alone would also answer for the
         // virtual tables SQLite has without anyone creating them.
