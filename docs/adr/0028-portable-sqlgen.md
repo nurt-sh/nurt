@@ -20,7 +20,10 @@ what it plans must not lean on what only some databases have, nor on names that 
 - a placeholder or a null a union selects, which a database typing a union's columns from its
   branches, as PostgreSQL does, types as text where no branch states a type;
 - the greatest or least of a value, which not every database has for every type: PostgreSQL has
-  no `MAX` of bytes before 16, which sequences are, and none of a boolean, a `json` or a `uuid`.
+  no `MAX` of bytes before 16, which sequences are, and none of a boolean, a `json` or a `uuid`;
+- a table with no key, whose rows PostgreSQL refuses to update or delete (SQLSTATE 55000) while a
+  publication of those changes covers it, as one `FOR ALL TABLES` does, unless the table has a
+  replica identity: a primary key, an index named for it, or `REPLICA IDENTITY FULL`.
 
 ## Decision
 
@@ -112,6 +115,29 @@ what it plans must not lean on what only some databases have, nor on names that 
   their staging, tombstones, root index or key indexes, and a generation table with its
   indexes, cut to the dialect's identifiers. A cut name is a SHA-256 of the whole name under a
   prefix no table may take (ADR 0049).
+- **Every table the planner creates carries the identity its dialect asks for.** None of them has
+  a key: no key fits a staging table, tombstones or `_nurt_segments`, and a target's key index is
+  not unique, so a merge takes a table that appended repeated keys (ADR 0006). A dialect says how
+  a table takes an identity (`SqlDialect::identify(table) -> Option<String>`, the table named as
+  a statement names it, none by default; PostgreSQL's is `ALTER TABLE … REPLICA IDENTITY FULL`),
+  and the planner plans it right after each table it creates, in the plan that creates it:
+  - a staging table, wherever a create or an added column makes it, and tombstones, where a
+    change stream's tables are readied;
+  - every target a create makes, whatever its write mode: appended, merged, a history, a change
+    stream's or a child table; and a replace's generation table, which the swap renames into the
+    table with its identity;
+  - `_nurt_segments`, where `bootstrap`, told which catalog tables stand, creates it. The
+    catalog's other tables have primary keys.
+
+  It is never planned for a table that stands: PostgreSQL's statement locks the table out of
+  every other session even where it changes nothing, and every flush writes `_nurt_segments`. So
+  `bootstrap` and `generation` are told what stands, as a create and a change stream's tables
+  are by their columns.
+  - `FULL` rather than a key the planner adds: at `wal_level = replica` it costs nothing. At
+    `logical`, the log holds each deleted or updated row's old image, about 62 MB and 0.2–0.3 s
+    more for a million rows deleted, which only the rows a load deletes or a history closes pay.
+    A surrogate key would cost every load about 0.6–0.8 s and 74 MB of log a million rows
+    staged, on every server.
 
 ## Consequences
 
@@ -133,6 +159,10 @@ what it plans must not lean on what only some databases have, nor on names that 
   table too wide for both ways of reading flagged columns is refused before its rows are staged:
   on PostgreSQL, past 829 columns, or 826 where deletes mark.
 - Implementing `SqlDialect` requires `transactional_ddl`.
+- A PostgreSQL destination whose dialect gives this identity loads every write mode under a
+  publication of every table's updates and deletes, whose subscribers then receive each deleted
+  or updated row whole; a table it did not create needs an identity of its own. A user may give
+  a target another identity, which the planner keeps.
 - A claim is no call of its own: creating a table plans it (ADR 0049).
 - A second table whose derived tables would take a first's name fails its first load, where it
   would have mixed rows with the first.

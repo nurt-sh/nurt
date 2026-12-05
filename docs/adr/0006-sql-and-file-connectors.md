@@ -12,7 +12,8 @@ landed key must hold across a database's transactions and a file system's operat
 ## Decision
 
 - **`sqlgen` plans; destinations run.** A dialect gives quoting, placeholders, column types, when
-  a declared type holds a logical type, an optional in-place widen and its catalog query;
+  a declared type holds a logical type, an optional in-place widen, its catalog query and the
+  identity a table it creates takes (ADR 0028);
   `SqlPlanner` turns them into parameterized statements for the catalog (each pipeline's fence
   row of its epoch and landed key, state, registered tables and generations, staged segments),
   schema changes, staging, publishing and generation swaps. The destination runs them in its own

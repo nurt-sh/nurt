@@ -91,7 +91,7 @@ fn catalog<D: SqlDialect>(dialect: D) -> Vec<Vec<Vec<Value>>> {
         .execute_batch("CREATE TABLE dual (x INTEGER); INSERT INTO dual VALUES (1)")
         .unwrap();
     let planner = SqlPlanner::try_new(dialect).unwrap();
-    run_all(&connection, &planner.bootstrap());
+    run_all(&connection, &planner.bootstrap(&[]));
     let orders = pipeline("orders");
     run_all(&connection, &planner.open(&orders));
     run_all(&connection, &planner.open(&orders));

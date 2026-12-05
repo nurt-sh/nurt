@@ -98,14 +98,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                     Ok(format!("{} {declared}", self.quote(name)))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            plan.push(Statement {
-                sql: format!(
-                    "CREATE TABLE IF NOT EXISTS {} ({})",
-                    self.quote(&self.tombstone_table(&table.name)),
-                    columns.join(", ")
-                ),
-                params: Vec::new(),
-            });
+            plan.extend(self.create(&self.tombstone_table(&table.name), columns.into_iter()));
         }
         Ok(plan)
     }

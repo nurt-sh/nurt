@@ -17,6 +17,7 @@
 
 mod catalog;
 mod changes;
+mod identity;
 mod owned;
 mod publish;
 mod sqlite;
@@ -264,6 +265,19 @@ pub trait SqlDialect: Send + Sync {
     fn reserves_table(&self, name: &str) -> bool {
         let _ = name;
         false
+    }
+
+    /// The statement giving `table`, a table the planner creates with no key, named as a
+    /// statement names it, the identity the database needs to update or delete its rows while a
+    /// publication of those changes covers it, none by default:
+    /// `ALTER TABLE … REPLICA IDENTITY FULL` in PostgreSQL.
+    ///
+    /// The planner plans it right after the statement creating the table, in the same plan, and
+    /// never for a table that stands: PostgreSQL locks the table out of every other session for
+    /// it, even where it changes nothing.
+    fn identify(&self, table: &str) -> Option<String> {
+        let _ = table;
+        None
     }
 }
 
