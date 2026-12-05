@@ -7,8 +7,6 @@
 pub(super) enum End {
     /// The greatest sequence.
     Greatest,
-    /// The least sequence.
-    Least,
 }
 
 /// The query of the sequence `seq` at `end` among the rows of each key of `keys`, which may be
@@ -29,7 +27,6 @@ pub(super) fn ended(
     };
     let order = match end {
         End::Greatest => " DESC",
-        End::Least => "",
     };
     format!(
         "SELECT {listed}{seq} AS {q} FROM (SELECT {listed}{seq}, ROW_NUMBER() OVER ({partition}\

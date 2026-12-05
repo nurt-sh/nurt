@@ -473,6 +473,7 @@ fn every_placeholder_and_null_a_union_selects_is_cast_to_its_column_s_type() {
         ("_nurt_segment", "INTEGER"),
         ("_nurt_generation", "INTEGER"),
         ("op", "INTEGER"),
+        ("unchanged", "BLOB"),
     ];
     let type_of = |column: &str| {
         let held = declared.iter().find(|held| held.name == column);
