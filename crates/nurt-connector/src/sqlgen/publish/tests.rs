@@ -126,14 +126,15 @@ fn published(
         merge: merge.cloned(),
         rows: 1,
     };
-    planner.publish(
+    let plan = planner.publish(
         &owned,
         &orders,
         [target, target],
         written,
         Epoch(1),
         &segments(&[1]),
-    )
+    );
+    plan.map(|publish| publish.statements)
 }
 
 /// Checks that `outcome` is a refusal as `column_missing` naming `nickname` and `price`.

@@ -31,7 +31,11 @@ landed key must hold across a database's transactions and a file system's operat
   pipelines; a load of one commit pays for the index as it stages, about a third more time (2.74 s
   against 2.05 s for a million rows; docs/perf/sqlite.md). A keyed table writer drops the index
   (ADR 0028): a keyed commit scans its staging and finds each key's rows by its key index, a
-  lookup an index by who staged a row would take.
+  lookup an index by who staged a row would take. An append's publish states the rows its
+  statement inserts, the rows its segments staged, and a destination refuses a commit whose
+  database inserted another count before it lands, as `Internal`: a staged row deleted outside
+  the destination fails the commit rather than landing without it. No retry of the commit in
+  place finds the row; a new attempt discards the epoch's staging and stages it again.
 - **A destination that copies rows in asks the planner where.** A destination that stages with
   the database's bulk statement, as PostgreSQL's `COPY`, asks the planner for the staging table,
   its columns in order and who staged them, and gets the refusals of a one-row stage: another

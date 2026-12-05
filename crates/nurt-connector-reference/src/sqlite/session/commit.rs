@@ -2,8 +2,9 @@
 //! generations in, and dropping tables, each table checked against its owner record first.
 
 use nurt_connector::prelude::*;
-use nurt_connector::sqlgen::{self, Owned, SqlPlanner, Sqlite, Staged};
+use nurt_connector::sqlgen::{self, Owned, Publish, SqlPlanner, Sqlite, Staged};
 use nurt_connector::{Epoch, Fence, GenerationId, PipelineId, SegmentSet};
+use nurt_wire::limits::count;
 use rusqlite::Transaction;
 use rusqlite::types::Value;
 
@@ -93,7 +94,7 @@ pub(super) fn publish(
         let names: Vec<&str> = names.map(String::as_str).collect();
         let tables = [columns.as_slice(), staged_columns.as_slice()];
         let plan = planner.publish(&table, &staged, tables, &names, epoch, &meta.segments)?;
-        run_all(transaction, &plan)?;
+        published(transaction, &staged.name, &plan)?;
     }
     run(
         transaction,
@@ -101,6 +102,28 @@ pub(super) fn publish(
     )?;
     abandon(transaction, planner, (pipeline, epoch), &meta.abandoned)?;
     Ok((rows, bytes))
+}
+
+/// Runs `plan`, which publishes the table `name`; an append that inserts another count than
+/// its segments staged is refused as `Internal`, the commit landing nothing: no retry of the
+/// commit in place finds the row its staging lost, and a new attempt stages it again.
+///
+/// It reads no trigger: an insert trigger a user puts on a target, which drops or adds rows, fails
+/// every commit of the table that appends.
+fn published(transaction: &Transaction<'_>, name: &str, plan: &Publish) -> Result<()> {
+    let Some((first, rest)) = plan.statements.split_first() else {
+        return Ok(());
+    };
+    let inserted = count(run(transaction, first)?);
+    if let Some(staged) = plan.appends
+        && inserted != staged
+    {
+        return Err(ConnectorError::internal(format!(
+            "table {name}: the commit inserted {inserted} rows where its segments staged \
+             {staged}, as where a staged row was changed outside the destination"
+        )));
+    }
+    run_all(transaction, rest)
 }
 
 /// Removes what this session staged in `abandoned`, segments the load abandoned, which nothing

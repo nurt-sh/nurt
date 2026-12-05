@@ -41,6 +41,21 @@ pub struct Staged {
     pub rows: u64,
 }
 
+/// The statements publishing one table's staged rows, and how many rows an append inserts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Publish {
+    /// The statements, in order.
+    pub statements: Vec<Statement>,
+    /// Where the rows append, to the table or to a generation of it, the rows the first statement
+    /// inserts, those the commit's segments staged for it; none for a merge, whose statements
+    /// insert rows they compute.
+    ///
+    /// A destination refuses the commit before it lands where the database says that statement
+    /// inserted another count, as where a staged row was deleted behind the destination: the
+    /// commit would land without it.
+    pub appends: Option<u64>,
+}
+
 /// Where and how a table writer stages many rows in one statement of the database's own, as
 /// PostgreSQL's `COPY`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,6 +243,8 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// whose columns are `columns`, from its staging, whose columns are `staged_columns`, then
     /// removing them from staging; a target without columns does not exist, a `Data` error.
     ///
+    /// An append states the rows its statement inserts ([`Publish::appends`]).
+    ///
     /// A column the rows were written with that the target lacks, as one dropped outside the
     /// pipeline, is a `Data` error coded `column_missing` that names each: the commit publishes
     /// nothing rather than the rows without it. A change stream's op and unchanged flags direct
@@ -259,7 +276,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         written: &[&str],
         epoch: Epoch,
         segments: &SegmentSet,
-    ) -> Result<Vec<Statement>> {
+    ) -> Result<Publish> {
         owned.is(&staged.name)?;
         let of = Of {
             staged,
@@ -306,7 +323,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
         delete.push(&format!("DELETE FROM {staging} WHERE "));
         self.rows_of(&mut delete, staged, of.pipeline, epoch, segments);
         plan.push(delete.finish());
-        self.bounded(plan)
+        Ok(Publish {
+            statements: self.bounded(plan)?,
+            appends: staged.merge.is_none().then_some(staged.rows),
+        })
     }
 
     /// The columns of `target`, the table `table` the rows of `staged` publish into, that

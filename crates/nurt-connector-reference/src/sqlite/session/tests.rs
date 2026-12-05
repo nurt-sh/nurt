@@ -412,6 +412,61 @@ async fn a_commit_whose_table_lost_a_column_it_staged_fails_and_publishes_nothin
 }
 
 #[tokio::test]
+async fn a_commit_whose_append_inserted_more_rows_than_staged_lands_nothing() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("long.db");
+    let mut opened = open_session(&path).await;
+    staged_names(&mut opened, &table("events", None), &[1]).await;
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let staging = planner.staging_table("events");
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    let epoch = i64::try_from(opened.epoch.0).expect("an epoch");
+    outside
+        .execute(
+            &format!(
+                "INSERT INTO \"{staging}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \
+                 \"_nurt_segment\", \"id\", \"name\") VALUES ('indexes', ?1, 1, 3, 'c')"
+            ),
+            [epoch],
+        )
+        .expect("a row is staged behind the destination");
+    let meta = first_commit(opened.epoch, &[]);
+    let error = opened
+        .session
+        .commit(&meta)
+        .await
+        .expect_err("the commit is refused");
+    assert_eq!(error.kind(), ConnectorErrorKind::Internal, "{error}");
+    assert_eq!(published(&path, "events"), 0);
+}
+
+#[tokio::test]
+async fn a_commit_whose_generation_inserted_fewer_rows_than_staged_lands_nothing() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("generation-short.db");
+    let mut opened = open_session(&path).await;
+    let generation = TableRef {
+        generation: Some(GenerationId(7)),
+        ..table("events", None)
+    };
+    staged_names(&mut opened, &generation, &[1]).await;
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let staging = planner.staging_table("events");
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    outside
+        .execute(&format!("DELETE FROM \"{staging}\" WHERE \"id\" = 1"), [])
+        .expect("a staged row is deleted behind the destination");
+    let meta = first_commit(opened.epoch, &[]);
+    let error = opened
+        .session
+        .commit(&meta)
+        .await
+        .expect_err("the commit is refused");
+    assert_eq!(error.kind(), ConnectorErrorKind::Internal, "{error}");
+    assert_eq!(published(&path, &planner.target(&generation)), 0);
+}
+
+#[tokio::test]
 async fn a_column_added_to_an_appended_table_outside_the_pipeline_keeps_its_default() {
     let directory = tempfile::tempdir().expect("a temporary directory");
     let path = directory.path().join("added.db");
@@ -749,4 +804,31 @@ async fn a_commit_removes_what_its_abandoned_segments_staged_and_publishes_none_
     assert_eq!(published(&path, "events"), 2);
     let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
     assert_eq!(published(&path, &planner.staging_table("events")), 0);
+}
+
+#[tokio::test]
+async fn a_commit_whose_append_inserted_fewer_rows_than_staged_lands_nothing() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("short.db");
+    let mut opened = open_session(&path).await;
+    staged_names(&mut opened, &table("events", None), &[1]).await;
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let staging = planner.staging_table("events");
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    outside
+        .execute(&format!("DELETE FROM \"{staging}\" WHERE \"id\" = 1"), [])
+        .expect("a staged row is deleted behind the destination");
+    let meta = first_commit(opened.epoch, &[]);
+    let error = opened
+        .session
+        .commit(&meta)
+        .await
+        .expect_err("the commit is refused");
+    assert_eq!(error.kind(), ConnectorErrorKind::Internal, "{error}");
+    assert_eq!(published(&path, "events"), 0);
+    assert_eq!(published(&path, &staging), 1);
+    let landed: Option<i64> = outside
+        .query_row("SELECT landed_seq FROM _nurt_epochs", [], |row| row.get(0))
+        .expect("the fence row reads");
+    assert_eq!(landed, None, "the fence row records no landed commit");
 }
