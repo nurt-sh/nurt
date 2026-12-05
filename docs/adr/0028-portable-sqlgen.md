@@ -129,10 +129,13 @@ what it plans must not lean on what only some databases have, nor on names that 
   - `_nurt_segments`, where `bootstrap`, told which catalog tables stand, creates it. The
     catalog's other tables have primary keys.
 
-  It is never planned for a table that stands: PostgreSQL's statement locks the table out of
-  every other session even where it changes nothing, and every flush writes `_nurt_segments`. So
-  `bootstrap` and `generation` are told what stands, as a create and a change stream's tables
-  are by their columns.
+  It is never planned for a table that stands but by the migration below: PostgreSQL's statement
+  locks the table out of every other session even where it changes nothing, and every flush
+  writes `_nurt_segments`. So `bootstrap` and `generation` are told what stands, as a create and
+  a change stream's tables are by their columns, each read in the plan's own transaction while
+  no other session can create the same tables, as the PostgreSQL destination's advisory lock of
+  its schema holds them off; two sessions that both found a table missing would have the second
+  lock the table the first created.
   - A database holds tables without one where their dialect gave none as they were created.
     A destination gives them theirs where a pipeline opens, before its discard deletes from
     them. A dialect says how to find the tables with neither a key nor its identity
@@ -146,17 +149,27 @@ what it plans must not lean on what only some databases have, nor on names that 
     from one created after only in when. The answer only selects among the tables the planner
     keeps, each named as the planner derives it: a generation table is taken where the
     catalog's row of it, which `SqlPlanner::generation_tables` reads with its generation, names
-    for its base the table the planner derives for that generation. A table a user made, or
-    one whose identity a user chose, keeps its own.
-  - A statement of `identities` may wait for a lock a running load holds, so the destination
-    runs each apart, in a savepoint or a transaction of its own that fails rather than wait
-    (PostgreSQL's `LOCK TABLE … NOWAIT` or a `lock_timeout`), skips a table it could not lock,
-    and gives it its identity at a later open.
-  - `FULL` rather than a key the planner adds: at `wal_level = replica` it costs nothing. At
-    `logical`, the log holds each deleted or updated row's old image, about 62 MB and 0.2–0.3 s
-    more for a million rows deleted, which only the rows a load deletes or a history closes pay.
-    A surrogate key would cost every load about 0.6–0.8 s and 74 MB of log a million rows
-    staged, on every server.
+    for its base the table the planner derives for that generation. A table a user made keeps
+    its identity, and so does a table the planner keeps that a user gave a key or an identity
+    other than the default.
+  - Each statement of `identities` takes a lock a running load may hold. The destination runs
+    them in a transaction that does nothing else and commits at once, each in a savepoint after
+    taking the lock without waiting (PostgreSQL's `LOCK TABLE … NOWAIT`), skips a table it could
+    not lock, and gives it its identity at a later open. A lock a savepoint took is held until
+    its transaction commits, so that transaction is never the open's, which discards staged rows
+    while it holds its locks. Under a publication of a skipped table's deletes, that open's
+    deletes from the table would fail, so the destination refuses the open as retryable before
+    it deletes, rather than meet the database's refusal.
+  - `FULL` rather than a key the planner adds. At `wal_level = replica` it costs nothing. At
+    `logical`, PostgreSQL logs the whole old row of each row deleted from or updated in a table
+    whose identity is `FULL`, whether or not a publication covers the table. Every commit
+    deletes the rows it publishes from staging, as an abandon and a discard delete theirs, in
+    every write mode, an append's too: each staged row is logged about once more, its bytes
+    with toasted values inline, beside each row of a target a merge replaces or a history
+    closes. On rows of about 100 bytes, deleting a million logged about 62 MB and took 0.2–0.3 s
+    more at `logical` (PostgreSQL 18). A key the planner added would cost every load at every
+    `wal_level`: a million such rows inserted with `INSERT … SELECT` logged about 74 MB and took
+    0.6–0.8 s more with a primary key on an identity column.
 
 ## Consequences
 
@@ -179,9 +192,17 @@ what it plans must not lean on what only some databases have, nor on names that 
   on PostgreSQL, past 829 columns, or 826 where deletes mark.
 - Implementing `SqlDialect` requires `transactional_ddl`.
 - A PostgreSQL destination whose dialect gives this identity loads every write mode under a
-  publication of every table's updates and deletes, whose subscribers then receive each deleted
-  or updated row whole; a table it did not create needs an identity of its own. A user may give
-  a target another identity, which the planner keeps.
+  publication of every table's updates and deletes; a table it did not create needs an identity
+  of its own. The subscribers of a publication covering its tables receive each deleted or
+  updated row whole, and also every staged row, inserted then deleted, the catalog's rows as
+  they change, and each new staging and generation table.
+- At `wal_level = logical`, each row a commit deletes from staging is logged whole. A commit
+  whose staging holds its own rows alone could empty it with `TRUNCATE` instead, which logs no
+  row and needs no identity; the planner plans none.
+- The planner gives `FULL` to a table it keeps where the table has no key and the default
+  identity. An explicit `REPLICA IDENTITY DEFAULT` on such a table reads as none, and the next
+  open makes it `FULL`. A replace swaps its `FULL` generation table in for its table, so an
+  identity a user gave a replace target does not outlive the next replace.
 - A claim is no call of its own: creating a table plans it (ADR 0049).
 - A second table whose derived tables would take a first's name fails its first load, where it
   would have mixed rows with the first.

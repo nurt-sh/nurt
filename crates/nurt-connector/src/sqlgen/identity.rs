@@ -51,9 +51,13 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// taken where the catalog lists, for the table, the name the planner derives for that
     /// generation of it.
     ///
-    /// Each statement may wait for a lock a load holds, so the destination runs each apart, in a
-    /// savepoint or a transaction of its own that fails rather than wait for a lock, and leaves a
-    /// table it could not lock to a later open.
+    /// Each statement takes a lock a running load may hold. The destination runs them in a
+    /// transaction that does nothing else and commits at once, each in a savepoint after taking
+    /// the lock without waiting, as PostgreSQL's `LOCK TABLE … NOWAIT`, and leaves a table it
+    /// could not lock to a later open. A lock a savepoint took is held until that transaction
+    /// commits, so it is never the open's, which discards staged rows. Under a publication of a
+    /// skipped table's deletes, the destination refuses the open as retryable before it deletes
+    /// from the table, rather than meet the database's refusal (ADR 0028).
     ///
     /// # Errors
     ///

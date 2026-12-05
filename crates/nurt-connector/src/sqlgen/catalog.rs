@@ -35,7 +35,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// The segments table, alone of the catalog's tables without a key, takes the identity the
     /// dialect gives the tables the planner creates where this creates it, never where it stands:
     /// every flush writes it, and the dialect's statement may lock it even where it changes
-    /// nothing.
+    /// nothing. So `standing` is read in the plan's own transaction, while no other session can
+    /// create the catalog, as the PostgreSQL destination's lock of its schema holds them off; a
+    /// `standing` that leaves out a segments table that stands, as `&[]` at every open would,
+    /// plans that statement against it.
     pub fn bootstrap(&self, standing: &[&str]) -> Vec<Statement> {
         let (text, integer, blob) = (&self.text, &self.integer, &self.blob);
         let tables = [
