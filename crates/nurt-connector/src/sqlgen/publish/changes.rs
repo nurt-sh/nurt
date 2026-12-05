@@ -2,10 +2,19 @@
 //! applies in sequence order, only past the row its key holds and the table's tombstones, as an
 //! insert, update, delete or truncate.
 //!
-//! One statement reads the table, its tombstones and the commit's staged rows, and computes into
-//! staging each changed key's row, each key a hard delete removed, and the bound a hard truncate
-//! raised; the statements after it only move those rows, so none reads what another changed.
+//! One statement reads the table by key, its tombstones and the commit's staged rows, and
+//! computes into staging each changed key's row, each key a hard delete removed, and the bound a
+//! hard truncate raised. Where deletes mark, a second ([`SqlPlanner::truncated`]) computes the
+//! rows of the table the last truncate marks whose key the first computed no row of, finding the
+//! first's rows by key. The statements after them only move those rows.
+//!
+//! The first joins nothing it computes with anything else it computes: what it computes of
+//! each key, windows over the key's rows compute, and the table is joined to each key's row by its
+//! key. A database plans a join by the rows it expects of each side, and nothing describes the
+//! rows of a common table expression: PostgreSQL planned such joins as nested loops reading one
+//! side whole for each row of the other.
 
+mod flags;
 mod hard;
 mod soft;
 #[cfg(test)]
@@ -58,12 +67,18 @@ pub(super) struct Changed<'a> {
     /// Where rows may flag columns unchanged, the byte of a row's flags at each column's ordinal,
     /// as the dialect reads it, the row named [`FLAGGING`].
     flag_bytes: Vec<String>,
-    /// The alias of a computed sequence, of a staged row's rank, and of a row's place in an
-    /// order, which no column is named.
+    /// The alias of a computed sequence, of a row's rank among its key's, and of a row's place in
+    /// an order, which no column is named.
     q: String,
     rank: String,
     pos: String,
-    /// The aliases of what the ordered pass over keys and truncates computes of each key.
+    /// The alias of whether a row is one of its key's upserts that set columns.
+    upserting: String,
+    /// By each column's ordinal, the alias of the number of the key's last upsert not flagging the
+    /// column, and of the value that upsert sets, which no column is named.
+    set: Vec<String>,
+    value: Vec<String>,
+    /// The aliases of what the passes over keys and truncates compute of each key.
     pass: Pass,
     /// How the dialect reads a flagged column's value in one of a key's upserts.
     value_at: ValueAt,
@@ -71,19 +86,41 @@ pub(super) struct Changed<'a> {
     int32: Option<String>,
 }
 
-/// Names no column of the table has, for what a commit computes of each key it meets truncates
-/// with.
+/// Names no column of the table has, for what a commit computes of each key, beside its rows.
 pub(super) struct Pass {
+    /// The least sequence of the key's upserts.
+    pub(super) first: String,
+    /// The greatest sequence of the key's upserts.
+    pub(super) last: String,
+    /// The greatest sequence of the key's upserts that set its deletion time, and the time it
+    /// sets.
+    pub(super) assigned: String,
+    pub(super) assigned_at: String,
+    /// The greatest sequence of the key's deletes.
+    pub(super) deleted: String,
+    /// The first of the key's deletes that says when it deleted, past its last upsert setting
+    /// that, and its time: of all of them, and of those past its first upsert.
+    pub(super) timed: [String; 2],
+    pub(super) later: [String; 2],
+    /// When a truncate says it deleted.
+    pub(super) said: String,
+    /// Whether the table holds a row of the key.
+    pub(super) held: String,
     /// The least sequence the key has a row at.
     pub(super) low: String,
-    /// The sequence past which a truncate may give the key its deletion time.
-    pub(super) past: String,
     /// Whether a row of the pass is a key's, or a truncate's.
     pub(super) kind: String,
-    /// The first truncate past a key that says when it deleted.
-    pub(super) next: String,
     /// The count of truncates the pass meets up to a row.
     pub(super) passed: String,
+    /// The first truncate past a key that says when it deleted, and the time it says.
+    pub(super) next: String,
+    pub(super) next_at: String,
+    /// The sequence a delete or a truncate marks the key's row at, where one does.
+    pub(super) marking: String,
+    pub(super) truncated: String,
+    /// The first deletion past the key's last upsert setting its deletion time that says when,
+    /// and the time it says.
+    pub(super) timing: [String; 2],
 }
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -108,10 +145,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
             Deletion::Hard => self.hard(&merging),
             Deletion::Soft { at } => self.soft(&merging, at)?,
         };
-        let mut plan = vec![
-            computed.finish(),
-            self.keyed(&merging, &merging.target, &[MERGED, MARKED, BURIED]),
-        ];
+        let mut plan = vec![computed.finish()];
+        if let Deletion::Soft { at } = &changes.deletion {
+            plan.push(self.truncated(&merging, at));
+        }
+        plan.push(self.keyed(&merging, &merging.target, &[MERGED, MARKED, BURIED]));
         plan.extend(self.below_bound(&merging, &merging.target, false));
         plan.extend([
             self.moved(
@@ -308,6 +346,12 @@ impl<'a> Changed<'a> {
         of: &'a Of<'a>,
     ) -> Result<Self> {
         let quote = |name: &str| planner.quote(name);
+        let named = |name: &str| quote(&unused(name, columns));
+        let by_ordinal = |name: &str| -> Vec<String> {
+            (0..columns.len())
+                .map(|ordinal| named(&format!("{name}_{ordinal}")))
+                .collect()
+        };
         Ok(Self {
             of,
             columns: columns.iter().map(|column| quote(&column.name)).collect(),
@@ -331,14 +375,29 @@ impl<'a> Changed<'a> {
             q: quote(&unused("_nurt_q", columns)),
             rank: quote(&unused("_nurt_rank", columns)),
             pos: quote(&unused("_nurt_pos", columns)),
+            upserting: named("_nurt_upserting"),
+            set: by_ordinal("_nurt_set"),
+            value: by_ordinal("_nurt_value"),
             value_at: planner.dialect.value_at(),
             int32: planner.dialect.column_type(&LogicalType::Int32),
             pass: Pass {
-                low: quote(&unused("_nurt_low", columns)),
-                past: quote(&unused("_nurt_past", columns)),
-                kind: quote(&unused("_nurt_kind", columns)),
-                next: quote(&unused("_nurt_next", columns)),
-                passed: quote(&unused("_nurt_passed", columns)),
+                first: named("_nurt_first"),
+                last: named("_nurt_last"),
+                assigned: named("_nurt_assigned"),
+                assigned_at: named("_nurt_assigned_at"),
+                deleted: named("_nurt_deleted"),
+                timed: [named("_nurt_timed"), named("_nurt_timed_at")],
+                later: [named("_nurt_later"), named("_nurt_later_at")],
+                said: named("_nurt_said"),
+                held: named("_nurt_held"),
+                low: named("_nurt_low"),
+                kind: named("_nurt_kind"),
+                passed: named("_nurt_passed"),
+                next: named("_nurt_next"),
+                next_at: named("_nurt_next_at"),
+                marking: named("_nurt_marking"),
+                truncated: named("_nurt_truncated"),
+                timing: [named("_nurt_timing"), named("_nurt_timing_at")],
             },
         })
     }
@@ -431,71 +490,11 @@ impl Changed<'_> {
             && !self.keys.iter().any(|key| key == column)
     }
 
-    /// The common table expressions of what a key's upserts leave in each column a row may flag:
-    /// `_nurt_numbered`, each key's upserts numbered in sequence order, `_nurt_set`, the number
-    /// of its last upsert not flagging the column, under the column's name, and `_nurt_vals`, the
-    /// value that upsert sets, under it too.
-    ///
-    /// A pass over the upserts finds each column's number, and a window over each key's upserts
-    /// takes each column's value at its number, as the dialect reads it (`SqlDialect::value_at`):
-    /// no search through a key's upserts for each of its columns, and no aggregate of the values,
-    /// which not every database has for every type, as PostgreSQL has no `MAX` of a boolean.
-    fn settings(&self) -> String {
-        let (seq, pos) = (&self.seq, &self.pos);
-        let flaggable = || {
-            self.columns
-                .iter()
-                .enumerate()
-                .filter(|(_, column)| self.flaggable(column))
-        };
-        let set: Vec<String> = flaggable()
-            .map(|(ordinal, column)| {
-                let flag = self.flagged("_nurt_v", ordinal);
-                format!("MAX(CASE WHEN NOT {flag} THEN _nurt_v.{pos} END) AS {column}")
-            })
-            .collect();
-        let keyed = self.keyed("_nurt_v");
-        let values: Vec<String> = flaggable()
-            .map(|(_, column)| format!("{} AS {column}", self.value_of(column)))
-            .collect();
-        let names: Vec<&str> = flaggable().map(|(_, column)| column.as_str()).collect();
-        let keys = self.keys.join(", ");
+    /// The later of the sequences `one` and `other`, either of which may be null.
+    fn later(one: &str, other: &str) -> String {
         format!(
-            "_nurt_numbered AS (SELECT _nurt_u.*, ROW_NUMBER() OVER (PARTITION BY {keys} ORDER BY \
-             {seq}) AS {pos} FROM _nurt_upserts _nurt_u), \
-             _nurt_set AS (SELECT {keyed}, {} FROM {} GROUP BY {keyed}), \
-             _nurt_vals AS (SELECT {keys}, {} FROM (SELECT {keyed}, _nurt_v.{pos}, {} FROM \
-             _nurt_numbered _nurt_v JOIN _nurt_set _nurt_s ON {}) _nurt_w WHERE {pos} = 1)",
-            set.join(", "),
-            self.flagging("_nurt_numbered _nurt_v"),
-            names.join(", "),
-            values.join(", "),
-            self.on("_nurt_s", "_nurt_v"),
+            "CASE WHEN {one} IS NULL OR ({other} IS NOT NULL AND {one} < {other}) THEN {other} \
+             ELSE {one} END"
         )
-    }
-
-    /// The value `column` holds in the upsert of each key, `_nurt_v`'s, whose number `_nurt_s`
-    /// sets the column at, read over the key's upserts as the dialect reads it.
-    fn value_of(&self, column: &str) -> String {
-        let (keyed, pos) = (self.keyed("_nurt_v"), &self.pos);
-        let whole = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING";
-        match self.value_at {
-            ValueAt::FirstValue => format!(
-                "FIRST_VALUE(_nurt_v.{column}) OVER (PARTITION BY {keyed} ORDER BY CASE WHEN \
-                 _nurt_v.{pos} = _nurt_s.{column} THEN 0 ELSE 1 END {whole})"
-            ),
-            ValueAt::NthValue => {
-                // A key whose upserts all flag the column reads its first, which is not used.
-                let number = format!("COALESCE(_nurt_s.{column}, 1)");
-                let number = match &self.int32 {
-                    Some(int32) => format!("CAST({number} AS {int32})"),
-                    None => number,
-                };
-                format!(
-                    "NTH_VALUE(_nurt_v.{column}, {number}) OVER (PARTITION BY {keyed} ORDER BY \
-                     _nurt_v.{pos} {whole})"
-                )
-            }
-        }
     }
 }

@@ -1,8 +1,9 @@
 use super::super::super::tests::{
-    apply, columns, connection, counting, create, database, digits, pipeline, planned, run_all,
-    segments, table,
+    apply, columns, connection, counting, create, database, digits, pipeline, planned, query,
+    run_all, segments, table,
 };
 use rusqlite::Connection;
+use rusqlite::types::Value;
 
 use super::super::super::{SqlDialect, SqlPlanner, Sqlite, Statement, Upserts};
 use super::super::Staged;
@@ -504,21 +505,148 @@ fn only_a_stream_that_flags_columns_merges_through_passes_over_its_flags() {
         };
         let (connection, planner, staged) = orders(deletion);
         let plain = joined(&committing(&connection, &planner, &staged, 1));
-        assert!(!plain.contains("_nurt_set"), "hard: {hard}: {plain}");
-        // Where rows flag columns, each column but the key and the sequence is passed over.
+        assert!(!plain.contains("_nurt_numbered"), "hard: {hard}: {plain}");
+        // Where rows flag columns, each column but the key and the sequence is passed over: the
+        // number of the last upsert setting it is taken under its ordinal.
         let (connection, planner, staged) = wide_orders(2, hard);
         let flagged = joined(&committing(&connection, &planner, &staged, 1));
-        for column in ["c0", "c1", "deleted_at"] {
-            assert!(
-                flagged.contains(&format!("END) AS \"{column}\"")),
-                "{column}: {flagged}"
-            );
+        for (ordinal, column) in columns(&connection, &planner, "orders").iter().enumerate() {
+            let set = flagged.contains(&format!("AS \"_nurt_set_{ordinal}\""));
+            let passed = !["id", "seq"].contains(&column.name.as_str());
+            assert_eq!(set, passed, "{}: {flagged}", column.name);
         }
-        for column in ["id", "seq"] {
-            assert!(
-                !flagged.contains(&format!("END) AS \"{column}\"")),
-                "{column}: {flagged}"
-            );
-        }
+    }
+}
+
+/// The steps a commit of `rows` changes to `orders` of `width` columns takes on a database that
+/// builds no index of its own, as PostgreSQL builds none on a common table expression: of every
+/// four, an update setting every column of a key the table holds, an update of one flagging each
+/// column unchanged, a delete of one, and an insert of a key it does not hold.
+fn unindexed_commit(rows: u32, width: usize, hard: bool) -> u64 {
+    let (connection, planner, staged) = wide_orders(width, hard);
+    connection
+        .execute_batch("PRAGMA automatic_index = OFF")
+        .unwrap();
+    let staging = planner.staging_table("orders");
+    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
+    let listed = names.join(", ");
+    let (sevens, eights) = (vec!["7"; width].join(", "), vec!["8"; width].join(", "));
+    let filled = format!(
+        "{count} INSERT INTO orders (id, seq, {listed}) SELECT i, {old}, {sevens} FROM _n; \
+         {count} INSERT INTO \"{staging}\" (_nurt_pipeline, _nurt_epoch, _nurt_segment, id, seq, \
+         deleted_at, op, unchanged, {listed}) SELECT 'mine', 1, 1, \
+         CASE WHEN i % 4 = 3 THEN 1000000 + i ELSE i END, {new}, CASE WHEN i % 4 = 2 THEN i END, \
+         CASE i % 4 WHEN 2 THEN 2 WHEN 3 THEN 0 ELSE 1 END, \
+         CASE WHEN i % 4 = 1 THEN {flags} END, {eights} FROM _n",
+        count = counting(rows),
+        old = digits("i"),
+        new = digits("1000000 + i"),
+        flags = every_column_flagged(width),
+    );
+    connection.execute_batch(&filled).unwrap();
+    planned(&connection, &committing(&connection, &planner, &staged, 1))
+}
+
+#[test]
+fn a_commit_costs_its_changes_where_the_database_indexes_nothing_it_computes() {
+    // Of deletes hard and soft, the steps of 25 changes and of 100.
+    let costs = [true, false].map(|hard| {
+        (
+            hard,
+            unindexed_commit(25, 4, hard),
+            unindexed_commit(100, 4, hard),
+        )
+    });
+    // Four times the changes, about four times the steps. A plan matching what it computes of
+    // each key against what it computes of every other took sixteen times as many, or more.
+    assert!(
+        costs.iter().all(|(_, few, many)| *many < few * 6),
+        "(hard, steps of 25, steps of 100): {costs:?}"
+    );
+}
+
+/// The steps each statement of a commit of 20 changes takes, into a table of `held` rows of
+/// `orders` of 8 columns, on a database that builds no index of its own: of every four, an update
+/// setting every column of a key the table holds, an update of one flagging each column
+/// unchanged, a delete of one, and an insert of a key it does not hold.
+fn few_changes(held: u32, hard: bool) -> Vec<u64> {
+    let width = 8;
+    let (connection, planner, staged) = wide_orders(width, hard);
+    connection
+        .execute_batch("PRAGMA automatic_index = OFF")
+        .unwrap();
+    let staging = planner.staging_table("orders");
+    let names: Vec<String> = (0..width).map(|column| format!("c{column}")).collect();
+    let listed = names.join(", ");
+    let (sevens, eights) = (vec!["7"; width].join(", "), vec!["8"; width].join(", "));
+    let filled = format!(
+        "{table} INSERT INTO orders (id, seq, {listed}) SELECT i, {old}, {sevens} FROM _n; \
+         {changes} INSERT INTO \"{staging}\" (_nurt_pipeline, _nurt_epoch, _nurt_segment, id, seq, \
+         deleted_at, op, unchanged, {listed}) SELECT 'mine', 1, 1, \
+         CASE WHEN i % 4 = 3 THEN 1000000 + i ELSE i * 37 END, {new}, \
+         CASE WHEN i % 4 = 2 THEN i END, CASE i % 4 WHEN 2 THEN 2 WHEN 3 THEN 0 ELSE 1 END, \
+         CASE WHEN i % 4 = 1 THEN {flags} END, {eights} FROM _n",
+        table = counting(held),
+        changes = counting(20),
+        old = digits("i"),
+        new = digits("1000000 + i"),
+        flags = every_column_flagged(width),
+    );
+    connection.execute_batch(&filled).unwrap();
+    let plan = committing(&connection, &planner, &staged, 1);
+    plan.iter()
+        .map(|statement| planned(&connection, std::slice::from_ref(statement)))
+        .collect()
+}
+
+#[test]
+fn a_commit_of_few_changes_costs_them_not_the_table() {
+    // Twenty changes into a table of a thousand rows and of ten thousand: a commit reaching the
+    // table's rows by key takes about the same steps, one reading it whole ten times as many.
+    let costs =
+        [true, false].map(|hard| (hard, few_changes(1_000, hard), few_changes(10_000, hard)));
+    let total = |steps: &[u64]| steps.iter().sum::<u64>();
+    assert!(
+        costs
+            .iter()
+            .all(|(_, small, large)| total(large) < total(small) * 2),
+        "(hard, steps of each statement into 1,000 rows, into 10,000): {costs:?}"
+    );
+}
+
+#[test]
+fn a_commit_computes_its_rows_reading_the_table_only_by_key() {
+    // The statement computing each key's row reads the table, `_nurt_p`, only by its key's index,
+    // deletes hard or soft (ADR 0027).
+    for hard in [true, false] {
+        let (connection, planner, staged) = wide_orders(8, hard);
+        let plan = committing(&connection, &planner, &staged, 1);
+        let computed = &plan[0];
+        let explained = query(
+            &connection,
+            &Statement {
+                sql: format!("EXPLAIN QUERY PLAN {}", computed.sql),
+                params: computed.params.clone(),
+            },
+        );
+        let reads: Vec<String> = explained
+            .iter()
+            .filter_map(|row| match row.last() {
+                Some(Value::Text(detail))
+                    if detail.contains(" _nurt_p ") || detail.ends_with(" _nurt_p") =>
+                {
+                    Some(detail.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!reads.is_empty(), "hard: {hard}: {explained:?}");
+        assert!(
+            reads
+                .iter()
+                .all(|read| read.starts_with("SEARCH _nurt_p USING")
+                    && read.contains("INDEX _nurt_key__orders (id=?)")),
+            "hard: {hard}: {reads:?}"
+        );
     }
 }

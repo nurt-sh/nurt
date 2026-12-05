@@ -50,13 +50,37 @@ commits, beside merges by key.
     naming a column the table lacks, or its key or sequence column, is a `Data` error. The
     staging columns and the tombstones table are created where rows are staged, so a commit
     changes no table's columns.
-  - One statement reads the table, its tombstones and the commit's staged rows, and computes into
-    staging each changed key's row, each key removed, and the bound; the statements after it only
-    move those rows. Staged duplicates of one key and sequence land once. The SQL uses common table
-    expressions, window functions and correlated subqueries: no `ON CONFLICT`, no row values, no
-    `LIMIT`, no DDL, no literal of bytes, no aggregate of a sequence or of a row's data, and
-    no placeholder or null a union selects without its type (ADR 0028), so it runs on any SQL
-    database the planner targets.
+  - One statement reads the table by key, its tombstones and the commit's staged rows, and
+    computes into staging each changed key's row, each key removed, and the bound; where deletes
+    mark, a second computes the rows of the table the commit's truncates mark whose key the first
+    left no row of; the statements after them only move those rows. Staged duplicates of one key
+    and sequence land once. The SQL uses common table expressions, window functions and
+    correlated subqueries: no `ON CONFLICT`, no row values, no `LIMIT`, no DDL, no literal of
+    bytes, no aggregate of a sequence or of a row's data, and no placeholder or null a union
+    selects without its type (ADR 0028), so it runs on any SQL database the planner targets.
+  - The statement joins nothing it computes with anything else it computes: each key's rows are
+    ranked and read by windows over them, a pass after another, the table is joined to each
+    key's row by its key, and the last truncate is read apart from any row. A database plans a
+    join by the rows it expects of each side, and nothing describes a common table expression's
+    rows: PostgreSQL planned the joins of the commit's computed rows as nested loops reading one
+    side whole for each row of the other, so that a commit of 2,000 changes to a change stream
+    whose rows flag columns did not finish in two minutes, nor one of 20,000 with its staged
+    rows analyzed. Counted in SQLite with its automatic indexes off, as PostgreSQL builds none on
+    a common table expression, four times the changes take about four times the steps.
+  - The statement computing each key's row reads the table only by its key. A database plans a
+    statement by the rows it expects each read to give, and expects a read of the table before
+    the commit's last truncate to give a share of the table, whether the commit truncates or not:
+    PostgreSQL, costing a statement holding one so, compiles each of its expressions before
+    running it, which for the statement computing each key's row takes longer than the rest of a
+    commit of a thousand changes into a table of a million rows. Those rows are the second
+    statement's, which holds a quarter of the expressions, and reads none of the table's rows
+    where the commit truncates nothing. SQLite's plan of the first statement reads the table only
+    by key, and a commit of twenty changes takes as many steps into a table of ten thousand rows
+    as into one of a thousand, deletes removing or marking.
+  - Where rows flag columns, each key's row is carried through those passes with the number and
+    the value of each column it flags beside it: about twice the table's columns in one row,
+    where PostgreSQL takes at most 1,664 in a select list, so such a stream merges into a table
+    of at most about 800 columns there.
   - A change table, its staging and its tombstones are indexed by the key, where rows are
     staged, and a commit finds every row its changes touch by the key: it reads the table whole
     only to apply a truncate. That holds where deletes are soft too, and a commit meets its
