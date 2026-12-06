@@ -155,6 +155,12 @@ An ADR states a decision in force and why, in the present tense. When the decisi
 ADR is rewritten to state the new decision, with no note that it changed and no account of what
 it replaced; a new ADR is written for a new decision, never for a change to an old one.
 
+Docs describe what is, the README and the performance papers in `docs/perf` among them: how things
+stand at the commit they are in, each figure naming the commit it was measured at, not how they
+came to be. A change that alters what a doc describes rewrites the sections it touches to the new
+state; a comparison with an earlier commit, such as a figure before and after, goes in the pull
+request, not the doc.
+
 ## Structure
 
 - Modules use `foo.rs` plus a `foo/` directory, never `mod.rs`.
