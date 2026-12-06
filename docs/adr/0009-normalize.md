@@ -120,7 +120,8 @@ carries its lineage: `_nurt_id`, and in child tables `_nurt_parent_id`, `_nurt_r
 A normalized stream's rows land in several tables committed together, each row naming its parent
 and root. Normalizing costs more than shredding alone, a merge stream's roots their keys' hashes
 too, and lowering builds every other row's id from its position;
-[docs/perf/shred.md](../perf/shred.md) and [docs/perf/normalized.md](../perf/normalized.md)
-record the figures. The simulation's oracle checks the child tables of normalized streams,
-through crashes and concurrent runs, against the rows their parents hold, each parent in the
-table one level up.
+[docs/perf/normalized.md](../perf/normalized.md) records normalized writes, and
+[docs/perf/shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md#normalizing),
+"Normalizing", normalizing beside shredding alone. The simulation's oracle checks the child tables
+of normalized streams, through crashes and concurrent runs, against the rows their parents hold,
+each parent in the table one level up.
