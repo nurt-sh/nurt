@@ -245,8 +245,8 @@ was allocated before them decides; with the threshold fixed (`glibc.malloc.mmap_
 the branch is 1.3 % faster than the base. `append_native` measured equal in a further round in
 the same order: 1.342 and 1.347 µs on the base, 1.344 and 1.348 on the branch.
 
-- The sparse table gains most: each of its batches built an array of nulls for each of the 4 900
-  columns it lacks, and now builds one for each of their six types.
+- The sparse table gains most: each of its batches builds an array of nulls for each of the six
+  types of the 4 900 columns it lacks, where the base built one for each column.
 - `arrow/5000` is 9.4 % faster and makes 5.5 % fewer allocations a row, short of the 10 % and
   15 % its own clause asks; the sparse table's 36 % fewer allocations a row pass the rule's third.
   The JSON cases are no slower.
