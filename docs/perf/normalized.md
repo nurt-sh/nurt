@@ -75,9 +75,10 @@ in the production slice's three rounds.
 | Spawned | 129.1 ms (125.0–130.2) | 1.55 M | 8.86 (8.77–8.99): host 6.68, source 0.29, destination 1.84 |
 
 Each run's commit staged 98 776 root rows and 900 000 child rows for 39 099 distinct keys, the same
-in every round: each piece kept the last row of each of its keys, and every row's children were
-staged. Each flush now stages each key's last row and its children alone, 61 844 root rows and
-279 486 child rows a commit ("Each key's last row of a flush", below).
+in every round: on that tree each piece kept the last row of each of its keys, and every row's
+children were staged. Main stages each flush's last row of a key and its children alone, 61 844
+root rows and 279 486 child rows a commit, where the stream's policy drops no row ("Each key's last
+row of a flush", below); no figure of this section is of that code.
 
 The `allocations` bench's counts of one run of each, on the same tree and cores:
 
