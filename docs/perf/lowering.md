@@ -58,11 +58,12 @@ not built: rendering is what these cases spend.
 
 ## Results
 
-Intel Core Ultra X7 358H, 2026-10-12, this change on `8b05f0a7`, governor `powersave` with
-energy preference `performance`, one-minute load average 0.44-1.75 and five-minute 1.09-2.58 at
-the start of each round; criterion's estimate, the median of five rounds and their range, and how
-many rounds fall within ±3 % of the median. The merge rows hold no figures: their keys arrive in a
-fixed scatter, and no run of that input is recorded yet.
+Intel Core Ultra X7 358H, 2026-10-12, `8b05f0a7` with the lowering commits from `559376a24` to
+`71bb4d462` applied, governor `powersave` with energy preference `performance`, one-minute load
+average 0.44-1.75 and five-minute 1.09-2.58 at the start of each round; criterion's estimate, the
+median of five rounds and their range, and how many rounds fall within ±3 % of the median. The
+merge rows hold no figures: their keys arrive in a fixed scatter, and no run of that input has
+been recorded.
 
 | Case | Time a batch | Rounds within ±3 % | Rows a second | Instructions a cycle | A row | A batch |
 |---|---|---|---|---|---|---|
@@ -92,7 +93,7 @@ Allocation counts are the same in every round. One CPU is busy throughout every 
   four times the bytes, 8.83 MB against 2.13 MB.
 
 The wall times of the cases under 30 ms fall outside ±3 % in one or more of five rounds on this
-shared machine; the review's protocol compares changes in interleaved pairs, which cancels that
+shared machine; a comparison of two commits runs them in interleaved pairs, which cancels that
 drift, and the allocation counts and instructions are exact.
 
 ## History columns
