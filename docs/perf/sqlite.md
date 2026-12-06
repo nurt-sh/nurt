@@ -11,9 +11,10 @@ every 10 000 rows, as are 200 000 and 500 000 to show how a run grows; a million
 that cadence from a source that cannot read them again; and a million are merged by key into a
 table of a million, a tenth of them updates.
 
-The appends were measured at `3e9408f80`, whose append statements main runs unchanged, and the
-merge at `904bc8195`, whose code is main's: the median of three rounds for each append, one round
-for the merge, on 2026-12-06.
+The appends were measured at `3e9408f80` and the merge at `904bc8195`, commits of a branch outside
+main: `904bc8195`'s code is `48f716480`'s, and `3e9408f80` runs an append's statements as
+`48f716480` does. The median of three rounds for each append, one round for the merge, on
+2026-12-06.
 
 | Case | Time a run | Rows a second | What it means |
 |---|---|---|---|
@@ -85,12 +86,14 @@ planner `sqlgen` it runs.
 
 ## Method
 
-- **Code.** The appends of [Results](#results) are of `3e9408f80`. An append runs the same
-  statements at main: an appending staging's clear decides by the catalog's read alone at both,
-  and empties or deletes by the same statements; main also checks the count each deletion
-  removed, in Rust. `3e9408f80`'s merge differs from main's, which counts its staging under the
-  transaction before it empties it, so the merge is measured at `904bc8195` alone, whose code is
-  main's: main differs from it in `docs/perf/sqlite.md` alone. The rounds of
+- **Code.** `3e9408f80` and `904bc8195` are commits of nurt-sh/nurt#9's branch, outside main,
+  which landed with `48f716480` at its head. The appends of [Results](#results) are of `3e9408f80`, which runs an append's
+  statements as `48f716480` does: an appending staging's clear decides by the catalog's read alone
+  at both, and empties or deletes by the same statements; `48f716480` also checks the count each
+  deletion removed, in Rust. The merge is of `904bc8195`, whose code is `48f716480`'s: the two
+  differ in `docs/perf/sqlite.md` alone. `3e9408f80`'s merge differs from `48f716480`'s, which
+  counts its staging under the transaction before it empties it, so the merge is measured at
+  `904bc8195` alone. The rounds of
   [A source that cannot read again](#a-source-that-cannot-read-again) are of October's code, as
   that section says. The comparisons the December rounds were taken for are in
   [nurt-sh/nurt#9](https://github.com/nurt-sh/nurt/pull/9).
@@ -242,8 +245,9 @@ measured.
 
 ## Limits and open questions
 
-- **No append was timed at main's commit.** The appends are of `3e9408f80`, whose append
-  statements main runs unchanged; main adds a check of each deletion's count, in Rust.
+- **No append was timed on `48f716480`'s code.** The appends are of `3e9408f80`, which runs an
+  append's statements as `48f716480` does; `48f716480` adds a check of each deletion's count, in
+  Rust.
 - **The merge has one round:** other work raised the machine's load before a second could start
   quiet. Its syncs and its clears were not counted, and the bench prints no phase of it.
 - **No profile.** Where a flush's microsecond a row goes, between SQLite's insert into the staging
