@@ -53,7 +53,8 @@ a run reports and tells must show what it did without changing what it does.
   asleep: its cuts and lowerings read and write no value, so they run on the partition's task
   (ADR 0008), and only a load's first lowering, which builds its constant columns, reaches the
   pool. The runtime does not grow to match: more workers slow a run of one partition
-  (`docs/perf/passthrough.md`). `Cores::try_from_host` and `SystemEnv::try_from_host` take the
+  ([`docs/perf/passthrough.md` at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/passthrough.md#core-layouts),
+  "Core layouts"). `Cores::try_from_host` and `SystemEnv::try_from_host` take the
   cores the process may run on (its affinity mask and cgroup quota honoured); an embedder that
   fixes a count passes `Cores::new` to `SystemEnv::try_new`. `Env::cores` returns the count, and writers default to one per core. The
   engine reads the host's cores in `Cores::try_from_host` and nowhere else (clippy bans
