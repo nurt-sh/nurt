@@ -27,19 +27,20 @@
 //! run waits.
 //!
 //! On the real clock, runs are alike only as far as the peer answers alike: a server answers at
-//! its own pace, and a socket brings an answer in one read or in several, so one run waits more or
-//! fewer times than another. [`at_every_wait`] therefore runs the operation to its end [`MEASURED`]
-//! times, then cuts it at each wait from the first, making and running it again, up to [`TRIES`]
-//! times a wait, until a run reaches that wait. Each wait up to the fewest any measured run made,
-//! and at least the first, must be reached, or the harness fails; above that it cuts on while a run
-//! reaches the wait, up to the most any measured run made. So, where [`at_every_point`] holds every
-//! run to the first:
+//! its own pace, faster once it has warmed up, and a socket brings an answer in one read or in
+//! several, so one run waits more or fewer times than another, and the runs after the first few
+//! may all wait fewer times than those did. [`at_every_wait`] therefore runs the operation to its
+//! end [`MEASURED`] times, then cuts it at each wait from the first, up to the most any measured
+//! run made, making and running it again, up to [`TRIES`] times a wait, until a run reaches that
+//! wait; it stops at a wait no run reaches. A run that returns before that wait waited fewer
+//! times, so each wait up to the fewest any run made, measured or not, is cut. The first wait must
+//! be reached, or the harness fails. So, where [`at_every_point`] holds every run to the first:
 //!
 //! - A numbered wait is not the same point in every run: where one run's answer comes in two reads
 //!   and another's in one, their later waits are at different points, so a point of the operation
 //!   may be cut at more than one number, or at none.
-//! - Waits above the fewest any measured run made may go uncut, and those of a run that waits more
-//!   than every measured one do.
+//! - Waits above the fewest any run made may go uncut, and those of a run that waits more than
+//!   every measured one do.
 //! - A run that returns before the wait it is to be cut at is checked as returned, as the measured
 //!   runs are, so `check` sees runs that returned besides those it cut.
 //!
@@ -144,7 +145,7 @@ pub fn at_every_point<S, T>(
 /// from `make` to the end of `check`, within `within`. A run's tasks end with its runtime, so
 /// whatever spawns one, such as a database client, is built in `make`. A run that returns before
 /// the wait it is to be cut at is checked as returned, and the next is made, up to [`TRIES`] runs a
-/// wait; the [module](self) says which waits must be reached.
+/// wait; the [module](self) says which waits are cut.
 ///
 /// # Example
 ///
@@ -189,9 +190,9 @@ pub fn at_every_point<S, T>(
 /// # Panics
 ///
 /// Where it is called within a tokio runtime; where no measured run waits, or a run waits more
-/// than [`POINTS`] times; where no run of [`TRIES`] reaches a wait that must be reached; where a
-/// run takes more than `within` of the real clock; and where `check` panics. Each message names
-/// the run or the wait it failed at.
+/// than [`POINTS`] times; where no run of [`TRIES`] reaches the first wait; where a run takes more
+/// than `within` of the real clock; and where `check` panics. Each message names the run or the
+/// wait it failed at.
 pub fn at_every_wait<S, T>(
     within: Duration,
     mut make: impl AsyncFnMut() -> S,
@@ -226,8 +227,10 @@ pub fn at_every_wait<S, T>(
             })
         });
         if !reached {
+            // Each of these runs returned before wait `at`, so each wait up to the fewest any run
+            // made is below it and was cut; the first must be cut even where a run never waits.
             assert!(
-                at > floor(&measured),
+                at > 1,
                 "no run of {TRIES} reached wait {at}, which must be cut: the measured runs \
                  waited {measured:?} times"
             );
@@ -235,12 +238,6 @@ pub fn at_every_wait<S, T>(
         }
     }
     most
-}
-
-/// The waits [`at_every_wait`] must cut at, of runs that waited `measured` times: up to the fewest
-/// any made, and at least the first.
-fn floor(measured: &[usize]) -> usize {
-    measured.iter().copied().min().unwrap_or_default().max(1)
 }
 
 /// The clock of each run's runtime, and how long a run may take on it.
