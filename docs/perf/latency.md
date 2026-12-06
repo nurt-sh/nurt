@@ -1,9 +1,9 @@
 # Latency
 
 How long a row takes from its push to landing, and to its acknowledgement, in a following
-pipeline. This record keeps `main`'s figures, in process and with both connectors spawned, at the
-streaming default's interval and at one second, for the changes that move landing or
-acknowledgement to state their latency rules against.
+pipeline, in process and with both connectors spawned, at the streaming default's interval and at
+one second, and where a destination answers a commit transiently or a source refuses a report.
+Each figure names the commit it was measured at.
 
 ## Method
 
@@ -44,13 +44,13 @@ acknowledgement to state their latency rules against.
 ## Results
 
 Intel Core Ultra X7 358H, 2026-10-26, governor `powersave` with energy preference `performance`;
-this change on `main` at `a5cb0617`, each round interleaved with one of the base's. Each round
-began at a one-minute load under 1.5, the bench's own processes lifting it to 3–6, beside three
-idle virtual machines of the owner's. A round another agent's profile overlapped was taken again.
+`a5cb0617` with a change applied that tells every stream its cursor once its commit lands, as
+main does, each round interleaved with a round of another tree. Each round began at a one-minute
+load under 1.5, the bench's own processes lifting it to 3–6, beside three idle virtual machines of
+the owner's. A round another agent's profile overlapped was taken again.
 
 The rate each placement pushed, half what it landed unpaced: `in-process` 85 201 pushes a second
-(84 081–86 516), 85 million rows a second; `process` 23 260 (23 215–23 308). The base pushed
-19 710 and 14 366 in its rounds.
+(84 081–86 516), 85 million rows a second; `process` 23 260 (23 215–23 308).
 
 Push to landed and push to acknowledged, seconds:
 
@@ -89,15 +89,15 @@ commit's mean in each round's last run, the median of the three:
 ## Refused reports
 
 The `refused-10` cases, whose source refuses one report of committed cursors in ten, drawn, on
-`main` at `ed6d230c` and with a refused report owed to the next commit's report rather than ending
-the attempt. Intel Core Ultra X7 358H, 2026-10-28, three rounds interleaved (base, branch; branch,
-base; base, branch), each tree's cases run as `taskset -c 0-3` with spawned connectors on CPUs
-4-11, the first started at a one-minute load of 1.32, the bench lifting it to 2-3, beside the
-owner's idle virtual machines. Seconds; the median of three rounds and their range, each round's
-figure the median of its ten runs; "latest after landing" is a run's most a push was acknowledged
-after it landed, and "highest" the most of any run.
+`ed6d230c` and with a refused report owed to the next commit's report rather than ending the
+attempt, as main owes it. Intel Core Ultra X7 358H, 2026-10-28, three rounds interleaved (base,
+branch; branch, base; base, branch), each tree's cases run as `taskset -c 0-3` with spawned
+connectors on CPUs 4-11, the first started at a one-minute load of 1.32, the bench lifting it to
+2-3, beside the owner's idle virtual machines. Seconds; the median of three rounds and their
+range, each round's figure the median of its ten runs; "latest after landing" is a run's most a
+push was acknowledged after it landed, and "highest" the most of any run.
 
-| Case | Stream | Landed p99, `main` | Landed p99, owed | Latest after landing, `main` | Latest after landing, owed | Highest, `main` | Highest, owed |
+| Case | Stream | Landed p99, `ed6d230c` | Landed p99, owed | Latest after landing, `ed6d230c` | Latest after landing, owed | Highest, `ed6d230c` | Highest, owed |
 |---|---|---|---|---|---|---|---|
 | `in-process/10s` | `replayable` | 1.161 (1.136–1.162) | 1.138 (1.137–1.199) | 2.033 (1.530–2.074) | 1.219 (1.157–2.303) | 3.829 | 3.640 |
 | `in-process/10s` | `unreplayable` | 1.161 (1.134–1.164) | 1.141 (1.140–1.203) | 3.069 (2.093–3.416) | 1.163 (1.161–1.224) | 6.211 | 2.436 |
@@ -108,36 +108,37 @@ after it landed, and "highest" the most of any run.
 | `process/1s` | `replayable` | 1.004 (1.004–1.005) | 1.004 (1.004–1.004) | 0.003 (0.002–0.003) | 0.003 (0.003–0.003) | 1.493 | 1.028 |
 | `process/1s` | `unreplayable` | 1.004 (1.004–1.005) | 1.004 (1.004–1.004) | 0.004 (0.004–0.004) | 0.005 (0.005–1.019) | 2.046 | 2.009 |
 
-- On `main` a refused report ends its attempt: the last run of a round made two to seven attempts
-  in the 10 s cases and two in process at 1 s. Owed, every last run made one attempt, and saw up to
-  seven reports fail.
+- At `ed6d230c` a refused report ends its attempt: the last run of a round made two to seven
+  attempts in the 10 s cases and two in process at 1 s. Owed, every last run made one attempt, and
+  saw up to seven reports fail.
 - The rule: a refused cursor's push to acknowledged is at most one commit interval above its push
-  to landed, and p99 push to landed is not above `main`'s.
+  to landed, and p99 push to landed is not above `ed6d230c`'s.
   - At 10 s the policy's 1 GiB commits every 1.1 s in process and 4.4 s spawned, and the next of
     them tells a refused cursor: the latest after landing, 1.2 s in process and up to 4.4 s
-    spawned, against `main`'s 2.0–5.1 s. The highest, up to 13.0 s spawned, are runs whose cursor
-    two or three reports in a row refused, each draw one in ten, or whose last commit's report was
-    refused, which ends the attempt for the next run to tell; the readings do not tell them apart.
+    spawned, against `ed6d230c`'s 2.0–5.1 s. The highest, up to 13.0 s spawned, are runs whose
+    cursor two or three reports in a row refused, each draw one in ten, or whose last commit's
+    report was refused, which ends the attempt for the next run to tell; the readings do not tell
+    them apart.
   - At 1 s a refused cursor is told 1.018–1.056 s after it landed: the interval and 18–56 ms, the
     refused report's own time and the next commit's flush, commit and report, whose mean is
     14.5–31.8 ms a commit. The rule holds within that time, not within the interval alone. The
     2.0 s and 2.1 s are cursors two reports in a row refused.
-  - Landed p99 is lower than `main`'s at 10 s and equal spawned at 1 s. In process at 1 s it is
+  - Landed p99 is lower than `ed6d230c`'s at 10 s and equal spawned at 1 s. In process at 1 s it is
     2 ms (0.2 %) higher, in every round for the stream that cannot read again (1.012–1.014 s
     against 1.009–1.010 s): there the rule's second half misses by 2 ms.
 
 ## Transient commits
 
 The `transient-10` cases, whose destination answers one commit in ten, drawn, `Transient` before
-it lands, and the plain cases beside them, on `main` at `ea57c46d` and with such a commit sent
-again in place. Intel Core Ultra X7 358H, 2026-10-31, three rounds interleaved (base, branch;
-branch, base; base, branch, for the plain cases and then for the `transient-10` ones), each
-tree's cases run as `taskset -c 0-3` with spawned connectors on CPUs 4-11, each round in a hold of
-the measurement lock of its own, started at a one-minute load of 1.46, 0.88 and 1.45, the bench
-lifting it to 2-3.7. Push to landed p99, seconds, the median of three rounds and their range,
-each round's figure the median of its ten runs:
+it lands, and the plain cases beside them, on `ea57c46d` and with such a commit sent again in
+place, as main sends it. Intel Core Ultra X7 358H, 2026-10-31, three rounds interleaved (base,
+branch; branch, base; base, branch, for the plain cases and then for the `transient-10` ones),
+each tree's cases run as `taskset -c 0-3` with spawned connectors on CPUs 4-11, each round in a
+hold of the measurement lock of its own, started at a one-minute load of 1.46, 0.88 and 1.45, the
+bench lifting it to 2-3.7. Push to landed p99, seconds, the median of three rounds and their
+range, each round's figure the median of its ten runs:
 
-| Case | Stream | `main` | Sent again | `main`, `transient-10` | Sent again, `transient-10` |
+| Case | Stream | `ea57c46d` | Sent again | `ea57c46d`, `transient-10` | Sent again, `transient-10` |
 |---|---|---|---|---|---|
 | `in-process/10s` | `replayable` | 1.052 (1.046–1.055) | 1.059 (1.053–1.064) | 2.272 (2.263–2.320) | 1.687 (1.540–2.591) |
 | `in-process/10s` | `unreplayable` | 1.056 (1.049–1.058) | 1.063 (1.056–1.068) | 2.272 (2.265–2.321) | 1.687 (1.540–2.592) |
@@ -148,13 +149,14 @@ each round's figure the median of its ten runs:
 | `process/1s` | `replayable` | 0.996 (0.996–0.996) | 0.996 (0.996–0.996) | 0.996 (0.996–0.996) | 0.996 (0.996–0.996) |
 | `process/1s` | `unreplayable` | 0.996 (0.996–0.996) | 0.996 (0.996–0.996) | 0.996 (0.995–0.996) | 0.996 (0.996–0.996) |
 
-- On `main` a transient answer ends its attempt: the last run of a round made two to four
+- At `ea57c46d` a transient answer ends its attempt: the last run of a round made two to four
   attempts in the 10 s cases. Sent again in place, every last run made one attempt.
-- The rule: with one commit in ten answered `Transient`, p99 push to landed is not above `main`'s
-  plus the retry budget, 15 s; without it, not above `main`'s.
-  - With it, p99 is below `main`'s own: 1.69 s against 2.27 s in process at 10 s, 4.17 s against
-    6.38 s spawned. At 1 s the interval governs both.
-  - Without it, at 10 s p99 is 7 ms (0.7 %) above `main`'s in process and 12 ms (0.3 %) spawned.
+- The rule: with one commit in ten answered `Transient`, p99 push to landed is not above
+  `ea57c46d`'s plus the retry budget, 15 s; without it, not above `ea57c46d`'s.
+  - With it, p99 is below `ea57c46d`'s own: 1.69 s against 2.27 s in process at 10 s, 4.17 s
+    against 6.38 s spawned. At 1 s the interval governs both.
+  - Without it, at 10 s p99 is 7 ms (0.7 %) above `ea57c46d`'s in process and 12 ms (0.3 %)
+    spawned.
     It is the time the policy's 1 GiB takes to arrive at the rate each case pushes, half what an
     unpaced run of its own landed: the branch's plain cases pushed 0.4-0.9 % fewer pushes a second
     than the base's in each round (96,184-97,166 in process against 97,054-97,797), and pushes a
@@ -162,7 +164,7 @@ each round's figure the median of its ten runs:
     (102,301-102,694 against 102,325-102,690). Where both pushed alike, spawned in the third
     round (25,048 against 25,051 a second), p99 was 4.0999 s against 4.0992 s. Over all six
     unpaced runs of each tree the rates match: a median of 97,174 pushes a second against 97,185.
-    At 1 s p99 is `main`'s within 2 ms.
+    At 1 s p99 is `ea57c46d`'s within 2 ms.
 - Three of the branch's 1 s `transient-10` rounds ran a run again: the draw failed the commit the
   stop at the run's end asked for, and a stop ends such a commit rather than sends it again, as on
-  `main`, where a failed attempt meets the stop.
+  `ea57c46d`, where a failed attempt meets the stop.
