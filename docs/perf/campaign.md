@@ -1,15 +1,26 @@
 # The ground-truth campaign
 
-One measurement campaign, on one tree, took every baseline the next changes are held against and
-read each pre-check whose rule was written before the run: whether a redesign is worth building,
-by the rule it was given. This record states each rule as written, the figures with their ranges
-and method, and the verdict; the baselines themselves are in their benches' records, linked below.
+A dated record of one measurement campaign. It does not describe main: what main does, and the
+figures of trees that do it, are in the papers ([served.md](served.md),
+[passthrough.md](passthrough.md), [shred.md](shred.md), [wide.md](wide.md),
+[normalized.md](normalized.md), [sqlite.md](sqlite.md), [latency.md](latency.md) and
+[instructions.md](instructions.md)).
+
+The campaign's rounds ran on 2026-10-25 and -26 on `6365cc13` with the served bench's readings
+added (`d2fc0f95`), took the baselines its rules read, and read each pre-check whose rule was
+written before the run: whether a redesign is worth building, by the rule it was given. Five of
+its rules were read later, each beside the main of its day: a framed stream for each data call at
+`bb4d460c` (2026-10-29); shredding jobs sized by rows, cores and a limit at `257004c8`, one
+tokenizer at `05c69b59` and staging only each key's last row's children at `405c0214` (2026-10-31);
+and each key's last row of a flush at `1ea1e3c5` (2026-11-03). This record states each rule as
+written, the figures with their ranges and method, and the verdict. The records it cites are
+linked as they stood at `48f716480`, where the baselines and each rule's rounds are.
 
 ## Method
 
 - **Tree.** `main` at `6365cc13` with the served bench's two readings added (each process's user
   share of its CPU time, and the production slice's largest frames from sixteen partitions within
-  1 GiB): `d2fc0f95`. The engine's code is `main`'s.
+  1 GiB): `d2fc0f95`. The engine's code is `6365cc13`'s.
 - **Machine.** Intel Core Ultra X7 358H, governor `powersave` with energy preference
   `performance`; the host on the four performance cores (0–3), spawned connectors on the eight
   efficient ones (4–11), the four low-power ones idle; Rust 1.98.1, release profile.
@@ -60,9 +71,9 @@ The baselines the later rules read, and their records, are listed after the deci
   in `both/64x80000`, from a per-thread profile of each process with its user and system split.
 - **Figures.** 26.3 % (25.7–26.5 % over three rounds): the gathers 12.4 %, the encode copies
   14.0 %; counting only the gather's samples whose caller unwinding keeps, 15.5–16.0 %
-  ([served.md](served.md), "The boundary's copies").
+  ([served.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/served.md#the-boundarys-copies), "The boundary's copies").
 - **Verdict.** Passed: built. Built, it failed its adoption rule, as the 1 000-row cells through one
-  writer moved 18–25 % less, and closed ([served.md](served.md), "One framed stream a data
+  writer moved 18–25 % less, and closed ([served.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/served.md#one-framed-stream-a-data-call), "One framed stream a data
   call").
 
 ### Freeing a consuming writer's write as it returns
@@ -73,7 +84,7 @@ The baselines the later rules read, and their records, are listed after the deci
 - **Figures.** Through a writer a core, the rows the production path's later changes are held to:
   1 298 MB/s [1 280–1 351] within 1 GiB against 1 358 [1 261–1 374] within 256 MiB,
   4.4 % slower, pressure flushes 4 against 27. Through one writer: 1 346 [1 304–1 348] against
-  1 449 [1 413–1 523], 7.1 % slower, pressure flushes 1 against 9 ([served.md](served.md), "Within
+  1 449 [1 413–1 523], 7.1 % slower, pressure flushes 1 against 9 ([served.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/served.md#through-a-writer-a-core), "Within
   1 GiB").
 - **Verdict.** Failed: closed. The pressure flushes the larger budget removes are not what the
   case pays.
@@ -115,7 +126,7 @@ The baselines the later rules read, and their records, are listed after the deci
   framed stream's decision.
 - **Figures.** From one partition 3 183 MB/s [3 172–3 187] against 4 113 [3 628–4 128], 0.77 times;
   from sixteen 6 677 [6 676–6 683] against 4 565 [4 449–4 571], 1.46 times, the ranges apart
-  ([passthrough.md](passthrough.md), "Checkpoints every k pushes").
+  ([passthrough.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/passthrough.md#the-chosen-cells), "Checkpoints every k pushes").
 - **Verdict.** Failed: closed. Sixteen partitions gain, one partition loses, and the rule asks
   both.
 
@@ -130,7 +141,7 @@ The baselines the later rules read, and their records, are listed after the deci
   9.9 % slower. The window: on `normalized/keyless/50000`, the case whose flushes hold several
   units for a window to split together, four cores take 26.2 ms (25.9–28.6) against one core's
   53.4 (53.3–54.3), 2.04 times; 1.42 times at 10 000 rows a push and 0.83 times at 2 000. The split
-  jobs hold 3.7 % of a four-core profile's samples ([normalized.md](normalized.md)).
+  jobs hold 3.7 % of a four-core profile's samples ([normalized.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/normalized.md)).
 - **Verdict.** Both failed: both steps closed. Four partitions within 256 MiB take 51 % longer than
   within 1 GiB, but the rule reads sixteen.
 
@@ -143,7 +154,7 @@ The baselines the later rules read, and their records, are listed after the deci
 - **Figures.** Time, from a four-core profile of each: `arrow/5000` 8.6 %, `sparse/arrow` 18.3 %,
   `sparse/json` 17.0 %, the null fill 18.0 % and 16.7 % of the sparse ones. Allocation calls,
   from heaptrack: 6.6 %, 34.3 % and 34.3 %, the null fill 33.7 % of each sparse case's
-  ([wide.md](wide.md), "Where a wide run's time goes").
+  ([wide.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/wide.md#where-a-wide-runs-time-goes), "Where a wide run's time goes").
 - **Verdict.** Not closed: `arrow/5000` is under 10 % of both, but the sparse table's null fill
   is over 10 % of its time and of its allocations. The steps stand for their own measured rules.
 
@@ -152,7 +163,7 @@ The baselines the later rules read, and their records, are listed after the deci
 - **Rule.** Reopen building a commit as one pure value when `commit/1024` shows re-encoding and
   decoding positions above a quarter of its instructions.
 - **Figures.** The coordinator's whole commit holds 12.3 % of the case's instructions, positions'
-  encoding and decoding among it ([instructions.md](instructions.md), "Counts of the ground-truth
+  encoding and decoding among it ([instructions.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/instructions.md#counts-of-the-ground-truth-cases), "Counts of the ground-truth
   cases").
 - **Verdict.** Not reopened.
 
@@ -167,7 +178,7 @@ The baselines the later rules read, and their records, are listed after the deci
 - **Figures.** Wide JSON 1.42–1.43 times at 2 MiB with 0.54–0.56 of the allocations, 1.58–2.81
   times at 4 MiB with 0.28–0.30, 1.11–2.99 times at 8 MiB; `shred_cores/8` 1.13–1.18 times; one
   `wide_200` partition on the efficient cores 1.00 times with 2 MiB jobs, 0.87–0.90 with 2.7 MB
-  jobs, 0.68–0.69 with 4 MiB ([shred.md](shred.md), "Jobs sized by rows, cores and a limit").
+  jobs, 0.68–0.69 with 4 MiB ([shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md#jobs-sized-by-rows-cores-and-a-limit), "Jobs sized by rows, cores and a limit").
 - **Verdict.** Failed: closed, with and without the cores term. The fixed 1 MiB job stays.
 
 ### One tokenizer
@@ -183,7 +194,7 @@ The baselines the later rules read, and their records, are listed after the deci
   0.62–0.80 times; on the cliffs both slower in both rounds on every corpus but `big_numbers`
   (B 1.00–1.01, C 0.98–1.00). jiter meets three requirements and not the fourth: each iterator
   decodes escapes onto a buffer of its own, which no call takes from the caller
-  ([shred.md](shred.md), "One tokenizer").
+  ([shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md#one-tokenizer), "One tokenizer").
 - **Verdict.** Failed: closed. sonic-rs, its confirming scans and the exact parses after them stay.
 
 ### Staging only each key's last row's children
@@ -192,13 +203,13 @@ The baselines the later rules read, and their records, are listed after the deci
   its table keeps; it lands if `served/process/socket/both/normalized/merge/zipf` takes at least
   10 % fewer CPU seconds a run, `normalized/merge/zipf` in process takes no longer, and
   `normalize/keyed/with_arrays` and `lowering/merge_unique` take at most 2 % more.
-- **Figures.** Three interleaved rounds beside `main`: staged child rows 900 000 to 444 978 a
-  commit; the spawned destination's CPU a GB 37.6 % lower and the host's 1.0 % lower; the
+- **Figures.** Three interleaved rounds beside `405c0214`: staged child rows 900 000 to 444 978
+  a commit; the spawned destination's CPU a GB 37.6 % lower and the host's 1.0 % lower; the
   pipeline's CPU a GB 7.0, 8.6 and 8.1 % lower; the run in process 13.7, 1.8 and 2.0 % longer,
-  and spawned 7.4 % longer by the medians ([normalized.md](normalized.md), "Staging only each
+  and spawned 7.4 % longer by the medians ([normalized.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/normalized.md#staging-only-each-keys-last-rows-children-closed), "Staging only each
   key's last row's children: closed").
-- **Verdict.** Failed: closed. As on `main`, each piece stages each key's last root row and every
-  row's children, and the destination keeps the children of each key's last row.
+- **Verdict.** Failed: closed. As on `405c0214`, each piece stages each key's last root row and
+  every row's children, and the destination keeps the children of each key's last row.
 
 ### Each key's last row of a flush
 
@@ -210,10 +221,10 @@ The baselines the later rules read, and their records, are listed after the deci
   the zipf cells' peak memory and `just resident`'s lines are no higher than `main`'s beyond their
   ranges, the latency cells' p99 is no worse at equal push rates, and it adds no second staging
   path and holds no staged row across a commit.
-- **Figures.** Three interleaved rounds beside `main`: staged root rows 98 776 to 61 844 and child
-  rows 900 000 to 279 486 a commit; the pipeline's CPU a GB 17.2, 16.9 and 16.8 % lower, the
+- **Figures.** Three interleaved rounds beside `1ea1e3c5`: staged root rows 98 776 to 61 844 and
+  child rows 900 000 to 279 486 a commit; the pipeline's CPU a GB 17.2, 16.9 and 16.8 % lower, the
   destination's 53.1 % and the host's 8.1 % by the medians; the run in process 1.8 and 1.2 %
-  shorter and 0.1 % longer, and spawned 3.9 % longer by the medians ([normalized.md](normalized.md),
+  shorter and 0.1 % longer, and spawned 3.9 % longer by the medians ([normalized.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/normalized.md#each-keys-last-row-of-a-flush),
   "Each key's last row of a flush").
 - **Verdict.** Passed: adopted.
 
@@ -223,30 +234,30 @@ Diagnosed once, from the production slice's rows through one writer and through 
 in the same rounds: both fall from 1 to 16 partitions, intake waits stay under 3 % of a run, the
 same frames within 1 GiB move no more, and CPU a GB rises while CPUs busy fall. The decline is
 work each process does a partition (the source's above all) and a writer, not the sink's single
-writer and not the budget ([served.md](served.md), "Through a writer a core").
+writer and not the budget ([served.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/served.md#through-a-writer-a-core), "Through a writer a core").
 
 ## Baselines a rule reads later
 
 - **Jobs sized by rows, cores and a limit.** `just bench wide 0-3` re-recorded with a compute
   thread a core, the per-stage profile of `json/5000` (shredding 65 % of its time), `shred_cores`
   from one to four threads on the performance cores and from one to eight on the efficient ones,
-  and the JSON cells in process on both: [wide.md](wide.md), [shred.md](shred.md),
-  [passthrough.md](passthrough.md). Recorded; the sweep ran against `main` beside them and closed
-  ([shred.md](shred.md), "Jobs sized by rows, cores and a limit").
+  and the JSON cells in process on both: [wide.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/wide.md), [shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md),
+  [passthrough.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/passthrough.md). Recorded; the sweep ran against `main` beside them and closed
+  ([shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md#jobs-sized-by-rows-cores-and-a-limit), "Jobs sized by rows, cores and a limit").
 - **One tokenizer.** `shred_cliffs` and the one-core group on this tree, with per-function
-  profiles of five corpora: [shred.md](shred.md). Recorded; the arms ran against `main` beside
-  them and closed ([shred.md](shred.md), "One tokenizer").
+  profiles of five corpora: [shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md). Recorded; the arms ran against `main` beside
+  them and closed ([shred.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/shred.md#one-tokenizer), "One tokenizer").
 - **A merge staging only each key's last row's children.** `normalized/merge/zipf` in process and
-  served, with what each commit stages: [normalized.md](normalized.md). Recorded; the change ran
+  served, with what each commit stages: [normalized.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/normalized.md). Recorded; the change ran
   beside `main` and closed (above).
-- **The latency cell**, both placements at both commit policies: [latency.md](latency.md).
+- **The latency cell**, both placements at both commit policies: [latency.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/latency.md).
 - **The log's cost** on a durable destination, with syncs by file: the SQLite record as the
   campaign left it,
   [sqlite.md at `4db6aa95c`](https://github.com/nurt-sh/nurt/blob/4db6aa95c937837d29aa91fb0efc42e27e9ca145/docs/perf/sqlite.md),
   "Logged ahead".
-- **`commit/1024`**, `shred/rows` and `wide/arrow_1000`, counted: [instructions.md](instructions.md).
-- **The many-table cells**, in process and served: [passthrough.md](passthrough.md) and
-  [served.md](served.md), "Many tables".
+- **`commit/1024`**, `shred/rows` and `wide/arrow_1000`, counted: [instructions.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/instructions.md).
+- **The many-table cells**, in process and served: [passthrough.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/passthrough.md#many-tables) and
+  [served.md at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/served.md#many-tables), "Many tables".
 
 ## Holds
 
