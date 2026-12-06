@@ -87,13 +87,13 @@ planner `sqlgen` it runs.
 ## Method
 
 - **Code.** `3e9408f80` and `904bc8195` are commits of nurt-sh/nurt#9's branch, outside main,
-  which landed with `48f716480` at its head. The appends of [Results](#results) are of `3e9408f80`, which runs an append's
-  statements as `48f716480` does: an appending staging's clear decides by the catalog's read alone
-  at both, and empties or deletes by the same statements; `48f716480` also checks the count each
-  deletion removed, in Rust. The merge is of `904bc8195`, whose code is `48f716480`'s: the two
-  differ in `docs/perf/sqlite.md` alone. `3e9408f80`'s merge differs from `48f716480`'s, which
-  counts its staging under the transaction before it empties it, so the merge is measured at
-  `904bc8195` alone. The rounds of
+  which landed with `48f716480` at its head. The appends of [Results](#results) are of
+  `3e9408f80`, which runs an append's statements as `48f716480` does: an appending staging's clear
+  decides by the catalog's read alone at both, and empties or deletes by the same statements;
+  `48f716480` also checks the count each deletion removed, in Rust. The merge is of `904bc8195`,
+  whose code is `48f716480`'s: the two differ in `docs/perf/sqlite.md` alone. `3e9408f80`'s merge
+  differs from `48f716480`'s, which counts its staging under the transaction before it empties it,
+  so the merge is measured at `904bc8195` alone. The rounds of
   [A source that cannot read again](#a-source-that-cannot-read-again) are of October's code, as
   that section says. The comparisons the December rounds were taken for are in
   [nurt-sh/nurt#9](https://github.com/nurt-sh/nurt/pull/9).
