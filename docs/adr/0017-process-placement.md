@@ -87,7 +87,9 @@ over a network ADR 0019's.
     spawned connector keeps the memory it frees (a heap is trimmed only past 256 MiB free at its
     top) and peaks higher, by up to 67 MiB (about 12 %) in the bench; an operator bounding a
     connector's memory (ADR 0043) can pass its own `GLIBC_TUNABLES`, which overrides these. The
-    figures are in `docs/perf/served.md`, in "Malloc tunables for spawned connectors".
+    figures are in
+    [`docs/perf/served.md` at `48f716480`](https://github.com/nurt-sh/nurt/blob/48f716480661ca770b3518cb24734286aad13a2b/docs/perf/served.md#malloc-tunables-for-spawned-connectors),
+    "Malloc tunables for spawned connectors".
   - Standard output is drained into `tracing` as warnings, and standard error as information,
     with the connector's id and process id, and bounded: each stream is read at a megabyte a
     second after a burst of four, a line is cut at a kilobyte, and the log takes 32 lines a

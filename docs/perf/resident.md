@@ -75,11 +75,10 @@ The spawned connector processes' peaks, in the same runs:
 - **The served host holds 125 to 258 MiB beyond the budget its meter reached**, 49 % to 101 % of
   the 256 MiB budget: the 16 frames its partitions hold before they are admitted (about 7 MB
   each) and its transport. A line moves by tens of MiB from run to run: five runs of each served
-  line spread over 18 to 148 MiB ([served.md](served.md), "Memory").
+  line spread over 18 to 148 MiB ([served.md](served.md), "Resident memory").
 - **The spawned source peaks at 776 to 840 MiB**, the 64 batches it makes (about 450 MB) among
   it; the spawned destination at 54 to 89 MiB.
 - **The lines are of code that kept a unit's batches until its last piece was written.** At
   main a batch goes once the pieces cut from it do, within the same charge, and no line above
   measures main. The served line of code that frees them so, five runs a line on 2026-11-01, grew
-  the host by 174 to 342 MiB at the medians ([served.md](served.md), "A unit's batches freed as
-  their pieces go").
+  the host by 174 to 342 MiB at the medians ([served.md](served.md), "Resident memory").
