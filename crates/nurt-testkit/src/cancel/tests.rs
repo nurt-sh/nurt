@@ -393,7 +393,7 @@ fn a_rerun_that_returns_before_its_cut_is_checked_as_returned_and_made_again() {
 }
 
 #[test]
-fn waits_above_the_fewest_measured_are_cut_while_a_run_reaches_them() {
+fn waits_above_the_first_are_cut_while_a_run_reaches_them() {
     let runs = AtomicUsize::new(0);
     let seen = Mutex::new(Vec::new());
     let points = at_every_wait(
@@ -423,20 +423,28 @@ fn waits_above_the_fewest_measured_are_cut_while_a_run_reaches_them() {
 }
 
 #[test]
-#[should_panic(expected = "reached wait 2")]
-fn a_wait_every_measured_run_reached_that_no_run_after_them_reaches_fails() {
+fn an_operation_that_waits_less_after_the_measured_runs_is_cut_at_each_wait_it_still_reaches() {
     let runs = AtomicUsize::new(0);
-    at_every_wait(
+    let seen = Mutex::new(Vec::new());
+    let points = at_every_wait(
         WITHIN,
         async || runs.fetch_add(1, Ordering::SeqCst),
         async |run: &mut usize| {
-            tokio::time::sleep(STEP).await;
-            // Only the measured runs wait twice.
-            if *run < MEASURED {
+            // The measured runs wait six times, as on a cold server, and those after them four.
+            let waits = if *run < MEASURED { 6 } else { 4 };
+            for _ in 0..waits {
                 tokio::time::sleep(STEP).await;
             }
         },
-        async |_: &mut usize, _: Ended<()>| (),
+        async |_: &mut usize, ended: Ended<()>| seen.lock().push(ended),
+    );
+    assert_eq!(points, 4);
+    let seen = seen.into_inner();
+    assert_eq!(cut(&seen), [1, 2, 3, 4]);
+    assert_eq!(
+        seen.len(),
+        MEASURED + 4 + TRIES,
+        "wait 5 was tried {TRIES} times"
     );
 }
 
