@@ -21,10 +21,10 @@ machine a virtual machine shared: five rounds, the median.
 This record holds the engine to a bound on its overhead over the bare loop, the paired cell of 64
 batches of 80 000 rows from one partition, within 1 GiB, through one writer: at most 19 % on the
 performance cores, of which the part each batch pays is at most 13 %, and at most 10 % on the
-efficient cores. At `10669fa9` the paired cell read 20.1 % [18.1–21.5] on the performance cores,
-above the bound; neither the part each batch pays nor the efficient cores were measured on code
-main runs. Whether main holds the bound is open
-([Limits and open questions](#limits-and-open-questions)).
+efficient cores. At `10669fa9`, on a machine a virtual machine shared, the paired cell read
+20.1 % [18.1–21.5] on the performance cores: its median above the bound, its range across it.
+Neither the part each batch pays nor the efficient cores were measured on code main runs. Whether
+main holds the bound is open ([Limits and open questions](#limits-and-open-questions)).
 
 ## The system under test
 
@@ -44,9 +44,10 @@ What main does in process, as far as it bears on time. The decisions are in ADRs
   arrives, the load's constant columns already built) run on the partition's task; every other
   cut and lowering, and all of JSON's, runs on the compute pool. A plain Arrow load reaches the
   pool once, for its first lowering, which builds the constant columns.
-- **Measured once.** A batch that fits its piece is measured once, not in doubling stretches. The
-  partition scans each 64-bit integer column for values beyond what the destination stores
-  exactly (`exact::beyond`), on its own task.
+- **Measured once.** A batch that fits its piece is measured once, not in doubling stretches.
+- **The rounding scan.** Before a unit is lowered, the partition reads each of its 64-bit integer
+  columns, on its own task, for a value a 64-bit float would round (`table::exact`): a column of
+  64-bit floats takes a unit's integers only where none would. Nothing is decoded or held a row.
 - **The metadata columns.** Every table stores `_nurt_load_epoch` and `_nurt_loaded_at`, which
   lowering adds to each batch as dictionaries of one value with 8-bit keys, built once a session
   and sliced for each batch.
@@ -165,7 +166,8 @@ What main does in process, as far as it bears on time. The decisions are in ADRs
 | `matrix/1000x5120/16p/1s/16th` | 5 355 [5 251–5 539] |
 | `matrix/1000x5120/1p/1s/end/null` | 5 498 [5 361–5 684] |
 
-- **The paired cell's overhead** over its bare loop is 20.1 % [18.1–21.5], above the 19 % bound.
+- **The paired cell's overhead** over its bare loop is 20.1 % [18.1–21.5]: the median above the
+  19 % bound, the range across it.
 - **More partitions or streams move more in large batches.** Four partitions move 1.23 times what
   one moves in batches of 80 000 rows, sixteen 1.27 times, and four streams 1.24 times: on four
   cores they write through four writers, and four streams through two. Committing every sixteenth
@@ -230,9 +232,9 @@ No profile has been taken of main's in-process path. What the figures above show
   (`055c0e407`), numbers a run's events, and builds on Arrow 59.3.2. In process the replay holds
   every batch it pushes for the run, so freeing a unit's batches sooner frees no memory here; the
   rest is not timed.
-- **The bound is not shown to hold.** The paired cell read 20.1 % at `10669fa9`, on a machine a
-  virtual machine shared; the part each batch pays, the efficient cores' figure and a quiet
-  machine's rounds are not measured on code main runs.
+- **The bound is not shown to hold.** The paired cell read 20.1 % [18.1–21.5] at `10669fa9`, on
+  a machine a virtual machine shared; the part each batch pays, the efficient cores' figure and a
+  quiet machine's rounds are not measured on code main runs.
 - **Unmeasured on main's code**: the checkpointed cells (`/k6`, `/k97`), the many-table cells,
   the cells the `full` filter adds, the efficient cores, and the readings of every cell; each was
   last measured on code that copied the replay's batches as each source connected and measured
