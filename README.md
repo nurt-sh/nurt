@@ -1347,7 +1347,7 @@ instant.
 | Workload | Figure | Record |
 |---|---|---|
 | Arrow passthrough in process, 80,000-row batches | 14,754 MB/s from one partition, 18,677 MB/s from 16 | [passthrough.md](docs/perf/passthrough.md) |
-| The engine's overhead over a bare loop writing the same batches | 20.1% on a shared machine, above its stated limit of 19% | [passthrough.md](docs/perf/passthrough.md) |
+| The engine's overhead over a bare loop writing the same batches | 20.1% (18.1–21.5%) on a shared machine, its median above its stated limit of 19% | [passthrough.md](docs/perf/passthrough.md) |
 | Turning nested JSON rows into Arrow batches (shredding) | 593 MiB/s on 1 core, 1,699 MiB/s on 4 (2.87x) | [shred.md](docs/perf/shred.md) |
 | Both connectors spawned in processes of their own, a replay source and the IPC sink, from one partition | 1,731 MB/s in 80,000-row frames, 3,535 MB/s in 10,000-row frames | [served.md](docs/perf/served.md) |
 | Push to landed, p99, at a 1 s commit interval | 1.01 s in process, 1.00 s with both connectors spawned | [latency.md](docs/perf/latency.md) |
