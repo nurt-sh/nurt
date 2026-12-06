@@ -30,7 +30,7 @@ landed key must hold across a database's transactions and a file system's operat
   own rows, and every commit its tables, rows and bytes, without scanning what is staged for later
   commits or by older sessions. A staging has one owner, so the pipeline tells none of its rows
   apart; led by the epoch rather than the pipeline's text, the index costs less to stage into, a
-  million rows' flush taking 1.07 s against 1.20 s on SQLite (docs/perf/sqlite.md). A keyed table
+  million rows' flush taking 1.07 s against 1.20 s on SQLite (nurt-sh/nurt#9). A keyed table
   writer drops the index (ADR 0028): a keyed commit scans its staging and finds each key's rows by
   its key index, a lookup an index by when a row was staged would take.
 - **A commit clears its staging once every table is published.** It removes what it published

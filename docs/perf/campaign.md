@@ -240,8 +240,10 @@ writer and not the budget ([served.md](served.md), "Through a writer a core").
   served, with what each commit stages: [normalized.md](normalized.md). Recorded; the change ran
   beside `main` and closed (above).
 - **The latency cell**, both placements at both commit policies: [latency.md](latency.md).
-- **The log's cost** on a durable destination, with syncs by file: [sqlite.md](sqlite.md), "A
-  source that cannot read again".
+- **The log's cost** on a durable destination, with syncs by file: the SQLite record as the
+  campaign left it,
+  [sqlite.md at `4db6aa95c`](https://github.com/nurt-sh/nurt/blob/4db6aa95c937837d29aa91fb0efc42e27e9ca145/docs/perf/sqlite.md),
+  "Logged ahead".
 - **`commit/1024`**, `shred/rows` and `wide/arrow_1000`, counted: [instructions.md](instructions.md).
 - **The many-table cells**, in process and served: [passthrough.md](passthrough.md) and
   [served.md](served.md), "Many tables".

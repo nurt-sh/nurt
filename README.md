@@ -1351,7 +1351,7 @@ instant.
 | Turning nested JSON rows into Arrow batches (shredding) | 593 MiB/s on 1 core, 1,699 MiB/s on 4 (2.87x) | [shred.md](docs/perf/shred.md) |
 | Both connectors spawned in processes of their own, a replay source and the IPC sink, from one partition | 1,524 MB/s in 80,000-row frames, 2,690 MB/s in 10,000-row frames | [served.md](docs/perf/served.md) |
 | Push to landed, p99, at a 1 s commit interval | 1.01 s in process, 1.00 s with both connectors spawned | [latency.md](docs/perf/latency.md) |
-| SQLite reference destination | About 360,000 rows/s appended; a million rows merged into a million-row table in 12.45 s | [sqlite.md](docs/perf/sqlite.md) |
+| SQLite reference destination | 575,000 rows/s appended at one commit, 343,000 at a commit every 10,000 rows; a million rows merged into a million-row table in 8.48 s | [sqlite.md](docs/perf/sqlite.md) |
 
 JSON shredding, normalizing and the lowering that copies values run on the compute pool, a thread
 per core, and plain Arrow is cut and lowered on its partition's task. Of the records, shredding
