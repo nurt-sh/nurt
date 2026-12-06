@@ -145,7 +145,7 @@ What the shredder does at main, as far as it bears on time. The decisions are in
 
 | Corpus, one core | Old engine | This engine | Ratio | Bound |
 |---|---|---|---|---|
-| 200 000 `nested` rows | 128 MB/s | 618 MB/s | 4.83× [4.75–4.91] | ≥ 4×, met |
+| 200 000 `nested` rows | 128 MB/s | 618 MB/s | 4.83× [4.75–4.91] | ≥ 4×, met at `864cb1f2` |
 
 ### One core
 
