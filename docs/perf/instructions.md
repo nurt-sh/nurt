@@ -2,8 +2,8 @@
 
 Every pull request counts what each hot path below takes per iteration, on the change and on the
 base it merges into, and fails where a case takes more than 2% more instructions or allocations.
-This record keeps the method, each case's counts when the gate began, and what was measured of
-the gate. The counts of a change are in its CI run's summary; nothing reads a committed count.
+This record keeps the gate's cases, its method and what was measured of the gate itself. The
+counts of a change are in its CI run's summary; nothing reads a committed count.
 
 ## Cases
 
@@ -54,7 +54,8 @@ one more key.
   renamed, which a trailer accepts by naming both its names, as a renamed case may have grown. A
   tree whose benches list no case fails the run whatever its trailers say.
 - In CI, a pull request's base is the first parent of the merge commit CI checks out, the commit
-  the change merges into, and a push to `main` is compared with the commit before it.
+  the change merges into. A push to `main` is compared with the commit before it, or, where the
+  push creates the branch and GitHub names no commit before it, with its head's parent.
 - Linux only. CI installs the runner image's valgrind from Ubuntu's archive, unlocked
   (ADR 0048); the gate refuses one older than 3.22. Both trees run under the same valgrind, so
   its version moves both sides alike.
@@ -62,51 +63,16 @@ one more key.
   revisions, the toolchain, valgrind's version, the build profile, the load average, and how long
   building and counting took. Each run's callgrind output is kept in
   `target/instructions/{base,head}/callgrind/<case>.<iterations>.out`, for `callgrind_annotate`.
+- CI's job is held to 30 minutes; on `48f716480` it took 10.7, installing valgrind and building
+  both trees among it.
 
-## Counts when the gate began
+## What was measured of the gate
 
-At `ebb7c848`, per iteration, under valgrind 3.25.1 and Rust 1.98.1; `passthrough/null_sink`'s
-instructions move between runs of one tree, as below:
-
-| Case | Instructions | Allocations |
-|---|---:|---:|
-| `ipc/roundtrip` | 2,150,799 | 153 |
-| `normalize/keyed/with_arrays` | 22,506,381 | 225 |
-| `normalize/keyless/nested` | 43,581,894 | 17,624 |
-| `normalize/keyless/with_arrays` | 56,574,919 | 12,991 |
-| `passthrough/null_sink` | 4,464,486 | 3,602 |
-| `shred/flat_narrow` | 50,711,464 | 52 |
-| `shred/nested` | 41,204,415 | 190 |
-| `shred/string_heavy` | 35,802,719 | 4,830 |
-| `shred/wide_200` | 47,633,638 | 1,851 |
-| `shred/with_arrays` | 48,369,600 | 10,871 |
-
-## Counts of the ground-truth cases
-
-On `main` at `6365cc13` with the served bench's readings (`d2fc0f95`; the engine's code is
-`main`'s), 2026-10-26, as `just instructions` counts them: the release build's `allocations`
-bench under `valgrind --tool=callgrind --fair-sched=yes` at one and three iterations, valgrind
-3.25.1 and Rust 1.98.1, per iteration.
-
-| Case | Instructions | Allocations |
-|---|---:|---:|
-| `commit/1024` | 234,576,902 | 279,856 |
-| `shred/rows` | 38,846,245 | 190 |
-| `wide/arrow_1000` | 171,708,380 | 164,671 |
-| `passthrough/null_sink` | 4,004,977 | 2,863 |
-
-Where `commit/1024`'s instructions go, from callgrind's inclusive counts at three iterations less
-one, over two: its 1,024 partitions' reads and writes 75.4 %; the coordinator's commit 12.3 %,
-which holds turning the commit's state into records (`StateEntry::to_record`, 2.9 %), applying
-the positions (`Positions::applied`, 4.2 %, each partition's state key parsed among it) and the
-destination's commit (1.7 %). Encoding and decoding positions take at most the commit's 12.3 %,
-under a quarter of the case.
-
-## What was measured of it
-
-On the change that added the gate (#77), on an Intel Core Ultra X7 358H, valgrind 3.25.1, Rust
-1.98.1, the release profile. Counts do not depend on load, and the counting runs shared the
-machine (one-minute loads up to 32.4); the durations started below a one-minute load of 1.0.
+On the change that added the gate,
+[rapidbyte-io/rdlt#77](https://github.com/rapidbyte-io/rdlt/pull/77), in the repository's
+history before its rename, on an Intel Core Ultra X7 358H, valgrind 3.25.1, Rust 1.98.1, the
+release profile. Counts do not depend on load, and the counting runs shared the machine
+(one-minute loads up to 32.4); the durations started below a one-minute load of 1.0.
 
 - **Repeatability.** The same tree against itself: every case but `passthrough/null_sink` read
   +0.00% in both counts in every run. That case's allocations read +0.00% too; its instructions
@@ -114,7 +80,7 @@ machine (one-minute loads up to 32.4); the durations started below a one-minute 
   runs is what follows the scheduler: glibc's malloc merging free chunks, rayon's and tokio's
   idle waiting, and how often the engine's futures are polled; the compute thread's own work
   counts alike. The gate cannot leave the waiting out, since the compute pool's jobs run inside
-  rayon's loop, so the spread accepted for that case is 0.5%, against the 2% limit.
+  rayon's loop, so that case moves by up to 0.5% between runs of one tree, within the 2% limit.
 - **Sensitivity.** Against a tree that writes identity's floats in place, the tree that added the
   gate, which wrote each float into a buffer of its own first, failed exactly
   `normalize/keyless/nested` (+4.33% instructions, 104 → 17,624 allocations) and
@@ -127,6 +93,4 @@ machine (one-minute loads up to 32.4); the durations started below a one-minute 
 - **Duration.** Locally, on cores 0-3 with four build jobs: 295 s (built in 258 s, counted in
   35 s) with both trees building from nothing, and 165 s (built in 129 s, counted in 35 s) with
   dependencies built and the workspace's crates rebuilt, as CI's warm runs are. In CI the job
-  took 9.9 minutes from a cold cache (built in 482 s, counted in 57 s) beside its run's
-  slowest other job, `test (macos-15)` at 17.8 minutes. Warm runs, which rebuild only the workspace's crates, are held to
-  10 minutes and to the slowest other job.
+  took 9.9 minutes from a cold cache (built in 482 s, counted in 57 s).
