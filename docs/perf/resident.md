@@ -37,8 +37,9 @@ What a run holds resident beyond its inputs, against the limit its budget gives 
 
 ## Results
 
-`just resident` at `e99a9dc6f`, 2026-10-24, one run of each line, not timed. Intel Core Ultra X7
-358H, 16 CPUs, Linux 7.2.5, Rust 1.98.1. Growth ÷ peak_memory is not read for `served`, whose host
+`just resident` on `fbef9f4b` with the change applied that adds the served line, which landed by
+`e99a9dc6f`, 2026-10-24, one run of each line, not timed. Intel Core Ultra X7 358H, 16 CPUs,
+Linux 7.2.5, Rust 1.98.1. Growth ÷ peak_memory is not read for `served`, whose host
 holds its frames and transport beside the budget. No `passthrough` line is recorded: no run has
 been recorded of its input, whose source makes each batch as it pushes it.
 
