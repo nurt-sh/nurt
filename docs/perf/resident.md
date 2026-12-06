@@ -37,10 +37,10 @@ What a run holds resident beyond its inputs, against the limit its budget gives 
 
 ## Results
 
-`just resident` on this change over `fbef9f4b`, 2026-10-24, one run of each line, not timed. Intel
-Core Ultra X7 358H, 16 CPUs, Linux 7.2.5, Rust 1.98.1. Growth ÷ peak_memory is not read for
-`served`, whose host holds its frames and transport beside the budget. No `passthrough` line is
-recorded: its source makes each batch as it pushes it, and no run of that input is recorded yet.
+`just resident` at `e99a9dc6f`, 2026-10-24, one run of each line, not timed. Intel Core Ultra X7
+358H, 16 CPUs, Linux 7.2.5, Rust 1.98.1. Growth ÷ peak_memory is not read for `served`, whose host
+holds its frames and transport beside the budget. No `passthrough` line is recorded: no run has
+been recorded of its input, whose source makes each batch as it pushes it.
 
 | Workload | Cores | Malloc | peak_memory | Growth | Limit | Growth ÷ limit | Growth ÷ peak_memory |
 |---|---|---|---|---|---|---|---|
@@ -73,15 +73,12 @@ The spawned connector processes' peaks, in the same runs:
   the largest on 16 cores with the tunables (359 MiB of 562 MiB).
 - **The served host holds 125 to 258 MiB beyond the budget its meter reached**, 49 % to 101 % of
   the 256 MiB budget: the 16 frames its partitions hold before they are admitted (about 7 MB
-  each) and its transport. One run a line moves by tens of MiB: an earlier run of the same lines,
-  over `41284517`, read 205 to 401 MiB of growth, 16 cores with the tunables the most.
+  each) and its transport. A line moves by tens of MiB from run to run: five runs of each served
+  line spread over 18 to 148 MiB ([served.md](served.md), "Memory").
 - **The spawned source peaks at 776 to 840 MiB**, the 64 batches it makes (about 450 MB) among
   it; the spawned destination at 54 to 89 MiB.
-- **Pieces' allocation sets of live addresses** (this change): what holds a unit keeps its
-  batches until its last piece is written, and a normalized piece holds its split's parts until
-  their last piece is, both within what they are charged. Against the merge base `41284517`, two
-  rounds of each in-process line interleaved, base and branch alike: `normalized` grows 1 to 5
-  MiB more without the tunables (15 to 20 against 19 to 23 MiB) and up to 8 MiB more with them
-  (16 to 32 against 21 to 34 MiB), at the same peak_memory, 144 MiB. A unit's batches now go with
-  the pieces cut from them, and the served host grows 52 to 75 MiB less for it
-  ([served.md](served.md), "A unit's batches freed as their pieces go").
+- **The lines are of code that kept a unit's batches until its last piece was written.** At
+  main a batch goes once the pieces cut from it do, within the same charge, and no line above
+  measures main. The served line of code that frees them so, five runs a line on 2026-11-01, grew
+  the host by 174 to 342 MiB at the medians ([served.md](served.md), "A unit's batches freed as
+  their pieces go").
