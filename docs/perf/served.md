@@ -20,10 +20,10 @@ applied that frees a unit's batches with its pieces, as main does, and which lan
 | 5 120 × 1 000 rows, 86 kB | 2 071 MB/s | 1 686 MB/s | 0.897, 1.087 |
 
 In frames of 10 000 and 1 000 rows, throughput falls as partitions are added. In large frames
-from one partition the host's CPU rests on the kernel's huge pages: at `1ea1e3c5` it took 0.709–0.719 CPU
-seconds a GB while the kernel had free 2 MiB blocks, and 1.072 once it fell back to 4 KiB pages.
-No figure here measures main's head, mutual TLS, connectors served in the host's own process, one
-connector served alone, a sink declaring a writer a core, or many tables;
+from one partition the host's CPU rests on the kernel's huge pages: at `1ea1e3c5` it took
+0.709–0.719 CPU seconds a GB while the kernel had free 2 MiB blocks, and 1.072 once it fell back
+to 4 KiB pages. No figure here measures main's head, mutual TLS, connectors served in the host's
+own process, one connector served alone, a sink declaring a writer a core, or many tables;
 [Limits and open questions](#limits-and-open-questions) says what is open.
 
 ## The system under test
