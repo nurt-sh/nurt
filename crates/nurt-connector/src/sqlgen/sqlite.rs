@@ -59,6 +59,11 @@ impl SqlDialect for Sqlite {
         2_000
     }
 
+    fn max_table_columns(&self) -> Option<usize> {
+        // SQLite's default limit of a table's columns, `SQLITE_MAX_COLUMN`, as of a select list's.
+        Some(2_000)
+    }
+
     fn max_windows(&self) -> Option<usize> {
         // The default, which SQLite needs too: it nests a select's windows of their own, and
         // refuses one with about 85 of them, a change stream merge's other windows among them, as
