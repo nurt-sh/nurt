@@ -17,28 +17,44 @@ pub const CUT: &str = " [cut]";
 /// every place that receives a connector's text may apply it. No more of `text` is formatted
 /// than is kept.
 pub fn shown(text: impl fmt::Display, bytes: usize) -> String {
-    let mut showing = Showing {
-        text: String::new(),
-        bytes,
-        fits_mark: 0,
-        spaced: false,
-        cut: false,
-    };
-    // An error here is the cut, which the mark records.
-    write!(showing, "{text}").ok();
-    if showing.cut {
-        showing.text.truncate(showing.fits_mark);
-        let kept = showing.text.trim_end_matches(' ').len();
-        showing.text.truncate(kept);
-        showing.text.push_str(CUT);
+    Showing::new(Form::Shown, bytes).show(text)
+}
+
+/// `text` in double quotes as a reader may be shown it, naming that text and no other, in
+/// `bytes` of UTF-8 at most where they hold the quotes and [`CUT`].
+///
+/// It is shown as [`shown`] shows it, but that a `"` or a `\` in it is escaped with a `\`, and
+/// every space of a run after the first is written `\u{20}`, so a message naming a value, as the
+/// key of a row it refuses, names that value alone. A text that does not fit is cut within its
+/// quotes, and [`CUT`] follows them. Showing a quoted text changes nothing.
+pub fn quoted(text: impl fmt::Display, bytes: usize) -> String {
+    Showing::new(Form::Quoted, bytes).show(text)
+}
+
+/// How a text is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Form {
+    /// As it reads, a run of spaces as one.
+    Shown,
+    /// In double quotes, naming its text alone.
+    Quoted,
+}
+
+impl Form {
+    /// What opens the text and closes it.
+    const fn quote(self) -> &'static str {
+        match self {
+            Self::Shown => "",
+            Self::Quoted => "\"",
+        }
     }
-    showing.text
 }
 
 /// Text being shown: what is kept of it so far.
 struct Showing {
     text: String,
-    /// Bytes the text may take.
+    form: Form,
+    /// Bytes the text may take, its closing quote among them.
     bytes: usize,
     /// How much of the text leaves room for the mark of a cut.
     fits_mark: usize,
@@ -48,14 +64,44 @@ struct Showing {
 }
 
 impl Showing {
+    /// A text of `form` within `bytes`, opened.
+    fn new(form: Form, bytes: usize) -> Self {
+        let text = String::from(form.quote());
+        Self {
+            fits_mark: text.len(),
+            text,
+            form,
+            bytes,
+            spaced: false,
+            cut: false,
+        }
+    }
+
+    /// `text` as this shows it, closed, and marked where it was cut.
+    fn show(mut self, text: impl fmt::Display) -> String {
+        // An error here is the cut, which the mark records.
+        write!(self, "{text}").ok();
+        if self.cut {
+            self.text.truncate(self.fits_mark);
+            let kept = self.text.trim_end_matches(' ').len();
+            self.text.truncate(kept);
+        }
+        self.text.push_str(self.form.quote());
+        if self.cut {
+            self.text.push_str(CUT);
+        }
+        self.text
+    }
+
     /// Keeps `piece` whole, or cuts the text.
     fn keep(&mut self, piece: &str) -> fmt::Result {
-        if self.text.len() + piece.len() > self.bytes {
+        let closing = self.form.quote().len();
+        if self.text.len() + piece.len() + closing > self.bytes {
             self.cut = true;
             return Err(fmt::Error);
         }
         self.text.push_str(piece);
-        if self.text.len() + CUT.len() <= self.bytes {
+        if self.text.len() + closing + CUT.len() <= self.bytes {
             self.fits_mark = self.text.len();
         }
         Ok(())
@@ -70,14 +116,18 @@ impl fmt::Write for Showing {
         let mut buffer = [0; 4];
         for c in piece.chars() {
             if c == ' ' {
-                if !self.spaced {
-                    self.keep(" ")?;
+                match (self.spaced, self.form) {
+                    (false, _) => self.keep(" ")?,
+                    // A reader counts no run of spaces: each after the first is named.
+                    (true, Form::Quoted) => self.keep(r"\u{20}")?,
+                    (true, Form::Shown) => {}
                 }
                 self.spaced = true;
                 continue;
             }
             self.spaced = false;
-            if deceives(c) {
+            let quoting = self.form == Form::Quoted && matches!(c, '"' | '\\');
+            if deceives(c) || quoting {
                 let mut escape = String::new();
                 escape.extend(c.escape_default());
                 self.keep(&escape)?;

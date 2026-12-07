@@ -224,7 +224,10 @@ given. A host enforces that only where it closes each of these:
   end that receives them has scrubbed them of what it sent the connector, and to its code,
   kept whole or withheld as `invalid_code`; to last words, to output lines, to an engine
   report's texts, and to every reason of a certification report, whose plain form, `Display`
-  and JSON are the same text.
+  and JSON are the same text. A message that names a value, as a connector's naming the key of
+  a row it refuses, quotes it with `text::quoted`: shown the same way, in double quotes, with a
+  `"` or `\` in it escaped and every space of a run after the first written `\u{20}`, so it
+  names that value and no other, is cut within its quotes, and is shown again unchanged.
 - **A configuration is secret material, and its secrets are references.**
   - `Secret<T>` is not `Clone` (`duplicate` copies on purpose), is wiped when dropped, and
     compares text and bytes in constant time. A configuration error names the field, the

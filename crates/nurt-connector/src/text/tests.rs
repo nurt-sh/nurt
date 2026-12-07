@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 
-use super::{CUT, shown};
+use super::{CUT, quoted, shown};
 
 /// Every character of a general category that hides, reorders, breaks or pads the text
 /// around it, or acts on a terminal, and every one a renderer ignores by default: all but
@@ -166,6 +166,86 @@ fn a_limit_smaller_than_the_mark_keeps_the_mark_alone() {
     assert_eq!(shown("ab", 3), "ab");
 }
 
+/// The text `quoted` names, its quotes taken off and each escape read back; none where it is
+/// not a quoted text.
+fn unquoted(quoted: &str) -> Option<String> {
+    let mut inner = quoted.strip_prefix('"')?.strip_suffix('"')?.chars();
+    let mut text = String::new();
+    while let Some(c) = inner.next() {
+        if c != '\\' {
+            text.push(c);
+            continue;
+        }
+        let escaped = match inner.next()? {
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'u' => {
+                let (hex, rest) = inner.as_str().strip_prefix('{')?.split_once('}')?;
+                inner = rest.chars();
+                char::from_u32(u32::from_str_radix(hex, 16).ok()?)?
+            }
+            other @ ('"' | '\\') => other,
+            _ => return None,
+        };
+        text.push(escaped);
+    }
+    Some(text)
+}
+
+#[test]
+fn a_quoted_text_reads_as_one_text_between_its_quotes() {
+    for (given, quoted_as) in [
+        ("orders", r#""orders""#),
+        ("", r#""""#),
+        ("say \"hi\"", r#""say \"hi\"""#),
+        (r"C:\temp", r#""C:\\temp""#),
+        // An escape's text reads apart from the character it names.
+        (r"\u{202e}", r#""\\u{202e}""#),
+        ("\u{202e}evil", r#""\u{202e}evil""#),
+        ("line\nbreak", r#""line\nbreak""#),
+        // Every space of a run is kept, which a reader could not count were they shown.
+        ("a  b", r#""a \u{20}b""#),
+        (" lead", r#"" lead""#),
+    ] {
+        let text = quoted(given, 64);
+        assert_eq!(text, quoted_as, "{given:?}");
+        assert_eq!(unquoted(&text).as_deref(), Some(given), "{given:?}");
+    }
+}
+
+#[test]
+fn a_quoted_text_that_does_not_fit_is_cut_within_its_quotes_and_marked() {
+    for bytes in [2 + CUT.len(), 16, 64, 2048] {
+        for length in 0..=bytes + 3 {
+            let given = "x".repeat(length);
+            let text = quoted(&given, bytes);
+            if length + 2 <= bytes {
+                assert_eq!(text, format!("\"{given}\""), "{length} in {bytes}");
+            } else {
+                assert_eq!(text.len(), bytes, "{length} in {bytes}");
+                let kept = text.strip_suffix(CUT).expect("a cut text is marked");
+                let kept = unquoted(kept).expect("what is kept is quoted");
+                assert!(given.starts_with(&kept), "{length} in {bytes}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_limit_smaller_than_the_quotes_and_the_mark_keeps_them_alone() {
+    assert_eq!(quoted("abcdefgh", 3), format!("\"\"{CUT}"));
+    assert_eq!(quoted("a", 3), "\"a\"");
+}
+
+#[test]
+fn no_more_of_a_quoted_text_is_formatted_than_is_kept() {
+    let pieces = std::cell::Cell::new(0);
+    let text = quoted(Counted(&pieces), 100);
+    assert_eq!(text.len(), 100);
+    assert!(pieces.get() <= 11, "{}", pieces.get());
+}
+
 proptest! {
     #[test]
     fn showing_what_was_shown_changes_nothing(given in any::<String>(), bytes in 6_usize..200) {
@@ -179,6 +259,23 @@ proptest! {
         let text = shown(&given, usize::MAX);
         prop_assert!(!deceiving().is_match(&text), "{:?}", text);
         prop_assert!(!text.contains("  "));
+    }
+
+    #[test]
+    fn a_quoted_text_names_its_text_and_showing_it_changes_nothing(
+        given in any::<String>(),
+        bytes in 2 + CUT.len()..200,
+    ) {
+        let text = quoted(&given, bytes);
+        prop_assert!(text.len() <= bytes, "{:?}", text);
+        prop_assert!(!deceiving().is_match(&text), "{:?}", text);
+        prop_assert_eq!(shown(&text, bytes), text.clone());
+        if let Some(kept) = text.strip_suffix(CUT) {
+            let kept = unquoted(kept).expect("what is kept is quoted");
+            prop_assert!(given.starts_with(&kept), "{:?}", text);
+        } else {
+            prop_assert_eq!(unquoted(&text), Some(given));
+        }
     }
 
     #[test]
