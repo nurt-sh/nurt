@@ -335,14 +335,17 @@ pub trait SqlDialect: Send + Sync {
         None
     }
 
-    /// The query returning, as rows of one identifier, every index where the destination keeps
-    /// its tables whose first column is named `column`, unquoted; none by default.
+    /// The query returning, as rows of an index's identifier and its table's, every index where
+    /// the destination keeps its tables whose first column is named `column`, unquoted; none by
+    /// default.
     ///
     /// It reads the database's catalog alone, so it waits for no lock a load holds. The planner
     /// asks it for the indexes it retires ([`SqlPlanner::unretired`]), which a cut name would
-    /// hide from a read by name: those led by `_nurt_pipeline`. So none of the indexes the
-    /// planner makes may lead with `_nurt_pipeline`, and the read answers no rows once no index
-    /// where the destination keeps its tables does, a user's or another pipeline's included:
+    /// hide from a read by name: those led by `_nurt_pipeline`, each on the staging the planner
+    /// names, which its table's identifier tells from an index of that name on a user's copy of
+    /// a staging. So none of the indexes the planner makes may lead with `_nurt_pipeline`, and the
+    /// read answers no rows once no index where the destination keeps its tables does, a user's
+    /// or another pipeline's included:
     /// - a staging's index by when its rows were staged, `_nurt_segment__{staging}`, leads with
     ///   `_nurt_epoch`;
     /// - the key indexes of a merge table, its generation table, its staging and its tombstones,
@@ -352,7 +355,7 @@ pub trait SqlDialect: Send + Sync {
     ///
     /// The retired index, a staging's by pipeline, epoch and segment, `_nurt_staged__{staging}`,
     /// leads with `_nurt_pipeline`.
-    fn indexes_led_by(&self, column: &str) -> Option<Statement> {
+    fn indexes_and_tables_led_by(&self, column: &str) -> Option<Statement> {
         let _ = column;
         None
     }

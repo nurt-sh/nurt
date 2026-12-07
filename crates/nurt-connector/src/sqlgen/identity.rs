@@ -18,6 +18,9 @@ use crate::id::GenerationId;
 pub struct Identity {
     /// The table's identifier.
     pub table: String,
+    /// The lock of the table, failing rather than waiting, which the destination takes first,
+    /// where the dialect has one ([`SqlDialect::lock_alone`]).
+    pub lock: Option<Statement>,
     /// The statement giving the table its identity, which may wait for a lock a load holds.
     pub statement: Statement,
 }
@@ -34,9 +37,15 @@ impl<D: SqlDialect> SqlPlanner<D> {
         } else {
             self.quote(table)
         };
+        let statement = self.identifying(&named)?;
+        let lock = self.dialect.lock_alone(&named).map(|sql| Statement {
+            sql,
+            params: Vec::new(),
+        });
         Some(Identity {
             table: table.to_owned(),
-            statement: self.identifying(&named)?,
+            lock,
+            statement,
         })
     }
 
@@ -70,8 +79,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
     ///
     /// Each statement takes a lock a running load may hold. The destination runs them in a
     /// transaction that does nothing else and commits at once, each in a savepoint after taking
-    /// the lock without waiting, as PostgreSQL's `LOCK TABLE … NOWAIT`, and leaves a table it
-    /// could not lock to a later open. A lock a savepoint took is held until that transaction
+    /// the identity's `lock`, which fails rather than waits, as PostgreSQL's
+    /// `LOCK TABLE … NOWAIT`, and leaves a table it could not lock to a later open. Where the
+    /// dialect has no lock, `lock` is none and the transaction must hold off every session that
+    /// writes the table. A lock a savepoint took is held until that transaction
     /// commits, so it is never the open's, which discards staged rows. Under a publication of a
     /// skipped table's deletes, the destination refuses the open as retryable before it deletes
     /// from the table, rather than meet the database's refusal (ADR 0028).
