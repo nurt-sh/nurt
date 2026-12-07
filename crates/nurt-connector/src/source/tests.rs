@@ -94,6 +94,16 @@ impl ReadStream<Counter> for Numbers {
             drop(tokio::time::timeout(Duration::from_millis(10), pushing).await);
             return Ok(());
         }
+        if source.limit == 29 {
+            // A read whose batch beyond a frame the engine asks to stop part way, and which goes
+            // on to a checkpoint.
+            let ids = arrow_array::Int64Array::from_iter_values(0..100_000);
+            let ids: arrow_array::ArrayRef = std::sync::Arc::new(ids);
+            let batch = arrow_array::RecordBatch::try_from_iter([("n", ids)]).expect("a batch");
+            drop(out.batch(batch).await);
+            out.checkpoint(&Next { n: 1 }).await?;
+            return Ok(());
+        }
         if source.limit == 7 {
             // A counter to seven says whether it was given a cursor, as how far it is behind.
             out.behind(u64::from(out.resumes()), Headroom::default())
@@ -300,6 +310,29 @@ async fn a_read_that_ends_with_a_batch_part_way_pushed_fails() {
         feed.recv().await,
         Some(SourceEvent::Push(Push::Arrow(_)))
     ));
+}
+
+#[tokio::test]
+async fn a_read_asked_to_stop_between_the_pieces_of_a_batch_ends_cleanly() {
+    let source = connect(29).await;
+    // Room for one piece, and nothing takes it.
+    let (sink, feed) = partition_channel(NonZeroUsize::MIN);
+    let limits = nurt_wire::Limits {
+        frame_bytes: 64 << 10,
+        ..nurt_wire::Limits::default()
+    };
+    let request = ReadRequest::new(numbers(), Partition::single(), None);
+    let read = source.read(request, sink.within(limits));
+    tokio::pin!(read);
+    // Polled once: the batch's first piece goes, and its second waits for room.
+    tokio::select! {
+        biased;
+        read = &mut read => panic!("the read ended first: {read:?}"),
+        () = std::future::ready(()) => {}
+    }
+    feed.stop();
+    // Its checkpoint after the torn batch says it was stopped, as the engine asked.
+    read.await.unwrap();
 }
 
 #[tokio::test]

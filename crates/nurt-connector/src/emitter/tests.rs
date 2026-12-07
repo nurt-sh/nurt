@@ -455,6 +455,39 @@ async fn a_batch_whose_buffers_are_shared_is_pushed_in_pieces_of_their_own() {
 }
 
 #[tokio::test]
+async fn a_stop_asked_between_the_pieces_of_a_batch_answers_every_later_call_stopped() {
+    let limits = Limits {
+        frame_bytes: 64 << 10,
+        ..Limits::default()
+    };
+    // Room for one piece, and nothing takes it.
+    let (sink, feed) = partition_channel(NonZeroUsize::MIN);
+    let mut out: Emitter<u64> = Emitter::new(sink.within(limits), 7, false);
+    let ids: ArrayRef = Arc::new(Int64Array::from_iter_values(0..100_000));
+    let batch = RecordBatch::try_from_iter([("n", ids)]).unwrap();
+    let refused = {
+        let pushing = out.batch(batch);
+        tokio::pin!(pushing);
+        // Polled once: its first piece goes, and its second waits for room.
+        tokio::select! {
+            biased;
+            pushed = &mut pushing => panic!("the batch went whole: {pushed:?}"),
+            () = std::future::ready(()) => {}
+        }
+        feed.stop();
+        pushing.await.unwrap_err()
+    };
+    assert_eq!(refused.kind(), ConnectorErrorKind::Stopped);
+    let after = out.checkpoint(&1).await.unwrap_err();
+    assert_eq!(after.kind(), ConnectorErrorKind::Stopped);
+    let rows = out
+        .rows(&[serde_json::json!({ "n": 0 })])
+        .await
+        .unwrap_err();
+    assert_eq!(rows.kind(), ConnectorErrorKind::Stopped);
+}
+
+#[tokio::test]
 async fn a_row_beyond_a_frame_refuses_its_batch_before_any_piece_goes() {
     let frame_bytes = 64 << 10;
     let (mut out, feed) = framed(frame_bytes);
