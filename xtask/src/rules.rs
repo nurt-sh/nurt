@@ -6,7 +6,7 @@ mod tests;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Match, Regex};
 
 use crate::lexer::{Comment, CommentKind, Scan};
 
@@ -109,6 +109,8 @@ fn pattern(source: &str) -> Regex {
 static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| pattern(r"`[^`]*`"));
 static TRACKER: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"\b(US\d+|D-\d+|GLM|Round-\d+|0\d{2})\b|\bspecs/|§\s*\d"));
+/// What separates a number's digit groups, as in `1 000` or `10,000`.
+const GROUP_SEPARATORS: &[char] = &[' ', ',', '.', '\u{a0}', '\u{2009}', '\u{202f}'];
 /// Sections of a published standard, which a comment may cite.
 static RFC_SECTION: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"\bRFC \d+,? §\s*[\d.]+(\s*(,|and|or)\s*§\s*[\d.]+)*"));
@@ -179,7 +181,7 @@ fn finding(line: usize, rule: Rule, message: impl Into<String>) -> Finding {
 fn check_comment_words(comment: &Comment, findings: &mut Vec<Finding>) {
     let prose = CODE_SPAN.replace_all(&comment.text, "");
     let prose = RFC_SECTION.replace_all(&prose, "");
-    if let Some(m) = TRACKER.find(&prose) {
+    if let Some(m) = TRACKER.find_iter(&prose).find(|m| !digit_group(&prose, m)) {
         let message = format!("tracker or spec reference `{}`", m.as_str());
         findings.push(finding(comment.line, Rule::TrackerId, message));
     }
@@ -205,6 +207,14 @@ fn check_comment_words(comment: &Comment, findings: &mut Vec<Finding>) {
             findings.push(finding(comment.line, Rule::TodoWithoutIssue, message));
         }
     }
+}
+
+/// Whether a match of `TRACKER` is a digit group of a number, as the `000` of `10,000` is.
+fn digit_group(prose: &str, found: &Match<'_>) -> bool {
+    let mut before = prose[..found.start()].chars().rev();
+    found.as_str().starts_with('0')
+        && before.next().is_some_and(|c| GROUP_SEPARATORS.contains(&c))
+        && before.next().is_some_and(|c| c.is_ascii_digit())
 }
 
 fn check_line_comment_runs(comments: &[Comment], findings: &mut Vec<Finding>) {
