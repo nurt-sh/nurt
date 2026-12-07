@@ -19,11 +19,11 @@ use nurt_connector::{
     SourceFactory, destination_factory, source_factory,
 };
 use nurt_engine::{EngineConfig, SystemEnv, Transform};
-#[cfg(any(feature = "local", feature = "remote"))]
-use nurt_host::Options;
 use nurt_host::{
     Config, Provider as _, Redactions, Registry, SecretError, SecretResolver, Secrets,
 };
+#[cfg(any(feature = "local", feature = "remote"))]
+use nurt_host::{Kills, Options};
 use tokio::sync::OnceCell;
 
 pub use file::{HostFile, RemoteFiles};
@@ -62,6 +62,12 @@ pub struct Host {
     transforms: BTreeMap<String, Arc<dyn Transform>>,
     env: Arc<OnceCell<Arc<SystemEnv>>>,
     build_wait: Duration,
+    /// What kills the connectors the host spawns, and cuts its connections to remote ones.
+    #[cfg(any(feature = "local", feature = "remote"))]
+    kills: Option<Kills>,
+    /// What is told the process id of each connector the host spawns.
+    #[cfg(feature = "local")]
+    on_spawn: Option<Arc<dyn Fn(u32) + Send + Sync>>,
 }
 
 /// A mask key's resolved reference, which is the secret alone.
@@ -99,6 +105,10 @@ impl Default for Host {
             transforms: BTreeMap::new(),
             env: Arc::new(OnceCell::new()),
             build_wait: BUILD_WAIT,
+            #[cfg(any(feature = "local", feature = "remote"))]
+            kills: None,
+            #[cfg(feature = "local")]
+            on_spawn: None,
         }
     }
 }
@@ -179,6 +189,26 @@ impl Host {
     /// start their own.
     pub fn compute_of(mut self, other: &Host) -> Self {
         self.env = Arc::clone(&other.env);
+        self
+    }
+
+    /// Spawns each local connector, and reaches each remote one, so that `kills` kills it: a
+    /// kill ends a spawned connector's process group with `SIGKILL`, with no grace, and cuts every
+    /// connection to a remote one.
+    ///
+    /// A kill reaches the connectors of the hosts given `kills` alone, where `StopsSpawned` stops
+    /// every connector the process spawned; a connector in process it does not reach.
+    #[cfg(any(feature = "local", feature = "remote"))]
+    pub fn kills(mut self, kills: &Kills) -> Self {
+        self.kills = Some(kills.clone());
+        self
+    }
+
+    /// Tells `told` the process id of each connector this host spawns, as it is spawned, one
+    /// spawned again after it was lost too: the id of the process group it leads.
+    #[cfg(feature = "local")]
+    pub fn on_spawn(mut self, told: impl Fn(u32) + Send + Sync + 'static) -> Self {
+        self.on_spawn = Some(Arc::new(told));
         self
     }
 
@@ -308,7 +338,10 @@ impl Host {
         }
         #[cfg(feature = "remote")]
         if let Some(tls) = &self.remote {
-            let remote = tls.remote().options(admitting(config));
+            let mut remote = tls.remote().options(admitting(config));
+            if let Some(kills) = &self.kills {
+                remote = remote.kills(kills);
+            }
             registry = registry.remote(remote.secrets(self.secrets.clone()));
         }
         #[cfg(feature = "local")]
@@ -428,6 +461,13 @@ impl Host {
         for file in &policy.guarded_files {
             local = local.guarded_file(file);
         }
+        if let Some(kills) = &self.kills {
+            local = local.kills(kills);
+        }
+        if let Some(told) = &self.on_spawn {
+            let told = Arc::clone(told);
+            local = local.on_spawn(move |id| told(id));
+        }
         local
             .options(admitting(config))
             .secrets(self.secrets.clone())
@@ -464,6 +504,10 @@ impl fmt::Debug for Host {
         debug.field("local", &self.local);
         #[cfg(feature = "remote")]
         debug.field("remote", &self.remote);
+        #[cfg(any(feature = "local", feature = "remote"))]
+        debug.field("kills", &self.kills);
+        #[cfg(feature = "local")]
+        debug.field("on_spawn", &self.on_spawn.is_some());
         debug
             .field("secrets", &self.secrets)
             .field("sources", &sources)
