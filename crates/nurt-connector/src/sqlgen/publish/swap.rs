@@ -1,6 +1,6 @@
 //! Swapping a replace generation in as its table.
 
-use super::super::catalog::GENERATIONS;
+use super::super::catalog::CATALOG_GENERATIONS;
 use super::super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement};
 use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 use crate::id::GenerationId;
@@ -70,7 +70,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
         }
         let mut forget = self.sql();
         let base = forget.bind(SqlValue::Text(base.to_owned()));
-        forget.push(&format!("DELETE FROM {GENERATIONS} WHERE base = {base}"));
+        forget.push(&format!(
+            "DELETE FROM {CATALOG_GENERATIONS} WHERE base = {base}"
+        ));
         plan.push(forget.finish());
         Ok(plan)
     }

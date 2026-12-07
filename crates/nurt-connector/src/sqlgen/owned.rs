@@ -8,15 +8,13 @@ mod tests;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use super::catalog::{CATALOG, CATALOG_OBJECTS};
+use super::catalog::{CATALOG, CATALOG_OBJECTS, CATALOG_OWNERS};
 use super::tables::TABLE_PREFIX;
 use super::upsert::Row;
 use super::{SqlDialect, SqlPlanner, SqlValue, Statement};
 use crate::destination::TableRef;
 use crate::error::{ConnectorError, Result};
 use crate::id::PipelineId;
-
-pub(super) const OWNERS: &str = "_nurt_owners";
 
 /// A destination table a session may change, for as long as the transaction that checked it.
 ///
@@ -313,7 +311,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let key = [("name", SqlValue::Text(name.to_owned()))];
         let values = [("pipeline", SqlValue::Text(pipeline.to_string()))];
         let row = Row {
-            table: OWNERS,
+            table: CATALOG_OWNERS,
             key: &key,
             values: &values,
         };
@@ -325,7 +323,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let mut sql = self.sql();
         let name = sql.bind(SqlValue::Text(name.to_owned()));
         sql.push(&format!(
-            "SELECT pipeline FROM {OWNERS} WHERE name = {name}"
+            "SELECT pipeline FROM {CATALOG_OWNERS} WHERE name = {name}"
         ));
         sql.finish()
     }
@@ -335,7 +333,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let mut sql = self.sql();
         let pipeline = sql.bind(SqlValue::Text(pipeline.to_string()));
         sql.push(&format!(
-            "SELECT name FROM {OWNERS} WHERE pipeline = {pipeline} ORDER BY name"
+            "SELECT name FROM {CATALOG_OWNERS} WHERE pipeline = {pipeline} ORDER BY name"
         ));
         sql.finish()
     }
@@ -343,7 +341,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// The query returning the identifier of every table a pipeline owns.
     pub fn owned_tables(&self) -> Statement {
         Statement {
-            sql: format!("SELECT name FROM {OWNERS} ORDER BY name"),
+            sql: format!("SELECT name FROM {CATALOG_OWNERS} ORDER BY name"),
             params: Vec::new(),
         }
     }

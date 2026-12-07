@@ -276,6 +276,39 @@ fn clear_keeps_what_a_later_commit_publishes() {
     }
 }
 
+#[test]
+fn alone_reads_what_a_clear_reads_first_and_needs_no_witness() {
+    let mine = pipeline("mine");
+    // Alone; beside an abandoned segment; beside a segment staged ahead.
+    for (case, abandoned, ahead, answer) in [
+        ("alone", segments(&[]), false, 0),
+        ("abandoned", segments(&[4]), false, 0),
+        ("ahead", segments(&[]), true, 1),
+    ] {
+        let (connection, planner, committed) = committing();
+        if !abandoned.is_empty() || ahead {
+            let orders = table("orders");
+            stage(
+                &connection,
+                &planner,
+                &orders,
+                (&mine, 2, 4),
+                &[(4, "later")],
+            );
+        }
+        let sets = [&committed, &abandoned];
+        let alone = planner.alone(&mine, "orders", Epoch(2), sets).unwrap();
+        let orders = staged("orders", None, None);
+        let clear = planner.clear_of(&[&orders], &mine, Epoch(2), sets);
+        assert_eq!(alone, clear.others, "{case}");
+        assert_eq!(
+            query(&connection, &alone),
+            [[Value::Integer(answer)]],
+            "{case}"
+        );
+    }
+}
+
 /// The rows of `orders` the commit [`committing`] makes recorded, as a table merging by `merge`
 /// stages them.
 fn of_orders(merge: Option<MergeKey>) -> Staged {

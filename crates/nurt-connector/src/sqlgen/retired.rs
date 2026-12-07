@@ -24,8 +24,10 @@ pub struct Retirement {
 }
 
 impl<D: SqlDialect> SqlPlanner<D> {
-    /// The name of the index of the staging table `staging` by pipeline, epoch and segment.
-    pub(super) fn retired_index_name(&self, staging: &str) -> String {
+    /// The name of the index of the staging table `staging` by pipeline, epoch and segment, which
+    /// [`SqlPlanner::retirements`] drops: cut to the dialect's longest identifier as every name
+    /// the planner derives is.
+    pub fn retired_index_name(&self, staging: &str) -> String {
         self.fitted(format!("_nurt_staged__{staging}"))
     }
 

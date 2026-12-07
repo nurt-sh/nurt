@@ -244,6 +244,53 @@ fn a_kept_name_the_database_takes_for_another_table_is_a_clash() {
 }
 
 #[test]
+fn each_catalog_table_s_name_is_the_table_the_planner_reads_or_writes_for_its_role() {
+    use std::time::UNIX_EPOCH;
+
+    use super::super::tests::segments;
+    use super::super::{
+        CATALOG_EPOCHS, CATALOG_GENERATIONS, CATALOG_OWNERS, CATALOG_SEGMENTS, CATALOG_STATE,
+        CATALOG_TABLES,
+    };
+    use crate::commit::{CommitKey, Receipt};
+    use crate::id::{Epoch, TablePath};
+
+    let planner = SqlPlanner::try_new(Sqlite).unwrap();
+    let mine = pipeline("mine");
+    let receipt = Receipt {
+        key: CommitKey {
+            epoch: Epoch(1),
+            seq: 1,
+        },
+        committed_at: UNIX_EPOCH,
+        rows: 0,
+        bytes: 0,
+    };
+    let path = TablePath::new(["orders"]).unwrap();
+    let roles = [
+        (CATALOG_EPOCHS, planner.land(&mine, &receipt)),
+        (CATALOG_STATE, planner.state(&mine)),
+        (CATALOG_TABLES, planner.table_name(&mine, &path)),
+        (CATALOG_OWNERS, planner.owned_by(&mine)),
+        (CATALOG_GENERATIONS, planner.generation_tables()),
+        (
+            CATALOG_SEGMENTS,
+            planner.staged(&mine, Epoch(1), &segments(&[1])).unwrap(),
+        ),
+    ];
+    let named: Vec<&str> = roles.iter().map(|(name, _)| *name).collect();
+    assert_eq!(named, planner.catalog());
+    for (name, statement) in roles {
+        let catalog = planner.catalog();
+        let reached: Vec<&&str> = catalog
+            .iter()
+            .filter(|table| statement.sql.contains(&format!(" {table} ")))
+            .collect();
+        assert_eq!(reached, [&name], "{}", statement.sql);
+    }
+}
+
+#[test]
 fn the_tables_derived_from_a_table_are_its_staging_tombstones_and_generation() {
     use super::super::tests::table;
     let planner = SqlPlanner::try_new(Sqlite).unwrap();

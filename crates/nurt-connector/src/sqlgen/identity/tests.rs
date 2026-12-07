@@ -550,6 +550,40 @@ fn a_dialect_that_gives_no_identity_plans_none_for_the_tables_it_keeps() {
 }
 
 #[test]
+fn a_table_s_identity_is_what_identities_plans_for_it_named_as_its_statements_name_it() {
+    let planner = SqlPlanner::try_new(Identifying).unwrap();
+    let events = planner.own(&pipeline("mine"), "events");
+    let kept = [
+        "_nurt_segments".to_owned(),
+        "events".to_owned(),
+        planner.staging_table("events"),
+        planner.tombstone_table("events"),
+    ];
+    let kept = kept.each_ref().map(String::as_str);
+    let identities = planner.identities(&[events], &[], &names(&kept)).unwrap();
+    assert_eq!(tables_of(&identities), kept);
+    for identity in identities {
+        assert_eq!(planner.identity(&identity.table), Some(identity));
+    }
+    // The catalog's tables are named as `bootstrap` creates them, and the others quoted.
+    let statement = |table: &str| {
+        planner
+            .identity(table)
+            .map(|identity| identity.statement.sql)
+    };
+    assert_eq!(
+        statement("_nurt_segments"),
+        Identifying.identify("_nurt_segments")
+    );
+    assert_eq!(statement("events"), Identifying.identify("\"events\""));
+    // A dialect that gives no identity gives none to any table.
+    assert_eq!(
+        SqlPlanner::try_new(Sqlite).unwrap().identity("events"),
+        None
+    );
+}
+
+#[test]
 fn the_tables_a_database_made_before_holds_without_an_identity_take_it_once() {
     let (connection, modes) = made_before();
     let planner = SqlPlanner::try_new(Identifying).unwrap();

@@ -1311,7 +1311,7 @@ async fn an_open_drops_the_staging_index_by_pipeline_then_finds_none_to_drop() {
     // The append's staging, as a database made with the index by pipeline holds it.
     let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
     let staging = planner.staging_table(long);
-    let retired = format!("_nurt_staged__{staging}");
+    let retired = planner.retired_index_name(&staging);
     let outside = rusqlite::Connection::open(&path).expect("the database opens");
     let by_pipeline = format!(
         "CREATE INDEX \"{retired}\" ON \"{staging}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \
@@ -1351,7 +1351,7 @@ async fn an_open_retires_around_a_table_held_under_another_name_and_past_no_othe
     }
     drop(opened);
     let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
-    let retired = |name: &str| format!("_nurt_staged__{}", planner.staging_table(name));
+    let retired = |name: &str| planner.retired_index_name(&planner.staging_table(name));
     let by_pipeline = |name: &str| {
         format!(
             "CREATE INDEX \"{}\" ON \"{}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \
@@ -1420,9 +1420,10 @@ async fn an_open_beside_another_pipeline_s_index_to_retire_checks_none_of_its_ow
     }
     // The other pipeline's staging, as a database made with the index by pipeline holds it.
     let staging = planner.staging_table("orders");
+    let retired = planner.retired_index_name(&staging);
     let by_pipeline = format!(
-        "CREATE INDEX \"_nurt_staged__{staging}\" ON \"{staging}\" (\"_nurt_pipeline\", \
-         \"_nurt_epoch\", \"_nurt_segment\")"
+        "CREATE INDEX \"{retired}\" ON \"{staging}\" (\"_nurt_pipeline\", \"_nurt_epoch\", \
+         \"_nurt_segment\")"
     );
     let outside =
         rusqlite::Connection::open(directory.path().join("shared.db")).expect("the database opens");
