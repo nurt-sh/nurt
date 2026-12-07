@@ -383,17 +383,20 @@ impl Hooked {
     }
 }
 
-/// Records the panics `recorded` holds for, asked on the thread that panics, with the guard's
-/// hook wrapped around it as on a guarded call's first poll; any other, a failed assertion's or
-/// another test's, goes to the hook installed before.
+/// Records the panics `recorded` holds for, asked on the thread that panics, with what the
+/// guard holds back held back from it, as the hook a guarded call's first poll wraps does; any
+/// other, a failed assertion's or another test's, goes to the hook installed before.
 fn hooked(recorded: impl Fn() -> bool + Send + Sync + 'static) -> Hooked {
-    // The guard wraps the hook once, on whichever thread polls a guarded call first: that is over
+    // The hook is wrapped once, on whichever thread polls a guarded call first: that is over
     // before this test takes the hook, so the two cannot each take it and one lose the other's.
-    super::WRAPPED.call_once(super::wrap);
+    nurt_wire::quiet_panics(super::held_back);
     let turn = TURN.lock();
     let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
     let (recording, before) = (std::sync::Arc::clone(&seen), std::panic::take_hook());
     std::panic::set_hook(Box::new(move |info| {
+        if super::held_back(info) {
+            return;
+        }
         if recorded() {
             let at = info.location().expect("a panic says where it was raised");
             recording.lock().push(Seen {
@@ -406,7 +409,6 @@ fn hooked(recorded: impl Fn() -> bool + Send + Sync + 'static) -> Hooked {
             before(info);
         }
     }));
-    super::wrap();
     Hooked { seen, _turn: turn }
 }
 
@@ -938,11 +940,73 @@ fn an_error_whose_cause_panics_as_it_is_shown_unwinds_scrubbed() {
     assert_eq!(scrubbed_texts(&hooked), [said]);
 }
 
+/// Decodes a schema, as a host does a spawned connector's: the decoder's first use, unless one
+/// came before.
+fn decoded() {
+    let schema = nurt_wire::Encoder::default().schema(&arrow_schema::Schema::empty());
+    let schema = schema.expect("an empty schema encodes");
+    let decoded = nurt_wire::Decoder::new(nurt_wire::Limits::default()).schema(&schema);
+    decoded.expect("an empty schema decodes");
+}
+
+/// What the stand-in `test` wrote to standard error, once it ended well.
+fn stood_in(test: &str) -> String {
+    let mut command = nurt_testkit::process::stand_in(&format!("guard::tests::{test}"));
+    command
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    let child = nurt_testkit::process::guarded(&mut command).expect("the stand-in runs");
+    let output = child.wait_with_output().expect("it ends");
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{test}: {said}");
+    said
+}
+
 /// A process whose guarded call panics saying the secret it was sent, under the process's own
 /// panic hook, which nothing but the guard's first poll wraps.
 #[test]
-#[ignore = "run by the test below, as the process whose panic hook is the default one"]
+#[ignore = "run by the test below, as a process whose panic hook is the default one"]
 fn stand_in_whose_guarded_call_panics_saying_a_secret() {
+    drop(panicked(super::unwound(
+        raising(formatted),
+        &sent(&["hunter2"]),
+    )));
+}
+
+/// A process that decodes a schema, which wraps the process's own panic hook, then polls a
+/// guarded call that panics saying the secret it was sent.
+#[test]
+#[ignore = "run by the test below, as a process whose panic hook is the default one"]
+fn stand_in_that_decodes_then_panics_in_a_guarded_call_saying_a_secret() {
+    decoded();
+    drop(panicked(super::unwound(
+        raising(formatted),
+        &sent(&["hunter2"]),
+    )));
+}
+
+/// Polls a guarded call that answers at once as it is dropped, as an embedder's destructor may.
+struct PollsAsItDrops;
+
+impl Drop for PollsAsItDrops {
+    fn drop(&mut self) {
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        let hunter2 = sent(&["hunter2"]);
+        let mut ready = std::pin::pin!(super::unwound(std::future::ready(()), &hunter2));
+        assert!(ready.as_mut().poll(&mut context).is_ready());
+    }
+}
+
+/// A process whose first guarded call is polled as its thread panics, when the process's panic
+/// hook cannot be changed, then polls one that panics saying the secret it was sent.
+#[test]
+#[ignore = "run by the test below, as a process whose panic hook is the default one"]
+fn stand_in_whose_first_guarded_poll_comes_as_its_thread_panics() {
+    let unwound = std::panic::catch_unwind(|| {
+        let _polls = PollsAsItDrops;
+        panic!("unwinding");
+    });
+    assert!(unwound.is_err());
     drop(panicked(super::unwound(
         raising(formatted),
         &sent(&["hunter2"]),
@@ -951,16 +1015,38 @@ fn stand_in_whose_guarded_call_panics_saying_a_secret() {
 
 #[test]
 fn a_guarded_call_s_first_poll_wraps_the_process_s_panic_hook() {
-    let mut command = nurt_testkit::process::stand_in(
-        "guard::tests::stand_in_whose_guarded_call_panics_saying_a_secret",
-    );
-    command
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped());
-    let child = nurt_testkit::process::guarded(&mut command).expect("the stand-in runs");
-    let output = child.wait_with_output().expect("it ends");
-    assert!(output.status.success(), "{output:?}");
-    let said = String::from_utf8_lossy(&output.stderr);
-    assert!(said.contains("checking with ***"), "{said}");
-    assert!(!said.contains("hunter2"), "{said}");
+    for test in [
+        "stand_in_whose_guarded_call_panics_saying_a_secret",
+        "stand_in_that_decodes_then_panics_in_a_guarded_call_saying_a_secret",
+        "stand_in_whose_first_guarded_poll_comes_as_its_thread_panics",
+    ] {
+        let said = stood_in(test);
+        assert!(said.contains("checking with ***"), "{test}: {said}");
+        assert!(!said.contains("hunter2"), "{test}: {said}");
+    }
+}
+
+/// A process that polls a guarded call, installs a hook of its own as an embedder may, then
+/// decodes a schema: the process's hook was wrapped once already, and is not wrapped again.
+#[test]
+#[ignore = "run by the test below, as a process whose panic hook nothing wrapped yet"]
+fn stand_in_that_decodes_after_a_hook_installed_after_a_guarded_call() {
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let hunter2 = sent(&["hunter2"]);
+    let mut ready = std::pin::pin!(super::unwound(std::future::ready(()), &hunter2));
+    assert!(ready.as_mut().poll(&mut context).is_ready());
+    let said = String::from("the embedder's hook");
+    let installed: Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync> =
+        Box::new(move |_| eprintln!("{said}"));
+    let address = std::ptr::from_ref(&*installed);
+    std::panic::set_hook(installed);
+    decoded();
+    let hook = std::panic::take_hook();
+    let kept = std::ptr::addr_eq(std::ptr::from_ref(&*hook), address);
+    assert!(kept, "the decoder wrapped the process's panic hook again");
+}
+
+#[test]
+fn the_process_s_panic_hook_is_wrapped_once_for_the_guard_and_the_decoder() {
+    stood_in("stand_in_that_decodes_after_a_hook_installed_after_a_guarded_call");
 }

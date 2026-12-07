@@ -214,8 +214,11 @@ connector, a served connector reading from a host, and certification's read-back
 - **Containment of Arrow's panics is enforced and quiet.**
   - `nurt-wire`, `nurt-engine` and a served `nurt-connector` do not compile with
     `panic = "abort"`: each turns a panic into an error by unwinding.
-  - The decoder's first use wraps the process's panic hook. A panic it contains skips the hook;
-    any other reaches the hook installed before.
+  - The decoder's first use wraps the process's panic hook, unless a host's first call of an
+    in-process connector did: one wrapper, installed once for both (`nurt_wire::quiet_panics`),
+    so neither can take the hook as the other sets it and lose a wrapper. A panic the decoder
+    contains skips the hook; any other reaches the hook installed before, unless the host holds
+    it back (ADR 0043).
   - The panic's text enters the error cut to 256 bytes, with everything but printable ASCII
     escaped.
 - **The children of a run-end column of no values are not read.** Arrow's writer describes one
@@ -247,5 +250,6 @@ connector, a served connector reading from a host, and certification's read-back
     dictionary limit bounds and the budget charges as what a read keeps (ADR 0039).
   - Arrow validates a batch's keys against their dictionary, and each column naming a shared
     dictionary does so in each batch. What that costs is unmeasured.
-- An embedder that installs a panic hook after the decoder's first use replaces the decoder's,
-  and contained panics are printed again by theirs.
+- A panic hook an embedder installs after the decoder's first use sees each panic as it was
+  raised, contained ones included, whether or not it calls the hook it replaced, so an embedder
+  installs its own first.

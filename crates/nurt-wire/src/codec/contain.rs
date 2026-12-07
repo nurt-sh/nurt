@@ -1,13 +1,15 @@
 //! Contains a panic of Arrow's readers: the decoder refuses the frame with a typed error, and
-//! the panic is not printed.
+//! the panic is not printed; and wraps the process's panic hook once, for the decoder and for
+//! what else holds a panic back from it.
 
 #[cfg(test)]
 mod tests;
 
 use std::any::Any;
 use std::cell::Cell;
-use std::panic::{self, AssertUnwindSafe, catch_unwind};
-use std::sync::Once;
+use std::panic::{self, AssertUnwindSafe, PanicHookInfo, catch_unwind};
+use std::sync::{Once, OnceLock};
+use std::thread;
 
 use crate::error::{Frame, WireError};
 use crate::limits::PANIC_TEXT_BYTES;
@@ -17,18 +19,40 @@ thread_local! {
     static CONTAINING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Installs the hook that keeps a contained panic quiet.
+/// Installs the hook that keeps a contained panic, and one [`WITHHELD`] holds back, quiet.
 static QUIET: Once = Once::new();
+
+/// What, besides the decoder, holds a panic back from the process's panic hook: the first
+/// function [`quiet_panics`] was given.
+static WITHHELD: OnceLock<fn(&PanicHookInfo<'_>) -> bool> = OnceLock::new();
+
+/// Wraps the process's panic hook, once for the process, in one that skips it for a panic the
+/// decoder contains and for one `withheld` holds back; any other reaches it as it was raised.
+///
+/// The decoder's first use wraps it too, so whichever comes first does; the hook asks the first
+/// `withheld` given from then on. Called on a thread that panics, which cannot change the hook,
+/// it wraps nothing, and a later call does. A hook installed after it sees each panic as raised.
+pub fn quiet_panics(withheld: fn(&PanicHookInfo<'_>) -> bool) {
+    WITHHELD.get_or_init(|| withheld);
+    quiet();
+}
+
+/// Wraps the process's panic hook, unless it was wrapped or this thread panics.
+fn quiet() {
+    if !thread::panicking() {
+        QUIET.call_once(quieted);
+    }
+}
 
 /// Runs `decode`, turning an Arrow error or a panic into a [`WireError`].
 ///
-/// The first call wraps the process's panic hook: a panic this function contains skips the hook,
-/// and any other reaches the hook installed before.
+/// The first call wraps the process's panic hook, as [`quiet_panics`] does: a panic this
+/// function contains skips the hook.
 pub(super) fn contained<T>(
     frame: Frame,
     decode: impl FnOnce() -> Result<T, arrow_schema::ArrowError>,
 ) -> Result<T, WireError> {
-    QUIET.call_once(quieted);
+    quiet();
     CONTAINING.set(true);
     let decoded = catch_unwind(AssertUnwindSafe(decode));
     CONTAINING.set(false);
@@ -47,11 +71,12 @@ pub(super) fn contained<T>(
 }
 
 /// Wraps the process's panic hook in one that skips it for a panic of a thread decoding inside
-/// [`contained`].
+/// [`contained`], and for one [`WITHHELD`] holds back.
 fn quieted() {
     let previous = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
-        if !CONTAINING.get() {
+        let quiet = CONTAINING.get() || WITHHELD.get().is_some_and(|withheld| withheld(info));
+        if !quiet {
             previous(info);
         }
     }));

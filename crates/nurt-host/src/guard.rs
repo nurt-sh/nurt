@@ -8,7 +8,6 @@ use std::future::{Future, poll_fn};
 use std::num::NonZeroUsize;
 use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
 use std::pin::{Pin, pin};
-use std::sync::Once;
 use std::task::{Context, Poll};
 
 use arrow_array::RecordBatch;
@@ -28,9 +27,6 @@ thread_local! {
     /// The guarded calls this thread is running the connector's code of, the innermost last.
     static POLLING: RefCell<Vec<Polling>> = const { RefCell::new(Vec::new()) };
 }
-
-/// Wraps the process's panic hook on a guarded call's first poll.
-static WRAPPED: Once = Once::new();
 
 /// What holds of a guarded connector whenever it is called.
 const HELD: &str = "a guarded connector is held until it is closed or dropped";
@@ -67,10 +63,11 @@ pub(crate) fn received(error: &ConnectorError, redactions: &Redactions) -> Conne
 /// What `call` answers; should it panic as it is polled or dropped, the panic unwinds on with
 /// nothing `redactions` holds in its message, which whatever catches it may show.
 ///
-/// The first poll wraps the process's panic hook. A panic whose text holds a secret of a guarded
-/// call this thread is running the connector's code of skips the hook, and is raised again here,
-/// scrubbed and saying where it was raised, for the hook to show; any other reaches the hook
-/// installed before as it was raised.
+/// The first poll wraps the process's panic hook, unless the decoder's first use did
+/// ([`nurt_wire::quiet_panics`]). A panic whose text holds a secret of a guarded call this thread
+/// is running the connector's code of skips the hook, and is raised again here, scrubbed and
+/// saying where it was raised, for the hook to show; any other reaches the hook installed before
+/// as it was raised.
 pub(crate) async fn unwound<F: Future>(call: F, redactions: &Redactions) -> F::Output {
     let mut call = Held {
         call: pin!(Some(call)),
@@ -135,7 +132,7 @@ fn guarded<T>(
     withheld: &mut Option<Withheld>,
     call: impl FnOnce() -> T,
 ) -> T {
-    WRAPPED.call_once(wrap);
+    nurt_wire::quiet_panics(held_back);
     let polling = Polling {
         redactions: redactions.clone(),
         withheld: withheld.take(),
@@ -170,19 +167,10 @@ fn raised(payload: Box<dyn Any + Send>, redactions: &Redactions, withheld: Optio
     }
 }
 
-/// Wraps the process's panic hook in one that skips it for a panic [`withheld`] holds back.
-fn wrap() {
-    let previous = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        if !withheld(info) {
-            previous(info);
-        }
-    }));
-}
-
-/// Whether `info` is a panic whose text scrubbing with the secrets of any guarded call this
-/// thread is polling changes: each such call keeps where it was raised.
-fn withheld(info: &PanicHookInfo<'_>) -> bool {
+/// Whether `info` is a panic the process's panic hook is not shown, one whose text scrubbing
+/// with the secrets of any guarded call this thread is running the connector's code of changes:
+/// each such call keeps where it was raised.
+fn held_back(info: &PanicHookInfo<'_>) -> bool {
     let Some(text) = info.payload_as_str() else {
         return false;
     };
