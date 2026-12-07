@@ -9,11 +9,11 @@ use std::sync::Arc;
 
 use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
-use nurt_wire::{Cut, Decoder, Encoder, Limits, Problem, WireError, schema_held_bytes};
+use nurt_wire::{Cut, Decoder, Encoder, Limit, Limits, Problem, WireError, schema_held_bytes};
 
 use crate::cost::dictionary_copies;
 use crate::error::codes::{UNENCODABLE_BATCH, UNSENDABLE_TYPE};
-use crate::error::{ConnectorError, ConnectorErrorKind, Result};
+use crate::error::{ConnectorError, ConnectorErrorKind, LimitExceeded, Result};
 
 /// A batch beyond a frame, and the rows of it cut so far.
 #[derive(Debug)]
@@ -31,10 +31,25 @@ impl Pieces {
     ///
     /// # Errors
     ///
-    /// The error of a schema the wire cannot carry, as one of a dictionary of dictionaries.
+    /// A refusal of the frame where what every piece shares leaves too little of a frame for its
+    /// dictionaries, which go in frames of their own within it: where they take about half a
+    /// frame. The error of a schema the wire cannot carry, as one of a dictionary of
+    /// dictionaries.
     pub(super) fn new(batch: RecordBatch, limits: &Limits) -> Result<Self> {
         let schema = batch.schema();
-        let shared = schema_held_bytes(&schema).saturating_add(dictionary_copies(&batch));
+        let dictionaries = dictionary_copies(&batch);
+        let shared = schema_held_bytes(&schema).saturating_add(dictionaries);
+        let least = shared
+            .saturating_add(dictionaries)
+            .max(shared.saturating_add(1));
+        if least > limits.frame_bytes {
+            let exceeded = LimitExceeded {
+                name: Limit::FrameBytes.name(),
+                limit: limits.frame_bytes,
+                actual: least,
+            };
+            return Err(ConnectorError::exceeds(exceeded));
+        }
         let limits = Limits {
             frame_bytes: limits.frame_bytes.saturating_sub(shared),
             // Each piece holds the dictionaries it names, as a whole batch would: no reader keeps

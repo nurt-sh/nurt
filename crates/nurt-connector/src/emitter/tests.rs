@@ -487,6 +487,26 @@ async fn a_dictionary_beyond_what_a_reader_keeps_is_no_refusal_where_its_batch_i
     assert_cut(&pieces, &batch, limits.frame_bytes);
 }
 
+#[tokio::test]
+async fn a_batch_to_be_cut_whose_dictionaries_take_half_a_frame_is_refused_against_the_frame() {
+    let frame_bytes = 64 << 10;
+    let (mut out, feed) = framed(frame_bytes);
+    // Forty kilobytes of words each piece would keep, and a frame of its own for them within
+    // what the pieces leave beside them: less than they take.
+    let words: Vec<String> = (0..400).map(|word| format!("{word:0100}")).collect();
+    let values: ArrayRef = Arc::new(arrow_array::StringArray::from(words));
+    let keys = (0..20_000_i32).map(|row| row % 400);
+    let keys = arrow_array::Int32Array::from_iter_values(keys);
+    let keyed = arrow_array::DictionaryArray::try_new(keys, values).unwrap();
+    let batch = RecordBatch::try_from_iter([("keyed", Arc::new(keyed) as ArrayRef)]).unwrap();
+    let refused = out.batch(batch).await.unwrap_err();
+    let limit = refused.limit().expect("a limit's refusal carries it");
+    assert_eq!((limit.name, limit.limit), ("frame bytes", frame_bytes));
+    // Refused before any piece went: the read goes on.
+    out.checkpoint(&1).await.unwrap();
+    assert!(pushed(&drain(out, feed).await).is_empty());
+}
+
 /// Two thousand rows of fifty columns of integers, beside one of keys naming ten kilobytes of
 /// text in a dictionary: each piece cut from it keeps its schema and the dictionary alive.
 fn keyed_and_wide() -> RecordBatch {

@@ -151,7 +151,8 @@ impl<C: Serialize> Emitter<C> {
     /// beyond a frame is cut into pieces of consecutive rows, each the longest a frame holds,
     /// each copied so it keeps alive its own rows alone, and pushed in turn, as a served read's
     /// batch is cut on the wire: `frame_bytes` is what a source sizes its batches to, and only
-    /// one row, or one dictionary, beyond a frame is refused.
+    /// one row beyond a frame is refused, or, before any piece goes, a batch whose dictionaries,
+    /// which each piece keeps beside its rows, take about half a frame.
     ///
     /// The pieces of one batch go one after another, nothing else between them. A call dropped
     /// or refused after some of them went leaves its read unable to send anything more, since
