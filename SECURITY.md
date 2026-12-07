@@ -203,10 +203,14 @@ Not guaranteed:
   `/run/user`. Grant no such directory to a connector you would not let reach those.
 - **Programs mounted into a grant**: a bind mount of a program within a granted path, or a
   mount beneath one, is not seen; what is mounted within a grant is the operator's.
-- **A secret a connector transforms** before it prints it; a panic an in-process connector
-  raises on a thread or task of its own, which the process's panic hook is shown as it was
-  raised, and every in-process connector's panic where a panic hook installed after the host's
-  first call of one replaced the host's; the memory of the transport a configuration crosses;
+- **A secret a connector transforms** before it prints it; the panic of an in-process
+  connector's code the host does not run in its guard, which the process's panic hook is shown
+  as it was raised: what the connector runs on a thread or task of its own, the code of a value
+  it hands the engine, run where the engine reads or drops it, such as the owner of bytes it
+  pushes, and its factory's code other than its connect; every in-process connector's panic, for
+  a panic hook installed after the host's first call of one, which sees each panic as it was
+  raised, whether or not it calls the host's, so an embedder installs its own before it builds
+  its first pipeline; the memory of the transport a configuration crosses;
   the automaton that finds a secret in a text, which holds the secrets' bytes and is not
   wiped; and the forms of a secret built to find it, each shown in a buffer that grows and
   leaves unwiped copies.
@@ -407,8 +411,9 @@ moved only as late as its key's history already reaches.
 ## Building nurt
 
 nurt turns a panic, of the Arrow library on a corrupt frame or of a connector's task, into a
-typed error by unwinding. Build every binary that embeds nurt with `panic = "unwind"`, Rust's
-default: `nurt-wire`, `nurt-engine` and a served `nurt-connector` refuse to compile with
+typed error by unwinding, and catches an in-process connector's panic to scrub it of the
+connector's secrets. Build every binary that embeds nurt with `panic = "unwind"`, Rust's default:
+`nurt-wire`, `nurt-engine`, `nurt-host` and a served `nurt-connector` refuse to compile with
 `panic = "abort"`, under which one such panic would end the whole process.
 
 ## Reporting a vulnerability
