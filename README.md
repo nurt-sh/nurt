@@ -827,7 +827,13 @@ checkpoint leaves it there.
 A connector's error has a kind. While the retry policy allows, the engine starts a new attempt
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
-where the read goes on from the earliest data kept.
+where the read goes on from the earliest data kept. `error.context(format_args!("table {name}"))`
+names where an error arose and keeps its kind, code, limit, wait and causes, and
+`ConnectorError::exceeds` refuses a value beyond a limit, coded `LIMIT_EXCEEDED`. A value a
+destination does not store, or a source reads that its column's Arrow type does not hold, is a
+`Data` error coded with the engine's own names, which every connector shares:
+`VALUE_OUT_OF_RANGE`, `VALUE_UNREPRESENTABLE`, `TEXT_UNSTORABLE` or `TYPE_UNSTORABLE`. A message
+naming a row by its key quotes it with `nurt_connector::text::quoted`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the
 binary serves the socket the host passed it (`--nurt-fd`); run on its own, it listens for hosts

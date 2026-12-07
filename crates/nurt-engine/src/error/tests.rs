@@ -439,6 +439,10 @@ fn the_engine_s_codes_read_as_their_text() {
         codes::LIMIT_EXCEEDED.as_str(),
         nurt_wire::limits::LIMIT_EXCEEDED
     );
+    assert_eq!(
+        codes::VALUE_UNREPRESENTABLE.as_str(),
+        nurt_connector::VALUE_UNREPRESENTABLE
+    );
 }
 
 proptest! {

@@ -146,6 +146,11 @@ pub trait ReadStream<S: SourceConnector>: Send + Sync + 'static {
     /// checkpoint. A stream read both ways ends its full reads at a checkpoint too. A read the
     /// engine asks to follow ([`Emitter::follows`]) keeps its cursor. An on-demand stream answers a barrier
     /// pending before its last push with a checkpoint before that push.
+    ///
+    /// A value the read meets that its column's Arrow type does not hold, as an infinite date,
+    /// it refuses with a `Data` error coded
+    /// [`VALUE_UNREPRESENTABLE`](crate::VALUE_UNREPRESENTABLE), naming the column, and the row
+    /// by its key ([`text::quoted`](crate::text::quoted)).
     fn read(
         &self,
         source: &S,

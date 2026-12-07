@@ -12,6 +12,7 @@ pub(crate) mod codes;
 mod tests;
 
 use std::error::Error as StdError;
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -52,6 +53,28 @@ pub const COLUMN_MISSING: &str = "column_missing";
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
 pub const COMMIT_STALE: &str = "commit_stale";
 
+/// The code of the error for a value beyond a limit, which carries the limit
+/// ([`ConnectorError::exceeds`]).
+pub const LIMIT_EXCEEDED: &str = nurt_wire::limits::LIMIT_EXCEEDED;
+
+/// The code of the `Data` error refusing a value outside what its column stores: a date or a
+/// timestamp outside the column's calendar, a number of more digits than the column, or a row
+/// longer than the destination stores.
+pub const VALUE_OUT_OF_RANGE: &str = "value_out_of_range";
+
+/// The code of the `Data` error refusing a value its column cannot hold as it is: one finer
+/// than the column keeps, one it would store as another, as a float's `NaN` a column stores as
+/// null, or a special value its type has no place for, as an infinite date.
+pub const VALUE_UNREPRESENTABLE: &str = "value_unrepresentable";
+
+/// The code of the `Data` error refusing text that holds a character the destination's text
+/// does not store, as a NUL.
+pub const TEXT_UNSTORABLE: &str = "text_unstorable";
+
+/// The code of the `Data` error refusing a column of an Arrow type its table's column does not
+/// hold.
+pub const TYPE_UNSTORABLE: &str = "type_unstorable";
+
 /// The code of the error a destination that cannot read back what it published refuses to.
 pub(crate) const PUBLISHED_CODE: &str = "published";
 
@@ -65,6 +88,10 @@ const PUBLISHED_CODES: &[&str] = &[
     TABLE_OWNED,
     COLUMN_MISSING,
     COMMIT_STALE,
+    VALUE_OUT_OF_RANGE,
+    VALUE_UNREPRESENTABLE,
+    TEXT_UNSTORABLE,
+    TYPE_UNSTORABLE,
     INVALID_CODE,
     INVALID_MESSAGE,
     PROTOCOL_VERSION,
@@ -75,7 +102,7 @@ const PUBLISHED_CODES: &[&str] = &[
     UNENCODABLE_BATCH,
     PUBLISHED_CODE,
     crate::source::ACKNOWLEDGED_CODE,
-    nurt_wire::limits::LIMIT_EXCEEDED,
+    LIMIT_EXCEEDED,
     nurt_wire::limits::LIMIT_BELOW_MINIMUM,
 ];
 
@@ -209,7 +236,8 @@ impl ConnectorError {
         )
     }
 
-    /// A [`ConnectorErrorKind::Data`] error for a value over a limit, with code `limit_exceeded`.
+    /// A [`ConnectorErrorKind::Data`] error for a value over a limit, coded [`LIMIT_EXCEEDED`],
+    /// which carries the limit; [`context`](Self::context) names what passed it.
     pub fn exceeds(limit: LimitExceeded) -> Self {
         let message = format!(
             "{} is {}, over the limit of {}",
@@ -217,7 +245,7 @@ impl ConnectorError {
         );
         Self {
             limit: Some(limit),
-            ..Self::data(message).with_code(nurt_wire::limits::LIMIT_EXCEEDED)
+            ..Self::data(message).with_code(LIMIT_EXCEEDED)
         }
     }
 
@@ -234,10 +262,20 @@ impl ConnectorError {
         self
     }
 
-    /// Names `stream` as the subject, for errors that would otherwise not say which stream failed.
+    /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
+    /// limit, wait and causes: a connector names where an error arose without making another.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded};
+    ///
+    /// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
+    /// let error = ConnectorError::exceeds(limit).context("table orders");
+    /// assert_eq!(error.to_string(), "table orders: row bytes is 100, over the limit of 64");
+    /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
+    /// ```
     #[must_use]
-    pub(crate) fn in_stream(mut self, stream: &crate::id::StreamName) -> Self {
-        self.message = format!("stream {stream}: {}", self.message);
+    pub fn context(mut self, subject: impl fmt::Display) -> Self {
+        self.message = format!("{subject}: {}", self.message);
         self
     }
 
