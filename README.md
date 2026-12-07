@@ -717,8 +717,10 @@ answers, and calls `Session::discard_staged` at each open. A destination keeps t
 raises its epoch at each open, removes only older sessions' staging, and never publishes what a
 table writer of an older session staged. It publishes each commit atomically with its state and answers
 it through `nurt_connector::answer`, as the documentation of `DestinationConnector::open`,
-`Session` and `TableWriter` states. The `#[source]` and `#[destination]` attributes add the
-connector's id and version and let a binary serve it.
+`Session` and `TableWriter` states. The engine calls a session one call at a time, beside the
+calls of its table writers, which the engine's writers make in parallel, and flushes every write a
+commit publishes before it commits ([ADR 0004](docs/adr/0004-engine-core.md)). The `#[source]`
+and `#[destination]` attributes add the connector's id and version and let a binary serve it.
 
 ```toml
 [dependencies]
@@ -811,10 +813,11 @@ fn main() -> std::process::ExitCode {
 ```
 
 A read pushes JSON objects (`rows`), JSON bytes (`json`), Arrow batches (`batch`) or change batches
-(`changes`). nurt does not re-export Arrow, so a connector that builds batches depends on
-`arrow-array` 59, and on `arrow-schema` 59 to build their schemas. `replan` tells a run that
-follows its source that the stream's partitions changed, and `behind` says how far the read lags
-its newest data, which the report totals per stream
+(`changes`). `nurt_connector` re-exports the Arrow it speaks, arrow-rs 59, as
+`nurt_connector::arrow_array`, `arrow_buffer` and `arrow_schema`, so a connector builds its
+batches and their schemas with those and need not match the engine's Arrow by hand. `replan`
+tells a run that follows its source that the stream's partitions changed, and `behind` says how
+far the read lags its newest data, which the report totals per stream
 ([ADR 0032](docs/adr/0032-source-signals.md)). A stream that keeps `ReadStream`'s default
 `partitions` reads one that never ends, `Partition::single()`, as a partition planned as `Partition::new(id).unbounded()` is,
 as a change stream's changes are. Only a full read finishes it: any other read leaves it at its
@@ -1009,6 +1012,11 @@ which on macOS, where there is no sandbox, a local binary needs. A document name
 connectors want with `access: { read, write }`, each within a root the operator named on the host
 (`Host::readable`, `Host::writable`, `Host::always_readable`), and the secrets it refers to resolve
 only as the host's `allow_env`, `allow_files` and `secret_store` allow.
+
+`Host::kills(&kills)` has `kills.kill()` end each connector the host spawned, with its process
+group and no grace, and cut its connections to remote ones; `Host::on_spawn` tells it each spawned
+connector's process id as it starts. A test that kills a run's connector so reaches its own host's
+alone, where `StopsSpawned` stops every connector the process spawned.
 
 ### Placement policy
 
@@ -1219,8 +1227,13 @@ way when the pipeline is built.
 Each resolved value then appears only as `***` in the connector's errors and output, in the message
 of an in-process connector's panic, in the engine's reports and in certification reports. A catalog
 or partition plan in which a stream's, a column's or a partition's name contains a resolved value
-is refused, coded `named_by_secret`: a name is shown as it is, never scrubbed. The process's panic
-hook sees a panic before the host does, its message as it was raised
+is refused, coded `named_by_secret`: a name is shown as it is, never scrubbed. The host wraps the
+process's panic hook as it first calls an in-process connector, unless the decoder's first use
+did, so the hook is shown that connector's panic scrubbed too, raised again by the host where its
+message held a value and saying where it was raised. A hook installed after that first wrap sees
+each panic as it was raised, whether or not it calls the one it replaced, so an embedder installs
+its own before it builds a pipeline or calls a connector; and a panic on a thread or task the
+connector started itself reaches the hook, and whatever catches it, as it was raised
 ([ADR 0043](docs/adr/0043-placement-policy-and-secrets.md), [SECURITY.md](SECURITY.md)).
 
 ## Exactly-once delivery

@@ -72,6 +72,18 @@ a run reports and tells must show what it did without changing what it does.
   ([docs/perf/campaign.md](../perf/campaign.md), "Spilling a hot partition's writes to writers with
   room"). No order rests on the writer: merges, histories, change streams and child tables decide
   by each row's sequence, never by the order rows were staged in.
+- **What a destination sees at once.** A writer is one task, which calls the table writers it
+  holds one call at a time, and an attempt's writers run in parallel, so table writers that
+  different writers hold, of one table among them, write and flush at once. The session's calls,
+  a schema change, a table writer's opening, a commit and the close, are made one at a time
+  under one lock the attempt shares, and each runs alongside the table writers' calls. A commit
+  is called once every writer has staged and flushed what was queued to it before the commit's
+  flush, which holds every write of the segments it publishes, since a partition queues a
+  segment's writes before it seals the segment. Partitions read on meanwhile, so table writers
+  stage later segments, and flush them under the budget's pressure or as they are retired, while
+  the commit runs; a schema change runs while table writers of the table's earlier versions
+  write. A destination thus meets at most one session call and one call a writer at once, and
+  `Destination::max_calls` bounds the table writers held open beside the session's call.
 - **Barriers wait only for partitions that are reading.** A partition waiting for a read slot, or
   already ended, owes no answer, so many queued partitions never make every commit wait out
   `barrier_wait`.

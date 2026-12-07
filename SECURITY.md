@@ -155,13 +155,13 @@ anything runs; none is ignored.
   connector receives only its own configuration.
 - A resolved secret is replaced by `***` in that connector's errors, its last words and its
   logged output, whichever start of it said it, in the message of an in-process connector's
-  panic, which unwinds on with it replaced, in an engine's report of them, and in
-  `nurt certify`'s reports and logs, and so is each line of a secret that holds line ends and at
-  least 8 characters other than whitespace, wherever it is found: as it is, as JSON and Rust's
-  `{:?}` write it, and as the host shows each of those, so it is found whether or not a text
-  was shown before it was scrubbed; a connector's error is scrubbed as it is received, before
-  it is shown. It is not written to state by the engine. A literal value in a configuration is
-  not a secret and is not scrubbed.
+  panic, which unwinds on with it replaced and which the process's panic hook is shown only so,
+  in an engine's report of them, and in `nurt certify`'s reports and logs, and so is each line
+  of a secret that holds line ends and at least 8 characters other than whitespace, wherever it
+  is found: as it is, as JSON and Rust's `{:?}` write it, and as the host shows each of those,
+  so it is found whether or not a text was shown before it was scrubbed; a connector's error is
+  scrubbed as it is received, before it is shown. It is not written to state by the engine. A
+  literal value in a configuration is not a secret and is not scrubbed.
 - A code is never scrubbed, since the engine branches on codes and a code scrubbed would name
   another: one the protocol publishes is kept as it is, and any other a resolved secret is found
   in is replaced whole by `invalid_code`.
@@ -203,11 +203,23 @@ Not guaranteed:
   `/run/user`. Grant no such directory to a connector you would not let reach those.
 - **Programs mounted into a grant**: a bind mount of a program within a granted path, or a
   mount beneath one, is not seen; what is mounted within a grant is the operator's.
-- **A secret a connector transforms** before it prints it; the process's panic hook, which
-  sees an in-process connector's panic, its message as it was raised, before the host scrubs
-  it; the memory of the transport a configuration crosses; the automaton that finds a secret
-  in a text, which holds the secrets' bytes and is not wiped; and the forms of a secret built
-  to find it, each shown in a buffer that grows and leaves unwiped copies.
+- **A secret a connector transforms** before it prints it; the panic of an in-process
+  connector's code the host does not run in its guard, which unwinds unscrubbed to whatever
+  catches it, such as the engine, whose error for the attempt that panicked then holds its text,
+  and which the process's panic hook is shown as it was raised: what the connector runs on a
+  thread or task of its own, the code of a value it hands the engine, run where the engine reads
+  or drops it, such as the owner of bytes it pushes, and its factory's code other than its
+  connect; a panic in the guard, which unwinds on scrubbed but which the hook is shown as it was
+  raised, until the hook is wrapped where the host's first call of an in-process connector is
+  made on a thread that is panicking, and where a thread runs a connector's code in the guard as
+  it ends, from a destructor of its own state, once the guard's state is gone; every in-process
+  connector's panic, for a panic hook installed after the process's hook was first wrapped, by
+  the host's first call of an in-process connector or the decoder's first use, whichever comes
+  first, which sees each panic as it was raised, whether or not it calls the one it replaced, so
+  an embedder installs its own before it builds a pipeline or calls a connector; the memory of
+  the transport a configuration crosses; the automaton that finds a secret in a text, which
+  holds the secrets' bytes and is not wiped; and the forms of a secret built to find it, each
+  shown in a buffer that grows and leaves unwiped copies.
 - **Names the check does not see**: a field name that first appears in a read's batches, as a
   schema drifts, which reaches `SchemaChanged` events and the destination's columns; a
   timestamp's time-zone text; and a name in the state a destination answers an open with,
@@ -405,8 +417,9 @@ moved only as late as its key's history already reaches.
 ## Building nurt
 
 nurt turns a panic, of the Arrow library on a corrupt frame or of a connector's task, into a
-typed error by unwinding. Build every binary that embeds nurt with `panic = "unwind"`, Rust's
-default: `nurt-wire`, `nurt-engine` and a served `nurt-connector` refuse to compile with
+typed error by unwinding, and catches an in-process connector's panic to scrub it of the
+connector's secrets. Build every binary that embeds nurt with `panic = "unwind"`, Rust's default:
+`nurt-wire`, `nurt-engine`, `nurt-host` and a served `nurt-connector` refuse to compile with
 `panic = "abort"`, under which one such panic would end the whole process.
 
 ## Reporting a vulnerability

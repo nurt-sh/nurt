@@ -14,6 +14,11 @@ without boxing tricks that leak into author code.
   `CURSOR_VERSION`; `Streams::new().with(TicketsStream)` registers it.
 - Author traits declare `-> impl Future<Output = _> + Send`; authors write `async fn`. The SDK
   boxes futures only at the engine-facing traits (`Source`, `Destination`).
+- `nurt-connector` re-exports the Arrow crates its traits take and give, `arrow_array`,
+  `arrow_buffer` and `arrow_schema`, so a connector builds batches at the SDK's version of Arrow
+  without naming it. These crates rather than the `arrow` umbrella keep a connector's build to
+  what the SDK compiles already; a connector that needs more of Arrow depends on it at the same
+  version.
 - `ConnectorErrorKind` has `Fenced` (a stale session's commit) and `Stopped` (the engine asked a
   read to stop) beside its other kinds; the SDK turns `Stopped` into a clean end of a read the
   engine asked to stop, and fails any other read with it, as the engine does, so a source that

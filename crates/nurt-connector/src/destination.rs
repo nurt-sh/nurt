@@ -321,6 +321,13 @@ pub trait DestinationConnector: Sized + Send + Sync + 'static {
 }
 
 /// One load's session with a destination.
+///
+/// The engine makes one call of a session at a time: a schema change, a table writer's opening,
+/// a commit or the close. That call runs alongside its table writers' calls, which the engine's
+/// writers make in parallel (see [`TableWriter`]): a commit, while table writers stage and flush
+/// rows of segments it does not publish, and a schema change, while table writers of the
+/// table's earlier versions write. Every write of the segments a commit publishes has been
+/// flushed before the commit is called.
 pub trait Session: Send + 'static {
     /// A table writer staging batches into one table.
     type Writer: TableWriter;
@@ -379,6 +386,10 @@ pub trait Session: Send + 'static {
 /// A table writer can outlive its session's epoch: once a newer session opens, anything this table
 /// writer stages must never be published. Refuse the write with a fenced error, or keep it apart
 /// from the newer session's staging.
+///
+/// Each of the engine's writers calls the table writers it holds one call at a time, and the
+/// writers run in parallel: table writers that different writers hold, the same table's among
+/// them, write and flush at once, beside the session's one call, a commit's included.
 pub trait TableWriter: Send + 'static {
     /// Stages `batch` as part of `segment`.
     ///

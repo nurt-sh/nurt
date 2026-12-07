@@ -4,6 +4,8 @@
 
 mod events;
 mod facade;
+#[cfg(any(feature = "local", feature = "remote"))]
+mod kills;
 mod ledger;
 mod masks;
 mod metered;

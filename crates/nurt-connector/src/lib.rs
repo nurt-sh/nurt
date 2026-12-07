@@ -6,6 +6,10 @@
 //! exactly-once delivery work: cursor versioning, stop handling, barrier answers and discarding
 //! stale staging at open.
 //!
+//! A push's and a write's batches are Arrow's: [`arrow_array`], [`arrow_buffer`] and
+//! [`arrow_schema`] re-export the version the SDK speaks, so a connector need not match it by
+//! hand.
+//!
 //! ```
 //! use nurt_connector::prelude::*;
 //!
@@ -110,6 +114,49 @@ pub mod units;
 #[cfg(feature = "wire")]
 pub mod wire;
 
+/// Arrow's arrays and record batches, at the version the SDK takes and gives them: a connector
+/// builds and reads its batches with these, and so never matches the engine's Arrow by hand.
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use nurt_connector::SegmentId;
+/// use nurt_connector::arrow_array::{Int64Array, RecordBatch};
+/// use nurt_connector::arrow_buffer::ScalarBuffer;
+/// use nurt_connector::arrow_schema::{DataType, Field, Schema};
+/// use nurt_connector::prelude::*;
+///
+/// /// A table writer that counts the rows it stages.
+/// #[derive(Default)]
+/// struct Counting(u64);
+///
+/// impl TableWriter for Counting {
+///     async fn write(&mut self, _: SegmentId, batch: RecordBatch) -> Result<()> {
+///         self.0 += u64::try_from(batch.num_rows()).expect("a count of rows");
+///         Ok(())
+///     }
+///
+///     async fn flush(&mut self) -> Result<WriteStats> {
+///         Ok(WriteStats { rows: self.0, bytes: 0 })
+///     }
+/// }
+///
+/// let schema = Arc::new(Schema::new(vec![Field::new("n", DataType::Int64, false)]));
+/// let column = Int64Array::new(ScalarBuffer::from(vec![1, 2, 3]), None);
+/// let batch = RecordBatch::try_new(schema, vec![Arc::new(column)]).expect("a valid batch");
+/// let runtime = tokio::runtime::Builder::new_current_thread().build().expect("a runtime");
+/// let mut writer = Counting::default();
+/// let staged = runtime.block_on(async {
+///     writer.write(SegmentId(1), batch).await?;
+///     writer.flush().await
+/// });
+/// assert_eq!(staged.expect("it stages").rows, 3);
+/// ```
+pub use arrow_array;
+/// Arrow's buffers, which the arrays of [`arrow_array`] hold, at the version the SDK speaks.
+pub use arrow_buffer;
+/// Arrow's schemas, fields and data types, at the version the SDK takes and gives them.
+pub use arrow_schema;
 pub use capabilities::{
     Capabilities, DeleteModes, IdentifierCase, IdentifierChars, IdentifierRules, InvalidRules,
     NestedSupport, SchemaChanges, WriteModes,

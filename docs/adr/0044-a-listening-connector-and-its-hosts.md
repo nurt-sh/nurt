@@ -96,7 +96,11 @@ model ADR 0037 sets, where a weaker one would:
     nurt-connector-reference`. A build of the whole workspace turns the feature on for every
     package, through the certifier's dependency on it, and then the plain factory is all that
     keeps a probe out. `cargo xtask shipped`, part of the lint, fails when the package built
-    alone turns on a test or certification feature, or builds a binary it does not ship.
+    alone turns on a test or certification feature, or builds a binary it does not ship. Another
+    repository runs it with `--root`, naming the packages it ships and the binaries of each
+    (`--package`) and its own crates' surfaces (`--surface`), and it checks them for those and
+    for the engine's, so no repository keeps a copy of the engine's surfaces that a newer engine
+    outgrows.
   - A read-back is sent a batch at a time, each once its reader took the one before, and is read
     no further than its host takes.
   - The reference connectors' SQLite and files binaries serve the plain factories. The generator

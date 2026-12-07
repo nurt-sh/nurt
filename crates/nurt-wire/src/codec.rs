@@ -31,6 +31,7 @@ use crate::aligned::{Aligned, Frozen};
 use crate::error::{Frame, Problem, WireError};
 use crate::limits::{MESSAGE_ROOM, count};
 
+pub use contain::quiet_panics;
 pub use decode::Decoder;
 pub use held::schema_held_bytes;
 pub use shape::Shape;
