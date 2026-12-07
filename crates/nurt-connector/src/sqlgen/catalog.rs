@@ -28,62 +28,103 @@ const SEGMENTS_STAGED: &str = "_nurt_segments_staged";
 /// Every table of the catalog.
 pub(super) const CATALOG: [&str; 6] = [EPOCHS, STATE, TABLES, OWNERS, GENERATIONS, SEGMENTS];
 
+/// Every table of the catalog, then its index: what [`SqlPlanner::bootstrap`] creates.
+pub(super) const CATALOG_OBJECTS: [&str; 7] = [
+    EPOCHS,
+    STATE,
+    TABLES,
+    OWNERS,
+    GENERATIONS,
+    SEGMENTS,
+    SEGMENTS_STAGED,
+];
+
 impl<D: SqlDialect> SqlPlanner<D> {
-    /// Creates the catalog tables, and the index commits find their segments by, where they are
-    /// missing; `standing` names the catalog tables the database holds.
+    /// Creates each of the catalog's tables, and the index commits find their segments by, that
+    /// `standing`, those of [`SqlPlanner::catalog_objects`] the database holds, leaves out; it
+    /// plans nothing for what `standing` names.
     ///
-    /// The segments table, alone of the catalog's tables without a key, takes the identity the
-    /// dialect gives the tables the planner creates where this creates it, never where it stands:
-    /// every flush writes it, and the dialect's statement may lock it even where it changes
-    /// nothing. So `standing` is read in the plan's own transaction, while no other session can
-    /// create the catalog, as the PostgreSQL destination's lock of its schema holds them off; a
-    /// `standing` that leaves out a segments table that stands, as `&[]` at every open would,
-    /// plans that statement against it.
+    /// Creating what stands is not free: PostgreSQL's `CREATE INDEX IF NOT EXISTS` locks the
+    /// segments table against every flush and commit before it finds the index, and the
+    /// identity the dialect gives the tables the planner creates, which the segments table alone
+    /// of the catalog's tables without a key takes where this creates it, may lock the table even
+    /// where it changes nothing. So `standing` is read in the plan's own transaction, while no
+    /// other session can create the catalog, as the PostgreSQL destination's lock of its schema
+    /// holds them off: a `standing` that leaves out what stands, as `&[]` at every open would,
+    /// plans those statements against it, and one that names what is missing leaves it missing.
     pub fn bootstrap(&self, standing: &[&str]) -> Vec<Statement> {
-        let (text, integer, blob) = (&self.text, &self.integer, &self.blob);
-        let tables = [
-            format!(
-                "{EPOCHS} (pipeline {text} PRIMARY KEY, epoch {integer} NOT NULL, \
-                 landed_epoch {integer}, landed_seq {integer}, landed_at {integer}, \
-                 landed_rows {integer}, landed_bytes {integer})"
-            ),
-            format!(
-                "{STATE} (pipeline {text} NOT NULL, key {text} NOT NULL, value {blob} NOT NULL, \
-                 PRIMARY KEY (pipeline, key))"
-            ),
-            format!(
-                "{TABLES} (pipeline {text} NOT NULL, path {text} NOT NULL, name {text} NOT NULL, \
-                 PRIMARY KEY (pipeline, path))"
-            ),
-            format!("{OWNERS} (name {text} PRIMARY KEY, pipeline {text} NOT NULL)"),
-            format!(
-                "{GENERATIONS} (name {text} PRIMARY KEY, base {text} NOT NULL, \
-                 generation {integer} NOT NULL)"
-            ),
-            format!(
-                "{SEGMENTS} (pipeline {text} NOT NULL, epoch {integer} NOT NULL, \
-                 segment {integer} NOT NULL, name {text} NOT NULL, generation {integer}, \
-                 merge_key {text}, merge_seq {text}, rows {integer} NOT NULL, \
-                 bytes {integer} NOT NULL)"
-            ),
-        ];
-        let mut plan: Vec<Statement> = tables
-            .into_iter()
-            .map(|table| Statement {
-                sql: format!("CREATE TABLE IF NOT EXISTS {table}"),
+        let mut plan = Vec::new();
+        for (table, columns) in self.catalog_columns() {
+            if standing.contains(&table) {
+                continue;
+            }
+            plan.push(Statement {
+                sql: format!("CREATE TABLE IF NOT EXISTS {table} ({columns})"),
                 params: Vec::new(),
-            })
-            .collect();
-        if !standing.contains(&SEGMENTS) {
-            plan.extend(self.identity(SEGMENTS));
+            });
+            if table == SEGMENTS {
+                plan.extend(self.identity(SEGMENTS));
+            }
         }
-        plan.push(Statement {
-            sql: self
-                .dialect
-                .create_index(SEGMENTS_STAGED, SEGMENTS, "pipeline, epoch, segment"),
-            params: Vec::new(),
-        });
+        if !standing.contains(&SEGMENTS_STAGED) {
+            plan.push(Statement {
+                sql: self.dialect.create_index(
+                    SEGMENTS_STAGED,
+                    SEGMENTS,
+                    "pipeline, epoch, segment",
+                ),
+                params: Vec::new(),
+            });
+        }
         plan
+    }
+
+    /// Each table of the catalog, with the columns it is created with.
+    fn catalog_columns(&self) -> [(&'static str, String); 6] {
+        let (text, integer, blob) = (&self.text, &self.integer, &self.blob);
+        [
+            (
+                EPOCHS,
+                format!(
+                    "pipeline {text} PRIMARY KEY, epoch {integer} NOT NULL, \
+                     landed_epoch {integer}, landed_seq {integer}, landed_at {integer}, \
+                     landed_rows {integer}, landed_bytes {integer}"
+                ),
+            ),
+            (
+                STATE,
+                format!(
+                    "pipeline {text} NOT NULL, key {text} NOT NULL, value {blob} NOT NULL, \
+                     PRIMARY KEY (pipeline, key)"
+                ),
+            ),
+            (
+                TABLES,
+                format!(
+                    "pipeline {text} NOT NULL, path {text} NOT NULL, name {text} NOT NULL, \
+                     PRIMARY KEY (pipeline, path)"
+                ),
+            ),
+            (
+                OWNERS,
+                format!("name {text} PRIMARY KEY, pipeline {text} NOT NULL"),
+            ),
+            (
+                GENERATIONS,
+                format!(
+                    "name {text} PRIMARY KEY, base {text} NOT NULL, generation {integer} NOT NULL"
+                ),
+            ),
+            (
+                SEGMENTS,
+                format!(
+                    "pipeline {text} NOT NULL, epoch {integer} NOT NULL, \
+                     segment {integer} NOT NULL, name {text} NOT NULL, generation {integer}, \
+                     merge_key {text}, merge_seq {text}, rows {integer} NOT NULL, \
+                     bytes {integer} NOT NULL"
+                ),
+            ),
+        ]
     }
 
     /// Increments `pipeline`'s epoch, starting it at 1; read it back with [`SqlPlanner::fence`].

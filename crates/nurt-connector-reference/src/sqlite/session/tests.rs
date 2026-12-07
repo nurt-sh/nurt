@@ -255,7 +255,7 @@ fn a_catalog_that_cannot_be_read_is_an_error_where_a_table_is_read_back() {
 }
 
 #[test]
-fn the_catalog_tables_that_stand_are_told_to_the_bootstrap() {
+fn what_of_the_catalog_stands_is_told_to_the_bootstrap() {
     let directory = crate::scratch::tempdir().expect("a temporary directory");
     let path = directory.path().join("orders.db");
     let mut connection = database::connect(&path).expect("the database opens");
@@ -266,12 +266,43 @@ fn the_catalog_tables_that_stand_are_told_to_the_bootstrap() {
     let made = planner.bootstrap(&standing);
     database::run_all(&transaction, &made).expect("the catalog is made");
     let standing = super::owners::catalog(&transaction, &planner).expect("the catalog is checked");
-    assert_eq!(standing, planner.catalog());
+    assert_eq!(standing, planner.catalog_objects());
+    assert_eq!(planner.bootstrap(&standing), []);
+    // The segments table's index goes with it.
     transaction
         .execute_batch("DROP TABLE _nurt_segments")
         .expect("a table is dropped");
     let standing = super::owners::catalog(&transaction, &planner).expect("the catalog is checked");
     assert_eq!(standing, planner.catalog()[..5]);
+}
+
+#[tokio::test]
+async fn an_open_of_a_database_whose_catalog_stands_creates_nothing() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let database = Database::open(directory.path().join("again.db"))
+        .await
+        .expect("the database opens");
+    let planner = Arc::new(SqlPlanner::try_new(Sqlite).expect("a planner"));
+    let pipeline = PipelineId::parse("again").expect("a valid pipeline id");
+    let first = SqliteSession::open(database.clone(), Arc::clone(&planner), pipeline.clone())
+        .await
+        .expect("a session opens");
+    drop(first);
+    STARTED.lock().clear();
+    database.trace(Some(started));
+    let second = SqliteSession::open(database.clone(), planner, pipeline)
+        .await
+        .expect("a session opens again");
+    database.trace(None);
+    drop(second);
+    // Creating an index that stands locks its table on PostgreSQL, and a table that stands needs
+    // no statement either.
+    let started = STARTED.lock().clone();
+    let created: Vec<&String> = started
+        .iter()
+        .filter(|sql| sql.starts_with("CREATE"))
+        .collect();
+    assert!(created.is_empty(), "{created:#?}");
 }
 
 /// The text of each statement started on a connection whose trace is [`started`].

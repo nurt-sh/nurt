@@ -1075,10 +1075,10 @@ fn a_column_named_as_a_staging_column_is_refused_where_it_is_declared_and_staged
 }
 
 #[test]
-fn the_catalog_bootstraps_again_without_change() {
-    let (connection, planner) = database();
-    run_all(&connection, &planner.bootstrap(&planner.catalog()));
-    let catalog = [
+fn the_catalog_is_bootstrapped_where_it_is_missing_and_nowhere_it_stands() {
+    let connection = connection();
+    let planner = SqlPlanner::try_new(Sqlite).unwrap();
+    let tables = [
         "_nurt_epochs",
         "_nurt_state",
         "_nurt_tables",
@@ -1086,7 +1086,14 @@ fn the_catalog_bootstraps_again_without_change() {
         "_nurt_generations",
         "_nurt_segments",
     ];
-    for table in catalog {
+    let index = "_nurt_segments_staged";
+    let indexes = Statement {
+        sql: "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = '_nurt_segments'"
+            .to_owned(),
+        params: Vec::new(),
+    };
+    run_all(&connection, &planner.bootstrap(&[]));
+    for table in tables {
         assert!(!columns(&connection, &planner, table).is_empty(), "{table}");
         // No destination table takes a catalog table's name.
         assert_eq!(
@@ -1094,6 +1101,33 @@ fn the_catalog_bootstraps_again_without_change() {
             Some("table_name_reserved")
         );
     }
+    assert_eq!(query(&connection, &indexes), [[text(index)]]);
+    // Where all of it stands, nothing is planned: creating an index that stands locks its table.
+    let mut standing = tables.to_vec();
+    standing.push(index);
+    assert_eq!(planner.catalog_objects(), &standing[..]);
+    assert_eq!(planner.catalog(), tables);
+    assert_eq!(planner.bootstrap(&standing), []);
+    // Where the index alone is missing, it alone is created.
+    connection
+        .execute_batch(&format!("DROP INDEX {index}"))
+        .unwrap();
+    let plan = planner.bootstrap(&tables);
+    let [created] = &plan[..] else {
+        panic!("{plan:#?}")
+    };
+    assert!(created.sql.starts_with("CREATE INDEX"), "{}", created.sql);
+    run_all(&connection, &plan);
+    assert_eq!(query(&connection, &indexes), [[text(index)]]);
+    // Where a table is missing, that table alone is created.
+    connection.execute_batch("DROP TABLE _nurt_state").unwrap();
+    let plan = planner.bootstrap(&[&tables[..1], &tables[2..], &[index]].concat());
+    let [created] = &plan[..] else {
+        panic!("{plan:#?}")
+    };
+    assert!(created.sql.contains(" _nurt_state ("), "{}", created.sql);
+    run_all(&connection, &plan);
+    assert!(!columns(&connection, &planner, "_nurt_state").is_empty());
 }
 
 #[test]
