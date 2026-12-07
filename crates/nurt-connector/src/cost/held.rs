@@ -1,7 +1,7 @@
 //! The allocations a batch keeps alive, each counted once however many arrays share it, and the
 //! data buffers its views hold.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray as _;
@@ -120,6 +120,73 @@ impl<'a> FromIterator<&'a RecordBatch> for Allocations {
         }
         allocations
     }
+}
+
+/// Bytes: what the allocations `batch` reaches hold past the end of the last bytes a buffer of
+/// it names in each, which giving back their spare capacity frees where the batch alone holds
+/// them.
+pub(crate) fn spare(batch: &RecordBatch) -> u64 {
+    // Each allocation by where it starts: its capacity, and how far into it a buffer reaches.
+    let mut reached: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+    let mut reach = |buffer: &Buffer| {
+        let start = buffer.data_ptr().as_ptr().addr();
+        let end = buffer.ptr_offset().saturating_add(buffer.len());
+        let (_, furthest) = reached.entry(start).or_insert((buffer.capacity(), 0));
+        *furthest = (*furthest).max(end);
+    };
+    for column in batch.columns() {
+        let data = column.to_data();
+        let mut pending = vec![&data];
+        while let Some(data) = pending.pop() {
+            for buffer in data.buffers() {
+                reach(buffer);
+            }
+            pending.extend(data.child_data());
+        }
+        each_array(column.as_ref(), |array| {
+            if let Some(nulls) = array.nulls() {
+                reach(nulls.buffer());
+            }
+        });
+    }
+    let spare = reached
+        .values()
+        .map(|(capacity, end)| capacity.saturating_sub(*end));
+    spare.map(count).fold(0, u64::saturating_add)
+}
+
+/// Bytes: what a copy of each dictionary's values `batch` holds keeps alive at most, each once
+/// however many columns name it, its buffers padded as a frame of their own pads them.
+pub(crate) fn dictionary_copies(batch: &RecordBatch) -> u64 {
+    // A frame pads each buffer to 64 bytes, and is held from an address of its own aligned so.
+    const PADDING: u64 = 64;
+    let mut copied = Allocations::default();
+    let mut bytes = 0_u64;
+    for column in batch.columns() {
+        each_array(column.as_ref(), |array| {
+            let Some(dictionary) = array.as_any_dictionary_opt() else {
+                return;
+            };
+            let values = dictionary.values().as_ref();
+            let held = copied.add_array(values);
+            if held > 0 {
+                let padding = PADDING.saturating_mul(buffers(values).saturating_add(1));
+                bytes = bytes.saturating_add(held).saturating_add(padding);
+            }
+        });
+    }
+    bytes
+}
+
+/// How many buffers `array` holds at every depth, validities among them.
+fn buffers(array: &dyn Array) -> u64 {
+    let mut buffers = 0_u64;
+    each_array(array, |array| {
+        let data = array.to_data();
+        let validity = u64::from(array.nulls().is_some());
+        buffers = buffers.saturating_add(count(data.buffers().len()).saturating_add(validity));
+    });
+    buffers
 }
 
 /// How many data buffers the view arrays of a batch hold, at any depth.

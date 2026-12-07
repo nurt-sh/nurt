@@ -1,4 +1,5 @@
 mod bounds;
+mod built;
 mod decoded;
 
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use super::{
 };
 use crate::sink::Push;
 use crate::types::{self, LogicalType, TypeKind};
+pub(crate) use built::built;
 
 /// A destination storing every scalar as it is.
 pub(crate) fn native() -> Rendering {

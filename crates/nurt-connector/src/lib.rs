@@ -155,6 +155,7 @@ pub use meta::{
 };
 #[cfg(feature = "macros")]
 pub use nurt_connector_macros::{destination, source};
+pub use nurt_wire::Limits;
 pub use schema::{ColumnKey, ColumnPath, EmptyColumnPath, SchemaError, TableSchema};
 pub use secret::Secret;
 #[cfg(feature = "serve")]

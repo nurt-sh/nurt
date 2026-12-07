@@ -183,9 +183,10 @@ async fn a_retry_s_delay_shows_as_backing_off_until_the_next_attempt() {
 
 #[tokio::test(start_paused = true)]
 async fn a_push_waiting_for_room_shows_its_wait_since_it_began() {
-    // Each push keeps a buffer of 4 MiB alive, and no write returns to free one.
-    let steps = Arc::new(|step: usize| {
-        let whole = Int8Array::from(vec![1_i8; 4 << 20]);
+    // Each push keeps a buffer of 4 MiB alive, which the source keeps too, so no push gives it
+    // back, and no write returns to free one.
+    let whole = Int8Array::from(vec![1_i8; 4 << 20]);
+    let steps = Arc::new(move |step: usize| {
         let column: ArrayRef = Arc::new(whole.slice(0, 3));
         (step < 64).then(|| Made::Batch(batch(vec![("value", column)])))
     });

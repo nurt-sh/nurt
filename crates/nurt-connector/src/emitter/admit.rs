@@ -1,18 +1,45 @@
 //! Admits a batch a source pushes: one the engine holds as it is, within the limits a frame of it
-//! would meet on the wire and within what it may keep alive.
+//! would meet on the wire and within what it may keep alive, or else cut into pieces that are.
 
 #[cfg(test)]
 mod tests;
 
-use arrow_array::{Array as _, RecordBatch, RecordBatchOptions};
-use arrow_schema::{Field, Schema};
+use std::sync::Arc;
+
+use arrow_array::{Array as _, ArrayRef, RecordBatch, RecordBatchOptions};
+use arrow_schema::{ArrowError, Field, Schema, SchemaRef};
 use nurt_wire::limits::{FRAME_BYTES, count};
 use nurt_wire::{Limit, Limits, Refusal, Weigher, Weight, child_fields};
 
-use crate::cost::Allocations;
+use super::cut::Pieces;
+use crate::cost::{Allocations, spare};
+use crate::error::Result;
 
 /// Rows: how many are weighed between two checks of the limits.
 const STRETCH: usize = 1024;
+
+/// Bytes: the spare capacity a batch keeps whatever part of it that is, since giving back less
+/// frees less than it costs.
+const SPARE: u64 = 64 << 10;
+
+/// A batch a source pushes, as it is to be held: whole, or cut a frame at a time.
+#[derive(Debug)]
+pub(super) enum Admitted {
+    /// The batch, held as it is.
+    Whole(RecordBatch),
+    /// The batch, beyond a frame, cut into pieces as they are taken.
+    Cut(Box<Pieces>),
+}
+
+impl Admitted {
+    /// The batch's schema, which each of its pieces has.
+    pub(super) fn schema(&self) -> &SchemaRef {
+        match self {
+            Self::Whole(batch) => batch.schema_ref(),
+            Self::Cut(pieces) => pieces.schema(),
+        }
+    }
+}
 
 /// Checks `batch` against `limits`, those on a batch a source pushes, and answers it as it is
 /// to be held.
@@ -20,29 +47,22 @@ const STRETCH: usize = 1024;
 /// Its rows, its columns and how deep they nest come first, whoever receives it. A batch held
 /// `whole`, as the engine holds one pushed in its own process, is then weighed as the wire weighs
 /// a frame holding its rows: its values, the bytes its views name and its bytes, each
-/// dictionary's values weighed as the frame of their own they would go in. Last, the bytes it
-/// keeps alive, its dictionaries among them: no decoder keeps those beside it, so the limit on
-/// what a read's decoder holds of them is not this batch's. A batch a served read sends is cut
-/// to those limits as it is sent instead.
-///
-/// A batch that keeps alive more than a frame first gives back the spare capacity of every
-/// buffer it alone holds, as Arrow's builders leave them, and is answered so: such a batch is
-/// held to what its data takes. One sharing its buffers, with its source or another batch, keeps
-/// them whole.
+/// dictionary's values weighed as the frame of their own they would go in. A batch whose spare
+/// capacity is material then gives back that of every buffer it alone holds, as Arrow's
+/// builders leave them. One within a frame by its weight and by the bytes it keeps alive, its
+/// dictionaries among them, is held whole; any other is cut, as a served read's batch is cut as
+/// it is sent.
 ///
 /// # Errors
 ///
-/// The first [`Refusal`] found; weighing stops with the stretch of rows that passed it.
-pub(super) fn admit(
-    batch: RecordBatch,
-    whole: bool,
-    limits: &Limits,
-) -> Result<RecordBatch, Refusal> {
+/// The first refusal found: of its rows, its columns or its depth, or of a dictionary beyond a
+/// frame, which no cut divides; and the error of a batch the wire cannot carry, where it is cut.
+pub(super) fn admit(batch: RecordBatch, whole: bool, limits: &Limits) -> Result<Admitted> {
     let rows = batch.num_rows();
     Limits::admit(Limit::BatchRows, limits.batch_rows, count(rows))?;
     columns(&batch.schema(), limits)?;
     if !whole {
-        return Ok(batch);
+        return Ok(Admitted::Whole(batch));
     }
     let mut weigher = Weigher::new(&batch);
     for dictionary in weigher.dictionaries() {
@@ -50,33 +70,81 @@ pub(super) fn admit(
     }
     weigher.begin();
     let mut weight = Weight::default();
+    let mut framed = true;
     for start in (0..rows).step_by(STRETCH) {
         weight += weigher.weigh_rows(start..start.saturating_add(STRETCH));
-        within(&weight, limits)?;
+        if within(&weight, limits).is_err() {
+            framed = false;
+            break;
+        }
     }
     // The weigher shares buffers of the batch, which give back nothing while it does.
     drop(weigher);
-    let held = Allocations::of(&batch).bytes();
-    let Err(refusal) = Limits::admit(Limit::BatchBytes, limits.frame_bytes, held) else {
-        return Ok(batch);
-    };
-    let batch = shrunk(batch).ok_or(refusal)?;
-    let held = Allocations::of(&batch).bytes();
-    Limits::admit(Limit::BatchBytes, limits.frame_bytes, held)?;
-    Ok(batch)
+    if !framed {
+        // Its rows are copied into pieces, whatever capacity it keeps.
+        return Ok(Admitted::Cut(Box::new(Pieces::new(batch, limits)?)));
+    }
+    let mut batch = batch;
+    let mut held = Allocations::of(&batch).bytes();
+    // What it keeps alive beyond what its rows weigh bounds what giving back could free.
+    if held.saturating_sub(weight.frame_bytes()) > SPARE && material(spare(&batch), held) {
+        batch = shrunk(batch);
+        held = Allocations::of(&batch).bytes();
+    }
+    if held <= limits.frame_bytes {
+        return Ok(Admitted::Whole(batch));
+    }
+    Ok(Admitted::Cut(Box::new(Pieces::new(batch, limits)?)))
 }
 
-/// `batch` with the spare capacity of every buffer it alone holds given back; none where its
-/// columns do not make a batch of its schema again, as where `with_schema` widened their types.
-fn shrunk(batch: RecordBatch) -> Option<RecordBatch> {
-    let (schema, mut columns, rows) = batch.into_parts();
+/// Whether `spare` bytes of the `held` a batch keeps alive are worth giving back: more than
+/// [`SPARE`], and more than a quarter of the rest.
+fn material(spare: u64, held: u64) -> bool {
+    spare > SPARE.max(held.saturating_sub(spare) / 4)
+}
+
+/// `batch` with the spare capacity of every buffer it alone holds given back; as it is where its
+/// columns would not make a batch of its schema again.
+fn shrunk(batch: RecordBatch) -> RecordBatch {
+    let options = RecordBatchOptions::new()
+        .with_match_field_names(false)
+        .with_row_count(Some(batch.num_rows()));
+    if remade(batch.schema(), batch.columns().to_vec(), &options).is_err() {
+        return batch;
+    }
+    let (schema, mut columns, _) = batch.into_parts();
     for column in &mut columns {
         column.shrink_to_fit();
     }
-    let options = RecordBatchOptions::new()
-        .with_match_field_names(false)
-        .with_row_count(Some(rows));
-    RecordBatch::try_new_with_options(schema, columns, &options).ok()
+    remade(schema, columns, &options)
+        .expect("giving back capacity changes no column's type or rows")
+}
+
+/// The batch of `columns` in `schema`: checked against it, or, where `with_schema` widened their
+/// types, made in their own types and given `schema` again.
+fn remade(
+    schema: SchemaRef,
+    columns: Vec<ArrayRef>,
+    options: &RecordBatchOptions,
+) -> Result<RecordBatch, ArrowError> {
+    if let Ok(batch) =
+        RecordBatch::try_new_with_options(Arc::clone(&schema), columns.clone(), options)
+    {
+        return Ok(batch);
+    }
+    let own: Vec<Field> = schema
+        .fields()
+        .iter()
+        .zip(&columns)
+        .map(|(field, column)| {
+            field
+                .as_ref()
+                .clone()
+                .with_data_type(column.data_type().clone())
+        })
+        .collect();
+    let own = Schema::new_with_metadata(own, schema.metadata().clone());
+    RecordBatch::try_new_with_options(Arc::new(own), columns, options)?.with_schema(schema)
 }
 
 /// Checks what a frame would hold, `weight`, against `limits`.

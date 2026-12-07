@@ -11,28 +11,60 @@ use arrow_schema::{DataType, Field, Fields, Schema, UnionFields};
 
 use nurt_wire::Limits;
 
-use super::admit;
+use super::{Admitted, admit};
 use crate::cost::Allocations;
-use crate::cost::tests::{batch, every_type, item, nested};
+use crate::cost::tests::{batch, built, every_type, item, nested};
 use crate::emitter::tests::grown;
 
+/// The batches `batch` is held as within `limits`: itself, or each of its pieces.
+fn held(batch: RecordBatch, limits: &Limits) -> crate::Result<Vec<RecordBatch>> {
+    match admit(batch, true, limits)? {
+        Admitted::Whole(batch) => Ok(vec![batch]),
+        Admitted::Cut(mut pieces) => {
+            let mut held = Vec::new();
+            while let Some(piece) = pieces.next()? {
+                held.push(piece);
+            }
+            Ok(held)
+        }
+    }
+}
+
+/// `batch`, held whole within the default limits.
+fn whole(batch: RecordBatch) -> RecordBatch {
+    match admit(batch, true, &Limits::default()).unwrap() {
+        Admitted::Whole(batch) => batch,
+        Admitted::Cut(_) => panic!("the batch is held whole"),
+    }
+}
+
+/// Whether `batch` is cut within the default limits, rather than held whole.
+fn cut(batch: RecordBatch) -> bool {
+    matches!(
+        admit(batch, true, &Limits::default()).unwrap(),
+        Admitted::Cut(_)
+    )
+}
+
+/// The limit and its value that holding `batch` within the default limits, whole or cut, refuses
+/// it for.
 fn refused(batch: RecordBatch) -> (&'static str, u64) {
-    let refusal = admit(batch, true, &Limits::default()).unwrap_err();
-    assert!(refusal.actual > refusal.limit);
-    (refusal.field.name(), refusal.limit)
+    let refusal = held(batch, &Limits::default()).unwrap_err();
+    let limit = refusal.limit().expect("a limit's refusal carries it");
+    assert!(limit.actual > limit.limit, "{limit:?}");
+    (limit.name, limit.limit)
 }
 
 #[test]
 fn a_batch_nested_beyond_the_limit_is_refused_however_deep() {
-    admit(nested(64), true, &Limits::default()).unwrap();
+    whole(nested(64));
     assert_eq!(refused(nested(65)), ("nesting depth", 64));
     // Deep enough to overflow a stack that recursed a level at a time.
     assert_eq!(refused(nested(3_000)), ("nesting depth", 64));
 }
 
 #[test]
-fn a_batch_of_more_values_than_the_limit_is_refused() {
-    const ROWS: usize = 10_000;
+fn a_row_of_more_values_than_a_frame_holds_is_refused() {
     // One row holding two billion nulls takes no bytes.
     let items = 2_000_000_000_usize;
     let nulls = ListArray::new(
@@ -42,7 +74,12 @@ fn a_batch_of_more_values_than_the_limit_is_refused() {
         None,
     );
     assert_eq!(refused(batch(Arc::new(nulls))), ("batch values", 64 << 20));
-    // A list view's sizes count, since its rows may name the same items.
+}
+
+#[test]
+fn a_batch_of_more_values_than_a_frame_holds_is_cut_into_pieces_within_it() {
+    const ROWS: usize = 100;
+    // A list view's sizes count, since its rows may name the same items: each names a hundred.
     let views = ListViewArray::new(
         item(DataType::Int8),
         ScalarBuffer::from(vec![0_i32; ROWS]),
@@ -50,21 +87,28 @@ fn a_batch_of_more_values_than_the_limit_is_refused() {
         Arc::new(Int8Array::from(vec![0; ROWS])),
         None,
     );
-    assert_eq!(refused(batch(Arc::new(views))), ("batch values", 64 << 20));
+    let limits = Limits {
+        batch_values: 1_000,
+        ..Limits::default()
+    };
+    let pieces = held(batch(Arc::new(views)), &limits).unwrap();
+    assert!(pieces.len() >= 10, "{}", pieces.len());
+    for piece in pieces {
+        // A row and the items its view names.
+        let values = (ROWS + 1) * piece.num_rows();
+        assert!(values <= 1_000, "{values}");
+    }
 }
 
 #[test]
-fn a_batch_whose_views_name_more_than_the_limit_is_refused() {
+fn a_batch_whose_views_name_more_than_a_frame_is_cut_and_a_dictionary_of_them_refused() {
     let mut views = BinaryViewBuilder::new();
     let block = views.append_block(vec![7_u8; 1 << 20].into());
     for _ in 0..65 {
         views.try_append_view(block, 0, 1 << 20).unwrap();
     }
-    assert_eq!(
-        refused(batch(Arc::new(views.finish()))),
-        ("view bytes", 64 << 20)
-    );
-    // Within a dictionary's values too.
+    assert!(cut(batch(Arc::new(views.finish()))));
+    // Within a dictionary's values, which go whole, they are not divided.
     let mut views = BinaryViewBuilder::new();
     let block = views.append_block(vec![7_u8; 1 << 20].into());
     for _ in 0..65 {
@@ -77,12 +121,12 @@ fn a_batch_whose_views_name_more_than_the_limit_is_refused() {
 }
 
 #[test]
-fn a_batch_keeping_more_alive_than_the_limit_is_refused() {
+fn a_batch_keeping_more_alive_than_a_frame_is_cut() {
     let values = Buffer::from_vec(vec![0_u8; (64 << 20) + 1]);
     let whole = UInt8Array::new(ScalarBuffer::new(values, 0, (64 << 20) + 1), None);
     // Three rows of it keep all of it alive.
     let slice: ArrayRef = Arc::new(whole.slice(0, 3));
-    assert_eq!(refused(batch(slice)), ("batch bytes", 64 << 20));
+    assert!(cut(batch(slice)));
 }
 
 #[test]
@@ -102,9 +146,9 @@ fn a_batch_of_more_rows_or_columns_than_the_limit_is_refused() {
 }
 
 #[test]
-fn every_type_within_the_limits_is_admitted() {
+fn every_type_within_the_limits_is_held_whole() {
     for column in every_type() {
-        admit(batch(column), true, &Limits::default()).unwrap();
+        whole(batch(column));
     }
 }
 
@@ -121,18 +165,18 @@ fn an_encoded_column_counts_as_the_columns_its_layout_has() {
         RecordBatch::try_from_iter((0..columns).map(|index| (format!("c{index}"), column(index))))
             .unwrap()
     };
-    admit(wide(10_000, &keyed), true, &Limits::default()).unwrap();
+    whole(wide(10_000, &keyed));
     // A run-end encoded column is three: itself, its run ends and its values.
     let runs = |_| {
         let ends = arrow_array::Int16Array::from(vec![1]);
         Arc::new(RunArray::<Int16Type>::try_new(&ends, &words).unwrap()) as ArrayRef
     };
-    admit(wide(3_333, &runs), true, &Limits::default()).unwrap();
+    whole(wide(3_333, &runs));
     assert_eq!(refused(wide(3_334, &runs)), ("schema columns", 10_000));
     // Its values count toward the batch's, beside its rows and its runs.
     let long = RunArray::<Int32Type>::try_new(&Int32Array::from(vec![1 << 20]), &NullArray::new(1))
         .unwrap();
-    admit(batch(Arc::new(long)), true, &Limits::default()).unwrap();
+    whole(batch(Arc::new(long)));
 }
 
 #[test]
@@ -149,7 +193,7 @@ fn rows_naming_one_value_are_weighed_each_time_they_name_it() {
     );
     let views = batch(Arc::new(views));
     assert!(Allocations::of(&views).bytes() < 2 << 20);
-    assert_eq!(refused(views), ("batch bytes", 64 << 20));
+    assert!(cut(views));
     let fields = UnionFields::try_new([0], [Field::new("s", DataType::Utf8, true)]).unwrap();
     let dense = UnionArray::try_new(
         fields,
@@ -157,10 +201,7 @@ fn rows_naming_one_value_are_weighed_each_time_they_name_it() {
         Some(ScalarBuffer::from(vec![0_i32; ROWS])),
         vec![Arc::new(long)],
     );
-    assert_eq!(
-        refused(batch(Arc::new(dense.unwrap()))),
-        ("batch bytes", 64 << 20)
-    );
+    assert!(cut(batch(Arc::new(dense.unwrap()))));
 }
 
 #[test]
@@ -173,9 +214,9 @@ fn a_slice_is_weighed_by_what_its_rows_name() {
         Arc::new(NullArray::new(items)),
         None,
     );
-    let whole = batch(Arc::new(nulls));
-    assert_eq!(refused(whole.clone()), ("batch values", 64 << 20));
-    admit(whole.slice(1, 1), true, &Limits::default()).unwrap();
+    let whole_batch = batch(Arc::new(nulls));
+    assert_eq!(refused(whole_batch.clone()), ("batch values", 64 << 20));
+    whole(whole_batch.slice(1, 1));
 }
 
 #[test]
@@ -197,27 +238,49 @@ fn a_batch_that_is_cut_as_it_is_sent_is_held_to_its_rows_and_schema_alone() {
         Arc::new(NullArray::new(items)),
         None,
     );
-    admit(batch(Arc::new(nulls)), false, &Limits::default()).unwrap();
+    let sent = admit(batch(Arc::new(nulls)), false, &Limits::default()).unwrap();
+    assert!(matches!(sent, Admitted::Whole(_)));
     let rows: ArrayRef = Arc::new(NullArray::new((1 << 20) + 1));
     let refusal = admit(batch(rows), false, &Limits::default()).unwrap_err();
-    assert_eq!(
-        (refusal.field.name(), refusal.limit),
-        ("batch rows", 1 << 20)
-    );
+    let limit = refusal.limit().unwrap();
+    assert_eq!((limit.name, limit.limit), ("batch rows", 1 << 20));
     let refusal = admit(nested(65), false, &Limits::default()).unwrap_err();
-    assert_eq!((refusal.field.name(), refusal.limit), ("nesting depth", 64));
+    let limit = refusal.limit().unwrap();
+    assert_eq!((limit.name, limit.limit), ("nesting depth", 64));
 }
 
 #[test]
-fn a_batch_within_the_frame_is_answered_as_it_is() {
-    let given = grown();
-    let columns = given.columns().to_vec();
-    let admitted = admit(given, true, &Limits::default()).unwrap();
-    let same = admitted.columns().iter().zip(&columns);
-    assert!(
-        same.into_iter()
-            .all(|(kept, given)| Arc::ptr_eq(kept, given))
-    );
+fn a_batch_whose_spare_capacity_is_immaterial_is_answered_as_it_is() {
+    // A builder sized for a thousand rows, given a hundred: some kilobytes it keeps.
+    let mut ids = Int64Builder::with_capacity(1_000);
+    ids.append_slice(&[7; 100]);
+    let given = batch(Arc::new(ids.finish()));
+    let held = Allocations::of(&given).bytes();
+    let admitted = whole(given);
+    assert_eq!(Allocations::of(&admitted).bytes(), held);
+}
+
+#[test]
+fn a_batch_within_the_frame_gives_back_material_spare_capacity() {
+    let held = Allocations::of(&grown()).bytes();
+    let admitted = whole(grown());
+    assert_eq!(admitted, grown());
+    let kept = Allocations::of(&admitted).bytes();
+    assert!(kept * 10 < held, "{kept} of {held}");
+}
+
+#[test]
+fn every_layout_a_builder_makes_keeps_its_rows_and_gives_back_its_spare_capacity() {
+    let layouts = built().into_iter().zip(built());
+    assert_eq!(layouts.len(), 18);
+    for ((name, column), (_, same)) in layouts {
+        let given = batch(column);
+        let held = Allocations::of(&given).bytes();
+        let shrunk = super::shrunk(given);
+        assert_eq!(shrunk, batch(same), "{name}");
+        let kept = Allocations::of(&shrunk).bytes();
+        assert!(kept * 4 < held, "{name}: {kept} of {held}");
+    }
 }
 
 #[test]
@@ -225,7 +288,7 @@ fn every_type_keeps_its_rows_and_holds_no_more_once_its_spare_capacity_is_given_
     for (column, same) in every_type().into_iter().zip(every_type()) {
         let kind = column.data_type().clone();
         let expected = batch(same);
-        let shrunk = super::shrunk(batch(column)).expect("its own columns make the batch again");
+        let shrunk = super::shrunk(batch(column));
         assert_eq!(shrunk, expected, "{kind}");
         let held = Allocations::of(&shrunk).bytes();
         assert!(held <= Allocations::of(&expected).bytes(), "{kind}");
@@ -233,7 +296,7 @@ fn every_type_keeps_its_rows_and_holds_no_more_once_its_spare_capacity_is_given_
 }
 
 #[test]
-fn a_batch_whose_schema_widened_its_columns_keeps_its_buffers_and_is_refused_for_them() {
+fn a_batch_whose_schema_widened_its_columns_gives_back_its_spare_capacity_and_keeps_its_schema() {
     let item = |nullable| Arc::new(Field::new("item", DataType::Int64, nullable));
     let items = Int64Builder::with_capacity(1 << 20);
     let mut lists = ListBuilder::new(items).with_field(item(false));
@@ -242,17 +305,12 @@ fn a_batch_whose_schema_widened_its_columns_keeps_its_buffers_and_is_refused_for
     let lists: ArrayRef = Arc::new(lists.finish());
     // The schema says the items may be null, where the column says they may not.
     let wider = Schema::new(vec![Field::new("column", DataType::List(item(true)), true)]);
-    let widened = batch(lists).with_schema(Arc::new(wider)).unwrap();
-    let limits = Limits {
-        frame_bytes: 1 << 20,
-        ..Limits::default()
-    };
+    let widened = batch(lists).with_schema(Arc::new(wider.clone())).unwrap();
     let held = Allocations::of(&widened).bytes();
-    let refusal = admit(widened, true, &limits).unwrap_err();
-    assert_eq!(
-        (refusal.field.name(), refusal.actual),
-        ("batch bytes", held)
-    );
+    let admitted = whole(widened);
+    assert_eq!(*admitted.schema(), wider);
+    let kept = Allocations::of(&admitted).bytes();
+    assert!(kept * 100 < held, "{kept} of {held}");
 }
 
 /// A list of each kind holding `item`, by name: a map's entries hold a key beside it.

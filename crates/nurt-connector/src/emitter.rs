@@ -1,6 +1,7 @@
 //! What a source's read handler writes to.
 
 mod admit;
+mod cut;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +17,7 @@ use crate::cursor::Cursor;
 use crate::error::{ConnectorError, Result, ResultExt};
 use crate::exclusion::Exclusion;
 use crate::sink::{Headroom, PartitionSink, Push, SourceEvent};
+use admit::Admitted;
 
 /// Sends one partition's data and checkpoints to the engine, with cursors of type `C`.
 ///
@@ -29,6 +31,9 @@ pub struct Emitter<C> {
     resumes: bool,
     /// The schema of the batch last checked, whose schema message was found within limits.
     schema: Option<SchemaRef>,
+    /// Whether a batch was left with some of its pieces pushed and not the rest, a call pushing
+    /// them dropped or failed between them: nothing may follow those rows.
+    torn: bool,
     cursor: PhantomData<fn(&C)>,
 }
 
@@ -40,6 +45,7 @@ impl<C: Serialize> Emitter<C> {
             follow,
             resumes: false,
             schema: None,
+            torn: false,
             cursor: PhantomData,
         }
     }
@@ -76,8 +82,9 @@ impl<C: Serialize> Emitter<C> {
     }
 
     /// The limits the engine holds this read's pushes to: a JSON push's bytes and a value's
-    /// nesting among them, which an encoder outside this crate keeps within before it pushes.
-    pub fn limits(&self) -> nurt_wire::Limits {
+    /// nesting among them, which an encoder outside this crate keeps within before it pushes,
+    /// and the frame a batch is cut to, which a source sizing its batches aims at.
+    pub fn limits(&self) -> crate::Limits {
         self.sink.limits()
     }
 
@@ -128,6 +135,7 @@ impl<C: Serialize> Emitter<C> {
 
     /// Pushes raw JSON: an array of objects or newline-delimited objects.
     pub async fn json(&mut self, json: Bytes) -> Result<()> {
+        self.untorn()?;
         self.sink.limits().admit_json(json.len())?;
         self.sink.send(SourceEvent::Push(Push::Json(json))).await
     }
@@ -135,52 +143,90 @@ impl<C: Serialize> Emitter<C> {
     /// Pushes an Arrow batch, without the columns the stream excludes; an empty batch pushes
     /// nothing.
     ///
-    /// A batch the engine holds as it is, in its own process, keeps alive at most the
-    /// [`limits`](Self::limits)' `frame_bytes`, its schema among them. Where it keeps more and
-    /// alone holds its buffers, as one Arrow's builders made does, their spare capacity is given
-    /// back first, so it is held to what its data takes; buffers it shares, with the source or
-    /// another batch, count whole. A served read's batch is cut to its host's frames instead.
+    /// The engine holds a batch in its own process as it is where it is within a frame: within
+    /// the [`limits`](Self::limits)' `frame_bytes` and its other limits on a frame, keeping
+    /// alive no more than `frame_bytes`, its schema and dictionaries among them. The spare
+    /// capacity of the buffers it alone holds, as Arrow's builders leave them, is given back first
+    /// wherever it is material, so it is held, and charged, for what its data takes. A batch
+    /// beyond a frame is cut into pieces of consecutive rows, each the longest a frame holds,
+    /// each copied so it keeps alive its own rows alone, and pushed in turn, as a served read's
+    /// batch is cut on the wire: `frame_bytes` is what a source sizes its batches to, and only
+    /// one row, or one dictionary, beyond a frame is refused.
+    ///
+    /// The pieces of one batch go one after another, nothing else between them. A call dropped
+    /// or refused after some of them went leaves its read unable to send anything more, since
+    /// what followed would follow rows that never went: every later call fails, and the read
+    /// ends.
     pub async fn batch(&mut self, batch: RecordBatch) -> Result<()> {
+        self.untorn()?;
         if batch.num_rows() == 0 {
             return Ok(());
         }
         let batch = self.sink.projection().arrow(batch)?;
-        let batch = check_batch(batch, &self.sink)?;
-        self.check_schema(&batch)?;
-        self.sink.send(SourceEvent::Push(Push::Arrow(batch))).await
+        let admitted = admit::admit(batch, self.sink.holds_whole(), &self.sink.limits())?;
+        self.check_schema(admitted.schema())?;
+        self.push(admitted, Push::Arrow).await
     }
 
     /// Pushes a change batch, which the engine validates where it reads it, without the columns
     /// the stream excludes; an empty batch pushes nothing.
     ///
-    /// It is held to the limits as [`batch`](Self::batch) holds a batch.
+    /// It is held to the limits, and cut, as [`batch`](Self::batch) holds and cuts a batch.
     pub async fn changes(&mut self, batch: RecordBatch) -> Result<()> {
+        self.untorn()?;
         if batch.num_rows() == 0 {
             return Ok(());
         }
         let batch = self.sink.projection().changes(batch)?;
-        let batch = check_batch(batch, &self.sink)?;
-        self.check_schema(&batch)?;
-        self.sink
-            .send(SourceEvent::Push(Push::Changes(batch)))
-            .await
+        let admitted = admit::admit(batch, self.sink.holds_whole(), &self.sink.limits())?;
+        self.check_schema(admitted.schema())?;
+        self.push(admitted, Push::Changes).await
     }
 
-    /// Checks that `batch`'s schema, as the message that carries it, is within the sink's limit
-    /// on schema bytes; a schema equal to the schema checked last, its metadata included, is not
-    /// checked again.
-    fn check_schema(&mut self, batch: &RecordBatch) -> Result<()> {
-        let schema = batch.schema();
+    /// Pushes `admitted`, as `push` makes a push of a batch: whole, or each of its pieces in turn.
+    async fn push(&mut self, admitted: Admitted, push: fn(RecordBatch) -> Push) -> Result<()> {
+        let mut pieces = match admitted {
+            Admitted::Whole(batch) => return self.sink.send(SourceEvent::Push(push(batch))).await,
+            Admitted::Cut(pieces) => pieces,
+        };
+        // Once a piece went, the batch is torn until its last has.
+        while let Some(piece) = pieces.next()? {
+            self.sink.send(SourceEvent::Push(push(piece))).await?;
+            self.torn = true;
+        }
+        self.torn = false;
+        Ok(())
+    }
+
+    /// Refuses a call after a batch was left with some of its pieces pushed and not the rest; the
+    /// engine's request to stop is answered as it is.
+    fn untorn(&self) -> Result<()> {
+        if !self.torn {
+            return Ok(());
+        }
+        if self.stop_asked() {
+            return Err(ConnectorError::stopped());
+        }
+        Err(ConnectorError::internal(
+            "a batch was left with some of its pieces pushed and not the rest, a push of them \
+             dropped or refused between them: the read sends nothing after them",
+        ))
+    }
+
+    /// Checks that `schema`, as the message that carries it, is within the sink's limit on schema
+    /// bytes; a schema equal to the schema checked last, its metadata included, is not checked
+    /// again.
+    fn check_schema(&mut self, schema: &SchemaRef) -> Result<()> {
         if self
             .schema
             .as_ref()
-            .is_some_and(|checked| Arc::ptr_eq(checked, &schema) || **checked == *schema)
+            .is_some_and(|checked| Arc::ptr_eq(checked, schema) || **checked == **schema)
         {
             return Ok(());
         }
-        let message = nurt_wire::schema_message_bytes(&schema);
+        let message = nurt_wire::schema_message_bytes(schema);
         self.sink.limits().admit_schema(message)?;
-        self.schema = Some(schema);
+        self.schema = Some(Arc::clone(schema));
         Ok(())
     }
 
@@ -189,6 +235,7 @@ impl<C: Serialize> Emitter<C> {
     /// A read that finishes its partition sends none after its last push, so the partition is
     /// recorded done ([`ReadStream::read`](crate::ReadStream::read)).
     pub async fn checkpoint(&mut self, cursor: &C) -> Result<()> {
+        self.untorn()?;
         let cursor = Cursor::encode(self.cursor_version, cursor)?;
         self.sink.limits().admit_cursor(cursor.bytes().len())?;
         let answers = self.sink.pending_barrier();
@@ -206,6 +253,7 @@ impl<C: Serialize> Emitter<C> {
     /// increased or a consumer's rebalanced: a run that follows its source plans the stream
     /// again now, rather than at its next interval.
     pub async fn replan(&mut self) -> Result<()> {
+        self.untorn()?;
         self.sink.send(SourceEvent::Replan).await
     }
 
@@ -213,15 +261,9 @@ impl<C: Serialize> Emitter<C> {
     /// measures it, and how much more its retention keeps before it drops where the read stands:
     /// the engine reports the stream's lag and least headroom from them.
     pub async fn behind(&mut self, records: u64, headroom: Headroom) -> Result<()> {
+        self.untorn()?;
         self.sink
             .send(SourceEvent::Behind { records, headroom })
             .await
     }
-}
-
-/// Checks `batch` against `sink`'s limits on a batch, before anything else walks it; one the
-/// sink holds whole, as it is, against what a frame may hold too, its spare capacity given back
-/// where it keeps more alive.
-fn check_batch(batch: RecordBatch, sink: &PartitionSink) -> Result<RecordBatch> {
-    Ok(admit::admit(batch, sink.holds_whole(), &sink.limits())?)
 }
