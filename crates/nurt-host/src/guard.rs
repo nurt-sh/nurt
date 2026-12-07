@@ -24,12 +24,34 @@ use crate::secrets::{Redactions, named_catalog, named_plan};
 mod tests;
 
 thread_local! {
-    /// The secrets of each guarded call this thread is polling, the innermost last.
-    static POLLING: RefCell<Vec<Redactions>> = const { RefCell::new(Vec::new()) };
+    /// The guarded calls this thread is polling, the innermost last.
+    static POLLING: RefCell<Vec<Polling>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Wraps the process's panic hook on a guarded call's first poll.
 static WRAPPED: Once = Once::new();
+
+/// A guarded call being polled: the secrets it was sent, and the last of its panics the process's
+/// panic hook withheld.
+struct Polling {
+    redactions: Redactions,
+    withheld: Option<Withheld>,
+}
+
+/// A panic the process's panic hook withheld: where its text lies, which the panic carries
+/// unmoved to the guard that catches it, and where it was raised.
+struct Withheld {
+    address: usize,
+    length: usize,
+    at: String,
+}
+
+impl Withheld {
+    /// Whether `text` is this panic's, not a copy of it.
+    fn of(&self, text: &str) -> bool {
+        text.as_ptr().addr() == self.address && text.len() == self.length
+    }
+}
 
 /// `error` as the host keeps it: nothing `redactions` holds is in its message or any of its
 /// causes, which are text from here on, and its code is kept whole or withheld as
@@ -42,32 +64,53 @@ pub(crate) fn received(error: &ConnectorError, redactions: &Redactions) -> Conne
 /// in its message, which whatever catches it may show.
 ///
 /// The first poll wraps the process's panic hook. A panic whose text holds a secret of a guarded
-/// call this thread is polling skips the hook, and is raised again here, scrubbed, for the hook
-/// to show; any other reaches the hook installed before as it was raised.
+/// call this thread is polling skips the hook, and is raised again here, scrubbed and saying
+/// where it was raised, for the hook to show; any other reaches the hook installed before as it
+/// was raised.
 pub(crate) async fn unwound<F: Future>(call: F, redactions: &Redactions) -> F::Output {
     let mut call = pin!(call);
-    poll_fn(|context| polled(redactions, || call.as_mut().poll(context))).await
+    // A panic the connector caught may be raised again in a later poll.
+    let mut withheld = None;
+    poll_fn(|context| polled(redactions, &mut withheld, || call.as_mut().poll(context))).await
 }
 
-/// What `poll` answers, run as a poll of a guarded call sent `redactions`; should it panic, the
-/// panic is [`raised`] again.
-fn polled<T>(redactions: &Redactions, poll: impl FnOnce() -> T) -> T {
+/// What `poll` answers, run as a poll of a guarded call sent `redactions`, the last of whose
+/// panics the hook withheld is `withheld`; should it panic, the panic is [`raised`] again.
+fn polled<T>(
+    redactions: &Redactions,
+    withheld: &mut Option<Withheld>,
+    poll: impl FnOnce() -> T,
+) -> T {
     WRAPPED.call_once(wrap);
-    POLLING.with_borrow_mut(|calls| calls.push(redactions.clone()));
+    let polling = Polling {
+        redactions: redactions.clone(),
+        withheld: withheld.take(),
+    };
+    POLLING.with_borrow_mut(|calls| calls.push(polling));
     let polled = panic::catch_unwind(AssertUnwindSafe(poll));
-    POLLING.with_borrow_mut(Vec::pop);
-    polled.unwrap_or_else(|payload| raised(payload, redactions))
+    *withheld = POLLING
+        .with_borrow_mut(Vec::pop)
+        .and_then(|call| call.withheld);
+    polled.unwrap_or_else(|payload| raised(payload, redactions, withheld.as_ref()))
 }
 
 /// Raises a guarded call's panic again: scrubbed of what `redactions` holds where that changes
-/// its text, which the process's panic hook was then not shown, and as it was otherwise.
-fn raised(payload: Box<dyn Any + Send>, redactions: &Redactions) -> ! {
-    if !said(payload.as_ref()).is_some_and(|text| redactions.changes(text)) {
-        panic::resume_unwind(payload);
-    }
-    match owned(payload) {
-        Ok(text) => panic::panic_any(redactions.scrubbed(text)),
+/// its text, which the process's panic hook was then not shown, saying where it was raised if
+/// it is the panic `withheld`; as it was otherwise.
+fn raised(payload: Box<dyn Any + Send>, redactions: &Redactions, withheld: Option<&Withheld>) -> ! {
+    let Some(text) = said(payload.as_ref()).filter(|text| redactions.changes(text)) else {
+        panic::resume_unwind(payload)
+    };
+    let at = withheld
+        .filter(|withheld| withheld.of(text))
+        .map(|withheld| &withheld.at);
+    let text = match owned(payload) {
+        Ok(text) => redactions.scrubbed(text),
         Err(payload) => panic::resume_unwind(payload),
+    };
+    match at {
+        Some(at) => panic::panic_any(format!("{text} (panicked at {at})")),
+        None => panic::panic_any(text),
     }
 }
 
@@ -82,18 +125,42 @@ fn wrap() {
 }
 
 /// Whether `info` is a panic whose text scrubbing with the secrets of any guarded call this
-/// thread is polling changes.
+/// thread is polling changes: each such call keeps where it was raised.
 fn withheld(info: &PanicHookInfo<'_>) -> bool {
     let Some(text) = info.payload_as_str() else {
         return false;
     };
     // Copied out, so that no borrow is held while scrubbing.
     let sent: Vec<Redactions> = POLLING
-        .try_with(|calls| calls.try_borrow().map(|calls| calls.clone()))
+        .try_with(|calls| {
+            let calls = calls.try_borrow();
+            calls.map(|calls| calls.iter().map(|call| call.redactions.clone()).collect())
+        })
         .ok()
         .and_then(Result::ok)
         .unwrap_or_default();
-    sent.iter().any(|redactions| redactions.changes(text))
+    let held: Vec<bool> = sent.iter().map(|sent| sent.changes(text)).collect();
+    if !held.contains(&true) {
+        return false;
+    }
+    // The guard's own panic says where the panic it raises again was raised.
+    let Some(at) = info.location().filter(|at| at.file() != file!()) else {
+        return true;
+    };
+    let keep = |calls: &RefCell<Vec<Polling>>| {
+        let Ok(mut calls) = calls.try_borrow_mut() else {
+            return;
+        };
+        for (call, _) in calls.iter_mut().zip(&held).filter(|(_, held)| **held) {
+            call.withheld = Some(Withheld {
+                address: text.as_ptr().addr(),
+                length: text.len(),
+                at: at.to_string(),
+            });
+        }
+    };
+    POLLING.try_with(keep).ok();
+    true
 }
 
 /// The text of a panic's `payload`, where it has one.

@@ -277,8 +277,7 @@ fn coded() {
 async fn a_panic_unwinds_on_without_the_secrets_its_connector_was_sent() {
     for panics in [formatted as fn(), literal] {
         let payload = unwound_with(panics).await;
-        let said = payload.downcast_ref::<String>().map(String::as_str);
-        assert_eq!(said, Some("checking with ***"));
+        assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
     }
     let payload = unwound_with(coded).await;
     assert_eq!(
@@ -340,8 +339,7 @@ async fn a_panic_before_a_call_s_future_unwinds_on_scrubbed_too() {
     };
     let joined = tokio::spawn(async move { guarded.check().await }).await;
     let payload = joined.expect_err("the check panics").into_panic();
-    let said = payload.downcast_ref::<String>().map(String::as_str);
-    assert_eq!(said, Some("checking with ***"));
+    assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
 }
 
 /// Held by the test whose hook is installed: the panic hook is the process's, so the tests that
@@ -353,12 +351,21 @@ std::thread_local! {
     static RAISING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// A panic as the hook installed before the guard's was shown it: its text, and the file it was
-/// raised in.
+/// A panic as the hook installed before the guard's was shown it: its text, and where it was
+/// raised.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Seen {
     text: Option<String>,
     file: String,
+    line: u32,
+    column: u32,
+}
+
+impl Seen {
+    /// Where it was raised, as a panic's location is shown.
+    fn at(&self) -> String {
+        format!("{}:{}:{}", self.file, self.line, self.column)
+    }
 }
 
 /// The panics that reached the hook installed before the guard's, while a test has its turn.
@@ -370,6 +377,12 @@ struct Hooked {
 impl Hooked {
     fn seen(&self) -> Vec<Seen> {
         self.seen.lock().clone()
+    }
+
+    /// The text of each panic it recorded, and the file it was raised in.
+    fn placed(&self) -> Vec<(Option<String>, String)> {
+        let seen = self.seen().into_iter();
+        seen.map(|seen| (seen.text, seen.file)).collect()
     }
 }
 
@@ -385,12 +398,12 @@ fn hooked(recorded: impl Fn() -> bool + Send + Sync + 'static) -> Hooked {
     let (recording, before) = (std::sync::Arc::clone(&seen), std::panic::take_hook());
     std::panic::set_hook(Box::new(move |info| {
         if recorded() {
+            let at = info.location().expect("a panic says where it was raised");
             recording.lock().push(Seen {
                 text: info.payload_as_str().map(str::to_owned),
-                file: info
-                    .location()
-                    .map(|at| at.file().to_owned())
-                    .unwrap_or_default(),
+                file: at.file().to_owned(),
+                line: at.line(),
+                column: at.column(),
             });
         } else {
             before(info);
@@ -448,6 +461,14 @@ fn text(payload: &(dyn std::any::Any + Send)) -> Option<&str> {
     super::said(payload)
 }
 
+/// What a panic the guard scrubbed and raised again says, before where it says the panic was
+/// raised, which is in this file, where these tests' connectors raise theirs.
+fn scrubbed(text: Option<&str>) -> Option<&str> {
+    let (said, at) = text?.rsplit_once(" (panicked at ")?;
+    assert!(at.starts_with(file!()), "{at}");
+    Some(said)
+}
+
 /// The texts of the panics `hooked` recorded.
 fn texts(hooked: &Hooked) -> Vec<Option<String>> {
     hooked.seen().into_iter().map(|seen| seen.text).collect()
@@ -474,11 +495,14 @@ fn a_guarded_panic_saying_a_secret_reaches_the_hook_installed_before_only_scrubb
         let connected = panicked(super::unwound(raising(panics), &sent(&["hunter2"])));
         let called = panicked(checked(panics));
         for payload in [connected, called] {
-            assert_eq!(text(payload.as_ref()), Some("checking with ***"));
+            assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
         }
     }
     let seen = hooked.seen();
-    let texts: Vec<Option<&str>> = seen.iter().map(|seen| seen.text.as_deref()).collect();
+    let texts: Vec<Option<&str>> = seen
+        .iter()
+        .map(|seen| scrubbed(seen.text.as_deref()))
+        .collect();
     assert_eq!(texts, [Some("checking with ***"); 4], "{seen:?}");
 }
 
@@ -492,12 +516,9 @@ fn a_guarded_panic_saying_no_secret_reaches_the_hook_installed_before_as_it_was_
     }
     let coded = panicked(checked(coded));
     assert_eq!(coded.downcast_ref::<u8>(), Some(&7));
-    let raised = |text: Option<&str>| Seen {
-        text: text.map(str::to_owned),
-        file: file!().to_owned(),
-    };
+    let raised = |text: Option<&str>| (text.map(str::to_owned), file!().to_owned());
     let alone = raised(Some("checking alone"));
-    assert_eq!(hooked.seen(), [alone.clone(), alone, raised(None)]);
+    assert_eq!(hooked.placed(), [alone.clone(), alone, raised(None)]);
 }
 
 #[test]
@@ -513,9 +534,11 @@ fn a_panic_outside_a_guarded_poll_reaches_the_hook_installed_before_as_it_was_ra
         &sent(&["hunter2"]),
     )));
     drop(panicked(raising(formatted)));
+    let seen = <[Option<String>; 3]>::try_from(texts(&hooked));
+    let [before, guarded, after] = seen.expect("each panic reaches the hook once");
     let raw = Some("checking with hunter2".to_owned());
-    let scrubbed = Some("checking with ***".to_owned());
-    assert_eq!(texts(&hooked), [raw.clone(), scrubbed, raw]);
+    assert_eq!((before, after), (raw.clone(), raw));
+    assert_eq!(scrubbed(guarded.as_deref()), Some("checking with ***"));
 }
 
 #[test]
@@ -541,14 +564,38 @@ fn a_panic_of_nested_guarded_calls_reaches_the_hook_scrubbed_of_what_each_was_se
     let (inner, outer) = (sent(&["hunter2"]), sent(&["swordfish"]));
     let nested = |panics| super::unwound(super::unwound(raising(panics), &inner), &outer);
     let both = panicked(nested(sworn));
-    assert_eq!(text(both.as_ref()), Some("checking with *** and ***"));
+    assert_eq!(
+        scrubbed(text(both.as_ref())),
+        Some("checking with *** and ***")
+    );
     let outer = panicked(nested(sworn_outside));
-    assert_eq!(text(outer.as_ref()), Some("checking with ***"));
-    let seen = [
-        Some("checking with *** and ***".to_owned()),
-        Some("checking with ***".to_owned()),
-    ];
-    assert_eq!(texts(&hooked), seen);
+    assert_eq!(scrubbed(text(outer.as_ref())), Some("checking with ***"));
+    let seen = texts(&hooked);
+    let said: Vec<Option<&str>> = seen.iter().map(|text| scrubbed(text.as_deref())).collect();
+    assert_eq!(
+        said,
+        [Some("checking with *** and ***"), Some("checking with ***")]
+    );
+}
+
+#[test]
+fn a_withheld_panic_is_raised_again_at_the_guard_saying_where_it_was_raised() {
+    let hooked = hooked_mine();
+    // Raised outside a guarded poll, the panic reaches the hook where it was raised.
+    drop(panicked(raising(formatted)));
+    let payload = panicked(super::unwound(raising(formatted), &sent(&["hunter2"])));
+    let seen = <[Seen; 2]>::try_from(hooked.seen());
+    let [raised, again] = seen.expect("each panic reaches the hook once");
+    let said = format!("checking with *** (panicked at {})", raised.at());
+    assert_eq!(text(payload.as_ref()), Some(said.as_str()));
+    assert_eq!(again.text, Some(said));
+    let guard = std::path::Path::new(file!())
+        .parent()
+        .expect("the guard's directory");
+    assert_eq!(
+        std::path::Path::new(&again.file),
+        guard.with_extension("rs")
+    );
 }
 
 /// Catches the panic `formatted` raises, saying the secret, then panics as `plain` does.
@@ -565,11 +612,8 @@ fn a_panic_after_one_its_connector_caught_reaches_the_hook_once_as_it_was_raised
         &sent(&["hunter2"]),
     ));
     assert_eq!(text(payload.as_ref()), Some("checking alone"));
-    let raised = Seen {
-        text: Some("checking alone".to_owned()),
-        file: file!().to_owned(),
-    };
-    assert_eq!(hooked.seen(), [raised]);
+    let raised = (Some("checking alone".to_owned()), file!().to_owned());
+    assert_eq!(hooked.placed(), [raised]);
 }
 
 /// Raises and catches, as it is dropped, a panic that says no secret.
@@ -611,9 +655,11 @@ fn a_secret_panic_whose_unwinding_raises_a_plain_one_reaches_the_hook_once_scrub
         formatted();
     };
     let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
-    assert_eq!(text(payload.as_ref()), Some("checking with ***"));
-    let seen = [Some("checking alone"), Some("checking with ***")];
-    assert_eq!(texts(&hooked), seen.map(|text| text.map(str::to_owned)));
+    assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
+    let seen = <[Option<String>; 2]>::try_from(texts(&hooked));
+    let [plain, secret] = seen.expect("each panic reaches the hook once");
+    assert_eq!(plain.as_deref(), Some("checking alone"));
+    assert_eq!(scrubbed(secret.as_deref()), Some("checking with ***"));
 }
 
 #[test]
@@ -625,11 +671,8 @@ fn a_plain_panic_whose_unwinding_raises_a_secret_one_reaches_the_hook_once_as_it
     };
     let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
     assert_eq!(text(payload.as_ref()), Some("checking alone"));
-    let raised = Seen {
-        text: Some("checking alone".to_owned()),
-        file: file!().to_owned(),
-    };
-    assert_eq!(hooked.seen(), [raised]);
+    let raised = (Some("checking alone".to_owned()), file!().to_owned());
+    assert_eq!(hooked.placed(), [raised]);
 }
 
 #[test]
@@ -643,8 +686,10 @@ fn a_secret_panic_its_connector_raises_again_after_a_wait_reaches_the_hook_once_
         }
     };
     let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
-    assert_eq!(text(payload.as_ref()), Some("checking with ***"));
-    assert_eq!(texts(&hooked), [Some("checking with ***".to_owned())]);
+    assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
+    let seen = texts(&hooked);
+    let said: Vec<Option<&str>> = seen.iter().map(|text| scrubbed(text.as_deref())).collect();
+    assert_eq!(said, [Some("checking with ***")]);
 }
 
 /// A process whose guarded call panics saying the secret it was sent, under the process's own
