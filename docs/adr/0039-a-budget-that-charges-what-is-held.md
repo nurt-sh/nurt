@@ -490,11 +490,13 @@ budget before it is held, or bounded by a limit with a typed refusal.
     Each piece is given the batch's own schema, and is cut to the frame less what every piece
     keeps alive beside its rows, the schema and a copy of each dictionary, so each keeps alive
     no more than a frame, as a batch held whole does. No reader keeps a piece's dictionaries
-    beside it, so the cut holds them to no dictionary limit; they go in frames of their own
-    within what is left of a frame, so a batch to be cut whose dictionaries take about half a
-    frame beside its schema is refused against the frame before any piece goes. Otherwise only
-    one row beyond a frame is refused, where the cut reaches it: `frame_bytes` is what a source
-    sizes its batches to, not a refusal it must stay clear of.
+    beside it, so the cut holds them to no dictionary limit; each goes in a frame of its own
+    within what is left of a frame, so a dictionary that does not fit in a frame beside the
+    schema and a copy of every dictionary, as one of about half a frame does not, is refused
+    against the frame before any piece goes, the refusal counting what every piece shares
+    beside it. Otherwise only one row beyond a frame is refused, where the cut reaches it, and
+    counted so: `frame_bytes` is what a source sizes its batches to, not a refusal it must
+    stay clear of.
   - The pieces of a batch go one after another, the next cut only once the last was taken,
     so the source's task holds the batch and one piece beyond it. Nothing else the read sends
     goes between them. A call dropped, or refused, after some of its pieces went leaves the

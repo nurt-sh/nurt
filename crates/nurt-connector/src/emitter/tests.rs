@@ -507,6 +507,29 @@ async fn a_batch_to_be_cut_whose_dictionaries_take_half_a_frame_is_refused_again
     assert!(pushed(&drain(out, feed).await).is_empty());
 }
 
+#[tokio::test]
+async fn a_batch_to_be_cut_whose_dictionaries_each_fit_beside_the_rest_is_cut() {
+    let frame_bytes = 64 << 10;
+    let (mut out, feed) = framed(frame_bytes);
+    // Two dictionaries of twelve kilobytes of words, whose copies keep over half a frame alive,
+    // each going in a frame of its own well within what the pieces leave beside them.
+    let keyed = |from: usize| {
+        let words: Vec<String> = (from..from + 120)
+            .map(|word| format!("{word:0100}"))
+            .collect();
+        let values: ArrayRef = Arc::new(arrow_array::StringArray::from(words));
+        let keys = arrow_array::Int32Array::from_iter_values((0..20_000_i32).map(|row| row % 120));
+        Arc::new(arrow_array::DictionaryArray::try_new(keys, values).unwrap()) as ArrayRef
+    };
+    let batch = RecordBatch::try_from_iter([("left", keyed(0)), ("right", keyed(120))]).unwrap();
+    out.batch(batch.clone()).await.unwrap();
+    out.checkpoint(&1).await.unwrap();
+    let events = drain(out, feed).await;
+    let pieces = pushed(&events);
+    assert!(pieces.len() > 1, "{}", pieces.len());
+    assert_cut(&pieces, &batch, frame_bytes);
+}
+
 /// Two thousand rows of fifty columns of integers, beside one of keys naming ten kilobytes of
 /// text in a dictionary: each piece cut from it keeps its schema and the dictionary alive.
 fn keyed_and_wide() -> RecordBatch {

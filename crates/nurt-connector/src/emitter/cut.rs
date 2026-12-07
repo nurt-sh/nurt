@@ -9,17 +9,24 @@ use std::sync::Arc;
 
 use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
-use nurt_wire::{Cut, Decoder, Encoder, Limit, Limits, Problem, WireError, schema_held_bytes};
+use nurt_wire::{
+    Cut, Decoder, Encoder, Limit, Limits, Problem, Refusal, WireError, schema_held_bytes,
+};
 
 use crate::cost::dictionary_copies;
 use crate::error::codes::{UNENCODABLE_BATCH, UNSENDABLE_TYPE};
-use crate::error::{ConnectorError, ConnectorErrorKind, LimitExceeded, Result};
+use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 
 /// A batch beyond a frame, and the rows of it cut so far.
 #[derive(Debug)]
 pub(super) struct Pieces {
     /// The batch's schema, which every piece is given.
     schema: SchemaRef,
+    /// Bytes: what every piece keeps alive beside its rows, which the frame its rows are cut to
+    /// leaves out.
+    shared: u64,
+    /// Bytes: the frame each piece keeps within, its rows and what it shares.
+    frame: u64,
     cut: Cut,
     encoder: Encoder,
     decoder: Decoder,
@@ -31,25 +38,11 @@ impl Pieces {
     ///
     /// # Errors
     ///
-    /// A refusal of the frame where what every piece shares leaves too little of a frame for its
-    /// dictionaries, which go in frames of their own within it: where they take about half a
-    /// frame. The error of a schema the wire cannot carry, as one of a dictionary of
-    /// dictionaries.
+    /// The error of a schema the wire cannot carry, as one of a dictionary of dictionaries.
     pub(super) fn new(batch: RecordBatch, limits: &Limits) -> Result<Self> {
         let schema = batch.schema();
-        let dictionaries = dictionary_copies(&batch);
-        let shared = schema_held_bytes(&schema).saturating_add(dictionaries);
-        let least = shared
-            .saturating_add(dictionaries)
-            .max(shared.saturating_add(1));
-        if least > limits.frame_bytes {
-            let exceeded = LimitExceeded {
-                name: Limit::FrameBytes.name(),
-                limit: limits.frame_bytes,
-                actual: least,
-            };
-            return Err(ConnectorError::exceeds(exceeded));
-        }
+        let shared = schema_held_bytes(&schema).saturating_add(dictionary_copies(&batch));
+        let frame = limits.frame_bytes;
         let limits = Limits {
             frame_bytes: limits.frame_bytes.saturating_sub(shared),
             // Each piece holds the dictionaries it names, as a whole batch would: no reader keeps
@@ -63,6 +56,8 @@ impl Pieces {
         decoder.schema(&message).map_err(|error| failed(&error))?;
         Ok(Self {
             schema,
+            shared,
+            frame,
             cut: Cut::new(batch, limits),
             encoder,
             decoder,
@@ -78,24 +73,41 @@ impl Pieces {
     ///
     /// # Errors
     ///
-    /// The refusal of the limit one row, or a dictionary, is beyond, which no cut divides; the
-    /// error of a batch the wire cannot carry. The cut is then done.
+    /// The refusal of the limit one row, or a dictionary, is beyond, which no cut divides, a
+    /// frame's bytes counting what every piece shares beside the row or the dictionary: so a
+    /// dictionary is refused before any piece goes where it does not fit in a frame beside the
+    /// schema and a copy of every dictionary, as where they take about half a frame. The error
+    /// of a batch the wire cannot carry. The cut is then done.
     pub(super) fn next(&mut self) -> Result<Option<RecordBatch>> {
         let frames = self.encoder.piece(&mut self.cut);
-        let Some(frames) = frames.map_err(|error| failed(&error))? else {
+        let Some(frames) = frames.map_err(|error| self.failed(&error))? else {
             return Ok(None);
         };
         let mut piece = None;
         for frame in frames {
             // Held in an allocation of its own, as a receiver holds what arrives.
-            piece = self
-                .decoder
-                .frame(&frame.aligned())
-                .map_err(|error| failed(&error))?;
+            let decoded = self.decoder.frame(&frame.aligned());
+            piece = decoded.map_err(|error| self.failed(&error))?;
         }
         let piece = piece.ok_or_else(|| unencodable("its frames held no batch"))?;
         let piece = piece.with_schema(Arc::clone(&self.schema));
         piece.map(Some).map_err(|error| unencodable(&error))
+    }
+
+    /// `error` as [`failed`] has it, a refusal of a frame's bytes, which the cut holds to what
+    /// every piece leaves of it, counting what they share beside what was refused, against the
+    /// frame itself.
+    fn failed(&self, error: &WireError) -> ConnectorError {
+        match error {
+            WireError::Refused(refusal) if refusal.field == Limit::FrameBytes => {
+                ConnectorError::from(Refusal {
+                    limit: self.frame,
+                    actual: refusal.actual.saturating_add(self.shared),
+                    ..*refusal
+                })
+            }
+            other => failed(other),
+        }
     }
 }
 
