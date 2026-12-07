@@ -112,16 +112,19 @@ what it plans must not lean on what only some databases have, nor on names that 
   which the planner does not make and `IF NOT EXISTS` keeps beside the index it makes under its
   own name: each staged row pays for it, and no statement reads by it. A destination drops it where
   a pipeline opens, as it gives tables their identity, never in a commit or a table writer's open.
-  It reads the indexes the dialect finds led by `_nurt_pipeline` (`SqlDialect::indexes_led_by`,
-  none by default; SQLite's reads `pragma_index_info`), which waits for no lock. None of the
-  indexes the planner makes leads with that column, so the read answers no rows once no index
-  where the destination keeps its tables does: while another pipeline's staging keeps the index,
-  or a user's index leads with a column of that name, it answers rows none of which may be this
-  pipeline's. The index is found by its column rather than its name, since a name cut to the
-  dialect's identifiers keeps no prefix (ADR 0049). `SqlPlanner::retiring` names the tables the
-  pipeline owns whose staging's index the answer lists, and the destination takes the owner check
-  of those alone; `SqlPlanner::retirements` then plans, for each, the staging's lock without
-  waiting (`lock_alone`) and the index's `drop_index`, as a `Retirement`. The destination runs
+  It reads the indexes the dialect finds led by `_nurt_pipeline`, each with its table
+  (`SqlDialect::indexes_and_tables_led_by`, none by default; SQLite's reads
+  `pragma_index_info`), which waits for no lock. None of the indexes the planner makes leads with
+  that column, so the read answers no rows once no index where the destination keeps its tables
+  does: while another pipeline's staging keeps the index, or a user's index leads with a column
+  of that name, it answers rows none of which may be this pipeline's. The index is found by its
+  column rather than its name, since a name cut to the dialect's identifiers keeps no prefix (ADR
+  0049), and is retired only on the staging the planner names, each row's index and table
+  compared as the database compares names: an index of the retired name on a user's copy of a
+  staging, kept under another name, is the user's. `SqlPlanner::retiring` names the tables the
+  pipeline owns whose staging the answer lists the index on, and the destination takes the owner
+  check of those alone; `SqlPlanner::retirements` then plans, for each, the staging's lock
+  without waiting (`lock_alone`) and the index's `drop_index`, as a `Retirement`. The destination runs
   them as it runs `identities`, and may read both queries at once and run both plans in one
   transaction that does nothing else, each table in a savepoint opened before its lock, so a
   refused lock rolls back to it; a table it could not lock keeps both indexes until a later open,
@@ -195,8 +198,9 @@ what it plans must not lean on what only some databases have, nor on names that 
     other than the default.
   - Each statement of `identities` takes a lock a running load may hold. The destination runs
     them in a transaction that does nothing else and commits at once, each in a savepoint after
-    taking the lock without waiting (PostgreSQL's `LOCK TABLE … NOWAIT`), skips a table it could
-    not lock, and gives it its identity at a later open. A lock a savepoint took is held until
+    taking the table's lock without waiting, which each `Identity` carries as a `Retirement`
+    does (`lock_alone`, PostgreSQL's `LOCK TABLE … NOWAIT`), skips a table it could not lock,
+    and gives it its identity at a later open. A lock a savepoint took is held until
     its transaction commits, so that transaction is never the open's, which discards staged rows
     while it holds its locks. Under a publication of a skipped table's deletes, that open's
     deletes from the table would fail, so the destination refuses the open as retryable before

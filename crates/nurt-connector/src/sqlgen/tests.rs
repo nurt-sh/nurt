@@ -111,8 +111,8 @@ impl<const MAX: usize> SqlDialect for Short<MAX> {
         Some(MAX)
     }
 
-    fn indexes_led_by(&self, column: &str) -> Option<Statement> {
-        Sqlite.indexes_led_by(column)
+    fn indexes_and_tables_led_by(&self, column: &str) -> Option<Statement> {
+        Sqlite.indexes_and_tables_led_by(column)
     }
 }
 

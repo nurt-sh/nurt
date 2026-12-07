@@ -15,7 +15,8 @@ use crate::id::GenerationId;
 use crate::types::{Field, LogicalType};
 
 /// SQLite that identifies a table by recording its name in `identified`, where the table stands
-/// as the statement runs, and reads the table by the name it is given, as the statement says.
+/// as the statement runs, and reads the table by the name it is given, as the statement says;
+/// it says how it would lock a table, which no test runs.
 #[derive(Debug)]
 struct Identifying;
 
@@ -46,6 +47,10 @@ impl SqlDialect for Identifying {
 
     fn upserts(&self) -> Upserts {
         Sqlite.upserts()
+    }
+
+    fn lock_alone(&self, table: &str) -> Option<String> {
+        Some(format!("LOCK {table}"))
     }
 
     fn identify(&self, table: &str) -> Option<String> {
@@ -581,6 +586,27 @@ fn a_table_s_identity_is_what_identities_plans_for_it_named_as_its_statements_na
         SqlPlanner::try_new(Sqlite).unwrap().identity("events"),
         None
     );
+}
+
+#[test]
+fn an_identity_locks_its_table_without_waiting_as_its_statement_names_it() {
+    let planner = SqlPlanner::try_new(Identifying).unwrap();
+    let events = planner.own(&pipeline("mine"), "events");
+    let rows = names(&["_nurt_segments", "events"]);
+    let identities = planner.identities(&[events], &[], &rows).unwrap();
+    let locks: Vec<Option<String>> = identities
+        .iter()
+        .map(|identity| identity.lock.as_ref().map(|lock| lock.sql.clone()))
+        .collect();
+    let expected = [
+        Identifying.lock_alone("_nurt_segments"),
+        Identifying.lock_alone("\"events\""),
+    ];
+    assert_eq!(locks, expected);
+    for identity in &identities {
+        let lock = identity.lock.as_ref().unwrap();
+        assert!(lock.params.is_empty(), "{lock:?}");
+    }
 }
 
 #[test]
