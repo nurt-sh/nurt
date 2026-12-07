@@ -50,7 +50,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// the target's key and sequence columns; nothing for a table that merges no change stream.
     ///
     /// They run where the stream stages its rows, so a commit changes no table's columns;
-    /// [`SqlPlanner::key_indexes`] then indexes the three by the key.
+    /// [`SqlPlanner::key_indexes`] then indexes the three by the key. A staging the op and the
+    /// flags would leave wider than the dialect's tables hold is refused as
+    /// [`SqlPlanner::change`] refuses it, before anything is written.
     pub fn change_tables(
         &self,
         owned: &Owned<'_>,
@@ -61,6 +63,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let Some((key, changes)) = changed(table) else {
             return Ok(Vec::new());
         };
+        self.fits(table, [target, staging], &[])?;
         let mut plan = Vec::new();
         let missing = |name: &str| !staging.iter().any(|column| column.name == name);
         let staging_name = self.quote(&self.staging_table(&table.name));

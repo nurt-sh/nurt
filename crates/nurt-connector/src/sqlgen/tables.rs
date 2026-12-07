@@ -1,6 +1,8 @@
 //! Destination tables, the staging table beside each, generation tables, and changing their
 //! columns.
 
+mod width;
+
 use sha2::{Digest as _, Sha256};
 
 use super::{Column, Owned, SqlDialect, SqlPlanner, Statement};
@@ -200,8 +202,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
     ///
     /// A column the change declares at a type the existing column does not hold is a `Data` error
     /// coded `schema_conflict`, and so is a widen the dialect cannot apply; one named as a
-    /// staging column is a `Config` error coded `column_name_reserved`. Nothing is planned then.
-    /// A change the tables already reflect plans nothing.
+    /// staging column is a `Config` error coded `column_name_reserved`; a create or an added
+    /// column that would leave the table's staging wider than the dialect's tables hold is a
+    /// `Data` error coded `limit_exceeded` ([`SqlDialect::max_table_columns`]). Nothing is
+    /// planned then. A change the tables already reflect plans nothing.
     pub fn change(
         &self,
         owned: &Owned<'_>,
@@ -221,6 +225,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
             TableChange::Create { schema, .. } => {
                 let fields: Vec<&Field> = schema.fields().iter().collect();
                 let tables = self.fields([&names[0], &names[1]], [target, staging], &fields)?;
+                self.fits(table, [target, staging], &fields)?;
                 self.created(owned, table, tables)
             }
             TableChange::AddColumn { field, .. } => {
@@ -230,7 +235,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
                         names[0]
                     )));
                 }
-                self.fields([&names[0], &names[1]], [target, staging], &[field])
+                let plan = self.fields([&names[0], &names[1]], [target, staging], &[field])?;
+                self.fits(table, [target, staging], &[field])?;
+                Ok(plan)
             }
             TableChange::Widen { column, to, .. } => {
                 if !target
