@@ -134,24 +134,32 @@ impl<C: Serialize> Emitter<C> {
 
     /// Pushes an Arrow batch, without the columns the stream excludes; an empty batch pushes
     /// nothing.
+    ///
+    /// A batch the engine holds as it is, in its own process, keeps alive at most the
+    /// [`limits`](Self::limits)' `frame_bytes`, its schema among them. Where it keeps more and
+    /// alone holds its buffers, as one Arrow's builders made does, their spare capacity is given
+    /// back first, so it is held to what its data takes; buffers it shares, with the source or
+    /// another batch, count whole. A served read's batch is cut to its host's frames instead.
     pub async fn batch(&mut self, batch: RecordBatch) -> Result<()> {
         if batch.num_rows() == 0 {
             return Ok(());
         }
         let batch = self.sink.projection().arrow(batch)?;
-        check_batch(&batch, &self.sink)?;
+        let batch = check_batch(batch, &self.sink)?;
         self.check_schema(&batch)?;
         self.sink.send(SourceEvent::Push(Push::Arrow(batch))).await
     }
 
     /// Pushes a change batch, which the engine validates where it reads it, without the columns
     /// the stream excludes; an empty batch pushes nothing.
+    ///
+    /// It is held to the limits as [`batch`](Self::batch) holds a batch.
     pub async fn changes(&mut self, batch: RecordBatch) -> Result<()> {
         if batch.num_rows() == 0 {
             return Ok(());
         }
         let batch = self.sink.projection().changes(batch)?;
-        check_batch(&batch, &self.sink)?;
+        let batch = check_batch(batch, &self.sink)?;
         self.check_schema(&batch)?;
         self.sink
             .send(SourceEvent::Push(Push::Changes(batch)))
@@ -212,7 +220,8 @@ impl<C: Serialize> Emitter<C> {
 }
 
 /// Checks `batch` against `sink`'s limits on a batch, before anything else walks it; one the
-/// sink holds whole, as it is, against what a frame may hold too.
-fn check_batch(batch: &RecordBatch, sink: &PartitionSink) -> Result<()> {
+/// sink holds whole, as it is, against what a frame may hold too, its spare capacity given back
+/// where it keeps more alive.
+fn check_batch(batch: RecordBatch, sink: &PartitionSink) -> Result<RecordBatch> {
     Ok(admit::admit(batch, sink.holds_whole(), &sink.limits())?)
 }

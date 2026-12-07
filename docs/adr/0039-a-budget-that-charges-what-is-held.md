@@ -468,7 +468,12 @@ budget before it is held, or bounded by a limit with a typed refusal.
     in. A slice is weighed by what its rows name, and rows naming one value through list views
     or a dense union weigh it each time, so what such a batch multiplies is bounded where it
     enters. A batch is not cut in process: one beyond a limit is refused.
-  - The allocations it keeps alive are bounded by the same byte limit.
+  - The allocations it keeps alive, its schema among them, are bounded by the same byte limit.
+    One that keeps alive more first gives back the spare capacity of every buffer it alone
+    holds that Rust's allocator made, as Arrow's builders leave them, and is pushed so: a batch
+    a source built is held to what its data takes, whatever room its builders reserved, and
+    the budget charges what is then held. Buffers it shares, with its source or another batch,
+    are not its to give back and count whole. A batch within the limit is pushed as it is.
   - The connector crate depends on the wire crate for this whatever its features.
 - **Certification charges by the same model** (ADR 0050). A source clause charges a push with
   `cost::push_charge`, as the engine admits it; what the clause renders is held to its rendering
@@ -623,7 +628,9 @@ admitted, and what a remote connector's calls hold in transport.
 
 - A push that keeps more alive than its rows take is charged for all of it, each push for
   itself: a source that pushes slices of one large buffer loads slower than one that pushes
-  whole batches, and a slice of a buffer beyond 64 MiB is refused in process.
+  whole batches, and in process a slice of a buffer it shares, beyond a frame, is refused. The
+  spare capacity a batch's builders left is charged while the batch is within a frame, and
+  given back where it is not.
 - Nested data is measured by its JSON text whether or not its table stores it natively, so it
   is lowered in smaller pieces.
 - A unit whose every column is converted is charged for its source and what it was lowered to

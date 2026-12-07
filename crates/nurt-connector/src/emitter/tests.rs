@@ -2,10 +2,12 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
 
+use arrow_array::builder::{Int64Builder, StringBuilder};
 use arrow_array::{ArrayRef, Int64Array, ListArray, NullArray, RecordBatch, StructArray};
 use arrow_buffer::OffsetBuffer;
 use arrow_schema::{DataType, Field, Fields};
 use bytes::Bytes;
+use nurt_wire::Limits;
 use nurt_wire::limits::{BATCH_ROWS, BATCH_VALUES, FRAME_BYTES, JSON_PUSH_BYTES, SCHEMA_COLUMNS};
 use proptest::prelude::*;
 use serde::Serialize;
@@ -13,6 +15,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use super::Emitter;
+use crate::cost::Allocations;
 use crate::cursor::Cursor;
 use crate::error::ConnectorErrorKind;
 use crate::sink::{Headroom, PartitionFeed, Push, SourceEvent, partition_channel};
@@ -343,6 +346,74 @@ async fn a_batch_keeping_more_alive_than_a_frame_may_hold_is_refused() {
     assert!(drain(out, feed).await.is_empty());
 }
 
+/// A thousand rows from builders sized for a hundred thousand, as a source sizing its builders
+/// for the most a batch may hold leaves them: far more capacity than data.
+pub(super) fn grown() -> RecordBatch {
+    let mut ids = Int64Builder::with_capacity(100_000);
+    let mut names = StringBuilder::with_capacity(100_000, 1 << 20);
+    for id in 0..1_000 {
+        ids.append_value(id);
+        names.append_value(format!("name {id}"));
+    }
+    let ids: ArrayRef = Arc::new(ids.finish());
+    let names: ArrayRef = Arc::new(names.finish());
+    RecordBatch::try_from_iter([("id", ids), ("name", names)]).unwrap()
+}
+
+/// An emitter whose pushes are held to frames of `frame_bytes`.
+fn framed(frame_bytes: u64) -> (Emitter<u64>, PartitionFeed) {
+    let limits = Limits {
+        frame_bytes,
+        ..Limits::default()
+    };
+    let (sink, feed) = partition_channel(NonZeroUsize::new(16).unwrap());
+    (Emitter::new(sink.within(limits), 7, false), feed)
+}
+
+#[tokio::test]
+async fn a_batch_its_builders_left_spare_capacity_is_pushed_holding_its_data_alone() {
+    let frame_bytes = 1 << 20;
+    assert!(Allocations::of(&grown()).bytes() > frame_bytes);
+    let (mut out, feed) = framed(frame_bytes);
+    out.batch(grown()).await.unwrap();
+    let events = drain(out, feed).await;
+    let [SourceEvent::Push(Push::Arrow(pushed))] = &events[..] else {
+        panic!("one push of the batch: {events:?}");
+    };
+    assert_eq!(pushed, &grown());
+    let held = Allocations::of(pushed).bytes();
+    assert!(held <= frame_bytes, "{held}");
+}
+
+#[tokio::test]
+async fn a_batch_whose_data_passes_the_frame_is_refused_for_its_data() {
+    // The thousand rows' values and offsets take some twenty kilobytes.
+    let frame_bytes = 16 << 10;
+    let (mut out, feed) = framed(frame_bytes);
+    let limit = out.batch(grown()).await.unwrap_err().limit().unwrap();
+    assert_eq!((limit.name, limit.limit), ("batch bytes", frame_bytes));
+    let capacity = Allocations::of(&grown()).bytes();
+    assert!(
+        limit.actual < capacity / 10,
+        "{} of {capacity}",
+        limit.actual
+    );
+    assert!(drain(out, feed).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_batch_whose_buffers_are_shared_keeps_them_and_is_refused_for_them() {
+    let frame_bytes = 1 << 20;
+    let (mut out, feed) = framed(frame_bytes);
+    let kept = grown();
+    let limit = out.batch(kept.clone()).await.unwrap_err().limit().unwrap();
+    assert_eq!(
+        (limit.name, limit.actual),
+        ("batch bytes", Allocations::of(&kept).bytes())
+    );
+    assert!(drain(out, feed).await.is_empty());
+}
+
 /// A row whose serialization fails.
 struct Unserializable;
 
@@ -384,9 +455,9 @@ async fn a_schema_whose_message_passes_the_schema_limit_is_refused_and_one_withi
     assert!(message > 100, "{message}");
     for (limit, sent) in [(message - 1, false), (message, true), (message + 1, true)] {
         let (sink, feed) = partition_channel(NonZeroUsize::new(16).unwrap());
-        let limits = nurt_wire::Limits {
+        let limits = Limits {
             schema_bytes: limit,
-            ..nurt_wire::Limits::default()
+            ..Limits::default()
         };
         let mut out = Emitter::<u64>::new(sink.within(limits), 7, false);
         let pushed = out.batch(batch.clone()).await;
@@ -452,7 +523,7 @@ async fn a_batch_too_wide_is_refused_as_schema_columns_in_process_and_on_the_wir
     let message = nurt_wire::Encoder::default()
         .schema(&wide.schema())
         .unwrap();
-    let decoded = nurt_wire::Decoder::new(nurt_wire::Limits::default()).schema(&message);
+    let decoded = nurt_wire::Decoder::new(Limits::default()).schema(&message);
     let Err(nurt_wire::WireError::Refused(refusal)) = decoded else {
         panic!("the decoder refuses the schema by a limit");
     };
@@ -471,9 +542,9 @@ async fn a_batch_is_checked_and_pushed_without_the_columns_its_stream_excludes()
     let id: ArrayRef = Arc::new(Int64Array::from(vec![1, 2]));
     let wide =
         RecordBatch::try_from_iter([("id", Arc::clone(&id)), ("secret", Arc::clone(&id))]).unwrap();
-    let limits = nurt_wire::Limits {
+    let limits = Limits {
         schema_columns: 1,
-        ..nurt_wire::Limits::default()
+        ..Limits::default()
     };
     let exclusion = crate::Exclusion::new(["secret"]);
     let (sink, feed) = partition_channel(NonZeroUsize::new(16).unwrap());
@@ -499,10 +570,10 @@ async fn a_batch_is_checked_and_pushed_without_the_columns_its_stream_excludes()
 
 #[test]
 fn an_emitter_answers_the_limits_its_sink_holds_it_to() {
-    let limits = nurt_wire::Limits {
+    let limits = Limits {
         json_push_bytes: 4096,
         nesting_depth: 9,
-        ..nurt_wire::Limits::default()
+        ..Limits::default()
     };
     let (sink, _feed) = partition_channel(NonZeroUsize::new(16).unwrap());
     let emitter = Emitter::<u64>::new(sink.within(limits), 7, false);

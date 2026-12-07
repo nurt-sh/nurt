@@ -1,21 +1,22 @@
 use std::sync::Arc;
 
-use arrow_array::builder::BinaryViewBuilder;
+use arrow_array::builder::{BinaryViewBuilder, Int64Builder, ListBuilder};
 use arrow_array::types::{Int8Type, Int16Type, Int32Type, Int64Type};
 use arrow_array::{
     ArrayRef, DictionaryArray, Int8Array, Int32Array, Int64Array, ListArray, ListViewArray,
     NullArray, RecordBatch, RunArray, StringArray, StructArray, UInt8Array, UnionArray,
 };
 use arrow_buffer::{Buffer, OffsetBuffer, ScalarBuffer};
-use arrow_schema::{DataType, Field, Fields, UnionFields};
+use arrow_schema::{DataType, Field, Fields, Schema, UnionFields};
 
 use nurt_wire::Limits;
 
 use super::admit;
 use crate::cost::Allocations;
 use crate::cost::tests::{batch, every_type, item, nested};
+use crate::emitter::tests::grown;
 
-fn refused(batch: &RecordBatch) -> (&'static str, u64) {
+fn refused(batch: RecordBatch) -> (&'static str, u64) {
     let refusal = admit(batch, true, &Limits::default()).unwrap_err();
     assert!(refusal.actual > refusal.limit);
     (refusal.field.name(), refusal.limit)
@@ -23,10 +24,10 @@ fn refused(batch: &RecordBatch) -> (&'static str, u64) {
 
 #[test]
 fn a_batch_nested_beyond_the_limit_is_refused_however_deep() {
-    admit(&nested(64), true, &Limits::default()).unwrap();
-    assert_eq!(refused(&nested(65)), ("nesting depth", 64));
+    admit(nested(64), true, &Limits::default()).unwrap();
+    assert_eq!(refused(nested(65)), ("nesting depth", 64));
     // Deep enough to overflow a stack that recursed a level at a time.
-    assert_eq!(refused(&nested(3_000)), ("nesting depth", 64));
+    assert_eq!(refused(nested(3_000)), ("nesting depth", 64));
 }
 
 #[test]
@@ -40,7 +41,7 @@ fn a_batch_of_more_values_than_the_limit_is_refused() {
         Arc::new(NullArray::new(items)),
         None,
     );
-    assert_eq!(refused(&batch(Arc::new(nulls))), ("batch values", 64 << 20));
+    assert_eq!(refused(batch(Arc::new(nulls))), ("batch values", 64 << 20));
     // A list view's sizes count, since its rows may name the same items.
     let views = ListViewArray::new(
         item(DataType::Int8),
@@ -49,7 +50,7 @@ fn a_batch_of_more_values_than_the_limit_is_refused() {
         Arc::new(Int8Array::from(vec![0; ROWS])),
         None,
     );
-    assert_eq!(refused(&batch(Arc::new(views))), ("batch values", 64 << 20));
+    assert_eq!(refused(batch(Arc::new(views))), ("batch values", 64 << 20));
 }
 
 #[test]
@@ -60,7 +61,7 @@ fn a_batch_whose_views_name_more_than_the_limit_is_refused() {
         views.try_append_view(block, 0, 1 << 20).unwrap();
     }
     assert_eq!(
-        refused(&batch(Arc::new(views.finish()))),
+        refused(batch(Arc::new(views.finish()))),
         ("view bytes", 64 << 20)
     );
     // Within a dictionary's values too.
@@ -72,7 +73,7 @@ fn a_batch_whose_views_name_more_than_the_limit_is_refused() {
     let keyed =
         DictionaryArray::<Int64Type>::try_new(Int64Array::from(vec![0]), Arc::new(views.finish()))
             .unwrap();
-    assert_eq!(refused(&batch(Arc::new(keyed))), ("view bytes", 64 << 20));
+    assert_eq!(refused(batch(Arc::new(keyed))), ("view bytes", 64 << 20));
 }
 
 #[test]
@@ -81,13 +82,13 @@ fn a_batch_keeping_more_alive_than_the_limit_is_refused() {
     let whole = UInt8Array::new(ScalarBuffer::new(values, 0, (64 << 20) + 1), None);
     // Three rows of it keep all of it alive.
     let slice: ArrayRef = Arc::new(whole.slice(0, 3));
-    assert_eq!(refused(&batch(slice)), ("batch bytes", 64 << 20));
+    assert_eq!(refused(batch(slice)), ("batch bytes", 64 << 20));
 }
 
 #[test]
 fn a_batch_of_more_rows_or_columns_than_the_limit_is_refused() {
     let rows: ArrayRef = Arc::new(NullArray::new((1 << 20) + 1));
-    assert_eq!(refused(&batch(rows)), ("batch rows", 1 << 20));
+    assert_eq!(refused(batch(rows)), ("batch rows", 1 << 20));
     // Nested fields count as columns.
     let fields: Fields = (0..10_000)
         .map(|index| Field::new(format!("f{index}"), DataType::Null, true))
@@ -97,13 +98,13 @@ fn a_batch_of_more_rows_or_columns_than_the_limit_is_refused() {
         .map(|_| Arc::new(NullArray::new(1)) as ArrayRef)
         .collect();
     let wide: ArrayRef = Arc::new(StructArray::new(fields, columns, None));
-    assert_eq!(refused(&batch(wide)), ("schema columns", 10_000));
+    assert_eq!(refused(batch(wide)), ("schema columns", 10_000));
 }
 
 #[test]
 fn every_type_within_the_limits_is_admitted() {
     for column in every_type() {
-        admit(&batch(column), true, &Limits::default()).unwrap();
+        admit(batch(column), true, &Limits::default()).unwrap();
     }
 }
 
@@ -120,18 +121,18 @@ fn an_encoded_column_counts_as_the_columns_its_layout_has() {
         RecordBatch::try_from_iter((0..columns).map(|index| (format!("c{index}"), column(index))))
             .unwrap()
     };
-    admit(&wide(10_000, &keyed), true, &Limits::default()).unwrap();
+    admit(wide(10_000, &keyed), true, &Limits::default()).unwrap();
     // A run-end encoded column is three: itself, its run ends and its values.
     let runs = |_| {
         let ends = arrow_array::Int16Array::from(vec![1]);
         Arc::new(RunArray::<Int16Type>::try_new(&ends, &words).unwrap()) as ArrayRef
     };
-    admit(&wide(3_333, &runs), true, &Limits::default()).unwrap();
-    assert_eq!(refused(&wide(3_334, &runs)), ("schema columns", 10_000));
+    admit(wide(3_333, &runs), true, &Limits::default()).unwrap();
+    assert_eq!(refused(wide(3_334, &runs)), ("schema columns", 10_000));
     // Its values count toward the batch's, beside its rows and its runs.
     let long = RunArray::<Int32Type>::try_new(&Int32Array::from(vec![1 << 20]), &NullArray::new(1))
         .unwrap();
-    admit(&batch(Arc::new(long)), true, &Limits::default()).unwrap();
+    admit(batch(Arc::new(long)), true, &Limits::default()).unwrap();
 }
 
 #[test]
@@ -148,7 +149,7 @@ fn rows_naming_one_value_are_weighed_each_time_they_name_it() {
     );
     let views = batch(Arc::new(views));
     assert!(Allocations::of(&views).bytes() < 2 << 20);
-    assert_eq!(refused(&views), ("batch bytes", 64 << 20));
+    assert_eq!(refused(views), ("batch bytes", 64 << 20));
     let fields = UnionFields::try_new([0], [Field::new("s", DataType::Utf8, true)]).unwrap();
     let dense = UnionArray::try_new(
         fields,
@@ -157,7 +158,7 @@ fn rows_naming_one_value_are_weighed_each_time_they_name_it() {
         vec![Arc::new(long)],
     );
     assert_eq!(
-        refused(&batch(Arc::new(dense.unwrap()))),
+        refused(batch(Arc::new(dense.unwrap()))),
         ("batch bytes", 64 << 20)
     );
 }
@@ -173,8 +174,8 @@ fn a_slice_is_weighed_by_what_its_rows_name() {
         None,
     );
     let whole = batch(Arc::new(nulls));
-    assert_eq!(refused(&whole), ("batch values", 64 << 20));
-    admit(&whole.slice(1, 1), true, &Limits::default()).unwrap();
+    assert_eq!(refused(whole.clone()), ("batch values", 64 << 20));
+    admit(whole.slice(1, 1), true, &Limits::default()).unwrap();
 }
 
 #[test]
@@ -183,7 +184,7 @@ fn a_dictionary_is_weighed_as_the_frame_of_its_own_it_would_go_in() {
     let values = NullArray::new(70_000_000);
     let keyed =
         DictionaryArray::<Int32Type>::try_new(Int32Array::from(vec![0]), Arc::new(values)).unwrap();
-    assert_eq!(refused(&batch(Arc::new(keyed))), ("batch values", 64 << 20));
+    assert_eq!(refused(batch(Arc::new(keyed))), ("batch values", 64 << 20));
 }
 
 #[test]
@@ -196,15 +197,62 @@ fn a_batch_that_is_cut_as_it_is_sent_is_held_to_its_rows_and_schema_alone() {
         Arc::new(NullArray::new(items)),
         None,
     );
-    admit(&batch(Arc::new(nulls)), false, &Limits::default()).unwrap();
+    admit(batch(Arc::new(nulls)), false, &Limits::default()).unwrap();
     let rows: ArrayRef = Arc::new(NullArray::new((1 << 20) + 1));
-    let refusal = admit(&batch(rows), false, &Limits::default()).unwrap_err();
+    let refusal = admit(batch(rows), false, &Limits::default()).unwrap_err();
     assert_eq!(
         (refusal.field.name(), refusal.limit),
         ("batch rows", 1 << 20)
     );
-    let refusal = admit(&nested(65), false, &Limits::default()).unwrap_err();
+    let refusal = admit(nested(65), false, &Limits::default()).unwrap_err();
     assert_eq!((refusal.field.name(), refusal.limit), ("nesting depth", 64));
+}
+
+#[test]
+fn a_batch_within_the_frame_is_answered_as_it_is() {
+    let given = grown();
+    let columns = given.columns().to_vec();
+    let admitted = admit(given, true, &Limits::default()).unwrap();
+    let same = admitted.columns().iter().zip(&columns);
+    assert!(
+        same.into_iter()
+            .all(|(kept, given)| Arc::ptr_eq(kept, given))
+    );
+}
+
+#[test]
+fn every_type_keeps_its_rows_and_holds_no_more_once_its_spare_capacity_is_given_back() {
+    for (column, same) in every_type().into_iter().zip(every_type()) {
+        let kind = column.data_type().clone();
+        let expected = batch(same);
+        let shrunk = super::shrunk(batch(column)).expect("its own columns make the batch again");
+        assert_eq!(shrunk, expected, "{kind}");
+        let held = Allocations::of(&shrunk).bytes();
+        assert!(held <= Allocations::of(&expected).bytes(), "{kind}");
+    }
+}
+
+#[test]
+fn a_batch_whose_schema_widened_its_columns_keeps_its_buffers_and_is_refused_for_them() {
+    let item = |nullable| Arc::new(Field::new("item", DataType::Int64, nullable));
+    let items = Int64Builder::with_capacity(1 << 20);
+    let mut lists = ListBuilder::new(items).with_field(item(false));
+    lists.values().append_value(1);
+    lists.append(true);
+    let lists: ArrayRef = Arc::new(lists.finish());
+    // The schema says the items may be null, where the column says they may not.
+    let wider = Schema::new(vec![Field::new("column", DataType::List(item(true)), true)]);
+    let widened = batch(lists).with_schema(Arc::new(wider)).unwrap();
+    let limits = Limits {
+        frame_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let held = Allocations::of(&widened).bytes();
+    let refusal = admit(widened, true, &limits).unwrap_err();
+    assert_eq!(
+        (refusal.field.name(), refusal.actual),
+        ("batch bytes", held)
+    );
 }
 
 /// A list of each kind holding `item`, by name: a map's entries hold a key beside it.
@@ -235,7 +283,7 @@ fn refused_by(kind: DataType, columns: u64, depth: u64) -> Option<&'static str> 
         nesting_depth: depth,
         ..Limits::default()
     };
-    let schema = arrow_schema::Schema::new(vec![Field::new("c", kind, true)]);
+    let schema = Schema::new(vec![Field::new("c", kind, true)]);
     super::columns(&schema, &limits)
         .err()
         .map(|refused| refused.field.name())
