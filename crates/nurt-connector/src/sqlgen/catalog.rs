@@ -6,7 +6,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 
-use super::owned::OWNERS;
 use super::upsert::Row;
 use super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement, integer};
 use crate::commit::{CommitKey, Receipt};
@@ -15,27 +14,49 @@ use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 use crate::id::{Epoch, PipelineId, TablePath};
 use crate::state::StateChange;
 
-const EPOCHS: &str = "_nurt_epochs";
-const STATE: &str = "_nurt_state";
-const TABLES: &str = "_nurt_tables";
-pub(super) const GENERATIONS: &str = "_nurt_generations";
-pub(super) const SEGMENTS: &str = "_nurt_segments";
+/// The catalog table of each pipeline's fence row: its epoch, and the receipt of its last commit
+/// that landed.
+pub const CATALOG_EPOCHS: &str = "_nurt_epochs";
+
+/// The catalog table of each pipeline's state records.
+pub const CATALOG_STATE: &str = "_nurt_state";
+
+/// The catalog table of the table each pipeline registered at each path.
+pub const CATALOG_TABLES: &str = "_nurt_tables";
+
+/// The catalog table of the pipeline that owns each table.
+pub const CATALOG_OWNERS: &str = "_nurt_owners";
+
+/// The catalog table of each replace generation's table, with its base table and its generation,
+/// until it is swapped in.
+pub const CATALOG_GENERATIONS: &str = "_nurt_generations";
+
+/// The catalog table of the rows and bytes each segment staged for each table, until a commit
+/// publishes or abandons it.
+pub const CATALOG_SEGMENTS: &str = "_nurt_segments";
 
 /// The index a commit finds the segments it publishes or forgets by, and a discard the
 /// segments older sessions staged.
 const SEGMENTS_STAGED: &str = "_nurt_segments_staged";
 
 /// Every table of the catalog.
-pub(super) const CATALOG: [&str; 6] = [EPOCHS, STATE, TABLES, OWNERS, GENERATIONS, SEGMENTS];
+pub(super) const CATALOG: [&str; 6] = [
+    CATALOG_EPOCHS,
+    CATALOG_STATE,
+    CATALOG_TABLES,
+    CATALOG_OWNERS,
+    CATALOG_GENERATIONS,
+    CATALOG_SEGMENTS,
+];
 
 /// Every table of the catalog, then its index: what [`SqlPlanner::bootstrap`] creates.
 pub(super) const CATALOG_OBJECTS: [&str; 7] = [
-    EPOCHS,
-    STATE,
-    TABLES,
-    OWNERS,
-    GENERATIONS,
-    SEGMENTS,
+    CATALOG_EPOCHS,
+    CATALOG_STATE,
+    CATALOG_TABLES,
+    CATALOG_OWNERS,
+    CATALOG_GENERATIONS,
+    CATALOG_SEGMENTS,
     SEGMENTS_STAGED,
 ];
 
@@ -62,15 +83,15 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 sql: format!("CREATE TABLE IF NOT EXISTS {table} ({columns})"),
                 params: Vec::new(),
             });
-            if table == SEGMENTS {
-                plan.extend(self.identity(SEGMENTS));
+            if table == CATALOG_SEGMENTS {
+                plan.extend(self.identifying(CATALOG_SEGMENTS));
             }
         }
         if !standing.contains(&SEGMENTS_STAGED) {
             plan.push(Statement {
                 sql: self.dialect.create_index(
                     SEGMENTS_STAGED,
-                    SEGMENTS,
+                    CATALOG_SEGMENTS,
                     "pipeline, epoch, segment",
                 ),
                 params: Vec::new(),
@@ -84,7 +105,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let (text, integer, blob) = (&self.text, &self.integer, &self.blob);
         [
             (
-                EPOCHS,
+                CATALOG_EPOCHS,
                 format!(
                     "pipeline {text} PRIMARY KEY, epoch {integer} NOT NULL, \
                      landed_epoch {integer}, landed_seq {integer}, landed_at {integer}, \
@@ -92,31 +113,31 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 ),
             ),
             (
-                STATE,
+                CATALOG_STATE,
                 format!(
                     "pipeline {text} NOT NULL, key {text} NOT NULL, value {blob} NOT NULL, \
                      PRIMARY KEY (pipeline, key)"
                 ),
             ),
             (
-                TABLES,
+                CATALOG_TABLES,
                 format!(
                     "pipeline {text} NOT NULL, path {text} NOT NULL, name {text} NOT NULL, \
                      PRIMARY KEY (pipeline, path)"
                 ),
             ),
             (
-                OWNERS,
+                CATALOG_OWNERS,
                 format!("name {text} PRIMARY KEY, pipeline {text} NOT NULL"),
             ),
             (
-                GENERATIONS,
+                CATALOG_GENERATIONS,
                 format!(
                     "name {text} PRIMARY KEY, base {text} NOT NULL, generation {integer} NOT NULL"
                 ),
             ),
             (
-                SEGMENTS,
+                CATALOG_SEGMENTS,
                 format!(
                     "pipeline {text} NOT NULL, epoch {integer} NOT NULL, \
                      segment {integer} NOT NULL, name {text} NOT NULL, generation {integer}, \
@@ -132,7 +153,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let key = [("pipeline", SqlValue::Text(pipeline.to_string()))];
         let values = [("epoch", integer(0))];
         let row = Row {
-            table: EPOCHS,
+            table: CATALOG_EPOCHS,
             key: &key,
             values: &values,
         };
@@ -140,7 +161,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let mut bump = self.sql();
         let name = bump.bind(SqlValue::Text(pipeline.to_string()));
         bump.push(&format!(
-            "UPDATE {EPOCHS} SET epoch = epoch + 1 WHERE pipeline = {name}"
+            "UPDATE {CATALOG_EPOCHS} SET epoch = epoch + 1 WHERE pipeline = {name}"
         ));
         plan.push(bump.finish());
         plan
@@ -157,7 +178,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let name = sql.bind(SqlValue::Text(pipeline.to_string()));
         sql.push(&format!(
             "SELECT epoch, landed_epoch, landed_seq, landed_at, landed_rows, landed_bytes \
-             FROM {EPOCHS} WHERE pipeline = {name}{}",
+             FROM {CATALOG_EPOCHS} WHERE pipeline = {name}{}",
             self.dialect.lock_clause()
         ));
         sql.finish()
@@ -180,7 +201,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let name = sql.bind(SqlValue::Text(pipeline.to_string()));
         let [epoch, seq, at, rows, bytes] = values;
         sql.push(&format!(
-            "UPDATE {EPOCHS} SET landed_epoch = {epoch}, landed_seq = {seq}, \
+            "UPDATE {CATALOG_EPOCHS} SET landed_epoch = {epoch}, landed_seq = {seq}, \
              landed_at = {at}, landed_rows = {rows}, landed_bytes = {bytes} \
              WHERE pipeline = {name}"
         ));
@@ -192,7 +213,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let mut sql = self.sql();
         let name = sql.bind(SqlValue::Text(pipeline.to_string()));
         sql.push(&format!(
-            "SELECT key, value FROM {STATE} WHERE pipeline = {name} ORDER BY key"
+            "SELECT key, value FROM {CATALOG_STATE} WHERE pipeline = {name} ORDER BY key"
         ));
         sql.finish()
     }
@@ -222,7 +243,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 .map(|key| sql.bind(SqlValue::Text((*key).to_owned())))
                 .collect();
             sql.push(&format!(
-                "DELETE FROM {STATE} WHERE pipeline = {name} AND key IN ({})",
+                "DELETE FROM {CATALOG_STATE} WHERE pipeline = {name} AND key IN ({})",
                 listed.join(", ")
             ));
             plan.push(sql.finish());
@@ -243,7 +264,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 })
                 .collect();
             sql.push(&format!(
-                "INSERT INTO {STATE} (pipeline, key, value) VALUES {}",
+                "INSERT INTO {CATALOG_STATE} (pipeline, key, value) VALUES {}",
                 rows.join(", ")
             ));
             plan.push(sql.finish());
@@ -263,7 +284,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         ];
         let values = [("name", SqlValue::Text(table.name.to_string()))];
         let row = Row {
-            table: TABLES,
+            table: CATALOG_TABLES,
             key: &key,
             values: &values,
         };
@@ -275,7 +296,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 ("generation", integer(generation.0)),
             ];
             let row = Row {
-                table: GENERATIONS,
+                table: CATALOG_GENERATIONS,
                 key: &key,
                 values: &values,
             };
@@ -310,10 +331,14 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 params: Vec::new(),
             })
             .collect();
-        let forgotten = [(GENERATIONS, "base"), (TABLES, "name"), (OWNERS, "name")]
-            .into_iter()
-            .map(|(catalog, column)| (catalog, column, name.to_owned()))
-            .chain(data.map(|table| (SEGMENTS, "name", table)));
+        let forgotten = [
+            (CATALOG_GENERATIONS, "base"),
+            (CATALOG_TABLES, "name"),
+            (CATALOG_OWNERS, "name"),
+        ]
+        .into_iter()
+        .map(|(catalog, column)| (catalog, column, name.to_owned()))
+        .chain(data.map(|table| (CATALOG_SEGMENTS, "name", table)));
         for (catalog, column, value) in forgotten {
             let mut forget = self.sql();
             let bound = forget.bind(SqlValue::Text(value));
@@ -327,15 +352,19 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// registration and generations, where the database holds no table for it: nothing is
     /// dropped, and any pipeline may create a table of that name again.
     pub fn release(&self, owned: &Owned<'_>) -> Vec<Statement> {
-        [(GENERATIONS, "base"), (TABLES, "name"), (OWNERS, "name")]
-            .into_iter()
-            .map(|(catalog, column)| {
-                let mut forget = self.sql();
-                let bound = forget.bind(SqlValue::Text(owned.name().to_owned()));
-                forget.push(&format!("DELETE FROM {catalog} WHERE {column} = {bound}"));
-                forget.finish()
-            })
-            .collect()
+        [
+            (CATALOG_GENERATIONS, "base"),
+            (CATALOG_TABLES, "name"),
+            (CATALOG_OWNERS, "name"),
+        ]
+        .into_iter()
+        .map(|(catalog, column)| {
+            let mut forget = self.sql();
+            let bound = forget.bind(SqlValue::Text(owned.name().to_owned()));
+            forget.push(&format!("DELETE FROM {catalog} WHERE {column} = {bound}"));
+            forget.finish()
+        })
+        .collect()
     }
 
     /// The query returning the identifier of the table `pipeline` registered for `path`.
@@ -344,7 +373,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let pipeline = sql.bind(SqlValue::Text(pipeline.to_string()));
         let path = sql.bind(SqlValue::Text(path_key(path)));
         sql.push(&format!(
-            "SELECT name FROM {TABLES} WHERE pipeline = {pipeline} AND path = {path}"
+            "SELECT name FROM {CATALOG_TABLES} WHERE pipeline = {pipeline} AND path = {path}"
         ));
         sql.finish()
     }
@@ -354,7 +383,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let mut sql = self.sql();
         let base = sql.bind(SqlValue::Text(base.to_owned()));
         sql.push(&format!(
-            "SELECT name, generation FROM {GENERATIONS} WHERE base = {base} ORDER BY name"
+            "SELECT name, generation FROM {CATALOG_GENERATIONS} WHERE base = {base} ORDER BY name"
         ));
         sql.finish()
     }
@@ -363,7 +392,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// and its generation, which [`unsigned`](super::unsigned) reads.
     pub fn generation_tables(&self) -> Statement {
         Statement {
-            sql: format!("SELECT name, base, generation FROM {GENERATIONS} ORDER BY name"),
+            sql: format!("SELECT name, base, generation FROM {CATALOG_GENERATIONS} ORDER BY name"),
             params: Vec::new(),
         }
     }

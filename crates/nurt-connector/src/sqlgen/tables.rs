@@ -422,7 +422,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
             params: Vec::new(),
         };
         std::iter::once(create)
-            .chain(self.identity(&quoted))
+            .chain(self.identifying(&quoted))
             .collect()
     }
 

@@ -34,7 +34,10 @@ use crate::error::{ConnectorError, ConnectorErrorKind, LimitExceeded, Result};
 use crate::id::{Epoch, PipelineId};
 use crate::types::LogicalType;
 
-pub use catalog::{micros, receipt};
+pub use catalog::{
+    CATALOG_EPOCHS, CATALOG_GENERATIONS, CATALOG_OWNERS, CATALOG_SEGMENTS, CATALOG_STATE,
+    CATALOG_TABLES, micros, receipt,
+};
 pub use changes::staged_batch;
 pub use identity::Identity;
 pub use owned::{Check, Owned, Standing};

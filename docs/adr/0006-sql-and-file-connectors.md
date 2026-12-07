@@ -38,8 +38,10 @@ landed key must hold across a database's transactions and a file system's operat
   catalog records no segment of the table but its own and those it abandons, whatever their
   pipeline, epoch or generation, and the dialect empties a table within a transaction
   (`SqlDialect::empty_table`, ADR 0028); otherwise it deletes those rows by who staged them, a
-  generation at a time. Emptying rests on a duty every destination keeps: each staged row is
-  recorded in the transaction that stages it. With no other record, the staging holds only the
+  generation at a time. Whether the catalog records such a segment is a read of the catalog
+  alone (`SqlPlanner::alone`, `Clear::others`), which needs no owner check of the table.
+  Emptying rests on a duty every destination keeps: each staged row is recorded in the
+  transaction that stages it. With no other record, the staging holds only the
   commit's rows and rows nothing publishes, a fenced session's late rows or an older epoch's.
   - A destination whose database lets a flush stage while the commit reads takes a lock that
     fails rather than waits (`SqlDialect::lock_alone`), in a savepoint opened before it where a

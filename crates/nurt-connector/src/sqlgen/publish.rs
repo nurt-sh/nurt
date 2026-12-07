@@ -20,7 +20,7 @@ use keyed::{Of, holds_key};
 use recorded::encode_merge_key;
 pub use recorded::merge_key;
 
-use super::catalog::SEGMENTS;
+use super::catalog::CATALOG_SEGMENTS;
 use super::tables::STAGING_COLUMNS;
 use super::{Column, Owned, Sql, SqlDialect, SqlPlanner, SqlValue, Statement, integer};
 use crate::commit::{ChildTable, SegmentSet};
@@ -190,7 +190,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         ]
         .map(|value| sql.bind(value));
         sql.push(&format!(
-            "INSERT INTO {SEGMENTS} (pipeline, epoch, segment, name, generation, merge_key, \
+            "INSERT INTO {CATALOG_SEGMENTS} (pipeline, epoch, segment, name, generation, merge_key, \
              merge_seq, rows, bytes) VALUES ({})",
             values.join(", ")
         ));
@@ -208,7 +208,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
     ) -> Result<Statement> {
         let mut sql = self.sql();
         sql.push(&format!(
-            "SELECT name, generation, merge_key, merge_seq, SUM(rows), SUM(bytes) FROM {SEGMENTS} \
+            "SELECT name, generation, merge_key, merge_seq, SUM(rows), SUM(bytes) FROM {CATALOG_SEGMENTS} \
              WHERE "
         ));
         self.staged_by(&mut sql, pipeline, epoch, segments, SEGMENT_COLUMNS);
@@ -443,7 +443,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
         segments: &SegmentSet,
     ) -> Result<Statement> {
         let mut sql = self.sql();
-        sql.push(&format!("DELETE FROM {SEGMENTS} WHERE "));
+        sql.push(&format!("DELETE FROM {CATALOG_SEGMENTS} WHERE "));
         self.staged_by(&mut sql, pipeline, epoch, segments, SEGMENT_COLUMNS);
         self.single(sql.finish())
     }
@@ -488,7 +488,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
             })
             .collect();
         plan.push(older(
-            SEGMENTS.to_owned(),
+            CATALOG_SEGMENTS.to_owned(),
             ["pipeline".to_owned(), "epoch".to_owned()],
         ));
         plan

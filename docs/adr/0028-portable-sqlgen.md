@@ -183,9 +183,11 @@ what it plans must not lean on what only some databases have, nor on names that 
     the destination's tables once each has its identity. `SqlPlanner::identities` reads its
     answer and plans `identify` for each table it names that the pipeline keeps, as an
     `Identity` of the table and its statement: `_nurt_segments`, each table the pipeline owns,
-    whatever its write mode, its staging, its tombstones and its generation tables. A target
-    is covered as its staging is: the planner created both, and one created before differs
-    from one created after only in when. The answer only selects among the tables the planner
+    whatever its write mode, its staging, its tombstones and its generation tables.
+    `SqlPlanner::identity` plans the same for one table by its name, naming a catalog table as
+    `bootstrap` creates it, unquoted, and quoting any other. A target is covered as its staging
+    is: the planner created both, and one created before differs from one created after only in
+    when. The answer only selects among the tables the planner
     keeps, each named as the planner derives it: a generation table is taken where the
     catalog's row of it, which `SqlPlanner::generation_tables` reads with its generation, names
     for its base the table the planner derives for that generation. A table a user made keeps

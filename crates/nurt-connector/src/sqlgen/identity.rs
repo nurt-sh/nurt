@@ -7,7 +7,7 @@ mod tests;
 
 use std::collections::BTreeSet;
 
-use super::catalog::SEGMENTS;
+use super::catalog::{CATALOG, CATALOG_SEGMENTS};
 use super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement, unsigned};
 use crate::error::{ConnectorError, Result};
 use crate::id::GenerationId;
@@ -23,9 +23,26 @@ pub struct Identity {
 }
 
 impl<D: SqlDialect> SqlPlanner<D> {
+    /// The identity the dialect gives the tables the planner creates, for `table`, unquoted, as
+    /// [`SqlPlanner::identities`] plans it; none where the dialect gives none.
+    ///
+    /// A statement names a table of the catalog as [`SqlPlanner::bootstrap`] creates it, and
+    /// quotes any other.
+    pub fn identity(&self, table: &str) -> Option<Identity> {
+        let named = if CATALOG.contains(&table) {
+            table.to_owned()
+        } else {
+            self.quote(table)
+        };
+        Some(Identity {
+            table: table.to_owned(),
+            statement: self.identifying(&named)?,
+        })
+    }
+
     /// The statement giving `table`, named as a statement names it, the identity the dialect
     /// gives the tables the planner creates, where it gives one.
-    pub(super) fn identity(&self, table: &str) -> Option<Statement> {
+    pub(super) fn identifying(&self, table: &str) -> Option<Statement> {
         self.dialect.identify(table).map(|sql| Statement {
             sql,
             params: Vec::new(),
@@ -79,7 +96,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 )),
             })
             .collect::<Result<BTreeSet<String>>>()?;
-        let mut kept = vec![SEGMENTS.to_owned()];
+        let mut kept = vec![CATALOG_SEGMENTS.to_owned()];
         for table in tables {
             let name = table.name();
             table.is(name)?;
@@ -105,20 +122,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 }
             }
         }
-        let mut plan = Vec::new();
-        for table in kept {
-            if !lacking.contains(&self.dialect.folds(&table)) {
-                continue;
-            }
-            let named = if table == SEGMENTS {
-                table.clone()
-            } else {
-                self.quote(&table)
-            };
-            if let Some(statement) = self.identity(&named) {
-                plan.push(Identity { table, statement });
-            }
-        }
-        Ok(plan)
+        Ok(kept
+            .iter()
+            .filter(|table| lacking.contains(&self.dialect.folds(table)))
+            .filter_map(|table| self.identity(table))
+            .collect())
     }
 }
