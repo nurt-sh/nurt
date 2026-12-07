@@ -390,6 +390,9 @@ fn an_appending_staging_is_decided_by_the_catalog_alone() {
         clear.deciding.sql
     );
     assert_eq!(deciding(&connection, &clear), [[Value::Integer(0)]]);
+    // It binds the commit's segments once, as the early read does, and the rows it read.
+    let bound = [&clear.others, &clear.deciding].map(|read| read.params.len());
+    assert_eq!(bound[1], bound[0] + 1, "{bound:?}");
 }
 
 #[test]

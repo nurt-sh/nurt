@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::super::catalog::CATALOG_SEGMENTS;
 use super::super::tables::STAGING_COLUMNS;
-use super::super::{Owned, Sql, SqlDialect, SqlPlanner, SqlValue, Statement, integer};
+use super::super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement, integer};
 use super::changes::COMPUTED;
 use super::{SEGMENT_COLUMNS, Staged};
 use crate::commit::SegmentSet;
@@ -176,19 +176,19 @@ impl<D: SqlDialect> SqlPlanner<D> {
         self.bounded(statements.collect())?;
         let others = self.alone(owned.pipeline(), name, epoch, of.sets)?;
         let recorded = generations.values().map(|(rows, _)| *rows).sum();
-        let counted = if keyed {
-            Counted::Staging {
+        let deciding = if keyed {
+            let counted = Counted {
                 staging: &of.staging,
                 recorded,
                 op: generations
                     .get(&None)
                     .and_then(|(_, op)| *op)
                     .map(|op| self.quote(op)),
-            }
+            };
+            self.single(self.others(name, of.who, of.sets, Some(counted)))?
         } else {
-            Counted::Records(recorded)
+            self.single(self.recorded(name, of.who, of.sets, recorded))?
         };
-        let deciding = self.single(self.others(name, of.who, of.sets, Some(counted)))?;
         let statement = |sql| Statement {
             sql,
             params: Vec::new(),
@@ -272,7 +272,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
     }
 
     /// The query answering 1 where the catalog records a segment of the table `name` outside
-    /// `sets`, which `who` staged, else 0, or else what `counted` answers ([`Counted`]).
+    /// `sets`, which `who` staged, else 0; with `counted`, else, not counting what the commit
+    /// computed, 1 where the staging holds a row outside the commit's segments or more of the
+    /// commit's rows than its records name, 2 where it holds fewer, and 0 where it holds as many
+    /// and nothing else, in one scan.
     fn others(
         &self,
         name: &str,
@@ -289,7 +292,34 @@ impl<D: SqlDialect> SqlPlanner<D> {
         sql.push(")) THEN 1 ELSE ");
         match counted {
             None => sql.push("0"),
-            Some(counted) => self.counted(&mut sql, name, (who, sets), counted),
+            Some(Counted {
+                staging,
+                recorded,
+                op,
+            }) => {
+                let [more, fewer] = [(); 2].map(|()| sql.bind(integer(recorded)));
+                // The whole staging and the commit's rows in it, in one scan: a row outside the
+                // commit's segments deletes, so a missing row cannot hide behind a stray one.
+                sql.push(&format!(
+                    "(SELECT CASE WHEN _nurt_n._nurt_all > _nurt_n._nurt_ours OR \
+                     _nurt_n._nurt_ours > {more} THEN 1 WHEN _nurt_n._nurt_ours < {fewer} THEN 2 \
+                     ELSE 0 END FROM (SELECT COUNT(*) AS _nurt_all, COUNT(CASE WHEN "
+                ));
+                self.staged_in(
+                    &mut sql,
+                    who,
+                    &sets,
+                    [STAGING_COLUMNS[0], STAGING_COLUMNS[1], STAGING_COLUMNS[2]],
+                );
+                sql.push(&format!(" THEN 1 END) AS _nurt_ours FROM {staging}"));
+                if let Some(op) = op {
+                    let codes = COMPUTED.map(|code| code.to_string()).join(", ");
+                    sql.push(" WHERE NOT (");
+                    self.rows_in(&mut sql, None, who, &sets);
+                    sql.push(&format!(" AND {op} IS NOT NULL AND {op} IN ({codes}))"));
+                }
+                sql.push(") _nurt_n)");
+            }
         }
         let from = self
             .dialect
@@ -299,65 +329,31 @@ impl<D: SqlDialect> SqlPlanner<D> {
         sql.finish()
     }
 
-    /// The expression of what `counted` answers of the rows of the table `name` that `who` staged
-    /// in `sets`, a scalar subquery.
-    fn counted(
+    /// The query answering 1 where the catalog records a segment of the table `name` outside
+    /// `sets`, which `who` staged, or records other than `recorded` rows in them, and 0 where it
+    /// records `recorded` rows in them and nothing else: an appending table's deciding read, of
+    /// the catalog alone, in one scan of the table's records, which binds `sets` once.
+    fn recorded(
         &self,
-        sql: &mut Sql<'_, D>,
         name: &str,
-        (who, sets): ((&PipelineId, Epoch), [&SegmentSet; 2]),
-        counted: Counted<'_>,
-    ) {
-        match counted {
-            Counted::Records(recorded) => {
-                let recorded = sql.bind(integer(recorded));
-                let table = sql.bind(SqlValue::Text(name.to_owned()));
-                sql.push(&format!(
-                    "(SELECT CASE WHEN COALESCE(SUM(rows), 0) = {recorded} THEN 0 ELSE 1 END \
-                     FROM {CATALOG_SEGMENTS} WHERE name = {table} AND "
-                ));
-                self.staged_in(sql, who, &sets, SEGMENT_COLUMNS);
-                sql.push(")");
-            }
-            Counted::Staging {
-                staging,
-                recorded,
-                op,
-            } => self.staging_counted(sql, (who, sets), (staging, recorded, op)),
-        }
-    }
-
-    /// The expression of what [`Counted::Staging`] answers of `staging`, holding a keyed table's
-    /// rows, `recorded` of them recorded in `sets`, which `who` staged, leaving out what a change
-    /// stream whose op column is `op` computed.
-    fn staging_counted(
-        &self,
-        sql: &mut Sql<'_, D>,
-        (who, sets): ((&PipelineId, Epoch), [&SegmentSet; 2]),
-        (staging, recorded, op): (&str, u64, Option<String>),
-    ) {
-        let [more, fewer] = [(); 2].map(|()| sql.bind(integer(recorded)));
-        // The whole staging and the commit's rows in it, in one scan: a row outside the commit's
-        // segments deletes, so a missing row cannot hide behind a stray one.
+        who: (&PipelineId, Epoch),
+        sets: [&SegmentSet; 2],
+        recorded: u64,
+    ) -> Statement {
+        let mut sql = self.sql();
+        let recorded = sql.bind(integer(recorded));
         sql.push(&format!(
-            "(SELECT CASE WHEN _nurt_n._nurt_all > _nurt_n._nurt_ours OR \
-             _nurt_n._nurt_ours > {more} THEN 1 WHEN _nurt_n._nurt_ours < {fewer} THEN 2 \
-             ELSE 0 END FROM (SELECT COUNT(*) AS _nurt_all, COUNT(CASE WHEN "
+            "SELECT CASE WHEN MAX(_nurt_r._nurt_other) = 1 THEN 1 WHEN COALESCE(SUM(CASE WHEN \
+             _nurt_r._nurt_other = 0 THEN _nurt_r.rows END), 0) = {recorded} THEN 0 ELSE 1 END \
+             FROM (SELECT rows, CASE WHEN "
         ));
-        self.staged_in(
-            sql,
-            who,
-            &sets,
-            [STAGING_COLUMNS[0], STAGING_COLUMNS[1], STAGING_COLUMNS[2]],
-        );
-        sql.push(&format!(" THEN 1 END) AS _nurt_ours FROM {staging}"));
-        if let Some(op) = op {
-            let codes = COMPUTED.map(|code| code.to_string()).join(", ");
-            sql.push(" WHERE NOT (");
-            self.rows_in(sql, None, who, &sets);
-            sql.push(&format!(" AND {op} IS NOT NULL AND {op} IN ({codes}))"));
-        }
-        sql.push(") _nurt_n)");
+        self.staged_in(&mut sql, who, &sets, SEGMENT_COLUMNS);
+        let table = sql.bind(SqlValue::Text(name.to_owned()));
+        sql.push(&format!(
+            " THEN 0 ELSE 1 END AS _nurt_other FROM {CATALOG_SEGMENTS} WHERE name = {table}) \
+             _nurt_r"
+        ));
+        sql.finish()
     }
 }
 
@@ -368,22 +364,13 @@ struct Of<'a> {
     staging: String,
 }
 
-/// What a clear's deciding read counts under the lock, once the catalog records no other segment
-/// of the table.
-enum Counted<'a> {
-    /// An appending table's: the rows the records of the commit's and its abandoned segments name
-    /// now, read again from the catalog, against those the commit read; 0 where they are as many,
-    /// else 1.
-    Records(u64),
-    /// A keyed table's staging, quoted, against the rows the commit read its records name, not
-    /// counting the rows a change stream computed, whose op column, quoted, it names: 1 where the
-    /// staging holds a row outside the commit's and abandoned segments or more of theirs, 2 where
-    /// it holds fewer, else 0, in one scan.
-    Staging {
-        staging: &'a str,
-        recorded: u64,
-        op: Option<String>,
-    },
+/// What the deciding read of a staging holding a keyed table's rows counts under the lock: the
+/// staging, quoted, the rows the commit's and its abandoned segments' records name, and a change
+/// stream's op column, quoted, whose computed rows it leaves out.
+struct Counted<'a> {
+    staging: &'a str,
+    recorded: u64,
+    op: Option<String>,
 }
 
 /// The op column of `staged`'s change stream, where its commit computes rows into its staging
