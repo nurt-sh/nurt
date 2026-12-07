@@ -1,16 +1,16 @@
 //! The allocations a batch keeps alive, each counted once however many arrays share it, and the
 //! data buffers its views hold.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray as _;
 use arrow_array::types::{Int16Type, Int32Type, Int64Type};
-use arrow_array::{Array, RecordBatch};
+use arrow_array::{Array, ArrayRef, RecordBatch};
 use arrow_buffer::Buffer;
 use arrow_schema::DataType;
 use nurt_wire::limits::count;
-use nurt_wire::schema_held_bytes;
+use nurt_wire::{Weigher, schema_held_bytes};
 
 /// A set of allocations and the bytes they take.
 ///
@@ -120,6 +120,81 @@ impl<'a> FromIterator<&'a RecordBatch> for Allocations {
         }
         allocations
     }
+}
+
+/// Bytes: what the allocations of the buffers `batch` alone holds hold past the end of the last
+/// bytes a buffer names in each, which giving back their spare capacity frees.
+///
+/// A column the source still shares gives back nothing, so none of it is looked at, and a batch
+/// whose every column the source keeps, as one it replays, costs no walk of its buffers. A
+/// buffer the source keeps, though the column is the batch's alone, gives back nothing either,
+/// so a batch sharing its buffers is not made again for nothing.
+pub(crate) fn spare(batch: &RecordBatch) -> u64 {
+    // A buffer the batch alone holds has two handles while it is walked: its array's, and the
+    // copy of its array's data the walk reads it through.
+    const ALONE: usize = 2;
+    // Each allocation by where it starts: its capacity, and how far into it a buffer reaches.
+    let mut reached: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+    let mut reach = |buffer: &Buffer| {
+        if buffer.strong_count() > ALONE {
+            return;
+        }
+        let start = buffer.data_ptr().as_ptr().addr();
+        let end = buffer.ptr_offset().saturating_add(buffer.len());
+        let (_, furthest) = reached.entry(start).or_insert((buffer.capacity(), 0));
+        *furthest = (*furthest).max(end);
+    };
+    let alone = batch
+        .columns()
+        .iter()
+        .filter(|column| Arc::strong_count(column) == 1);
+    for column in alone {
+        let data = column.to_data();
+        let mut pending = vec![&data];
+        while let Some(data) = pending.pop() {
+            for buffer in data.buffers() {
+                reach(buffer);
+            }
+            pending.extend(data.child_data());
+        }
+        each_array(column.as_ref(), |array| {
+            if let Some(nulls) = array.nulls() {
+                reach(nulls.buffer());
+            }
+        });
+    }
+    let spare = reached
+        .values()
+        .map(|(capacity, end)| capacity.saturating_sub(*end));
+    spare.map(count).fold(0, u64::saturating_add)
+}
+
+/// Bytes: what the copies of `batch`'s dictionaries a piece cut from it holds keep alive at
+/// most: one for every dictionary field, one among another's values too, as the wire gives each
+/// field a dictionary of its own however many share their values, each as the frame of its own
+/// it is sent in takes it: its values as they weigh, beside a frame's padding and header, not
+/// the capacity the source's allocations hold.
+pub(crate) fn dictionary_copies(batch: &RecordBatch) -> u64 {
+    let mut bytes = 0_u64;
+    for column in batch.columns() {
+        each_array(column.as_ref(), |array| {
+            if let Some(dictionary) = array.as_any_dictionary_opt() {
+                bytes = bytes.saturating_add(framed(dictionary.values()));
+            }
+        });
+    }
+    bytes
+}
+
+/// Bytes: the most a frame of `values` alone takes, as a dictionary's values go: what they weigh
+/// beside the frame's padding and header.
+fn framed(values: &ArrayRef) -> u64 {
+    let Ok(alone) = RecordBatch::try_from_iter([("values", Arc::clone(values))]) else {
+        return u64::MAX;
+    };
+    let mut weigher = Weigher::new(&alone);
+    let weight = weigher.weigh_rows(0..alone.num_rows());
+    weight.frame_bytes().saturating_add(weigher.overhead())
 }
 
 /// How many data buffers the view arrays of a batch hold, at any depth.

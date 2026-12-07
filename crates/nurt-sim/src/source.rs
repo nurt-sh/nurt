@@ -361,10 +361,12 @@ impl SimStreamReader {
                 out.json(push).await?;
             } else {
                 let ballast = world.pressure().ballast;
-                let (batch, _held) = aside(|| {
-                    let batch = batch(stream, rows, ballast);
+                // The ballast's allocation is held until the batch is pushed, so the engine
+                // charges it whole.
+                let ((batch, _allocation), _held) = aside(|| {
+                    let (batch, allocation) = batch(stream, rows, ballast);
                     let held = world.pushes.hold(batch.get_array_memory_size());
-                    (batch, held)
+                    ((batch, allocation), held)
                 });
                 out.batch(batch).await?;
             }

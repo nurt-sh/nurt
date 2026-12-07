@@ -19,31 +19,38 @@ use crate::workload::{Row, SimStream};
 /// sliced stream, a slice of a batch holding the rows three times.
 ///
 /// Its ids lie in an allocation of `ballast` bytes where that is more than they take, which the
-/// batch keeps alive.
-pub(super) fn batch(stream: &SimStream, rows: &[Row], ballast: usize) -> RecordBatch {
+/// batch keeps alive. The allocation is returned beside it, for the source to hold until the
+/// batch is pushed, as a source sharing a buffer does: the engine gives back the spare capacity
+/// of a buffer a batch alone holds, and charges a shared one whole.
+pub(super) fn batch(stream: &SimStream, rows: &[Row], ballast: usize) -> (RecordBatch, Buffer) {
     if !stream.sliced {
         return whole(stream, rows, ballast);
     }
     let tripled: Vec<Row> = rows.iter().chain(rows).chain(rows).cloned().collect();
-    whole(stream, &tripled, ballast).slice(rows.len(), rows.len())
+    let (batch, allocation) = whole(stream, &tripled, ballast);
+    (batch.slice(rows.len(), rows.len()), allocation)
 }
 
-/// `rows`' ids, in an allocation of `ballast` bytes at least, never written beyond the ids.
-fn ids(rows: &[Row], ballast: usize) -> Int64Array {
+/// `rows`' ids, in an allocation of `ballast` bytes at least, never written beyond the ids, and
+/// the allocation.
+fn ids(rows: &[Row], ballast: usize) -> (Int64Array, Buffer) {
     let mut buffer = MutableBuffer::with_capacity(ballast.max(rows.len() * 8));
     for row in rows {
         buffer.push(row.id);
     }
-    Int64Array::new(ScalarBuffer::from(Buffer::from(buffer)), None)
+    let buffer = Buffer::from(buffer);
+    let ids = Int64Array::new(ScalarBuffer::from(buffer.clone()), None);
+    (ids, buffer)
 }
 
-fn whole(stream: &SimStream, rows: &[Row], ballast: usize) -> RecordBatch {
+fn whole(stream: &SimStream, rows: &[Row], ballast: usize) -> (RecordBatch, Buffer) {
     let column =
         |value: fn(&Row) -> i64| Arc::new(Int64Array::from_iter_values(rows.iter().map(value)));
     let base = |name: &str| ArrowField::new(name, DataType::Int64, false);
     let mut fields = vec![base("id"), base("partition"), base("offset"), base("value")];
+    let (ids, allocation) = ids(rows, ballast);
     let mut columns: Vec<ArrayRef> = vec![
-        Arc::new(ids(rows, ballast)),
+        Arc::new(ids),
         column(|row| row.partition),
         column(|row| row.offset),
         column(|row| row.value),
@@ -89,8 +96,11 @@ fn whole(stream: &SimStream, rows: &[Row], ballast: usize) -> RecordBatch {
         columns.push(array);
     }
     let options = RecordBatchOptions::new().with_row_count(Some(rows.len()));
-    RecordBatch::try_new_with_options(Arc::new(Schema::new(fields)), columns, &options)
-        .expect("equal-length columns make a batch")
+    let batch = RecordBatch::try_new_with_options(Arc::new(Schema::new(fields)), columns, &options);
+    (
+        batch.expect("equal-length columns make a batch"),
+        allocation,
+    )
 }
 
 /// `rows` of `stream` as a JSON push with the columns a batch of them has: a JSON array when

@@ -84,7 +84,8 @@ connector, a served connector reading from a host, and certification's read-back
     and are held by the decoder, and by each batch that names them.
 - **A sender cuts a batch a frame at a time, to the lesser of its receiver's limits and its
   own.** A served connector does so for what its source pushes, and the host for what the engine
-  writes.
+  writes; an in-process source's `Emitter` cuts a batch beyond a frame the same way, each piece
+  decoded back into an allocation of its own (ADR 0039).
   - Each end cuts to the lesser, limit by limit (`Limits::lesser`), of what its peer advertised
     at the handshake and what it was configured with. A peer advertising more than a sender's
     transport carries, or than the sender may hold, then gets frames the sender can send.

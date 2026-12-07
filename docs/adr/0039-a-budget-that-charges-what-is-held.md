@@ -462,13 +462,61 @@ budget before it is held, or bounded by a limit with a typed refusal.
     last two on the schema, without recursion, before anything walks the batch; and the
     message that carries a new schema is held to the schema bytes limit.
   - A served read's batch meets no more there: it is cut to its host's frames as it is sent
-    (ADR 0038), and its sink says so. Every other sink holds a batch as it is.
-  - A batch held as it is, is then weighed as a frame of its rows would be: its values, the bytes its views
-    name and its bytes, and each dictionary's values as the frame of their own they would go
-    in. A slice is weighed by what its rows name, and rows naming one value through list views
-    or a dense union weigh it each time, so what such a batch multiplies is bounded where it
-    enters. A batch is not cut in process: one beyond a limit is refused.
-  - The allocations it keeps alive are bounded by the same byte limit.
+    (ADR 0038), and its sink says so. Every other sink holds a batch, or its pieces, as they are.
+  - A batch to be held is then weighed as a frame of its rows would be: its values, the bytes
+    its views name and its bytes, and each dictionary's values as the frame of their own they
+    would go in. A slice is weighed by what its rows name, and rows naming one value through
+    list views or a dense union weigh it each time, so what such a batch multiplies is
+    bounded: a batch within a frame by the frame, and one cut by its pieces, each within a
+    frame and no more of them than its rows, so `batch_rows` frames at most, as a served read's
+    batch is. A dictionary beyond a frame's values, view bytes or bytes is refused, since its
+    values go whole.
+  - A batch whose allocations hold material spare capacity past the bytes its buffers name,
+    more than 64 KiB and more than a quarter of the rest, then gives back the spare capacity of
+    every buffer it alone holds that Rust's allocator made, as Arrow's builders leave them,
+    whatever the frame: a batch a source built is held to what its data takes, whatever room
+    its builders reserved, and the budget charges what is then held, with no jump where a batch
+    nears the frame. Buffers it shares, with its source or another batch, are not its to give
+    back and count whole. Spare capacity is measured only where a batch keeps alive more than
+    64 KiB beyond what its rows weigh, which bounds it, and only in the columns and buffers the
+    batch alone holds, so a batch built to its size, or one whose columns or buffers its source
+    keeps, as a replaying source's, is not made again for nothing; one whose spare capacity is
+    immaterial is untouched, and giving back reallocates each buffer and checks the batch made
+    again.
+  - A batch whose weight is within a frame, and whose allocations, its schema and dictionaries
+    among them, are within the frame limit, is held whole, as it is. Any other is cut in
+    process as a served read's batch is cut on the wire (ADR 0038), not refused: `Cut` gives the
+    longest run of rows a frame holds, the encoder writes it as a frame and the decoder reads
+    it back into an allocation of its own, so each piece holds its own rows and nothing of the
+    buffers they were cut from, a buffer the source shares among them. The encoder is in the
+    path because the narrower behind `Cut` rebuilds only the layouts Arrow's writer would send
+    whole, and leaves every other a slice of its batch: it is the encoding that copies them.
+    Each piece is given the batch's own schema, and is cut to the frame less what every piece
+    keeps alive beside its rows: the schema, and a copy of the values of each dictionary field,
+    since the wire gives every field a dictionary of its own however many share their values,
+    each counted as the frame of its own it goes in takes it, its values as they weigh beside
+    the frame's padding and header, not as the source's allocations hold them. So each piece
+    keeps alive no more than a frame, as a batch held whole does. No reader keeps a piece's
+    dictionaries beside it, so the cut holds them to no dictionary limit of the source's.
+    Every row is checked before any piece goes, alone as a piece of it would be framed, its
+    bytes beside a frame's padding and header, which bound that frame: a batch with a row no
+    frame holds beside what every piece keeps is refused whole, as is one with a dictionary
+    that does not fit in a frame beside the schema and every field's copy, as one of about
+    half a frame does not, and the read may go on; no row is refused once a piece has gone.
+    A refusal of the cut is worded against what the source was given: the rows or values of a
+    frame as they are, since the cut holds them to the source's own limits, and any other as
+    the frame's bytes against `frame_bytes`, counting what every piece shares beside what was
+    refused. `frame_bytes` is what a source sizes its batches to, not a refusal it must stay
+    clear of.
+  - The pieces of a batch go one after another, the next cut only once the last was taken,
+    so the source's task holds the batch and one piece beyond it. Nothing else the read sends
+    goes between them. A call dropped, or refused, after some of its pieces went leaves the
+    read unable to send anything more: every later call of its `Emitter` fails, `Internal`, or
+    `Stopped` once the engine asked it to stop, since what followed would follow rows that
+    never went, and so does the read's end, which would otherwise finish a bounded partition
+    with half a batch: a batch is pushed cancel-safe only within a frame. The rows already
+    pushed are in a segment no checkpoint closes, and go with the attempt, as a served read's
+    do (ADR 0038).
   - The connector crate depends on the wire crate for this whatever its features.
 - **Certification charges by the same model** (ADR 0050). A source clause charges a push with
   `cost::push_charge`, as the engine admits it; what the clause renders is held to its rendering
@@ -623,7 +671,12 @@ admitted, and what a remote connector's calls hold in transport.
 
 - A push that keeps more alive than its rows take is charged for all of it, each push for
   itself: a source that pushes slices of one large buffer loads slower than one that pushes
-  whole batches, and a slice of a buffer beyond 64 MiB is refused in process.
+  whole batches. A slice keeps alive the buffer it was cut from, but for the capacity past the
+  end of one it alone holds, and in process one keeping alive more than a frame is cut and
+  copied. The spare capacity a batch's builders left is charged only where it is immaterial.
+- A batch beyond a frame costs in process what it costs served: a copy of each piece, an
+  encoding and a decoding, where a batch within one costs nothing; a source building batches
+  of about the frame keeps its pushes whole.
 - Nested data is measured by its JSON text whether or not its table stores it natively, so it
   is lowered in smaller pieces.
 - A unit whose every column is converted is charged for its source and what it was lowered to

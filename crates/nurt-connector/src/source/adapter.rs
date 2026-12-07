@@ -91,7 +91,10 @@ impl<S: SourceConnector, R: ReadStream<S>> ErasedStream<S> for R {
                 None => R::Cursor::default(),
             };
             let mut out = Emitter::new(sink, version, follow).resuming(resumes);
-            match ReadStream::read(self, source, &partition, cursor, &mut out).await {
+            let read = ReadStream::read(self, source, &partition, cursor, &mut out).await;
+            // A read that ends having left a batch with some of its pieces pushed has not read its
+            // partition: it ends as any later call would, stopped or failed.
+            match read.and_then(|()| out.untorn()) {
                 // A read the engine asked to stop ends cleanly saying so; any other stop is the
                 // read's error, which leaves its partition unfinished.
                 Err(error) if error.kind() == ConnectorErrorKind::Stopped && out.stop_asked() => {

@@ -22,6 +22,7 @@ use arrow_schema::{DataType, Field, Fields};
 use nurt_wire::limits::{MESSAGE_ROOM, count};
 
 pub use held::{Allocations, ViewBuffers};
+pub(crate) use held::{dictionary_copies, spare};
 
 use crate::sink::Push;
 use crate::types::{LogicalType, TypeKind};

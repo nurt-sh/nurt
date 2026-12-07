@@ -203,8 +203,9 @@ async fn views_naming_one_buffer_load_within_the_budget() {
 async fn batches_keeping_large_buffers_alive_load_within_the_budget() {
     const BUDGET: u64 = 40 << 20;
     const PUSHES: usize = 48;
-    // Each push is three rows of a buffer of 4 MiB, checkpointed so it is written alone, into a
-    // destination that keeps what it is written until it is flushed.
+    // Each push is the last three rows of a buffer of 4 MiB of its own, which giving back spare
+    // capacity frees nothing of, checkpointed so it is written alone, into a destination that
+    // keeps what it is written until it is flushed: each push keeps all of its buffer alive.
     let steps = Arc::new(|step: usize| {
         if step >= 2 * PUSHES {
             return None;
@@ -212,9 +213,11 @@ async fn batches_keeping_large_buffers_alive_load_within_the_budget() {
         if !step.is_multiple_of(2) {
             return Some(Step::Checkpoint(8));
         }
-        // A type the destination stores as it is, so lowering passes the buffer through.
         let whole = Int8Array::from(vec![1_i8; 4 << 20]);
-        Some(Step::Batch(batch(Arc::new(whole.slice(0, 3)))))
+        // A type the destination stores as it is, so lowering passes the buffer through.
+        Some(Step::Batch(batch(Arc::new(
+            whole.slice(whole.len() - 3, 3),
+        ))))
     });
     let source = making("budget_kept", steps).await;
     let config = commit_every(1_000_000).memory(BUDGET).writers(1);
