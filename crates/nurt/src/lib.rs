@@ -87,6 +87,8 @@ pub use nurt_engine::{
     RunStatus, Scope, ShredCounts, Status, Step, StopMode, StreamReport, StreamStatus, Transform,
     TransformError, Trigger, Waited, Waits, WriterCall, WriterCounters, WriterStatus,
 };
+#[cfg(any(feature = "local", feature = "remote"))]
+pub use nurt_host::Kills;
 #[cfg(feature = "local")]
 pub use nurt_host::{Interrupts, StopsSpawned};
 pub use nurt_host::{SecretFault, SecretKind, SecretReference, SecretResolver};

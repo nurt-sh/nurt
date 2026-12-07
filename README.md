@@ -1004,6 +1004,11 @@ connectors want with `access: { read, write }`, each within a root the operator 
 (`Host::readable`, `Host::writable`, `Host::always_readable`), and the secrets it refers to resolve
 only as the host's `allow_env`, `allow_files` and `secret_store` allow.
 
+`Host::kills(&kills)` has `kills.kill()` end each connector the host spawned, with its process
+group and no grace, and cut its connections to remote ones; `Host::on_spawn` tells it each spawned
+connector's process id as it starts. A test that kills a run's connector so reaches its own host's
+alone, where `StopsSpawned` stops every connector the process spawned.
+
 ### Placement policy
 
 | Placement | Host | What the connector can reach | Platforms |

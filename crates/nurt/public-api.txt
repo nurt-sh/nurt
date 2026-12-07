@@ -28,6 +28,7 @@ pub use nurt::FilteredRows
 pub use nurt::Flushes
 pub use nurt::Forgotten
 pub use nurt::Interrupts
+pub use nurt::Kills
 pub use nurt::Listed
 pub use nurt::Literal
 pub use nurt::Mask
@@ -857,7 +858,9 @@ pub fn nurt::Host::connectors(self, impl core::convert::Into<std::path::PathBuf>
 pub fn nurt::Host::destination<C: nurt_connector::destination::DestinationConnector>(self) -> Self
 pub fn nurt::Host::destination_factory(self, alloc::sync::Arc<dyn nurt_connector::destination::DestinationFactory>) -> Self
 pub fn nurt::Host::guarded_dir(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn nurt::Host::kills(self, &nurt_host::kills::Kills) -> Self
 pub fn nurt::Host::new() -> Self
+pub fn nurt::Host::on_spawn(self, impl core::ops::function::Fn(u32) + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn nurt::Host::readable(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 pub fn nurt::Host::remote(self, nurt::Tls) -> Self
 pub fn nurt::Host::secret_store(self, impl nurt_host::secrets::resolve::SecretResolver + 'static) -> Self

@@ -4,6 +4,8 @@
 
 mod events;
 mod facade;
+#[cfg(feature = "local")]
+mod kills;
 mod ledger;
 mod masks;
 mod metered;
