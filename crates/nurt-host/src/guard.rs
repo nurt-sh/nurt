@@ -380,8 +380,12 @@ impl DestinationSession for Guarded<Box<dyn DestinationSession>> {
     }
 
     fn close(mut self: Box<Self>) -> BoxFuture<'static, Result<()>> {
-        let (inner, redactions) = (self.inner.take().expect(HELD), self.redactions.clone());
-        Box::pin(async move { answered(async move { inner.close().await }, &redactions).await })
+        let redactions = self.redactions.clone();
+        // Taken as the close is first polled: a close dropped before drops the session guarded.
+        Box::pin(async move {
+            let closing = async move { self.inner.take().expect(HELD).close().await };
+            answered(closing, &redactions).await
+        })
     }
 }
 

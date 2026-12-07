@@ -865,7 +865,7 @@ fn a_guarded_call_dropped_as_it_waits_unwinds_scrubbed_of_what_its_future_says_a
 fn what_the_host_asks_a_guarded_connector_beside_its_calls_unwinds_scrubbed() {
     use nurt_connector::{Destination, DestinationSession, DestinationWriter, Source};
     let hooked = hooked_mine();
-    let asks: [fn(); 7] = [
+    let asks: [fn(); 8] = [
         || drop(guarded(Box::new(Says::AsItDrops) as Box<dyn Source>)),
         || drop(guarded(Box::new(Says::AsItDrops) as Box<dyn Destination>)),
         || {
@@ -875,6 +875,11 @@ fn what_the_host_asks_a_guarded_connector_beside_its_calls_unwinds_scrubbed() {
         || {
             let writer: Box<dyn DestinationWriter> = Box::new(Says::AsItDrops);
             drop(guarded(writer));
+        },
+        // A session's close the engine drops before it first polls it.
+        || {
+            let session: Box<dyn DestinationSession> = Box::new(Says::AsItDrops);
+            drop(Box::new(guarded(session)).close());
         },
         || {
             guarded(Box::new(Says::AsAsked) as Box<dyn Source>).max_calls();
@@ -891,7 +896,7 @@ fn what_the_host_asks_a_guarded_connector_beside_its_calls_unwinds_scrubbed() {
         assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
     }
     let said = Some("checking with ***".to_owned());
-    assert_eq!(scrubbed_texts(&hooked), vec![said; 7]);
+    assert_eq!(scrubbed_texts(&hooked), vec![said; 8]);
 }
 
 /// A cause that panics as it is shown, saying the secret.
