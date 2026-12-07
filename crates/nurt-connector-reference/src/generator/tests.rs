@@ -110,6 +110,13 @@ async fn a_stream_of_more_partitions_or_rows_a_batch_than_a_source_holds_is_refu
         let refused = connect(stream).await.err().expect("past a limit");
         assert_eq!(refused.kind(), ConnectorErrorKind::Config);
         assert_eq!(refused.code(), Some("limit_exceeded"), "{refused}");
+        let limit = refused.limit().expect("a limit's refusal carries it");
+        let name = if partitions > 1 {
+            "partitions"
+        } else {
+            "batch_rows"
+        };
+        assert_eq!(limit.name, name, "{refused}");
     }
 }
 

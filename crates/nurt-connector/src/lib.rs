@@ -184,9 +184,10 @@ pub use destination::{
 };
 pub use emitter::Emitter;
 pub use error::{
-    COLUMN_MISSING, COMMIT_STALE, CURSOR_UNISSUED, ConnectorError, ConnectorErrorKind,
-    DEADLINE_EXCEEDED, HostRefusal, LimitExceeded, RETENTION_LOST, Result, ResultExt,
-    SCHEMA_CONFLICT, TABLE_OWNED,
+    COLUMN_MISSING, COMMIT_STALE, CURSOR_UNISSUED, ConnectorError, ConnectorErrorKind, ContextExt,
+    DEADLINE_EXCEEDED, HostRefusal, LIMIT_EXCEEDED, LimitExceeded, RETENTION_LOST, Result,
+    ResultExt, SCHEMA_CONFLICT, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE,
+    VALUE_UNREPRESENTABLE,
 };
 pub use exclusion::Exclusion;
 pub use factory::{RoleFactory, Serve};
@@ -234,10 +235,10 @@ pub use types::{
 pub mod prelude {
     pub use crate::{
         Capabilities, Catalog, Checkpointing, CommitMeta, ConnectContext, ConnectorError,
-        ConnectorErrorKind, Cursor, DestinationConnector, Emitter, Headroom, LogicalType,
-        OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt, Result,
-        ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState, Streams,
-        TableChange, TableRef, TableSchema, TableWriter, WriteStats, destination_factory,
+        ConnectorErrorKind, ContextExt, Cursor, DestinationConnector, Emitter, Headroom,
+        LogicalType, OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt,
+        Result, ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState,
+        Streams, TableChange, TableRef, TableSchema, TableWriter, WriteStats, destination_factory,
         source_factory,
     };
     #[cfg(feature = "certify")]

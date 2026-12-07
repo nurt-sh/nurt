@@ -23,6 +23,35 @@ without boxing tricks that leak into author code.
   read to stop) beside its other kinds; the SDK turns `Stopped` into a clean end of a read the
   engine asked to stop, and fails any other read with it, as the engine does, so a source that
   says it was stopped unasked leaves its partition unfinished rather than done.
+- A `ConnectorError` keeps what classifies it apart from its one-line message: its kind, code,
+  limit, wait and causes. `context` names a subject before the message, `table orders: …`, and
+  keeps all of them, so a connector says where an error arose without making another error
+  that would drop them; `ContextExt::at`, in the prelude, does so on a connector's own
+  result, named apart from the `context` that anyhow, eyre and snafu give every result so the
+  two never meet. `ResultExt` classifies a foreign error, which becomes the cause of a new one, so on a
+  connector's own error it would drop what classifies it. A value beyond a limit is `exceeds`,
+  of kind `Data`, and a configured value beyond one `config_exceeds`, of kind `Config`: each
+  coded `limit_exceeded` (`LIMIT_EXCEEDED`) and carrying the limit it passed, which that code
+  always does.
+- A value, a row or a column a destination does not store, or a source reads that its column's
+  Arrow type does not hold, is a `Data` error coded from the SDK's names for refused values,
+  which every connector shares and a host keeps as they are. Each is defined by the refusal,
+  and where more than one fits, the first of these wins, listed in one place, on
+  `ConnectorError`:
+  1. `limit_exceeded`: a size or a count beyond a numeric limit, as a row's bytes, with the
+     limit;
+  2. `type_unstorable`: a batch's column of an Arrow type its table's column does not hold when
+     the batch is written;
+  3. `text_unstorable`: text holding a character the destination's text does not store;
+  4. `value_out_of_range`: a value beyond the range its column holds, as a decimal of more
+     integer digits;
+  5. `value_unrepresentable`: a value within that range its column would hold only as another
+     or not at all, as one finer than it keeps or an infinite date.
+
+  A type a destination never stores it leaves out of its capabilities' `types`, and the engine
+  lowers a column of it before a table or a batch holds it; a schema change asking for one
+  anyway is `Unsupported`. A message naming a column, or a row by its key, quotes it with
+  `text::quoted` (ADR 0043).
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a

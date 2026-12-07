@@ -2,8 +2,9 @@ use std::error::Error as _;
 use std::time::Duration;
 
 use super::{
-    ConnectorError, ConnectorErrorKind, HostRefusal, INVALID_CODE, LimitExceeded, RETENTION_LOST,
-    ResultExt, TABLE_OWNED,
+    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE, LIMIT_EXCEEDED,
+    LimitExceeded, RETENTION_LOST, ResultExt, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
+    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 
 #[test]
@@ -64,9 +65,135 @@ fn limit_errors_carry_the_limit_and_a_code() {
     };
     let error = ConnectorError::exceeds(limit);
     assert_eq!(error.kind(), ConnectorErrorKind::Data);
-    assert_eq!(error.code(), Some("limit_exceeded"));
+    assert_eq!(error.code(), Some(LIMIT_EXCEEDED));
+    assert_eq!(LIMIT_EXCEEDED, nurt_wire::limits::LIMIT_EXCEEDED);
     assert_eq!(error.limit(), Some(limit));
     assert_eq!(error.to_string(), "cursor bytes is 9, over the limit of 4");
+}
+
+#[test]
+fn a_configuration_beyond_a_limit_is_a_config_error_carrying_the_limit() {
+    let limit = LimitExceeded {
+        name: "partitions",
+        limit: 64,
+        actual: 65,
+    };
+    let error = ConnectorError::config_exceeds(limit);
+    assert_eq!(
+        (error.kind(), error.code(), error.limit()),
+        (
+            ConnectorErrorKind::Config,
+            Some(LIMIT_EXCEEDED),
+            Some(limit)
+        )
+    );
+    assert_eq!(
+        error.to_string(),
+        ConnectorError::exceeds(limit).to_string()
+    );
+    assert!(!error.is_retryable());
+}
+
+#[test]
+fn context_names_the_subject_and_keeps_what_classifies_the_error() {
+    let limit = LimitExceeded {
+        name: "row bytes",
+        limit: 64,
+        actual: 100,
+    };
+    let wait = Some(Duration::from_secs(3));
+    let raised = [
+        ConnectorError::exceeds(limit).with_source(*chain(2, "driver").expect("a chain")),
+        ConnectorError::rate_limited("slow down", wait),
+        ConnectorError::data("holds a NUL").with_code(TEXT_UNSTORABLE),
+        ConnectorError::fenced("a newer session holds the table"),
+    ];
+    for error in raised {
+        let said = error.to_string();
+        let kept = (
+            error.kind(),
+            error.code().map(str::to_owned),
+            error.limit(),
+            error.retry_after(),
+            causes(&error),
+        );
+        let named = error.context(format_args!("table {}", "orders"));
+        assert_eq!(named.to_string(), format!("table orders: {said}"));
+        let named_kept = (
+            named.kind(),
+            named.code().map(str::to_owned),
+            named.limit(),
+            named.retry_after(),
+            causes(&named),
+        );
+        assert_eq!(named_kept, kept, "{said}");
+    }
+}
+
+#[test]
+fn at_on_a_connector_s_own_result_names_its_subject_and_keeps_what_classifies_it() {
+    let limit = LimitExceeded {
+        name: "row bytes",
+        limit: 64,
+        actual: 100,
+    };
+    let failed: super::Result<()> = Err(ConnectorError::exceeds(limit));
+    let named = failed.at("table orders").unwrap_err();
+    assert_eq!(
+        (named.kind(), named.code(), named.limit()),
+        (ConnectorErrorKind::Data, Some(LIMIT_EXCEEDED), Some(limit))
+    );
+    let said = ConnectorError::exceeds(limit).to_string();
+    assert_eq!(named.to_string(), format!("table orders: {said}"));
+    let passed: super::Result<u8> = Ok(7);
+    assert_eq!(passed.at("table orders").unwrap(), 7);
+}
+
+#[test]
+fn a_connector_s_own_result_names_its_subject_beside_anyhows_context() {
+    // A connector that reports with anyhow too has its `Context` in scope, which every `Result`
+    // whose error is a std error has.
+    use anyhow::Context as _;
+    let failed: super::Result<()> = Err(ConnectorError::data("refused"));
+    let named = failed.at("table orders").unwrap_err();
+    assert_eq!(named.to_string(), "table orders: refused");
+    let wrapped = Err::<(), _>(ConnectorError::data("refused")).context("loading");
+    assert_eq!(format!("{:#}", wrapped.unwrap_err()), "loading: refused");
+}
+
+#[test]
+fn contexts_name_their_subjects_outermost_first() {
+    let error = ConnectorError::exceeds(LimitExceeded {
+        name: "row bytes",
+        limit: 64,
+        actual: 100,
+    });
+    let said = error.to_string();
+    let column = crate::text::quoted("b", crate::limits::QUOTED_BYTES);
+    let named = error
+        .context(format_args!("column {column}"))
+        .context("stream orders");
+    assert_eq!(
+        named.to_string(),
+        format!("stream orders: column \"b\": {said}")
+    );
+}
+
+#[test]
+fn the_codes_of_refused_values_are_the_engine_s_and_a_host_keeps_them_whole() {
+    let codes = [
+        (VALUE_OUT_OF_RANGE, "value_out_of_range"),
+        (VALUE_UNREPRESENTABLE, "value_unrepresentable"),
+        (TEXT_UNSTORABLE, "text_unstorable"),
+        (TYPE_UNSTORABLE, "type_unstorable"),
+    ];
+    // A scrubber that would change each, as one a value occurs in would.
+    let scrubbed = |text: String| text.replace('_', "***");
+    for (code, text) in codes {
+        assert_eq!(code, text);
+        let raised = ConnectorError::data("refused").with_code(code);
+        assert_eq!(raised.received(&scrubbed).code(), Some(code));
+    }
 }
 
 #[test]

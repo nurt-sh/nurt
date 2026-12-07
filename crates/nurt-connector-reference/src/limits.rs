@@ -4,7 +4,7 @@
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
-use nurt_connector::ConnectorError;
+use nurt_connector::{ConnectorError, LimitExceeded};
 
 /// Bytes: bounds one file the files source reads, unless its configuration sets another.
 pub(crate) const FILE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
@@ -98,15 +98,19 @@ pub(crate) const MAX_TRUNCATES: u64 = 1024;
 /// Refuses the configuration of `stream` where its `name` is `actual`, over `limit`.
 pub(crate) fn within(
     stream: &str,
-    name: &str,
+    name: &'static str,
     actual: u64,
     limit: u64,
 ) -> Result<(), ConnectorError> {
     if actual <= limit {
         return Ok(());
     }
-    let message = format!("stream {stream}: {name} is {actual}, over the limit of {limit}");
-    Err(ConnectorError::config(message).with_code(nurt_wire::limits::LIMIT_EXCEEDED))
+    let exceeded = LimitExceeded {
+        name,
+        limit,
+        actual,
+    };
+    Err(ConnectorError::config_exceeds(exceeded).context(format_args!("stream {stream}")))
 }
 
 /// Batches: how many of a merge's batches, each of the columns its rows hold, a destination

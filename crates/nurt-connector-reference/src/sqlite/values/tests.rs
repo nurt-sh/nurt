@@ -15,7 +15,7 @@ use arrow_array::{
 };
 use arrow_schema::{Field, Schema};
 use nurt_connector::sqlgen::{Sqlite, Statement};
-use nurt_connector::{ConnectorError, ConnectorErrorKind};
+use nurt_connector::{ConnectorError, ConnectorErrorKind, TYPE_UNSTORABLE, VALUE_UNREPRESENTABLE};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -273,7 +273,11 @@ fn a_type_the_destination_does_not_store_is_refused_before_any_row() {
         let kind = column.data_type().clone();
         let connection = table();
         let error = staged(&connection, column).expect_err("the type is refused");
-        assert_eq!(error.kind(), ConnectorErrorKind::Data, "{kind}");
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ConnectorErrorKind::Data, Some(TYPE_UNSTORABLE)),
+            "{kind}"
+        );
         let rows: i64 = connection
             .query_row("SELECT count(*) FROM t", [], |row| row.get(0))
             .expect("the count reads");
@@ -317,7 +321,7 @@ fn a_float_sqlite_would_change_is_refused_where_its_row_is_staged() {
             let error = staged(&connection, column).expect_err("the value is refused");
             assert_eq!(
                 (error.kind(), error.code()),
-                (ConnectorErrorKind::Data, Some("float_unstorable")),
+                (ConnectorErrorKind::Data, Some(VALUE_UNREPRESENTABLE)),
                 "{unstorable} {narrow} {encoded}"
             );
             // Rows are bound one at a time: those before the refused one ran.

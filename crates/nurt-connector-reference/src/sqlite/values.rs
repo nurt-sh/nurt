@@ -12,7 +12,9 @@ use arrow_array::{
 };
 use arrow_schema::{DataType, Field, Schema};
 use nurt_connector::sqlgen::{Column, SqlDialect, Statement};
-use nurt_connector::{COLUMN_MISSING, ConnectorError, Result, TableRef};
+use nurt_connector::{
+    COLUMN_MISSING, ConnectorError, Result, TYPE_UNSTORABLE, TableRef, VALUE_UNREPRESENTABLE,
+};
 use rusqlite::Connection;
 use rusqlite::types::{ToSqlOutput, Value, ValueRef};
 
@@ -24,9 +26,9 @@ mod tests;
 /// Runs `statement` once for each row of `batch`, binding the row's values after the statement's
 /// own parameters, each straight from its Arrow array: only the row being bound is held.
 ///
-/// A column of a type the destination does not store is refused before any row runs; a float
-/// SQLite would store as another value, `NaN` or negative zero, where its row is bound: a `Data`
-/// error coded `float_unstorable`.
+/// A column of a type the destination does not store is refused before any row runs, as a `Data`
+/// error coded `type_unstorable`; a float SQLite would store as another value, `NaN` or negative
+/// zero, where its row is bound, coded `value_unrepresentable`.
 pub(super) fn stage(
     connection: &Connection,
     statement: &Statement,
@@ -144,6 +146,7 @@ impl Unstorable {
             "column {column} is {:?}, which the sqlite destination does not store",
             self.0
         ))
+        .with_code(TYPE_UNSTORABLE)
     }
 }
 
@@ -156,7 +159,7 @@ impl Changed {
             "column {column} holds {:?}, which sqlite would store as another value",
             self.0
         ))
-        .with_code("float_unstorable")
+        .with_code(VALUE_UNREPRESENTABLE)
     }
 }
 

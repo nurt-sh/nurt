@@ -360,7 +360,7 @@ pub const TRANSFORM_PARTIAL: Code = Code("transform_partial");
 pub const TRANSFORM_SCHEMA: Code = Code("transform_schema");
 
 /// The code of the error for a value of a batch that its column cannot hold.
-pub const VALUE_UNREPRESENTABLE: Code = Code("value_unrepresentable");
+pub const VALUE_UNREPRESENTABLE: Code = Code(nurt_connector::VALUE_UNREPRESENTABLE);
 
 /// The code of the error for a stream its destination cannot write in the plan's write mode.
 pub const WRITE_MODE_UNSUPPORTED: Code = Code("write_mode_unsupported");

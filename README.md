@@ -667,7 +667,7 @@ code.
   yields is held where it lies, not copied: never write again into a buffer a read yielded, which
   the engine may still hold ([ADR 0055](docs/adr/0055-python.md)).
 - The SQLite reference destination refuses a float that is not a number, or negative zero, which
-  SQLite would not keep as sent (`float_unstorable`).
+  SQLite would not keep as sent (`value_unrepresentable`).
 
 ### Building an embedder
 
@@ -831,6 +831,16 @@ A connector's error has a kind. While the retry policy allows, the engine starts
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
 where the read goes on from the earliest data kept.
+`error.context(format_args!("column {}", quoted(name, QUOTED_BYTES)))` names where an error arose
+and keeps its kind, code, limit, wait and causes, as `.at(subject)` does on a connector's own
+`Result` (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt`
+would make a new error with it as the cause; and `ConnectorError::exceeds` refuses a value beyond
+a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a source reads that its
+column's Arrow type does not hold, is a `Data` error coded with the SDK's names for refused
+values, which every connector shares, the first that fits winning: `LIMIT_EXCEEDED`,
+`TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or `VALUE_UNREPRESENTABLE`, each
+defined on `ConnectorError`. A message naming a column, or a row by its key, quotes it with
+`nurt_connector::text::quoted`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the
 binary serves the socket the host passed it (`--nurt-fd`); run on its own, it listens for hosts

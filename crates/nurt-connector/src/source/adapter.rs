@@ -142,9 +142,10 @@ fn decode<S: SourceConnector, R: ReadStream<S>>(
     cursor: &Cursor,
     version: u16,
 ) -> Result<R::Cursor> {
-    cursor
-        .decode(version)
-        .map_err(|error| error.in_stream(ReadStream::spec(stream).name()))
+    cursor.decode(version).map_err(|error| {
+        let spec = ReadStream::spec(stream);
+        error.context(format_args!("stream {}", spec.name()))
+    })
 }
 
 /// One stream of a source, and the format of its cursors.
