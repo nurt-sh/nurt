@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use arrow_array::cast::AsArray as _;
 use arrow_array::types::{Int16Type, Int32Type, Int64Type};
-use arrow_array::{Array, RecordBatch};
+use arrow_array::{Array, ArrayRef, RecordBatch};
 use arrow_buffer::Buffer;
 use arrow_schema::DataType;
 use nurt_wire::limits::count;
-use nurt_wire::schema_held_bytes;
+use nurt_wire::{Weigher, schema_held_bytes};
 
 /// A set of allocations and the bytes they take.
 ///
@@ -122,16 +122,23 @@ impl<'a> FromIterator<&'a RecordBatch> for Allocations {
     }
 }
 
-/// Bytes: what the allocations of the columns `batch` alone holds hold past the end of the last
-/// bytes a buffer of them names in each, which giving back their spare capacity frees where the
-/// batch alone holds them too.
+/// Bytes: what the allocations of the buffers `batch` alone holds hold past the end of the last
+/// bytes a buffer names in each, which giving back their spare capacity frees.
 ///
 /// A column the source still shares gives back nothing, so none of it is looked at, and a batch
-/// whose every column the source keeps, as one it replays, costs no walk of its buffers.
+/// whose every column the source keeps, as one it replays, costs no walk of its buffers. A
+/// buffer the source keeps, though the column is the batch's alone, gives back nothing either,
+/// so a batch sharing its buffers is not made again for nothing.
 pub(crate) fn spare(batch: &RecordBatch) -> u64 {
+    // A buffer the batch alone holds has two handles while it is walked: its array's, and the
+    // copy of its array's data the walk reads it through.
+    const ALONE: usize = 2;
     // Each allocation by where it starts: its capacity, and how far into it a buffer reaches.
     let mut reached: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
     let mut reach = |buffer: &Buffer| {
+        if buffer.strong_count() > ALONE {
+            return;
+        }
         let start = buffer.data_ptr().as_ptr().addr();
         let end = buffer.ptr_offset().saturating_add(buffer.len());
         let (_, furthest) = reached.entry(start).or_insert((buffer.capacity(), 0));
@@ -162,38 +169,32 @@ pub(crate) fn spare(batch: &RecordBatch) -> u64 {
     spare.map(count).fold(0, u64::saturating_add)
 }
 
-/// Bytes: what a copy of each dictionary's values `batch` holds keeps alive at most, each once
-/// however many columns name it, its buffers padded as a frame of their own pads them.
+/// Bytes: what the copies of `batch`'s dictionaries a piece cut from it holds keep alive at
+/// most: one for every dictionary field, one among another's values too, as the wire gives each
+/// field a dictionary of its own however many share their values, each as the frame of its own
+/// it is sent in takes it: its values as they weigh, beside a frame's padding and header, not
+/// the capacity the source's allocations hold.
 pub(crate) fn dictionary_copies(batch: &RecordBatch) -> u64 {
-    // A frame pads each buffer to 64 bytes, and is held from an address of its own aligned so.
-    const PADDING: u64 = 64;
-    let mut copied = Allocations::default();
     let mut bytes = 0_u64;
     for column in batch.columns() {
         each_array(column.as_ref(), |array| {
-            let Some(dictionary) = array.as_any_dictionary_opt() else {
-                return;
-            };
-            let values = dictionary.values().as_ref();
-            let held = copied.add_array(values);
-            if held > 0 {
-                let padding = PADDING.saturating_mul(buffers(values).saturating_add(1));
-                bytes = bytes.saturating_add(held).saturating_add(padding);
+            if let Some(dictionary) = array.as_any_dictionary_opt() {
+                bytes = bytes.saturating_add(framed(dictionary.values()));
             }
         });
     }
     bytes
 }
 
-/// How many buffers `array` holds at every depth, validities among them.
-fn buffers(array: &dyn Array) -> u64 {
-    let mut buffers = 0_u64;
-    each_array(array, |array| {
-        let data = array.to_data();
-        let validity = u64::from(array.nulls().is_some());
-        buffers = buffers.saturating_add(count(data.buffers().len()).saturating_add(validity));
-    });
-    buffers
+/// Bytes: the most a frame of `values` alone takes, as a dictionary's values go: what they weigh
+/// beside the frame's padding and header.
+fn framed(values: &ArrayRef) -> u64 {
+    let Ok(alone) = RecordBatch::try_from_iter([("values", Arc::clone(values))]) else {
+        return u64::MAX;
+    };
+    let mut weigher = Weigher::new(&alone);
+    let weight = weigher.weigh_rows(0..alone.num_rows());
+    weight.frame_bytes().saturating_add(weigher.overhead())
 }
 
 /// How many data buffers the view arrays of a batch hold, at any depth.

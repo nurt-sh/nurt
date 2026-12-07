@@ -143,23 +143,29 @@ impl<C: Serialize> Emitter<C> {
     /// Pushes an Arrow batch, without the columns the stream excludes; an empty batch pushes
     /// nothing.
     ///
-    /// The engine holds a batch in its own process as it is where it is within a frame: within
-    /// the [`limits`](Self::limits)' `frame_bytes` and its other limits on a frame, keeping
-    /// alive no more than `frame_bytes`, its schema and dictionaries among them. The spare
-    /// capacity of the buffers it alone holds, as Arrow's builders leave them, is given back first
-    /// wherever it is material, so it is held, and charged, for what its data takes. A batch
-    /// beyond a frame is cut into pieces of consecutive rows, each the longest a frame holds,
-    /// each copied so it keeps alive its own rows alone, and pushed in turn, as a served read's
-    /// batch is cut on the wire: `frame_bytes` is what a source sizes its batches to, and only
-    /// one row beyond a frame is refused, or, before any piece goes, a dictionary that does not
-    /// fit in a frame beside the copy of every dictionary each piece keeps beside its rows, each
-    /// counted as large as the source's allocations of it, as one of about half a frame does
-    /// not.
+    /// A source sizes its batches to about the [`limits`](Self::limits)' `frame_bytes` of data,
+    /// built any way, Arrow's builders included:
     ///
-    /// The pieces of one batch go one after another, nothing else between them. A call dropped
-    /// or refused after some of them went leaves its read unable to send anything more, since
-    /// what followed would follow rows that never went: every later call fails, and the read
-    /// ends.
+    /// - A batch within a frame, its schema and dictionaries among what it keeps alive, is held
+    ///   as it is. The spare capacity of the buffers it alone holds, as builders leave them, is
+    ///   given back first where it is material, so it is held, and charged, for what its data
+    ///   takes.
+    /// - A batch beyond a frame is cut into pieces of consecutive rows, each the longest a frame
+    ///   holds, and pushed in turn, as a served read's batch is cut on the wire. Each piece is a
+    ///   copy that keeps alive its own rows, the schema, and a copy of the values of each of its
+    ///   dictionary fields, one a field however many share them.
+    /// - Refused before anything is pushed, `LIMIT_EXCEEDED` against `frame_bytes`, so the read
+    ///   may go on: a batch with a row no frame holds beside what every piece keeps, or with a
+    ///   dictionary that does not fit in a frame beside the schema and every field's copy, as
+    ///   one of about half a frame does not.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel-safe only within a frame. The pieces of one batch go one after another, nothing
+    /// else between them, and a call dropped or refused after some of them went leaves its read
+    /// unable to send anything more, since what followed would follow rows that never went:
+    /// every later call fails, as does the read's end, `Internal`, or `Stopped` once the engine
+    /// asked the read to stop.
     pub async fn batch(&mut self, batch: RecordBatch) -> Result<()> {
         self.untorn()?;
         if batch.num_rows() == 0 {
@@ -201,9 +207,9 @@ impl<C: Serialize> Emitter<C> {
         Ok(())
     }
 
-    /// Refuses a call after a batch was left with some of its pieces pushed and not the rest; the
-    /// engine's request to stop is answered as it is.
-    fn untorn(&self) -> Result<()> {
+    /// Refuses a call, or a read's end, after a batch was left with some of its pieces pushed and
+    /// not the rest; the engine's request to stop is answered as it is.
+    pub(crate) fn untorn(&self) -> Result<()> {
         if !self.torn {
             return Ok(());
         }

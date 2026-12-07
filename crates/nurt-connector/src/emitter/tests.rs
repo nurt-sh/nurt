@@ -455,19 +455,18 @@ async fn a_batch_whose_buffers_are_shared_is_pushed_in_pieces_of_their_own() {
 }
 
 #[tokio::test]
-async fn a_row_beyond_a_frame_is_refused_after_the_rows_before_it_went_and_ends_the_read() {
+async fn a_row_beyond_a_frame_refuses_its_batch_before_any_piece_goes() {
     let frame_bytes = 64 << 10;
     let (mut out, feed) = framed(frame_bytes);
     let long = "x".repeat(100 << 10);
     let texts = arrow_array::StringArray::from(vec!["short", long.as_str(), "short"]);
     let batch = RecordBatch::try_from_iter([("text", Arc::new(texts) as ArrayRef)]).unwrap();
-    let refused = out.batch(batch.clone()).await.unwrap_err();
-    assert_eq!(refused.code(), Some(nurt_wire::limits::LIMIT_EXCEEDED));
-    // What the read sends next would follow rows that never went.
-    let after = out.checkpoint(&1).await.unwrap_err();
-    assert_eq!(after.kind(), ConnectorErrorKind::Internal);
-    let events = drain(out, feed).await;
-    assert_cut(&pushed(&events), &batch.slice(0, 1), frame_bytes);
+    let refused = out.batch(batch).await.unwrap_err();
+    let limit = refused.limit().expect("a limit's refusal carries it");
+    assert_eq!((limit.name, limit.limit), ("frame bytes", frame_bytes));
+    // No row went, so the read may go on, as after a batch refused whole.
+    out.checkpoint(&1).await.unwrap();
+    assert!(pushed(&drain(out, feed).await).is_empty());
 }
 
 #[tokio::test]
@@ -509,26 +508,113 @@ async fn a_batch_to_be_cut_whose_dictionaries_take_half_a_frame_is_refused_again
 
 #[tokio::test]
 async fn a_batch_to_be_cut_whose_dictionaries_each_fit_beside_the_rest_is_cut() {
-    let frame_bytes = 64 << 10;
-    let (mut out, feed) = framed(frame_bytes);
-    // Two dictionaries of twelve kilobytes of words, each counted at the sixteen its builder
-    // allocated, so together over half a frame, and each going in a frame of its own well
-    // within what the pieces leave beside them.
-    let keyed = |from: usize| {
-        let words: Vec<String> = (from..from + 120)
-            .map(|word| format!("{word:0100}"))
-            .collect();
-        let values: ArrayRef = Arc::new(arrow_array::StringArray::from(words));
-        let keys = arrow_array::Int32Array::from_iter_values((0..20_000_i32).map(|row| row % 120));
-        Arc::new(arrow_array::DictionaryArray::try_new(keys, values).unwrap()) as ArrayRef
+    // Columns of keys into words of a hundred bytes, each going in a frame of its own well within
+    // what the pieces leave beside them: two of their own; and three, then six, columns on one,
+    // which each piece holds a copy of for each column, as the wire gives each its own.
+    let cases = [
+        (64 << 10, vec![(0, 120), (120, 120)]),
+        (256 << 10, vec![(0, 200); 3]),
+        (256 << 10, vec![(0, 100); 6]),
+    ];
+    for (frame_bytes, columns) in cases {
+        let (mut out, feed) = framed(frame_bytes);
+        let mut shared: Vec<((usize, usize), ArrayRef)> = Vec::new();
+        let mut fields = Vec::new();
+        for (index, (from, count)) in columns.iter().copied().enumerate() {
+            let values = shared.iter().find(|(made, _)| *made == (from, count));
+            let values = values.map_or_else(
+                || {
+                    let words = (from..from + count).map(|word| format!("{word:0100}"));
+                    Arc::new(arrow_array::StringArray::from_iter_values(words)) as ArrayRef
+                },
+                |(_, values)| Arc::clone(values),
+            );
+            shared.push(((from, count), Arc::clone(&values)));
+            let rows = (0..20_000_i32).map(|row| row % i32::try_from(count).unwrap());
+            let keys = arrow_array::Int32Array::from_iter_values(rows);
+            let keyed = arrow_array::DictionaryArray::try_new(keys, values).unwrap();
+            fields.push((format!("keyed_{index}"), Arc::new(keyed) as ArrayRef));
+        }
+        let batch = RecordBatch::try_from_iter(fields).unwrap();
+        out.batch(batch.clone()).await.unwrap();
+        out.checkpoint(&1).await.unwrap();
+        let events = drain(out, feed).await;
+        let pieces = pushed(&events);
+        assert!(pieces.len() > 1, "{}", pieces.len());
+        assert_cut(&pieces, &batch, frame_bytes);
+    }
+}
+
+#[tokio::test]
+async fn a_dictionary_is_counted_as_its_copy_holds_it_not_as_its_builder_reserved_it() {
+    let frame_bytes = 1 << 20;
+    // A hundred short words in a builder that reserved a mebibyte for them.
+    let mut words = StringBuilder::with_capacity(100, 1 << 20);
+    for word in 0..100 {
+        words.append_value(format!("w{word}"));
+    }
+    let values: ArrayRef = Arc::new(words.finish());
+    let keys = (0..200_000_i32).map(|row| row % 100);
+    let keyed = arrow_array::DictionaryArray::try_new(
+        arrow_array::Int32Array::from_iter_values(keys),
+        Arc::clone(&values),
+    )
+    .unwrap();
+    let keyed = Arc::new(keyed) as ArrayRef;
+    // The source keeps the values too, so their capacity is not given back: the batch is cut for
+    // it alone, in one piece; and beside 1.6 MB of other rows, in several.
+    let wide: ArrayRef = Arc::new(Int64Array::from_iter_values(0..200_000));
+    let alone = RecordBatch::try_from_iter([("keyed", Arc::clone(&keyed))]).unwrap();
+    let beside = RecordBatch::try_from_iter([("keyed", keyed), ("wide", wide)]).unwrap();
+    for (batch, several) in [(alone, false), (beside, true)] {
+        let (mut out, feed) = framed(frame_bytes);
+        out.batch(batch.clone()).await.unwrap();
+        let events = drain(out, feed).await;
+        let pieces = pushed(&events);
+        assert_eq!(pieces.len() > 1, several, "{}", pieces.len());
+        assert_cut(&pieces, &batch, frame_bytes);
+    }
+    drop(values);
+}
+
+#[tokio::test]
+async fn every_refusal_of_a_cut_names_a_limit_the_source_was_given() {
+    let frame_bytes: u64 = 256 << 10;
+    let words = |count: usize, bytes: usize| -> ArrayRef {
+        let words = (0..count).map(|word| format!("{word:0bytes$}"));
+        Arc::new(arrow_array::StringArray::from_iter_values(words))
     };
-    let batch = RecordBatch::try_from_iter([("left", keyed(0)), ("right", keyed(120))]).unwrap();
-    out.batch(batch.clone()).await.unwrap();
-    out.checkpoint(&1).await.unwrap();
-    let events = drain(out, feed).await;
-    let pieces = pushed(&events);
-    assert!(pieces.len() > 1, "{}", pieces.len());
-    assert_cut(&pieces, &batch, frame_bytes);
+    let keyed = |values: &ArrayRef, count: i32| -> ArrayRef {
+        let keys =
+            arrow_array::Int32Array::from_iter_values((0..40_000_i32).map(|row| row % count));
+        Arc::new(arrow_array::DictionaryArray::try_new(keys, Arc::clone(values)).unwrap())
+    };
+    // Seventy kilobytes of words three columns share; a dictionary of most of a frame; a row
+    // beyond a frame among others.
+    let shared = words(700, 100);
+    let three = RecordBatch::try_from_iter(
+        (0..3).map(|column| (format!("keyed_{column}"), keyed(&shared, 700))),
+    )
+    .unwrap();
+    let most = words(2_000, 100);
+    let one = RecordBatch::try_from_iter([("keyed", keyed(&most, 2_000))]).unwrap();
+    let long = "x".repeat(300 << 10);
+    let texts = (0..1_000).map(|row| if row == 500 { long.as_str() } else { "short" });
+    let texts = arrow_array::StringArray::from_iter_values(texts);
+    let row = RecordBatch::try_from_iter([("text", Arc::new(texts) as ArrayRef)]).unwrap();
+    for (case, batch) in [("shared", three), ("most", one), ("row", row)] {
+        let (mut out, feed) = framed(frame_bytes);
+        let refused = out.batch(batch).await.unwrap_err();
+        let limit = refused.limit().expect("a limit's refusal carries it");
+        assert_eq!(
+            (limit.name, limit.limit),
+            ("frame bytes", frame_bytes),
+            "{case}"
+        );
+        assert!(limit.actual > limit.limit, "{case}: {limit:?}");
+        out.checkpoint(&1).await.unwrap();
+        assert!(pushed(&drain(out, feed).await).is_empty(), "{case}");
+    }
 }
 
 /// Two thousand rows of fifty columns of integers, beside one of keys naming ten kilobytes of

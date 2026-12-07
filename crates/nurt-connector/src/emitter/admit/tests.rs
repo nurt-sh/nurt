@@ -271,6 +271,20 @@ fn a_batch_whose_columns_the_source_still_holds_has_no_spare_capacity_to_give_ba
 }
 
 #[test]
+fn a_batch_whose_buffers_the_source_still_holds_has_no_spare_capacity_to_give_back() {
+    let given = grown();
+    // The source keeps every buffer of the columns, though not the columns themselves.
+    let kept: Vec<_> = given
+        .columns()
+        .iter()
+        .map(|column| column.to_data())
+        .collect();
+    assert_eq!(spare(&given), 0);
+    drop(kept);
+    assert!(spare(&given) > 0);
+}
+
+#[test]
 fn a_batch_within_the_frame_gives_back_material_spare_capacity() {
     let held = Allocations::of(&grown()).bytes();
     let admitted = whole(grown());

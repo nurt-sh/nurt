@@ -84,6 +84,16 @@ impl ReadStream<Counter> for Numbers {
             out.rows(&[json!({ "n": 0 })]).await?;
             return Err(ConnectorError::stopped());
         }
+        if source.limit == 23 {
+            // A read that gives up a batch beyond a frame once a piece of it went, and says it
+            // is done.
+            let ids = arrow_array::Int64Array::from_iter_values(0..100_000);
+            let ids: arrow_array::ArrayRef = std::sync::Arc::new(ids);
+            let batch = arrow_array::RecordBatch::try_from_iter([("n", ids)]).expect("a batch");
+            let pushing = out.batch(batch);
+            drop(tokio::time::timeout(Duration::from_millis(10), pushing).await);
+            return Ok(());
+        }
         if source.limit == 7 {
             // A counter to seven says whether it was given a cursor, as how far it is behind.
             out.behind(u64::from(out.resumes()), Headroom::default())
@@ -271,6 +281,25 @@ async fn a_stop_the_engine_did_not_ask_for_fails_the_read() {
     // Its partition is not done: what it had yet to send would never be read.
     assert_eq!(read.unwrap_err().kind(), ConnectorErrorKind::Stopped);
     assert_eq!(rows(&events).len(), 1);
+}
+
+#[tokio::test]
+async fn a_read_that_ends_with_a_batch_part_way_pushed_fails() {
+    let source = connect(23).await;
+    // Room for one piece, and nothing takes it until the read ends.
+    let (sink, mut feed) = partition_channel(NonZeroUsize::MIN);
+    let limits = nurt_wire::Limits {
+        frame_bytes: 64 << 10,
+        ..nurt_wire::Limits::default()
+    };
+    let request = ReadRequest::new(numbers(), Partition::single(), None);
+    let read = source.read(request, sink.within(limits)).await;
+    // Its partition is not done: the rest of the batch never went.
+    assert_eq!(read.unwrap_err().kind(), ConnectorErrorKind::Internal);
+    assert!(matches!(
+        feed.recv().await,
+        Some(SourceEvent::Push(Push::Arrow(_)))
+    ));
 }
 
 #[tokio::test]
