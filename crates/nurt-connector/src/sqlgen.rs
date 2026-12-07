@@ -281,7 +281,8 @@ pub trait SqlDialect: Send + Sync {
     ///
     /// PostgreSQL forms the rows of a select's windows with the key of each of its sorts and the
     /// value of each window beside the row it reads. A change stream's merge is planned to fit
-    /// it, and a table whose merge fits it no way is refused where its rows are staged.
+    /// it, and a table whose merge fits it no way is refused where its rows are staged, as wider
+    /// than the widest table of its key and deletes the dialect merges.
     fn max_columns(&self) -> usize {
         1_000
     }
@@ -292,7 +293,8 @@ pub trait SqlDialect: Send + Sync {
     /// A change stream's merge reading flagged columns one by one, or by number with
     /// `FIRST_VALUE`, reads a window for each, each sorting the rows apart, and a database holds
     /// those sorts at once, so its cost grows as the columns times the rows. It is planned
-    /// another way, or refused where its rows are staged, where it would read more (ADR 0027).
+    /// another way, or refused where its rows are staged, where it would read more, as wider
+    /// than the widest table of its key and deletes the dialect merges (ADR 0027).
     fn max_windows(&self) -> Option<usize> {
         Some(64)
     }

@@ -233,8 +233,9 @@ what it plans must not lean on what only some databases have, nor on names that 
 - A dialect declares its database's limits of the columns of a select list and of a row it
   sorts, where they are below the default, or a change stream's merge may be planned past them;
   one whose database holds more sorts at once may lift the windows' default. A change stream's
-  table too wide for both ways of reading flagged columns is refused before its rows are staged:
-  on PostgreSQL, past 829 columns, or 826 where deletes mark.
+  table too wide for both ways of reading flagged columns is refused before its rows are staged,
+  as wider than the widest table of its key and deletes the dialect merges: on PostgreSQL, past
+  829 columns, or 826 where deletes mark.
 - Implementing `SqlDialect` requires `transactional_ddl`.
 - A PostgreSQL destination whose dialect gives this identity loads every write mode under a
   publication of every table's updates and deletes; a table it did not create needs an identity
