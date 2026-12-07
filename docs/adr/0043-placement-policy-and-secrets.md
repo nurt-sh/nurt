@@ -381,18 +381,23 @@ Rejected:
     with a second name lies on, is not seen, as ADR 0047's mount-point rule does not see a
     bind mount of the same file system; what is mounted within a grant is the operator's;
   - a secret a connector transforms before it says it;
-  - the code of an in-process connector the host does not run in its guard, whose panic the
-    process's panic hook is shown as it was raised: what the connector runs on a thread or
-    task of its own; the code of a value it hands the engine, which runs where the engine
-    reads or drops the value, as the owner of bytes it pushes or an Arrow array of its own
-    type; and its factory's code other than its connect;
+  - the code of an in-process connector the host does not run in its guard, whose panic
+    unwinds unscrubbed to whatever catches it, such as the engine, whose error for the attempt
+    that panicked then holds its text, and which the process's panic hook is shown as it was
+    raised: what the connector runs on a thread or task of its own; the code of a value it
+    hands the engine, which runs where the engine reads or drops the value, as the owner of
+    bytes it pushes or an Arrow array of its own type; and its factory's code other than its
+    connect;
   - an in-process connector's panic in its guard the process's panic hook is shown as it was
     raised, though it unwinds on scrubbed: until the hook is wrapped, where the host's first
     call of one is made on a thread that is panicking, which cannot change the hook; and where
-    the connector is dropped as its thread ends, once the thread's own state is gone;
-  - every in-process connector's panic, for a panic hook installed after the host's first call
-    of one, which sees each panic as it was raised, whether or not it calls the host's: an
-    embedder installs its own before it builds its first pipeline;
+    a thread runs the connector's code in the guard as it ends, from a destructor of its own
+    state, once the guard's state is gone;
+  - every in-process connector's panic, for a panic hook installed after the process's hook was
+    first wrapped, by the host's first call of an in-process connector or the decoder's first
+    use, whichever comes first (ADR 0038): such a hook sees each panic as it was raised,
+    whether or not it calls the one it replaced, so an embedder installs its own before it
+    builds a pipeline or calls a connector;
   - a name the check does not see: a field name that first appears in a read's batches, as a
     schema drifts, a timestamp's time-zone text, and a name in the state a destination answers
     an open with, which the engine quotes in its own errors. The engine wrote that state, and

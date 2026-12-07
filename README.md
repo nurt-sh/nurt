@@ -1211,12 +1211,12 @@ Each resolved value then appears only as `***` in the connector's errors and out
 of an in-process connector's panic, in the engine's reports and in certification reports. A catalog
 or partition plan in which a stream's, a column's or a partition's name contains a resolved value
 is refused, coded `named_by_secret`: a name is shown as it is, never scrubbed. The host wraps the
-process's panic hook as it first calls an in-process connector, so the hook is shown that
-connector's panic scrubbed too, raised again by the host where its message held a value and
-saying where it was raised. A hook installed after the host's first call sees each panic as it
-was raised, whether or not it calls the host's, so an embedder installs its own before it builds
-its first pipeline; and a panic on a thread or task the connector started itself reaches the hook
-as it was raised
+process's panic hook as it first calls an in-process connector, unless the decoder's first use
+did, so the hook is shown that connector's panic scrubbed too, raised again by the host where its
+message held a value and saying where it was raised. A hook installed after that first wrap sees
+each panic as it was raised, whether or not it calls the one it replaced, so an embedder installs
+its own before it builds a pipeline or calls a connector; and a panic on a thread or task the
+connector started itself reaches the hook, and whatever catches it, as it was raised
 ([ADR 0043](docs/adr/0043-placement-policy-and-secrets.md), [SECURITY.md](SECURITY.md)).
 
 ## Exactly-once delivery

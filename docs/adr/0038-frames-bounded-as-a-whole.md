@@ -250,6 +250,7 @@ connector, a served connector reading from a host, and certification's read-back
     dictionary limit bounds and the budget charges as what a read keeps (ADR 0039).
   - Arrow validates a batch's keys against their dictionary, and each column naming a shared
     dictionary does so in each batch. What that costs is unmeasured.
-- A panic hook an embedder installs after the decoder's first use sees each panic as it was
-  raised, contained ones included, whether or not it calls the hook it replaced, so an embedder
-  installs its own first.
+- A panic hook an embedder installs after the process's hook was first wrapped, by the
+  decoder's first use or a host's first call of an in-process connector, whichever comes first,
+  sees each panic as it was raised, contained ones included, whether or not it calls the hook it
+  replaced, so an embedder installs its own first.

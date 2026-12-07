@@ -204,18 +204,22 @@ Not guaranteed:
 - **Programs mounted into a grant**: a bind mount of a program within a granted path, or a
   mount beneath one, is not seen; what is mounted within a grant is the operator's.
 - **A secret a connector transforms** before it prints it; the panic of an in-process
-  connector's code the host does not run in its guard, which the process's panic hook is shown
-  as it was raised: what the connector runs on a thread or task of its own, the code of a value
-  it hands the engine, run where the engine reads or drops it, such as the owner of bytes it
-  pushes, and its factory's code other than its connect; a panic in the guard, which unwinds on
-  scrubbed but which the hook is shown as it was raised, until the hook is wrapped where the
-  host's first call of an in-process connector is made on a thread that is panicking, and where
-  a connector is dropped as its thread ends; every in-process connector's panic, for a panic
-  hook installed after the host's first call of one, which sees each panic as it was raised,
-  whether or not it calls the host's, so an embedder installs its own before it builds its first
-  pipeline; the memory of the transport a configuration crosses; the automaton that finds a
-  secret in a text, which holds the secrets' bytes and is not wiped; and the forms of a secret
-  built to find it, each shown in a buffer that grows and leaves unwiped copies.
+  connector's code the host does not run in its guard, which unwinds unscrubbed to whatever
+  catches it, such as the engine, whose error for the attempt that panicked then holds its text,
+  and which the process's panic hook is shown as it was raised: what the connector runs on a
+  thread or task of its own, the code of a value it hands the engine, run where the engine reads
+  or drops it, such as the owner of bytes it pushes, and its factory's code other than its
+  connect; a panic in the guard, which unwinds on scrubbed but which the hook is shown as it was
+  raised, until the hook is wrapped where the host's first call of an in-process connector is
+  made on a thread that is panicking, and where a thread runs a connector's code in the guard as
+  it ends, from a destructor of its own state, once the guard's state is gone; every in-process
+  connector's panic, for a panic hook installed after the process's hook was first wrapped, by
+  the host's first call of an in-process connector or the decoder's first use, whichever comes
+  first, which sees each panic as it was raised, whether or not it calls the one it replaced, so
+  an embedder installs its own before it builds a pipeline or calls a connector; the memory of
+  the transport a configuration crosses; the automaton that finds a secret in a text, which
+  holds the secrets' bytes and is not wiped; and the forms of a secret built to find it, each
+  shown in a buffer that grows and leaves unwiped copies.
 - **Names the check does not see**: a field name that first appears in a read's batches, as a
   schema drifts, which reaches `SchemaChanged` events and the destination's columns; a
   timestamp's time-zone text; and a name in the state a destination answers an open with,
