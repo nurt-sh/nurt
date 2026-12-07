@@ -492,7 +492,8 @@ budget before it is held, or bounded by a limit with a typed refusal.
     no more than a frame, as a batch held whole does. No reader keeps a piece's dictionaries
     beside it, so the cut holds them to no dictionary limit; each goes in a frame of its own
     within what is left of a frame, so a dictionary that does not fit in a frame beside the
-    schema and a copy of every dictionary, as one of about half a frame does not, is refused
+    schema and a copy of every dictionary, each counted as large as the source's allocations
+    of it (a builder's capacity included), as one of about half a frame does not, is refused
     against the frame before any piece goes, the refusal counting what every piece shares
     beside it. Otherwise only one row beyond a frame is refused, where the cut reaches it, and
     counted so: `frame_bytes` is what a source sizes its batches to, not a refusal it must

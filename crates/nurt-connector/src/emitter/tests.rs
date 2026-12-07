@@ -511,8 +511,9 @@ async fn a_batch_to_be_cut_whose_dictionaries_take_half_a_frame_is_refused_again
 async fn a_batch_to_be_cut_whose_dictionaries_each_fit_beside_the_rest_is_cut() {
     let frame_bytes = 64 << 10;
     let (mut out, feed) = framed(frame_bytes);
-    // Two dictionaries of twelve kilobytes of words, whose copies keep over half a frame alive,
-    // each going in a frame of its own well within what the pieces leave beside them.
+    // Two dictionaries of twelve kilobytes of words, each counted at the sixteen its builder
+    // allocated, so together over half a frame, and each going in a frame of its own well
+    // within what the pieces leave beside them.
     let keyed = |from: usize| {
         let words: Vec<String> = (from..from + 120)
             .map(|word| format!("{word:0100}"))
