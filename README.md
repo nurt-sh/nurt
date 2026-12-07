@@ -811,10 +811,11 @@ fn main() -> std::process::ExitCode {
 ```
 
 A read pushes JSON objects (`rows`), JSON bytes (`json`), Arrow batches (`batch`) or change batches
-(`changes`). nurt does not re-export Arrow, so a connector that builds batches depends on
-`arrow-array` 59, and on `arrow-schema` 59 to build their schemas. `replan` tells a run that
-follows its source that the stream's partitions changed, and `behind` says how far the read lags
-its newest data, which the report totals per stream
+(`changes`). `nurt_connector` re-exports the Arrow it speaks, arrow-rs 59, as
+`nurt_connector::arrow_array`, `arrow_buffer` and `arrow_schema`, so a connector builds its
+batches and their schemas with those and need not match the engine's Arrow by hand. `replan`
+tells a run that follows its source that the stream's partitions changed, and `behind` says how
+far the read lags its newest data, which the report totals per stream
 ([ADR 0032](docs/adr/0032-source-signals.md)). A stream that keeps `ReadStream`'s default
 `partitions` reads one that never ends, `Partition::single()`, as a partition planned as `Partition::new(id).unbounded()` is,
 as a change stream's changes are. Only a full read finishes it: any other read leaves it at its
