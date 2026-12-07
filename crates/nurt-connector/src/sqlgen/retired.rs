@@ -32,22 +32,23 @@ impl<D: SqlDialect> SqlPlanner<D> {
     }
 
     /// The query returning the indexes [`SqlPlanner::retirements`] reads: every index led by a
-    /// staging table's pipeline column ([`SqlDialect::indexes_led_by`]); none where the dialect
-    /// does not say.
+    /// staging table's pipeline column, with its table ([`SqlDialect::indexes_and_tables_led_by`]);
+    /// none where the dialect does not say.
     pub fn unretired(&self) -> Option<Statement> {
-        self.dialect.indexes_led_by(STAGING_COLUMNS[0])
+        self.dialect.indexes_and_tables_led_by(STAGING_COLUMNS[0])
     }
 
-    /// Those of `names`, tables a pipeline owns, whose staging's index by pipeline, epoch and
-    /// segment `unretired`, the rows [`SqlPlanner::unretired`] returned, lists: the tables a
-    /// destination takes the owner check of for [`SqlPlanner::retirements`], and no other.
+    /// Those of `names`, tables a pipeline owns, whose staging `unretired`, the rows
+    /// [`SqlPlanner::unretired`] returned, lists its index by pipeline, epoch and segment on: the
+    /// tables a destination takes the owner check of for [`SqlPlanner::retirements`], and no
+    /// other.
     ///
     /// The read lists such an index of any pipeline's staging, and an index a user made that
     /// leads with a column of that name, so it may answer rows while none is this pipeline's.
     ///
     /// # Errors
     ///
-    /// `Internal`, for a row of `unretired` that is no name.
+    /// `Internal`, for a row of `unretired` that is not an index's name and its table's.
     pub fn retiring<'n>(
         &self,
         names: impl IntoIterator<Item = &'n str>,
@@ -56,24 +57,31 @@ impl<D: SqlDialect> SqlPlanner<D> {
         let listed = self.listed(unretired)?;
         Ok(names
             .into_iter()
-            .filter(|name| {
-                let index = self.retired_index_name(&self.staging_table(name));
-                listed.contains(&self.dialect.folds(&index))
-            })
+            .filter(|name| listed.contains(&self.retired_on(&self.staging_table(name))))
             .collect())
     }
 
-    /// The names `unretired` lists, as the database compares names.
-    fn listed(&self, unretired: &[Vec<SqlValue>]) -> Result<BTreeSet<String>> {
+    /// The indexes `unretired` lists, each with its table, as the database compares names.
+    fn listed(&self, unretired: &[Vec<SqlValue>]) -> Result<BTreeSet<(String, String)>> {
         unretired
             .iter()
             .map(|row| match &row[..] {
-                [SqlValue::Text(name)] => Ok(self.dialect.folds(name)),
+                [SqlValue::Text(index), SqlValue::Text(table)] => {
+                    Ok((self.dialect.folds(index), self.dialect.folds(table)))
+                }
                 _ => Err(ConnectorError::internal(
-                    "the query of the indexes to retire answered with a row that is no name",
+                    "the query of the indexes to retire answered with a row that is not an \
+                     index's name and its table's",
                 )),
             })
             .collect()
+    }
+
+    /// The index the planner retires on `staging`, with the staging, as the database compares
+    /// names: what [`SqlPlanner::retirements`] finds among the rows `unretired` lists.
+    fn retired_on(&self, staging: &str) -> (String, String) {
+        let index = self.retired_index_name(staging);
+        (self.dialect.folds(&index), self.dialect.folds(staging))
     }
 
     /// The statements dropping the index of the staging of each of `tables`, tables a pipeline
@@ -85,7 +93,8 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// database may hold the index by pipeline, epoch and segment beside it, made under its own
     /// name, which `IF NOT EXISTS` keeps. Each row staged pays for it, and no statement needs it.
     /// The rows only select among the names the planner derives, cut where the dialect cuts
-    /// them, so no index a user made is dropped.
+    /// them, each on the staging the planner names, so no index a user made is dropped, on a
+    /// copy of a staging under another name either.
     ///
     /// Each statement takes a lock a running load may hold. The destination runs them where a
     /// pipeline opens, as it gives tables their identity ([`SqlPlanner::identities`]), and may
@@ -101,7 +110,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// # Errors
     ///
     /// `Internal`, for a witness of a table yet to be created, or a row of `unretired` that is
-    /// no name.
+    /// not an index's name and its table's.
     pub fn retirements(
         &self,
         tables: &[Owned<'_>],
@@ -112,10 +121,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
         for table in tables {
             table.is(table.name())?;
             let staging = self.staging_table(table.name());
-            let index = self.retired_index_name(&staging);
-            if !listed.contains(&self.dialect.folds(&index)) {
+            if !listed.contains(&self.retired_on(&staging)) {
                 continue;
             }
+            let index = self.retired_index_name(&staging);
             let quoted = self.quote(&staging);
             let statement = |sql| Statement {
                 sql,

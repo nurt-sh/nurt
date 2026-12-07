@@ -19,7 +19,7 @@ fn by_pipeline(name: &str, table: &str) -> Statement {
     }
 }
 
-/// The names `unretired` answers with.
+/// The names of the indexes `unretired` answers with.
 fn listed<D: SqlDialect>(
     connection: &rusqlite::Connection,
     planner: &SqlPlanner<D>,
@@ -28,7 +28,7 @@ fn listed<D: SqlDialect>(
     query(connection, &unretired)
         .into_iter()
         .map(|row| match &row[..] {
-            [Value::Text(name)] => name.clone(),
+            [Value::Text(name), Value::Text(_)] => name.clone(),
             other => panic!("{other:?}"),
         })
         .collect()
@@ -80,10 +80,7 @@ fn retirements_drop_the_index_by_pipeline_of_each_owned_staging_alone_cut_or_not
     assert_eq!(before, expected);
     let mine = pipeline("mine");
     let owned = [planner.own(&mine, LONG), planner.own(&mine, "events")];
-    let answered: Vec<Vec<SqlValue>> = before
-        .iter()
-        .map(|name| vec![SqlValue::Text(name.clone())])
-        .collect();
+    let answered = unretired_rows(&connection, &planner);
     // Only the owned tables whose index the read lists are checked: not one listed for none.
     let retiring = planner
         .retiring([LONG, "events", "orders"], &answered)
@@ -114,15 +111,64 @@ fn retirements_drop_the_index_by_pipeline_of_each_owned_staging_alone_cut_or_not
     assert_eq!(query(&connection, &indexes), kept);
     assert_eq!(columns(&connection, &planner, "events").len(), 1);
     // Once dropped, the read finds nothing of the pipeline's, so nothing is planned.
-    let answered = [vec![SqlValue::Text("audit_by_pipeline".to_owned())]];
+    let answered = unretired_rows(&connection, &planner);
+    assert_eq!(answered.len(), 2, "{answered:?}");
     assert!(planner.retirements(&owned, &answered).unwrap().is_empty());
+}
+
+/// The rows `unretired` answers with.
+fn unretired_rows<D: SqlDialect>(
+    connection: &rusqlite::Connection,
+    planner: &SqlPlanner<D>,
+) -> Vec<Vec<SqlValue>> {
+    let unretired = planner.unretired().expect("SQLite lists indexes by column");
+    query(connection, &unretired)
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(|value| match value {
+                    Value::Text(text) => SqlValue::Text(text),
+                    other => panic!("{other:?}"),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn an_index_of_the_retired_name_on_a_renamed_copy_of_a_staging_is_kept() {
+    let (connection, planner) = both_indexed();
+    // A user keeps a copy of the staging of `events` under another name, the index by pipeline
+    // with it, and the table's staging is made again without it.
+    let staging = planner.staging_table("events");
+    let index = planner.retired_index_name(&staging);
+    connection
+        .execute_batch(&format!("ALTER TABLE \"{staging}\" RENAME TO events_copy"))
+        .unwrap();
+    let fields = [("id", LogicalType::Int64, false)];
+    apply(&connection, &planner, &create(&table("events"), &fields)).unwrap();
+    let answered = unretired_rows(&connection, &planner);
+    let owned = [planner.own(&pipeline("mine"), "events")];
+    assert_eq!(planner.retiring(["events"], &answered).unwrap(), [""; 0]);
+    let retirements = planner.retirements(&owned, &answered).unwrap();
+    assert!(retirements.is_empty(), "{retirements:#?}");
+    let on_copy = Statement {
+        sql: "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'events_copy' \
+              AND name = ?1"
+            .to_owned(),
+        params: vec![SqlValue::Text(index.clone())],
+    };
+    assert_eq!(query(&connection, &on_copy), [[Value::Text(index)]]);
 }
 
 #[test]
 fn a_retirement_locks_its_staging_where_the_dialect_locks_without_waiting() {
     let planner = SqlPlanner::try_new(super::super::tests::staging::Locking::<false>).unwrap();
     let staging = planner.staging_table("events");
-    let answered = [vec![SqlValue::Text(planner.retired_index_name(&staging))]];
+    let answered = [vec![
+        SqlValue::Text(planner.retired_index_name(&staging)),
+        SqlValue::Text(staging.clone()),
+    ]];
     let owned = [planner.own(&pipeline("mine"), "events")];
     let retirements = planner.retirements(&owned, &answered).unwrap();
     let locks: Vec<Option<String>> = retirements
@@ -136,11 +182,19 @@ fn a_retirement_locks_its_staging_where_the_dialect_locks_without_waiting() {
 fn a_retirement_read_answering_no_name_or_a_table_yet_to_be_created_is_a_bug() {
     let planner = SqlPlanner::try_new(Short::<63>).unwrap();
     let owned = [planner.own(&pipeline("mine"), "events")];
-    let nameless = [vec![SqlValue::Integer(1)]];
-    let error = planner.retirements(&owned, &nameless).unwrap_err();
-    assert_eq!(error.kind(), ConnectorErrorKind::Internal);
-    let error = planner.retiring(["events"], &nameless).unwrap_err();
-    assert_eq!(error.kind(), ConnectorErrorKind::Internal);
+    let index = planner.retired_index_name(&planner.staging_table("events"));
+    // No name, or the name of an index alone, as a read that does not say its table answers.
+    for nameless in [
+        vec![SqlValue::Integer(1)],
+        vec![SqlValue::Text(index.clone())],
+        vec![SqlValue::Text(index), SqlValue::Integer(1)],
+    ] {
+        let nameless = [nameless];
+        let error = planner.retirements(&owned, &nameless).unwrap_err();
+        assert_eq!(error.kind(), ConnectorErrorKind::Internal, "{nameless:?}");
+        let error = planner.retiring(["events"], &nameless).unwrap_err();
+        assert_eq!(error.kind(), ConnectorErrorKind::Internal, "{nameless:?}");
+    }
     let claiming = [planner.claiming(&pipeline("mine"), "events")];
     let error = planner.retirements(&claiming, &[]).unwrap_err();
     assert_eq!(error.kind(), ConnectorErrorKind::Internal);

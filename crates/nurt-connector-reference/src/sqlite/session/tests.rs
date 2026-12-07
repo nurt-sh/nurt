@@ -1256,12 +1256,46 @@ async fn a_commit_keeps_the_rows_staged_for_the_next_which_publishes_them_once()
     }
 }
 
-/// The names of the indexes the planner retires that the database at `path` holds.
+/// The indexes the planner retires that the database at `path` holds, each with its table.
 fn unretired(path: &std::path::Path) -> Vec<Vec<rusqlite::types::Value>> {
     let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
     let connection = database::connect(path).expect("the database opens");
     let read = planner.unretired().expect("SQLite lists indexes by column");
     database::query(&connection, &read).expect("the indexes are listed")
+}
+
+#[tokio::test]
+async fn an_open_keeps_an_index_of_the_retired_name_on_a_copy_of_a_staging() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("copied.db");
+    let events = table("events", None);
+    let mut opened = open_session(&path).await;
+    opened
+        .session
+        .apply_schema(&create(&events, "id"))
+        .await
+        .expect("the table is created");
+    drop(opened);
+    // A user's copy of the staging holds an index under the name the staging's index by pipeline
+    // took, as a copy of a staging made with it does once the staging is made again.
+    let planner = SqlPlanner::try_new(Sqlite).expect("a planner");
+    let staging = planner.staging_table("events");
+    let retired = planner.retired_index_name(&staging);
+    let outside = rusqlite::Connection::open(&path).expect("the database opens");
+    outside
+        .execute_batch(&format!(
+            "CREATE TABLE events_copy AS SELECT * FROM \"{staging}\"; CREATE INDEX \"{retired}\" \
+             ON events_copy (\"_nurt_pipeline\", \"_nurt_epoch\", \"_nurt_segment\")"
+        ))
+        .expect("the staging is copied");
+    drop(outside);
+    let made = schema_objects(&path);
+    assert!(
+        made.contains(&(retired, "events_copy".to_owned())),
+        "{made:#?}"
+    );
+    drop(open_session(&path).await);
+    assert_eq!(schema_objects(&path), made);
 }
 
 #[tokio::test]
@@ -1321,7 +1355,8 @@ async fn an_open_drops_the_staging_index_by_pipeline_then_finds_none_to_drop() {
         .execute(&by_pipeline, [])
         .expect("the index is made");
     drop(outside);
-    assert_eq!(unretired(&path), [[rusqlite::types::Value::Text(retired)]]);
+    let listed = [retired, staging].map(rusqlite::types::Value::Text);
+    assert_eq!(unretired(&path), [listed]);
     for _ in 0..2 {
         drop(open_session(&path).await);
         assert!(unretired(&path).is_empty());
@@ -1371,8 +1406,8 @@ async fn an_open_retires_around_a_table_held_under_another_name_and_past_no_othe
             .expect("the index is made");
     }
     drop(open_session(&path).await);
-    let left = [[rusqlite::types::Value::Text(retired("events"))]];
-    assert_eq!(unretired(&path), left);
+    let left = [retired("events"), planner.staging_table("events")];
+    assert_eq!(unretired(&path), [left.map(rusqlite::types::Value::Text)]);
     // An owner record the planner refuses, whose staging holds the index, fails the session's
     // open, before the discard that would refuse it too.
     let staging = planner.staging_table("Reserved");
