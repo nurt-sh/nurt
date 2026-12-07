@@ -424,51 +424,77 @@ struct Cause {
 }
 
 /// Classifies a foreign error at the call site, keeping it as the cause.
+///
+/// Each makes a new error of its kind whose message is `message`. On a result whose error is a
+/// [`ConnectorError`] already, that error becomes only the cause, without its kind, code or
+/// limit: name its subject with [`ContextExt::context`] instead.
 pub trait ResultExt<T> {
     /// Classifies the error as [`ConnectorErrorKind::Config`].
-    fn config(self, context: impl Into<String>) -> Result<T>;
+    fn config(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Auth`].
-    fn auth(self, context: impl Into<String>) -> Result<T>;
+    fn auth(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Transient`].
-    fn transient(self, context: impl Into<String>) -> Result<T>;
+    fn transient(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Data`].
-    fn data(self, context: impl Into<String>) -> Result<T>;
+    fn data(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Unsupported`].
-    fn unsupported(self, context: impl Into<String>) -> Result<T>;
+    fn unsupported(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Internal`].
-    fn internal(self, context: impl Into<String>) -> Result<T>;
+    fn internal(self, message: impl Into<String>) -> Result<T>;
 }
 
 impl<T, E: StdError + Send + Sync + 'static> ResultExt<T> for std::result::Result<T, E> {
-    fn config(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Config, context)
+    fn config(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Config, message)
     }
 
-    fn auth(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Auth, context)
+    fn auth(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Auth, message)
     }
 
-    fn transient(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Transient, context)
+    fn transient(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Transient, message)
     }
 
-    fn data(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Data, context)
+    fn data(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Data, message)
     }
 
-    fn unsupported(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Unsupported, context)
+    fn unsupported(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Unsupported, message)
     }
 
-    fn internal(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Internal, context)
+    fn internal(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Internal, message)
     }
 }
 
 fn classify<T, E: StdError + Send + Sync + 'static>(
     result: std::result::Result<T, E>,
     kind: ConnectorErrorKind,
-    context: impl Into<String>,
+    message: impl Into<String>,
 ) -> Result<T> {
-    result.map_err(|error| ConnectorError::new(kind, context).with_source(error))
+    result.map_err(|error| ConnectorError::new(kind, message).with_source(error))
+}
+
+/// Names the subject of the error a connector's own result holds, keeping what classifies it.
+///
+/// ```
+/// use nurt_connector::prelude::*;
+/// use nurt_connector::{LIMIT_EXCEEDED, LimitExceeded};
+///
+/// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
+/// let failed: Result<()> = Err(ConnectorError::exceeds(limit));
+/// let error = failed.context("table orders").unwrap_err();
+/// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
+/// ```
+pub trait ContextExt<T> {
+    /// The result, its error named `subject` as [`ConnectorError::context`] names it.
+    fn context(self, subject: impl fmt::Display) -> Result<T>;
+}
+
+impl<T> ContextExt<T> for Result<T> {
+    fn context(self, subject: impl fmt::Display) -> Result<T> {
+        self.map_err(|error| error.context(subject))
+    }
 }

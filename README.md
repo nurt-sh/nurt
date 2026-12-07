@@ -828,7 +828,9 @@ A connector's error has a kind. While the retry policy allows, the engine starts
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
 where the read goes on from the earliest data kept. `error.context(format_args!("table {name}"))`
-names where an error arose and keeps its kind, code, limit, wait and causes, and
+names where an error arose and keeps its kind, code, limit, wait and causes, as `context` does
+on a connector's own `Result` (`ContextExt`, in the prelude), where `ResultExt` would make a
+new error with it as the cause; and
 `ConnectorError::exceeds` refuses a value beyond a limit, coded `LIMIT_EXCEEDED`. A value a
 destination does not store, or a source reads that its column's Arrow type does not hold, is a
 `Data` error coded with the engine's own names, which every connector shares:

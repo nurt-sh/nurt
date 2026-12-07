@@ -2,9 +2,9 @@ use std::error::Error as _;
 use std::time::Duration;
 
 use super::{
-    ConnectorError, ConnectorErrorKind, HostRefusal, INVALID_CODE, LIMIT_EXCEEDED, LimitExceeded,
-    RETENTION_LOST, ResultExt, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE,
-    VALUE_UNREPRESENTABLE,
+    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE, LIMIT_EXCEEDED,
+    LimitExceeded, RETENTION_LOST, ResultExt, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
+    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 
 #[test]
@@ -105,6 +105,25 @@ fn context_names_the_subject_and_keeps_what_classifies_the_error() {
         );
         assert_eq!(named_kept, kept, "{said}");
     }
+}
+
+#[test]
+fn context_on_a_connector_s_own_result_names_its_subject_and_keeps_what_classifies_it() {
+    let limit = LimitExceeded {
+        name: "row bytes",
+        limit: 64,
+        actual: 100,
+    };
+    let failed: super::Result<()> = Err(ConnectorError::exceeds(limit));
+    let named = failed.context("table orders").unwrap_err();
+    assert_eq!(
+        (named.kind(), named.code(), named.limit()),
+        (ConnectorErrorKind::Data, Some(LIMIT_EXCEEDED), Some(limit))
+    );
+    let said = ConnectorError::exceeds(limit).to_string();
+    assert_eq!(named.to_string(), format!("table orders: {said}"));
+    let passed: super::Result<u8> = Ok(7);
+    assert_eq!(passed.context("table orders").unwrap(), 7);
 }
 
 #[test]

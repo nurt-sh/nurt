@@ -21,7 +21,9 @@ without boxing tricks that leak into author code.
 - A `ConnectorError` keeps what classifies it apart from its one-line message: its kind, code,
   limit, wait and causes. `context` names a subject before the message, `table orders: …`, and
   keeps all of them, so a connector says where an error arose without making another error
-  that would drop them. A value beyond a limit is `exceeds`, coded `limit_exceeded`
+  that would drop them; `ContextExt::context`, in the prelude, does so on a connector's own
+  result. `ResultExt` classifies a foreign error, which becomes the cause of a new one, so on a
+  connector's own error it would drop what classifies it. A value beyond a limit is `exceeds`, coded `limit_exceeded`
   (`LIMIT_EXCEEDED`) and carrying the limit it passed.
 - A value a destination does not store, or a source reads that its column's Arrow type does not
   hold, is a `Data` error coded from the engine's own vocabulary, which every connector shares
