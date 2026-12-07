@@ -56,7 +56,9 @@ pub struct Publish {
     /// inserted another count, as where a staged row was deleted behind the destination: the
     /// commit would land without it. One that does not check, as where a user's insert trigger or
     /// rule on the target changes the count, deletes the table's staging rather than emptying
-    /// it ([`SqlPlanner::clear`]): this count is what covers an appending table's emptying.
+    /// it ([`SqlPlanner::clear`]): this count is what covers the rows an appending table's
+    /// emptying removes, and the clear's reading of their records again under its lock covers
+    /// what was staged after the commit read them.
     pub appends: Option<u64>,
 }
 

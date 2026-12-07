@@ -382,9 +382,80 @@ fn an_appending_staging_is_decided_by_the_catalog_alone() {
         Epoch(2),
         [&committed, &segments(&[])],
     );
-    // The append's own count refuses its commit, so its staging is not counted.
-    assert_eq!(clear.deciding, clear.others);
+    // The append's own count refuses its commit, so its staging is not read, nor counted.
+    let staging = planner.staging_table("orders");
+    assert!(
+        !clear.deciding.sql.contains(&staging),
+        "{}",
+        clear.deciding.sql
+    );
     assert_eq!(deciding(&connection, &clear), [[Value::Integer(0)]]);
+}
+
+#[test]
+fn an_append_whose_segments_recorded_more_since_its_commit_read_them_deletes_and_is_refused() {
+    let mine = pipeline("mine");
+    let orders = table("orders");
+    // Each case: the segments the commit abandons, the segment a flush stages in after the commit
+    // read what its segments staged, and what `deciding` answers.
+    for (case, abandoned, late, answer) in [
+        ("as read", segments(&[]), None, 0),
+        (
+            "as read, beside an abandoned segment",
+            segments(&[4]),
+            None,
+            0,
+        ),
+        ("a flush of one of its segments", segments(&[]), Some(2), 1),
+        (
+            "a flush of a segment it abandons",
+            segments(&[4]),
+            Some(4),
+            1,
+        ),
+    ] {
+        let (connection, planner, committed) = committing();
+        let mut read = vec![of_orders(None)];
+        if !abandoned.is_empty() {
+            stage(
+                &connection,
+                &planner,
+                &orders,
+                (&mine, 2, 4),
+                &[(4, "dropped")],
+            );
+            read.push(staged("orders", None, None));
+        }
+        if let Some(segment) = late {
+            stage(
+                &connection,
+                &planner,
+                &orders,
+                (&mine, 2, segment),
+                &[(9, "late")],
+            );
+        }
+        let read: Vec<&Staged> = read.iter().collect();
+        let clear = planner.clear_of(&read, &mine, Epoch(2), [&committed, &abandoned]);
+        // The early read cannot tell: the late record is of one of the commit's own segments.
+        assert_eq!(others(&connection, &clear), [[Value::Integer(0)]], "{case}");
+        assert_eq!(
+            deciding(&connection, &clear),
+            [[Value::Integer(answer)]],
+            "{case}"
+        );
+        assert_eq!(clear.empties(answer).unwrap(), answer == 0, "{case}");
+        // Deleting instead removes the late row too, which its check refuses.
+        let [removal] = &clear.delete[..] else {
+            panic!("{case}: {:?}", clear.delete)
+        };
+        let removed = u64::try_from(run(&connection, &removal.statement)).unwrap();
+        let checked = clear
+            .removed(removal, removed)
+            .map_err(|error| error.kind());
+        let refused = late.map_or(Ok(()), |_| Err(ConnectorErrorKind::Internal));
+        assert_eq!(checked, refused, "{case}");
+    }
 }
 
 #[test]
