@@ -24,35 +24,12 @@ use crate::secrets::{Redactions, named_catalog, named_plan};
 mod tests;
 
 thread_local! {
-    /// The guarded calls this thread is polling, the innermost last.
-    static POLLING: RefCell<Vec<Polling>> = const { RefCell::new(Vec::new()) };
+    /// The secrets of each guarded call this thread is polling, the innermost last.
+    static POLLING: RefCell<Vec<Redactions>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Wraps the process's panic hook on a guarded call's first poll.
 static WRAPPED: Once = Once::new();
-
-/// A guarded call being polled: the secrets it was sent, and what the process's panic hook was
-/// shown of a panic it raised.
-struct Polling {
-    redactions: Redactions,
-    hooked: Hooked,
-}
-
-/// A guarded call's panic: what it unwound with, and what the process's panic hook was shown
-/// of it.
-struct Panicked {
-    payload: Box<dyn Any + Send>,
-    hooked: Hooked,
-}
-
-/// What the process's panic hook was shown of a guarded call's panic.
-#[derive(Clone, Copy)]
-enum Hooked {
-    /// The panic as it was raised: it held no text, or none a call being polled was sent.
-    AsRaised,
-    /// Nothing: its text held one, so it is raised again once scrubbed.
-    Withheld,
-}
 
 /// `error` as the host keeps it: nothing `redactions` holds is in its message or any of its
 /// causes, which are text from here on, and its code is kept whole or withheld as
@@ -69,33 +46,29 @@ pub(crate) fn received(error: &ConnectorError, redactions: &Redactions) -> Conne
 /// to show; any other reaches the hook installed before as it was raised.
 pub(crate) async fn unwound<F: Future>(call: F, redactions: &Redactions) -> F::Output {
     let mut call = pin!(call);
-    poll_fn(|context| {
-        let answered = polled(redactions, || call.as_mut().poll(context));
-        let Panicked { payload, hooked } = match answered {
-            Ok(poll) => return poll,
-            Err(panicked) => panicked,
-        };
-        match (scrubbed(payload, redactions), hooked) {
-            (Ok(message), Hooked::Withheld) => panic::panic_any(message),
-            (Ok(message), Hooked::AsRaised) => panic::resume_unwind(Box::new(message)),
-            (Err(payload), _) => panic::resume_unwind(payload),
-        }
-    })
-    .await
+    poll_fn(|context| polled(redactions, || call.as_mut().poll(context))).await
 }
 
-/// What `poll` answers, run as a poll of a guarded call sent `redactions`, or its panic.
-fn polled<T>(redactions: &Redactions, poll: impl FnOnce() -> T) -> Result<T, Panicked> {
+/// What `poll` answers, run as a poll of a guarded call sent `redactions`; should it panic, the
+/// panic is [`raised`] again.
+fn polled<T>(redactions: &Redactions, poll: impl FnOnce() -> T) -> T {
     WRAPPED.call_once(wrap);
-    let polling = Polling {
-        redactions: redactions.clone(),
-        hooked: Hooked::AsRaised,
-    };
-    POLLING.with_borrow_mut(|calls| calls.push(polling));
+    POLLING.with_borrow_mut(|calls| calls.push(redactions.clone()));
     let polled = panic::catch_unwind(AssertUnwindSafe(poll));
-    let polling = POLLING.with_borrow_mut(Vec::pop);
-    let hooked = polling.map_or(Hooked::AsRaised, |call| call.hooked);
-    polled.map_err(|payload| Panicked { payload, hooked })
+    POLLING.with_borrow_mut(Vec::pop);
+    polled.unwrap_or_else(|payload| raised(payload, redactions))
+}
+
+/// Raises a guarded call's panic again: scrubbed of what `redactions` holds where that changes
+/// its text, which the process's panic hook was then not shown, and as it was otherwise.
+fn raised(payload: Box<dyn Any + Send>, redactions: &Redactions) -> ! {
+    if !said(payload.as_ref()).is_some_and(|text| redactions.changes(text)) {
+        panic::resume_unwind(payload);
+    }
+    match owned(payload) {
+        Ok(text) => panic::panic_any(redactions.scrubbed(text)),
+        Err(payload) => panic::resume_unwind(payload),
+    }
 }
 
 /// Wraps the process's panic hook in one that skips it for a panic [`withheld`] holds back.
@@ -108,58 +81,33 @@ fn wrap() {
     }));
 }
 
-/// Whether `info` is a panic whose text scrubbing changes, of a thread polling a guarded call:
-/// the innermost call is told what the hook was shown of it, the last panic it raised deciding.
+/// Whether `info` is a panic whose text scrubbing with the secrets of any guarded call this
+/// thread is polling changes.
 fn withheld(info: &PanicHookInfo<'_>) -> bool {
-    let withheld = holds_a_secret(info);
-    let hooked = if withheld {
-        Hooked::Withheld
-    } else {
-        Hooked::AsRaised
-    };
-    POLLING
-        .try_with(|calls| {
-            if let Ok(mut calls) = calls.try_borrow_mut()
-                && let Some(innermost) = calls.last_mut()
-            {
-                innermost.hooked = hooked;
-            }
-        })
-        .ok();
-    withheld
-}
-
-/// Whether scrubbing `info`'s text with the secrets of any guarded call this thread is polling
-/// changes it.
-fn holds_a_secret(info: &PanicHookInfo<'_>) -> bool {
-    let Some(message) = info.payload_as_str() else {
+    let Some(text) = info.payload_as_str() else {
         return false;
     };
     // Copied out, so that no borrow is held while scrubbing.
     let sent: Vec<Redactions> = POLLING
-        .try_with(|calls| {
-            let calls = calls.try_borrow().map(|calls| {
-                let sent = calls.iter().map(|call| call.redactions.clone());
-                sent.collect()
-            });
-            calls.unwrap_or_default()
-        })
+        .try_with(|calls| calls.try_borrow().map(|calls| calls.clone()))
+        .ok()
+        .and_then(Result::ok)
         .unwrap_or_default();
-    let holds = |redactions: &Redactions| redactions.scrubbed(message.to_owned()) != message;
-    sent.iter().any(holds)
+    sent.iter().any(|redactions| redactions.changes(text))
 }
 
-/// A panic's `payload` scrubbed: its message, where it is text; any other payload as it is,
-/// since it says nothing.
-fn scrubbed(
-    payload: Box<dyn Any + Send>,
-    redactions: &Redactions,
-) -> Result<String, Box<dyn Any + Send>> {
-    let message = match payload.downcast::<String>() {
-        Ok(message) => *message,
-        Err(payload) => (*payload.downcast::<&'static str>()?).to_owned(),
-    };
-    Ok(redactions.scrubbed(message))
+/// The text of a panic's `payload`, where it has one.
+fn said(payload: &(dyn Any + Send)) -> Option<&str> {
+    let owned = payload.downcast_ref::<String>().map(String::as_str);
+    owned.or_else(|| payload.downcast_ref::<&'static str>().copied())
+}
+
+/// A panic's `payload` as the text it is, or as it was where it is none.
+fn owned(payload: Box<dyn Any + Send>) -> Result<String, Box<dyn Any + Send>> {
+    match payload.downcast::<String>() {
+        Ok(text) => Ok(*text),
+        Err(payload) => Ok((*payload.downcast::<&'static str>()?).to_owned()),
+    }
 }
 
 /// What `call` answers, as the host keeps a connector's answer: its error and its panic

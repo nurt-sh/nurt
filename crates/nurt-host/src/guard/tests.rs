@@ -445,7 +445,7 @@ fn checked(panics: fn()) -> impl Future<Output = nurt_connector::Result<()>> {
 }
 
 fn text(payload: &(dyn std::any::Any + Send)) -> Option<&str> {
-    payload.downcast_ref::<String>().map(String::as_str)
+    super::said(payload)
 }
 
 /// The texts of the panics `hooked` recorded.
@@ -570,6 +570,81 @@ fn a_panic_after_one_its_connector_caught_reaches_the_hook_once_as_it_was_raised
         file: file!().to_owned(),
     };
     assert_eq!(hooked.seen(), [raised]);
+}
+
+/// Raises and catches, as it is dropped, a panic that says no secret.
+struct CatchesPlainAsItDrops;
+
+impl Drop for CatchesPlainAsItDrops {
+    fn drop(&mut self) {
+        drop(std::panic::catch_unwind(plain));
+    }
+}
+
+/// Raises and catches, as it is dropped, a panic that says the secret.
+struct CatchesSecretAsItDrops;
+
+impl Drop for CatchesSecretAsItDrops {
+    fn drop(&mut self) {
+        drop(std::panic::catch_unwind(formatted));
+    }
+}
+
+/// Waits once, as a call that waits on its peer does.
+async fn yielded() {
+    let mut waited = false;
+    std::future::poll_fn(|_| {
+        if waited {
+            return std::task::Poll::Ready(());
+        }
+        waited = true;
+        std::task::Poll::Pending
+    })
+    .await;
+}
+
+#[test]
+fn a_secret_panic_whose_unwinding_raises_a_plain_one_reaches_the_hook_once_scrubbed() {
+    let hooked = hooked_mine();
+    let call = async {
+        let _held = CatchesPlainAsItDrops;
+        formatted();
+    };
+    let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
+    assert_eq!(text(payload.as_ref()), Some("checking with ***"));
+    let seen = [Some("checking alone"), Some("checking with ***")];
+    assert_eq!(texts(&hooked), seen.map(|text| text.map(str::to_owned)));
+}
+
+#[test]
+fn a_plain_panic_whose_unwinding_raises_a_secret_one_reaches_the_hook_once_as_it_was_raised() {
+    let hooked = hooked_mine();
+    let call = async {
+        let _held = CatchesSecretAsItDrops;
+        plain();
+    };
+    let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
+    assert_eq!(text(payload.as_ref()), Some("checking alone"));
+    let raised = Seen {
+        text: Some("checking alone".to_owned()),
+        file: file!().to_owned(),
+    };
+    assert_eq!(hooked.seen(), [raised]);
+}
+
+#[test]
+fn a_secret_panic_its_connector_raises_again_after_a_wait_reaches_the_hook_once_scrubbed() {
+    let hooked = hooked_mine();
+    let call = async {
+        let caught = std::panic::catch_unwind(formatted);
+        yielded().await;
+        if let Err(payload) = caught {
+            std::panic::resume_unwind(payload);
+        }
+    };
+    let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
+    assert_eq!(text(payload.as_ref()), Some("checking with ***"));
+    assert_eq!(texts(&hooked), [Some("checking with ***".to_owned())]);
 }
 
 /// A process whose guarded call panics saying the secret it was sent, under the process's own

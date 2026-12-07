@@ -473,6 +473,7 @@ proptest! {
         if !text.contains(CUT) && !text.contains(super::DROPPED) {
             prop_assert_eq!(redactions.holds(&text), redactions.scrubbed(text.clone()) != text);
         }
+        prop_assert_eq!(redactions.changes(&text), redactions.scrubbed(text.clone()) != text);
         let scrubbed = redactions.scrubbed_end(text.clone(), dropped);
         if scrubbed != super::redact::WITHHELD {
             let marked = if dropped { format!("{}{scrubbed}", super::DROPPED) } else { scrubbed };
