@@ -717,8 +717,10 @@ answers, and calls `Session::discard_staged` at each open. A destination keeps t
 raises its epoch at each open, removes only older sessions' staging, and never publishes what a
 table writer of an older session staged. It publishes each commit atomically with its state and answers
 it through `nurt_connector::answer`, as the documentation of `DestinationConnector::open`,
-`Session` and `TableWriter` states. The `#[source]` and `#[destination]` attributes add the
-connector's id and version and let a binary serve it.
+`Session` and `TableWriter` states. The engine calls a session one call at a time, beside the
+calls of its table writers, which the engine's writers make in parallel, and flushes every write a
+commit publishes before it commits ([ADR 0004](docs/adr/0004-engine-core.md)). The `#[source]`
+and `#[destination]` attributes add the connector's id and version and let a binary serve it.
 
 ```toml
 [dependencies]

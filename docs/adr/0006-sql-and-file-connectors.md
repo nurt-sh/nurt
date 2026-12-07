@@ -110,7 +110,13 @@ landed key must hold across a database's transactions and a file system's operat
 - **Generations are tables.** Rows of a replace generation fill their own table, created with the
   table's columns if the generation was never declared; the finishing commit drops the table and
   renames the generation over it, and drops older generations. A generation with no table leaves
-  the table empty.
+  the table empty. A swap that renames a generation in keeps the table's name and nothing else
+  of it: a grant, an index, a trigger or a row policy made on the table by hand is dropped with
+  it. Where the database refuses to drop a table another object depends on, as PostgreSQL
+  refuses for a view or a foreign key, the swap fails, and so does every commit that ends a
+  cycle of the stream until that object goes. Keeping them would take copying the generation's
+  rows into the table, or a dialect's statements for each kind of object; the rename takes
+  neither.
 - **Ids keep every bit.** SQL integers are signed, so ids are stored with the same bits and read
   back unsigned; the engine's generation ids use the full range, and `D-REPLACE` uses one
   beyond the signed range, so a destination that narrows ids fails certification.
