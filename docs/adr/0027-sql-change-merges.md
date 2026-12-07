@@ -125,10 +125,10 @@ commits, beside merges by key.
     table of about 1,995 columns, and a change stream that wide, 1,979 where deletes mark, was
     planned to merge before. It stands because SQLite is the reference destination, not one a
     pipeline lands its widest tables in; because a change stream of a thousand columns is
-    improbable; because such a table is refused before anything is staged, as the limit it
-    exceeds, not failed at a commit; and because reading it would take a join of the commit's
-    computed rows, which only a dialect whose database indexes such a join could plan, against
-    the decision above that the statement joins nothing it computes.
+    improbable; because such a table is refused before anything is staged, as wider than the
+    widest the destination merges, not failed at a commit; and because reading it would take a
+    join of the commit's computed rows, which only a dialect whose database indexes such a join
+    could plan, against the decision above that the statement joins nothing it computes.
   - A PostgreSQL destination runs its change merges without JIT compilation. PostgreSQL 15 to
     18 compile a statement past a cost into machine code, and compiled the wide merge into
     hundreds of functions: at 829 columns and ten thousand rows, the backend passed 4.5 GiB of
@@ -138,12 +138,16 @@ commits, beside merges by key.
     those by the key, a join of tables whose rows a database has statistics of, which the
     decision above, of rows the statement computes, does not forbid. It is not built.
   - A change stream's table whose merge fits the dialect's limits no way is refused where its
-    rows are staged (`SqlPlanner::merges`, which a table writer runs) and at its commit, as the
-    limit it exceeds (`limit_exceeded`), not by the database at the commit. A history of changes
-    or a child table plans no change merge, and is held to no limit of one. Tests run each reading
-    on SQLite at the select list it says, which SQLite takes, and one column short, which it
-    refuses; check each limit's figures above, and the default's 64 windows, refusing a merge
-    that needs 65; read columns one by one in passes as wide as the limit leaves room for;
+    rows are staged (`SqlPlanner::merges`, which a table writer runs) and at its commit, not by
+    the database at the commit: `limit_exceeded`, the limit of the columns of a change stream's
+    table, at the widest table of its key and deletes the dialect merges, with the table's
+    columns. A refusal naming the limit the statement would pass, of a select list's columns or
+    of windows, would tell a user who added one column little; one naming the table's widest
+    tells them what to drop. A history of changes or a child table plans no change merge, and is
+    held to no limit of one. Tests run each reading on SQLite at the select list it says, which
+    SQLite takes, and one column short, which it refuses; check each limit's figures above, each
+    refusal one column past them naming that figure, and the default's 64 windows, refusing a
+    merge that needs 65; read columns one by one in passes as wide as the limit leaves room for;
     commit a history wider than a change merge takes; and commit random
     changes read each way, by number with `NTH_VALUE` and with `FIRST_VALUE`, and column by
     column in passes of one column and of several, checking that they leave the same rows and

@@ -18,7 +18,8 @@
 //! or, where that holds more columns in one row than the dialect takes in a select list or a row
 //! it sorts ([`SqlDialect::max_columns`]), column by column, in passes as wide as that leaves room
 //! for, where the dialect's windows allow one a column ([`SqlDialect::max_windows`]); a table
-//! whose merge fits neither way is refused where its rows are staged.
+//! whose merge fits neither way is refused where its rows are staged, as wider than the widest
+//! table of its key and deletes the dialect merges.
 
 mod flags;
 mod hard;
