@@ -615,6 +615,23 @@ fn where_a_panic_raised_again_says_it_was_raised_holds_no_secret() {
     assert_eq!(texts(&hooked), [Some(said.to_owned())]);
 }
 
+#[test]
+fn another_text_where_a_withheld_one_lay_says_no_place_it_was_raised() {
+    let hooked = hooked_mine();
+    let call = async {
+        let mut payload = std::panic::catch_unwind(formatted).expect_err("it panics");
+        // Another text, of the same length and where the text the hook withheld lay.
+        let said = payload.downcast_mut::<String>().expect("a formatted text");
+        said.get_mut(..8)
+            .expect("eight letters")
+            .make_ascii_uppercase();
+        std::panic::resume_unwind(payload);
+    };
+    let payload = panicked(super::unwound(call, &sent(&["hunter2"])));
+    assert_eq!(text(payload.as_ref()), Some("CHECKING with ***"));
+    assert_eq!(texts(&hooked), [Some("CHECKING with ***".to_owned())]);
+}
+
 /// Catches the panic `formatted` raises, saying the secret, then panics as `plain` does.
 fn caught_then_plain() {
     assert!(std::panic::catch_unwind(formatted).is_err());

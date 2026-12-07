@@ -5,9 +5,11 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::future::{Future, poll_fn};
+use std::hash::{BuildHasher, RandomState};
 use std::num::NonZeroUsize;
 use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
 use std::pin::{Pin, pin};
+use std::sync::OnceLock;
 use std::task::{Context, Poll};
 
 use arrow_array::RecordBatch;
@@ -28,6 +30,10 @@ thread_local! {
     static POLLING: RefCell<Vec<Polling>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Keys the hash a withheld panic's text is known by, drawn as the guard first runs: the panic
+/// hook only reads it.
+static KEY: OnceLock<RandomState> = OnceLock::new();
+
 /// What holds of a guarded connector whenever it is called.
 const HELD: &str = "a guarded connector is held until it is closed or dropped";
 
@@ -39,17 +45,34 @@ struct Polling {
 }
 
 /// A panic the process's panic hook withheld: where its text lies, which the panic carries
-/// unmoved to the guard that catches it, and where it was raised.
+/// unmoved to the guard that catches it, that text's keyed hash, and where it was raised.
+#[derive(Clone)]
 struct Withheld {
     address: usize,
     length: usize,
+    digest: u64,
     at: String,
 }
 
 impl Withheld {
-    /// Whether `text` is this panic's, not a copy of it.
+    /// What is kept of a withheld panic whose text is `text`, raised `at`; nothing before the
+    /// key is drawn.
+    fn new(text: &str, at: String) -> Option<Self> {
+        Some(Self {
+            address: text.as_ptr().addr(),
+            length: text.len(),
+            digest: KEY.get()?.hash_one(text),
+            at,
+        })
+    }
+
+    /// Whether `text` is this panic's: the text it carried, where it lay, not a copy of it nor
+    /// another text put in its place.
     fn of(&self, text: &str) -> bool {
-        text.as_ptr().addr() == self.address && text.len() == self.length
+        let digest = KEY.get().map(|key| key.hash_one(text));
+        text.as_ptr().addr() == self.address
+            && text.len() == self.length
+            && digest == Some(self.digest)
     }
 }
 
@@ -132,6 +155,7 @@ fn guarded<T>(
     withheld: &mut Option<Withheld>,
     call: impl FnOnce() -> T,
 ) -> T {
+    KEY.get_or_init(RandomState::new);
     nurt_wire::quiet_panics(held_back);
     let polling = Polling {
         redactions: redactions.clone(),
@@ -192,16 +216,15 @@ fn held_back(info: &PanicHookInfo<'_>) -> bool {
     let Some(at) = info.location().filter(|at| at.file() != file!()) else {
         return true;
     };
+    let Some(kept) = Withheld::new(text, at.to_string()) else {
+        return true;
+    };
     let keep = |calls: &RefCell<Vec<Polling>>| {
         let Ok(mut calls) = calls.try_borrow_mut() else {
             return;
         };
         for (call, _) in calls.iter_mut().zip(&held).filter(|(_, held)| **held) {
-            call.withheld = Some(Withheld {
-                address: text.as_ptr().addr(),
-                length: text.len(),
-                at: at.to_string(),
-            });
+            call.withheld = Some(kept.clone());
         }
     };
     POLLING.try_with(keep).ok();
