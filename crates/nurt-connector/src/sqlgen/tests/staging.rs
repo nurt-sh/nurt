@@ -270,6 +270,12 @@ fn clear_keeps_what_a_later_commit_publishes() {
         let orders = staged("orders", None, None);
         let clear = planner.clear_of(&[&orders], &mine, Epoch(2), [&committed, &segments(&[])]);
         assert_eq!(others(&connection, &clear), [[Value::Integer(1)]], "{case}");
+        // Under the lock too: the staging holds a later commit's rows, so it is not emptied.
+        assert_eq!(
+            deciding(&connection, &clear),
+            [[Value::Integer(1)]],
+            "{case}"
+        );
         run_all(&connection, &statements(&clear));
         let staging = planner.staging_table("orders");
         assert_eq!(ids(&connection, &staging), [4], "{case}");

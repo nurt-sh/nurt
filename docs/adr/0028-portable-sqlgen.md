@@ -124,8 +124,9 @@ what it plans must not lean on what only some databases have, nor on names that 
   staging, kept under another name, is the user's. `SqlPlanner::retiring` names the tables the
   pipeline owns whose staging the answer lists the index on, and the destination takes the owner
   check of those alone; `SqlPlanner::retirements` then plans, for each, the staging's lock
-  without waiting (`lock_alone`) and the index's `drop_index`, as a `Retirement`. The destination runs
-  them as it runs `identities`, and may read both queries at once and run both plans in one
+  without waiting (`lock_alone`) and the index's `drop_index`, as a `Retirement`. The
+  destination runs them as it runs `identities`, and may read both queries at once and run both
+  plans in one
   transaction that does nothing else, each table in a savepoint opened before its lock, so a
   refused lock rolls back to it; a table it could not lock keeps both indexes until a later open,
   which slows its staging and changes no row a commit reads. Without a lock, the destination's

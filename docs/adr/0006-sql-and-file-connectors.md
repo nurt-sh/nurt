@@ -64,10 +64,10 @@ landed key must hold across a database's transactions and a file system's operat
     segments landed after the commit read them, which the deletion's check then refuses. In a
     keyed staging, a row staged without its record is caught by that count on the snapshot that
     empties; in an appending one it is emptied, and nothing is lost, since no record names it
-    for a commit to publish. A stale snapshot, or a
-    destination that empties despite another record, removes a later commit's rows, whose
-    records survive, so that commit's own checks refuse it before it lands, as they refuse a
-    commit whose row's record came after the row was emptied.
+    for a commit to publish. A stale snapshot, or a destination that empties despite another
+    record, removes a later commit's rows, whose records survive, so that commit's own checks
+    refuse it before it lands, as they refuse a commit whose row's record came after the row
+    was emptied.
   - A deletion runs in the commit's transaction, or only once the commit is known to have
     landed: a commit sent again publishes from staging.
   - A commit whose segments staged one table and generation under two merge keys is refused as
