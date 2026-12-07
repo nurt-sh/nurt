@@ -13,6 +13,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// A generation that has no table leaves the base table empty. Where the dialect's schema
     /// changes do not commit with its transactions, a swap that renames or drops a generation
     /// table is `Unsupported`: it could not be atomic.
+    ///
+    /// A generation that has a table is renamed over the base table, which is dropped: grants,
+    /// indexes, triggers and row policies made on the base table by hand go with it, and where
+    /// the database refuses to drop a table another object depends on, as PostgreSQL refuses for
+    /// a view, the swap fails until that object goes.
     pub fn swap(
         &self,
         owned: &Owned<'_>,
