@@ -122,9 +122,11 @@ impl<'a> FromIterator<&'a RecordBatch> for Allocations {
     }
 }
 
-/// Bytes: what the allocations `batch` reaches hold past the end of the last bytes a buffer of
-/// it names in each, which giving back their spare capacity frees where the batch alone holds
-/// them.
+/// Bytes: what the allocations of the columns `batch` alone holds hold past the end of the last
+/// bytes a buffer of them names in each, which giving back their spare capacity frees where the
+/// batch alone holds them too. A column the source still shares gives back nothing, so none of
+/// it is looked at, and a batch whose every column the source keeps, as one it replays, costs
+/// no walk of its buffers.
 pub(crate) fn spare(batch: &RecordBatch) -> u64 {
     // Each allocation by where it starts: its capacity, and how far into it a buffer reaches.
     let mut reached: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
@@ -134,7 +136,11 @@ pub(crate) fn spare(batch: &RecordBatch) -> u64 {
         let (_, furthest) = reached.entry(start).or_insert((buffer.capacity(), 0));
         *furthest = (*furthest).max(end);
     };
-    for column in batch.columns() {
+    let alone = batch
+        .columns()
+        .iter()
+        .filter(|column| Arc::strong_count(column) == 1);
+    for column in alone {
         let data = column.to_data();
         let mut pending = vec![&data];
         while let Some(data) = pending.pop() {

@@ -12,8 +12,8 @@ use arrow_schema::{DataType, Field, Fields, Schema, UnionFields};
 use nurt_wire::Limits;
 
 use super::{Admitted, admit};
-use crate::cost::Allocations;
 use crate::cost::tests::{batch, built, every_type, item, nested};
+use crate::cost::{Allocations, spare};
 use crate::emitter::tests::grown;
 
 /// The batches `batch` is held as within `limits`: itself, or each of its pieces.
@@ -258,6 +258,16 @@ fn a_batch_whose_spare_capacity_is_immaterial_is_answered_as_it_is() {
     let held = Allocations::of(&given).bytes();
     let admitted = whole(given);
     assert_eq!(Allocations::of(&admitted).bytes(), held);
+}
+
+#[test]
+fn a_batch_whose_columns_the_source_still_holds_has_no_spare_capacity_to_give_back() {
+    let given = grown();
+    let kept = given.clone();
+    // Nothing of a column the source shares can be given back, so none of it is looked at.
+    assert_eq!(spare(&given), 0);
+    drop(kept);
+    assert!(spare(&given) > 0);
 }
 
 #[test]
