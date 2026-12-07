@@ -62,7 +62,9 @@ generated sources each take something as given unless they check it:
     catalog table the database holds in another case is a `table_name_clash`, checked before
     the catalog is created, where a table is created and where a table writer opens; the clash check
     between tables folds names as the dialect does.
-  - A name under `_nurt_`, in any case, or one the dialect keeps (`SqlDialect::reserves_table`:
+  - A name under `_nurt_` (`nurt_connector::RESERVED_PREFIX`, which every table, index and
+    column of the engine's own begins with, and a source's discovery leaves out), in any case,
+    or one the dialect keeps (`SqlDialect::reserves_table`:
     for SQLite `sqlite_`, `pragma_`, and any name that is not its own lower case, since SQLite
     matches names without case) is refused as `table_name_reserved`, and so is a name holding a
     NUL, which no statement's text carries. A table that does not

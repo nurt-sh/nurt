@@ -1,5 +1,17 @@
 //! The engine's metadata columns: what every loaded row carries besides the source's columns.
 
+#[cfg(test)]
+mod tests;
+
+/// The prefix the engine and its destinations reserve for their own tables and columns: every
+/// metadata and change column, and a SQL destination's catalog, staging, generation and
+/// tombstone tables and their indexes, begin with it.
+///
+/// A source's discovery leaves out a relation whose name begins with it, as a destination's
+/// own; a destination refuses a stream's table so named, and a transform its output column. A
+/// stream's own column may begin with it, but not be named as a metadata column is (ADR 0024).
+pub const RESERVED_PREFIX: &str = "_nurt_";
+
 /// The column holding the epoch of the session that wrote each row: `Int64`.
 pub const LOAD_EPOCH_COLUMN: &str = "_nurt_load_epoch";
 
@@ -39,6 +51,3 @@ pub const IS_CURRENT_COLUMN: &str = "_nurt_is_current";
 /// The column holding the hash of each version's data columns in a history table: 32 bytes of
 /// `Binary`, the BLAKE3 hash of their values.
 pub const ROW_HASH_COLUMN: &str = "_nurt_row_hash";
-
-/// The prefix every metadata column name starts with.
-pub const META_PREFIX: &str = "_nurt_";

@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 
 use arrow_array::RecordBatch;
-use nurt_connector::META_PREFIX;
+use nurt_connector::RESERVED_PREFIX;
 use nurt_connector::testing::render::{RenderError, Rendering};
 
 /// Every row of `batches`, each rendered within `rendering`'s limit as its columns by name,
@@ -15,7 +15,7 @@ pub(crate) async fn rendered(
 ) -> Result<Vec<String>, RenderError> {
     let mut rows = Vec::new();
     for batch in batches {
-        let stored = |name: &str| !name.starts_with(META_PREFIX);
+        let stored = |name: &str| !name.starts_with(RESERVED_PREFIX);
         rows.extend(rendering.rows(batch, stored).await?);
         tokio::task::yield_now().await;
     }

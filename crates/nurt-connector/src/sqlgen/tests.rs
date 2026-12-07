@@ -2913,3 +2913,42 @@ pub(super) fn digits(number: &str) -> String {
 pub(super) fn counting(count: u32) -> String {
     format!("WITH RECURSIVE _n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM _n WHERE i < {count})")
 }
+
+/// The names `planner` derives from `name`: every table, index and staging column it keeps for
+/// a table of that name.
+fn derived<D: SqlDialect>(planner: &SqlPlanner<D>, name: &str) -> Vec<String> {
+    vec![
+        planner.staging_table(name),
+        planner.generation_table(name, GenerationId(7)),
+        planner.staged_index_name(name),
+        planner.retired_index_name(name),
+        planner.tombstone_table(name),
+        planner.key_index_name(name),
+        planner.root_index_name(name),
+    ]
+}
+
+#[test]
+fn every_table_column_and_index_sqlgen_keeps_starts_with_the_reserved_prefix() {
+    use crate::RESERVED_PREFIX;
+    let catalog = [
+        super::CATALOG_EPOCHS,
+        super::CATALOG_STATE,
+        super::CATALOG_TABLES,
+        super::CATALOG_OWNERS,
+        super::CATALOG_GENERATIONS,
+        super::CATALOG_SEGMENTS,
+    ];
+    let mut names: Vec<String> = catalog
+        .iter()
+        .chain(&super::STAGING_COLUMNS)
+        .map(|name| (*name).to_owned())
+        .collect();
+    names.extend(derived(&SqlPlanner::try_new(Sqlite).unwrap(), "events"));
+    // Cut to the dialect's identifiers, as a long name is.
+    let long = "a_table_whose_name_is_longer_than_the_sixty_three_bytes_the_dialect_holds";
+    names.extend(derived(&SqlPlanner::try_new(Short::<63>).unwrap(), long));
+    for name in names {
+        assert!(name.starts_with(RESERVED_PREFIX), "{name}");
+    }
+}

@@ -6,6 +6,7 @@ mod width;
 use sha2::{Digest as _, Sha256};
 
 use super::{Column, Owned, SqlDialect, SqlPlanner, Statement};
+use crate::RESERVED_PREFIX;
 use crate::destination::{TableChange, TableRef};
 use crate::error::{ConnectorError, ConnectorErrorKind, Result, SCHEMA_CONFLICT};
 use crate::id::GenerationId;
@@ -20,28 +21,25 @@ pub const STAGING_COLUMNS: [&str; 4] = [
     "_nurt_generation",
 ];
 
-/// The prefix of every table `sqlgen` keeps: the catalog, staging and generation tables.
-pub const TABLE_PREFIX: &str = "_nurt_";
-
 /// The prefix of a derived name cut to the dialect's identifiers, which no other name the
-/// planner makes begins with.
+/// planner makes begins with: [`RESERVED_PREFIX`], as every table `sqlgen` keeps begins.
 const FITTED_PREFIX: &str = "_nurt_fit_";
 
 impl<D: SqlDialect> SqlPlanner<D> {
     /// The staging table of the table `name`.
     pub fn staging_table(&self, name: &str) -> String {
-        self.fitted(format!("_nurt_staging__{name}"))
+        self.fitted(format!("{RESERVED_PREFIX}staging__{name}"))
     }
 
     /// The table holding `generation` of the table `name` until it is swapped in.
     pub fn generation_table(&self, name: &str, generation: GenerationId) -> String {
-        self.fitted(format!("_nurt_generation_{generation}__{name}"))
+        self.fitted(format!("{RESERVED_PREFIX}generation_{generation}__{name}"))
     }
 
     /// The name of the index of the staging table `staging` by the epoch and segment its rows
     /// were staged in.
     pub fn staged_index_name(&self, staging: &str) -> String {
-        self.fitted(format!("_nurt_segment__{staging}"))
+        self.fitted(format!("{RESERVED_PREFIX}segment__{staging}"))
     }
 
     /// The statement indexing the staging of `table`, which `owned` names, by the epoch and

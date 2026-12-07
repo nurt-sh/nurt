@@ -19,6 +19,7 @@ use arrow_schema::{DataType, Field, Schema};
 
 use super::publish::keyless;
 use super::{Column, Owned, SqlDialect, SqlPlanner, Statement};
+use crate::RESERVED_PREFIX;
 use crate::change::{ChangeOp, UnchangedFlags};
 use crate::destination::{ChangeColumns, Deletion, MergeKey, TableRef};
 use crate::error::{ConnectorError, Result};
@@ -26,7 +27,7 @@ use crate::error::{ConnectorError, Result};
 impl<D: SqlDialect> SqlPlanner<D> {
     /// The table holding the tombstones of the table `name`.
     pub fn tombstone_table(&self, name: &str) -> String {
-        self.fitted(format!("_nurt_tombstones__{name}"))
+        self.fitted(format!("{RESERVED_PREFIX}tombstones__{name}"))
     }
 
     /// The statement forgetting the tombstones of the table `owned` names, whose rows were
@@ -146,7 +147,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
     /// The name of the index of the table `table` by its key.
     pub(super) fn key_index_name(&self, table: &str) -> String {
-        self.fitted(format!("_nurt_key__{table}"))
+        self.fitted(format!("{RESERVED_PREFIX}key__{table}"))
     }
 }
 
