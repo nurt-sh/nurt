@@ -52,7 +52,20 @@ enum Command {
     /// Check that every tool `mise.toml` names is locked to a download and its checksum.
     Tools,
     /// Check that a connector binary built alone, as a release builds it, has no test surface.
-    Shipped,
+    Shipped {
+        /// Check the repository at this directory instead of this one, which names the packages
+        /// it ships with `--package`.
+        #[arg(long)]
+        root: Option<PathBuf>,
+        /// A package that ships and the binaries it ships, `package=binary,binary`, in place of
+        /// this repository's own; repeated for each.
+        #[arg(long = "package")]
+        packages: Vec<shipped::Listed>,
+        /// A package's features that add a test or certification surface,
+        /// `package=feature,feature`, beside the engine's own; repeated for each.
+        #[arg(long = "surface")]
+        surfaces: Vec<shipped::Listed>,
+    },
     /// Generate the wire protocol's Rust code from its `.proto` files.
     Codegen {
         /// Fail when the committed code is stale, instead of writing it.
@@ -117,7 +130,15 @@ fn main() -> anyhow::Result<ExitCode> {
         Command::Deps => deps::run(&root),
         Command::Deny => deny::run(&root),
         Command::Tools => tools::run(&root),
-        Command::Shipped => shipped::run(&root),
+        Command::Shipped {
+            root: given,
+            packages,
+            surfaces,
+        } => {
+            let (checked, own) = lint::target(given, &root)?;
+            let shipping = shipped::shipping(own, packages)?;
+            shipped::run(&checked, &shipping, &shipped::with_engines(surfaces))
+        }
         Command::Codegen { check } => codegen::run(&root, check),
         Command::Instructions { base, limit } => instructions::run(&root, &base, limit),
         Command::CoverageGate {
