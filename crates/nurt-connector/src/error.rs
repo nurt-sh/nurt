@@ -53,27 +53,30 @@ pub const COLUMN_MISSING: &str = "column_missing";
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
 pub const COMMIT_STALE: &str = "commit_stale";
 
-/// The code of the error for a value beyond a limit, which always carries the limit: made by
-/// [`ConnectorError::exceeds`] for a value, and [`ConnectorError::config_exceeds`] for a
-/// configured one.
+/// The code of the error for a size or a count beyond a numeric limit, which always carries the
+/// limit: made by [`ConnectorError::exceeds`] for a value or a row, and
+/// [`ConnectorError::config_exceeds`] for a configured value.
+///
+/// Where another code of a refused value fits too, this one wins ([`ConnectorError`]).
 pub const LIMIT_EXCEEDED: &str = nurt_wire::limits::LIMIT_EXCEEDED;
 
-/// The code of the `Data` error refusing a value outside what its column stores: a date or a
-/// timestamp outside the column's calendar, a number of more digits than the column, or a row
-/// longer than the destination stores.
+/// The code of the `Data` error refusing a value beyond the range its column holds: larger or
+/// smaller than any it holds, of more integer digits, or a date or an instant outside its
+/// calendar; one within that range is [`VALUE_UNREPRESENTABLE`] where it is refused.
 pub const VALUE_OUT_OF_RANGE: &str = "value_out_of_range";
 
-/// The code of the `Data` error refusing a value its column cannot hold as it is: one finer
-/// than the column keeps, one it would store as another, as a float's `NaN` a column stores as
-/// null, or a special value its type has no place for, as an infinite date.
+/// The code of the `Data` error refusing a value within its column's range that the column
+/// would hold only as another value, or not at all: one finer than it keeps, a float it would
+/// change, or a special value its type has no place for, as an infinite date or a decimal's
+/// `NaN`.
 pub const VALUE_UNREPRESENTABLE: &str = "value_unrepresentable";
 
 /// The code of the `Data` error refusing text that holds a character the destination's text
-/// does not store, as a NUL.
+/// does not store, as a NUL, ahead of [`VALUE_UNREPRESENTABLE`].
 pub const TEXT_UNSTORABLE: &str = "text_unstorable";
 
-/// The code of the `Data` error refusing a column of an Arrow type its table's column does not
-/// hold.
+/// The code of the `Data` error refusing a batch's column whose Arrow type its table's column
+/// does not hold when the batch is written, before any of its values is looked at.
 pub const TYPE_UNSTORABLE: &str = "type_unstorable";
 
 /// The code of the error a destination that cannot read back what it published refuses to.
@@ -164,6 +167,28 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 }
 
 /// A connector failure: a kind, a one-line message, an optional machine code and the cause.
+///
+/// # Refusing a value
+///
+/// A value, a row or a column the connector cannot take is a
+/// [`Data`](ConnectorErrorKind::Data) error coded with the SDK's names for refused values,
+/// which every connector shares and a host keeps as they are; where more than one fits, the
+/// first here wins:
+///
+/// 1. [`LIMIT_EXCEEDED`]: a size or a count beyond a numeric limit, as a row's bytes beyond what
+///    a batch or the destination holds; [`exceeds`](Self::exceeds) makes it, with the limit.
+/// 2. [`TYPE_UNSTORABLE`]: a batch's column of an Arrow type its table's column does not hold
+///    when the batch is written.
+/// 3. [`TEXT_UNSTORABLE`]: text holding a character the destination's text does not store.
+/// 4. [`VALUE_OUT_OF_RANGE`]: a value beyond the range its column holds.
+/// 5. [`VALUE_UNREPRESENTABLE`]: a value within that range its column would hold only as
+///    another, or not at all.
+///
+/// Its message names the column, and a row by its key, each quoted with
+/// [`text::quoted`](crate::text::quoted). A type a destination never stores it leaves out of
+/// its [`Capabilities::types`](crate::Capabilities::types): the engine lowers a column of one
+/// before a table or a batch holds it, and a schema change asking for one anyway is refused
+/// as [`Unsupported`](ConnectorErrorKind::Unsupported), not with these codes.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct ConnectorError {
@@ -276,11 +301,14 @@ impl ConnectorError {
     /// limit, wait and causes: a connector names where an error arose without making another.
     ///
     /// ```
+    /// use nurt_connector::limits::QUOTED_BYTES;
+    /// use nurt_connector::text::quoted;
     /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded};
     ///
     /// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
-    /// let error = ConnectorError::exceeds(limit).context("table orders");
-    /// assert_eq!(error.to_string(), "table orders: row bytes is 100, over the limit of 64");
+    /// let column = quoted("note", QUOTED_BYTES);
+    /// let error = ConnectorError::exceeds(limit).context(format_args!("column {column}"));
+    /// assert_eq!(error.to_string(), r#"column "note": row bytes is 100, over the limit of 64"#);
     /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
     /// ```
     #[must_use]

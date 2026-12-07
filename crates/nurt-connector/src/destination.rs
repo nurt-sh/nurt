@@ -388,11 +388,12 @@ pub trait TableWriter: Send + 'static {
     /// engine sends columns holding one value per batch; its values are what the column stores
     /// (clause `D-ENCODING`).
     ///
-    /// A value the destination does not store as it is, it refuses with a `Data` error coded
-    /// [`VALUE_OUT_OF_RANGE`](crate::VALUE_OUT_OF_RANGE),
-    /// [`VALUE_UNREPRESENTABLE`](crate::VALUE_UNREPRESENTABLE) or
-    /// [`TEXT_UNSTORABLE`](crate::TEXT_UNSTORABLE), and a column of an Arrow type its table's
-    /// column does not hold with one coded [`TYPE_UNSTORABLE`](crate::TYPE_UNSTORABLE).
+    /// A value, a row or a column the destination does not store as it is, it refuses with a
+    /// `Data` error coded as [`ConnectorError`](crate::ConnectorError) says:
+    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED),
+    /// [`TYPE_UNSTORABLE`](crate::TYPE_UNSTORABLE), [`TEXT_UNSTORABLE`](crate::TEXT_UNSTORABLE),
+    /// [`VALUE_OUT_OF_RANGE`](crate::VALUE_OUT_OF_RANGE) or
+    /// [`VALUE_UNREPRESENTABLE`](crate::VALUE_UNREPRESENTABLE), the first that fits.
     fn write(
         &mut self,
         segment: SegmentId,

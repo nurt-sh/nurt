@@ -157,7 +157,10 @@ fn contexts_name_their_subjects_outermost_first() {
         actual: 100,
     });
     let said = error.to_string();
-    let named = error.context("column \"b\"").context("stream orders");
+    let column = crate::text::quoted("b", crate::limits::QUOTED_BYTES);
+    let named = error
+        .context(format_args!("column {column}"))
+        .context("stream orders");
     assert_eq!(
         named.to_string(),
         format!("stream orders: column \"b\": {said}")
