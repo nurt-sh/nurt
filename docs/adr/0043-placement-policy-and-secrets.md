@@ -386,6 +386,10 @@ Rejected:
     task of its own; the code of a value it hands the engine, which runs where the engine
     reads or drops the value, as the owner of bytes it pushes or an Arrow array of its own
     type; and its factory's code other than its connect;
+  - an in-process connector's panic in its guard the process's panic hook is shown as it was
+    raised, though it unwinds on scrubbed: until the hook is wrapped, where the host's first
+    call of one is made on a thread that is panicking, which cannot change the hook; and where
+    the connector is dropped as its thread ends, once the thread's own state is gone;
   - every in-process connector's panic, for a panic hook installed after the host's first call
     of one, which sees each panic as it was raised, whether or not it calls the host's: an
     embedder installs its own before it builds its first pipeline;
