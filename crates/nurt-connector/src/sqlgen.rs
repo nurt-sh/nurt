@@ -220,6 +220,10 @@ pub trait SqlDialect: Send + Sync {
     /// transaction reads one snapshot does not empty. Where a dialect empties without a lock,
     /// the destination's transaction holds off every session that stages, as SQLite's immediate
     /// transaction holds the database.
+    ///
+    /// An open takes the same lock before it gives a table its replica identity
+    /// ([`Identity`]'s `lock`) and before it drops a retired index ([`Retirement`]'s), each in
+    /// a savepoint of its own, where a refusal leaves that table to a later open.
     fn lock_alone(&self, table: &str) -> Option<String> {
         let _ = table;
         None
@@ -277,7 +281,7 @@ pub trait SqlDialect: Send + Sync {
 
     /// The most columns one select list, or a row a select sorts, may hold: by default a
     /// thousand, the fewest a supported database takes, Oracle's; PostgreSQL takes
-    /// [`POSTGRESQL_MAX_COLUMNS`] and SQLite two thousand.
+    /// [`POSTGRESQL_MAX_COLUMNS`] and SQLite 2,000.
     ///
     /// PostgreSQL forms the rows of a select's windows with the key of each of its sorts and the
     /// value of each window beside the row it reads. A change stream's merge is planned to fit
@@ -300,7 +304,7 @@ pub trait SqlDialect: Send + Sync {
     }
 
     /// The most columns one table may hold, where the database limits them, as PostgreSQL's
-    /// 1,600 and SQLite's two thousand do; none by default.
+    /// 1,600 and SQLite's 2,000 do; none by default.
     ///
     /// A staging holds a table's columns and four of its own, and a change stream's its op and
     /// its flags too, so the planner refuses a table whose staging would hold more, where it is

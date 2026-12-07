@@ -132,7 +132,7 @@ fn exceeds(refusal: &ConnectorError, limit: usize, actual: usize) {
 
 #[test]
 fn sqlite_stages_a_table_as_wide_as_its_staging_holds_and_refuses_one_column_more() {
-    // SQLite's tables hold two thousand columns, and a staging four of them.
+    // SQLite's tables hold 2,000 columns, and a staging four of them.
     let planner = SqlPlanner::try_new(Sqlite).unwrap();
     let connection = connection();
     run_all(&connection, &planner.bootstrap(&[]));
