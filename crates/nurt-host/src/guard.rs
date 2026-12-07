@@ -162,7 +162,8 @@ fn raised(payload: Box<dyn Any + Send>, redactions: &Redactions, withheld: Optio
         Err(payload) => panic::resume_unwind(payload),
     };
     match at {
-        Some(at) => panic::panic_any(format!("{text} (panicked at {at})")),
+        // A value may name a part of a path too.
+        Some(at) => panic::panic_any(redactions.scrubbed(format!("{text} (panicked at {at})"))),
         None => panic::panic_any(text),
     }
 }

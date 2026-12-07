@@ -600,6 +600,21 @@ fn a_withheld_panic_is_raised_again_at_the_guard_saying_where_it_was_raised() {
     );
 }
 
+#[test]
+fn where_a_panic_raised_again_says_it_was_raised_holds_no_secret() {
+    let hooked = hooked_mine();
+    // A short value may name a part of a path too, as a crate's name does.
+    let sent = sent(&["hunter2", "nurt-host"]);
+    let payload = panicked(super::unwound(raising(formatted), &sent));
+    let at = file!().replacen("nurt-host", "***", 1);
+    let said = text(payload.as_ref()).expect("a text");
+    assert!(
+        said.starts_with(&format!("checking with *** (panicked at {at}:")),
+        "{said}"
+    );
+    assert_eq!(texts(&hooked), [Some(said.to_owned())]);
+}
+
 /// Catches the panic `formatted` raises, saying the secret, then panics as `plain` does.
 fn caught_then_plain() {
     assert!(std::panic::catch_unwind(formatted).is_err());
