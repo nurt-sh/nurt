@@ -100,6 +100,14 @@ what it plans must not lean on what only some databases have, nor on names that 
   `create_index`, whose default is `CREATE INDEX IF NOT EXISTS`, and the staged index is dropped
   through its `drop_index`.
 
+  The catalog's own index, by which a commit finds its segments, `_nurt_segments_staged`, is
+  created where a pipeline opens or a destination is checked, and only where it is missing:
+  PostgreSQL's `CREATE INDEX IF NOT EXISTS` locks its table against writes before it finds the
+  index, so one run at every open and check would queue every flush and commit behind it.
+  `bootstrap` is told what of the catalog stands, its tables and its index
+  (`SqlPlanner::catalog_objects`), each read as what the database takes its name for
+  (`SqlPlanner::resolves`), and plans nothing for what does.
+
   A database may hold a staging's index by pipeline, epoch and segment, `_nurt_staged__{staging}`,
   which the planner does not make and `IF NOT EXISTS` keeps beside the index it makes under its
   own name: each staged row pays for it, and no statement reads by it. A destination drops it where
@@ -157,7 +165,7 @@ what it plans must not lean on what only some databases have, nor on names that 
   - every target a create makes, whatever its write mode: appended, merged, a history, a change
     stream's or a child table; and a replace's generation table, which the swap renames into the
     table with its identity;
-  - `_nurt_segments`, where `bootstrap`, told which catalog tables stand, creates it. The
+  - `_nurt_segments`, where `bootstrap`, told what of the catalog stands, creates it. The
     catalog's other tables have primary keys.
 
   It is never planned for a table that stands but by the migration below: PostgreSQL's statement

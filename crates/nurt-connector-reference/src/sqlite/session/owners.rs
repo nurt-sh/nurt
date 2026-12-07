@@ -147,14 +147,14 @@ pub(super) fn derived(
     Ok(())
 }
 
-/// The catalog tables the database holds; a database that takes the name of a catalog table for
-/// a table named otherwise is refused.
+/// What of the catalog the database holds, its tables and its index; a database that takes the
+/// name of one for something named otherwise is refused.
 pub(in crate::sqlite) fn catalog(
     transaction: &Transaction<'_>,
     planner: &SqlPlanner<Sqlite>,
 ) -> Result<Vec<&'static str>> {
     let mut standing = Vec::new();
-    for name in planner.catalog() {
+    for name in planner.catalog_objects() {
         let resolved = answers(transaction, &planner.resolves(name))?;
         planner.exact(name, &resolved)?;
         if !resolved.is_empty() {

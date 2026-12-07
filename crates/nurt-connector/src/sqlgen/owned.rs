@@ -8,7 +8,7 @@ mod tests;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use super::catalog::CATALOG;
+use super::catalog::{CATALOG, CATALOG_OBJECTS};
 use super::tables::TABLE_PREFIX;
 use super::upsert::Row;
 use super::{SqlDialect, SqlPlanner, SqlValue, Statement};
@@ -297,6 +297,15 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// The tables of the catalog, which [`SqlPlanner::bootstrap`] creates.
     pub fn catalog(&self) -> [&'static str; 6] {
         CATALOG
+    }
+
+    /// What [`SqlPlanner::bootstrap`] creates where the database lacks it: the tables of the
+    /// catalog, then the index commits find their segments by.
+    ///
+    /// A destination asks what the database takes each name for ([`SqlPlanner::resolves`]), and
+    /// tells the bootstrap those that stand, so it plans nothing for them.
+    pub fn catalog_objects(&self) -> [&'static str; 7] {
+        CATALOG_OBJECTS
     }
 
     /// The statements claiming the table `name` for `pipeline` where no pipeline owns it yet.
