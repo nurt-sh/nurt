@@ -181,16 +181,20 @@ impl Provider for Registry {
             let Some(factory) = self.sources.get(&reference.id) else {
                 return self.placing(reference)?.source(reference, config).await;
             };
-            let version = &factory.spec().version;
-            let (config, redactions) = self.configured(reference, version, config).await?;
-            // A connector parses what it was sent as it connects: a panic there is scrubbed too.
-            let connecting = async { factory.connect(config, ConnectContext::new()).await };
-            let inner = unwound(connecting, &redactions)
-                .await
-                .map_err(|error| unconnected(reference, &error, &redactions))?;
+            // Read before the factory is sent its configuration: afterwards, only its destructor
+            // runs outside the guard.
+            let spec = factory.spec().clone();
+            let (config, redactions) = self.configured(reference, &spec.version, config).await?;
+            // A connector parses what it was sent as it connects, and its error is shown as it is
+            // received: a panic of either is scrubbed too.
+            let connecting = async {
+                let connected = factory.connect(config, ConnectContext::new()).await;
+                connected.map_err(|error| unconnected(reference, &error, &redactions))
+            };
+            let inner = unwound(connecting, &redactions).await?;
             Ok(Placed {
-                connector: Box::new(Guarded { inner, redactions }) as Box<dyn Source>,
-                spec: factory.spec().clone(),
+                connector: Box::new(Guarded::new(inner, redactions)) as Box<dyn Source>,
+                spec,
                 placement: Placement::InProcess,
                 digest: None,
             })
@@ -209,15 +213,20 @@ impl Provider for Registry {
                     .destination(reference, config)
                     .await;
             };
-            let version = &factory.spec().version;
-            let (config, redactions) = self.configured(reference, version, config).await?;
-            let connecting = async { factory.connect(config, ConnectContext::new()).await };
-            let inner = unwound(connecting, &redactions)
-                .await
-                .map_err(|error| unconnected(reference, &error, &redactions))?;
+            // Read before the factory is sent its configuration: afterwards, only its destructor
+            // runs outside the guard.
+            let spec = factory.spec().clone();
+            let (config, redactions) = self.configured(reference, &spec.version, config).await?;
+            // A connector parses what it was sent as it connects, and its error is shown as it is
+            // received: a panic of either is scrubbed too.
+            let connecting = async {
+                let connected = factory.connect(config, ConnectContext::new()).await;
+                connected.map_err(|error| unconnected(reference, &error, &redactions))
+            };
+            let inner = unwound(connecting, &redactions).await?;
             Ok(Placed {
-                connector: Box::new(Guarded { inner, redactions }) as Box<dyn Destination>,
-                spec: factory.spec().clone(),
+                connector: Box::new(Guarded::new(inner, redactions)) as Box<dyn Destination>,
+                spec,
                 placement: Placement::InProcess,
                 digest: None,
             })

@@ -194,15 +194,12 @@ impl nurt_connector::Destination for Carrying {
 fn a_guarded_connector_carries_the_calls_its_connector_carries() {
     use nurt_connector::{Destination, Source};
     let carried = std::num::NonZeroUsize::new(7);
-    let source = super::Guarded {
-        inner: Box::new(Carrying) as Box<dyn Source>,
-        redactions: Redactions::new(),
-    };
+    let source = super::Guarded::new(Box::new(Carrying) as Box<dyn Source>, Redactions::new());
     assert_eq!(source.max_calls(), carried);
-    let destination = super::Guarded {
-        inner: Box::new(Carrying) as Box<dyn Destination>,
-        redactions: Redactions::new(),
-    };
+    let destination = super::Guarded::new(
+        Box::new(Carrying) as Box<dyn Destination>,
+        Redactions::new(),
+    );
     assert_eq!(destination.max_calls(), carried);
 }
 
@@ -211,10 +208,10 @@ async fn a_session_a_guarded_destination_opens_is_guarded_too() {
     use nurt_connector::Destination as _;
     let redactions = Redactions::new();
     redactions.add("hunter2");
-    let guarded = super::Guarded {
-        inner: Box::new(Telling) as Box<dyn nurt_connector::Destination>,
+    let guarded = super::Guarded::new(
+        Box::new(Telling) as Box<dyn nurt_connector::Destination>,
         redactions,
-    };
+    );
     let context = nurt_connector::OpenContext {
         pipeline: nurt_connector::PipelineId::parse("guarded").expect("a valid id"),
     };
@@ -252,10 +249,10 @@ async fn unwound_with(panics: fn()) -> Box<dyn std::any::Any + Send> {
     use nurt_connector::Destination as _;
     let redactions = Redactions::new();
     redactions.add("hunter2");
-    let guarded = super::Guarded {
-        inner: Box::new(Panicking(panics)) as Box<dyn nurt_connector::Destination>,
+    let guarded = super::Guarded::new(
+        Box::new(Panicking(panics)) as Box<dyn nurt_connector::Destination>,
         redactions,
-    };
+    );
     let joined = tokio::spawn(async move { guarded.check().await }).await;
     joined.expect_err("the check panics").into_panic()
 }
@@ -333,10 +330,10 @@ async fn a_panic_before_a_call_s_future_unwinds_on_scrubbed_too() {
     use nurt_connector::Source as _;
     let redactions = Redactions::new();
     redactions.add("hunter2");
-    let guarded = super::Guarded {
-        inner: Box::new(PanicsEagerly) as Box<dyn nurt_connector::Source>,
+    let guarded = super::Guarded::new(
+        Box::new(PanicsEagerly) as Box<dyn nurt_connector::Source>,
         redactions,
-    };
+    );
     let joined = tokio::spawn(async move { guarded.check().await }).await;
     let payload = joined.expect_err("the check panics").into_panic();
     assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
@@ -431,12 +428,15 @@ fn sent(secrets: &[&str]) -> Redactions {
 fn panicked(call: impl Future) -> Box<dyn std::any::Any + Send> {
     let mut call = std::pin::pin!(call);
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    raised_by(|| while call.as_mut().poll(&mut context).is_pending() {})
+}
+
+/// What `call`, run on this thread, panics with.
+fn raised_by(call: impl FnOnce()) -> Box<dyn std::any::Any + Send> {
     RAISING.set(true);
-    let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        while call.as_mut().poll(&mut context).is_pending() {}
-    }));
+    let raised = std::panic::catch_unwind(std::panic::AssertUnwindSafe(call));
     RAISING.set(false);
-    polled.expect_err("the call panics")
+    raised.expect_err("the call panics")
 }
 
 /// A call that panics as `panics` does when it is first polled, as a connector's connect may.
@@ -450,10 +450,10 @@ fn raising(panics: fn()) -> impl Future<Output = ()> {
 /// The check of a guarded destination that `panics`, sent `hunter2`.
 fn checked(panics: fn()) -> impl Future<Output = nurt_connector::Result<()>> {
     use nurt_connector::Destination as _;
-    let guarded = super::Guarded {
-        inner: Box::new(Panicking(panics)) as Box<dyn nurt_connector::Destination>,
-        redactions: sent(&["hunter2"]),
-    };
+    let guarded = super::Guarded::new(
+        Box::new(Panicking(panics)) as Box<dyn nurt_connector::Destination>,
+        sent(&["hunter2"]),
+    );
     async move { guarded.check().await }
 }
 
@@ -690,6 +690,252 @@ fn a_secret_panic_its_connector_raises_again_after_a_wait_reaches_the_hook_once_
     let seen = texts(&hooked);
     let said: Vec<Option<&str>> = seen.iter().map(|text| scrubbed(text.as_deref())).collect();
     assert_eq!(said, [Some("checking with ***")]);
+}
+
+/// A connector of every kind that says the secret as the host asks its limit of calls or its
+/// capabilities, or as it is dropped.
+enum Says {
+    AsAsked,
+    AsItDrops,
+}
+
+impl Says {
+    fn asked(&self) {
+        if matches!(self, Self::AsAsked) {
+            formatted();
+        }
+    }
+}
+
+impl Drop for Says {
+    fn drop(&mut self) {
+        if matches!(self, Self::AsItDrops) {
+            formatted();
+        }
+    }
+}
+
+impl nurt_connector::Source for Says {
+    fn check(&self) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<()>> {
+        unreachable!("no test asks")
+    }
+
+    fn discover(
+        &self,
+    ) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<nurt_connector::Catalog>> {
+        unreachable!("no test asks")
+    }
+
+    fn plan<'a>(
+        &'a self,
+        _stream: &'a nurt_connector::StreamName,
+        _state: &'a nurt_connector::StreamState,
+    ) -> nurt_connector::BoxFuture<'a, nurt_connector::Result<nurt_connector::PartitionPlan>> {
+        unreachable!("no test asks")
+    }
+
+    fn read(
+        &self,
+        _request: nurt_connector::ReadRequest,
+        _sink: nurt_connector::PartitionSink,
+    ) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<()>> {
+        unreachable!("no test asks")
+    }
+
+    fn committed<'a>(
+        &'a self,
+        _stream: &'a nurt_connector::StreamName,
+        _cursors: &'a [(nurt_connector::PartitionId, nurt_connector::Cursor)],
+    ) -> nurt_connector::BoxFuture<'a, nurt_connector::Result<Vec<nurt_connector::PartitionId>>>
+    {
+        unreachable!("no test asks")
+    }
+
+    fn max_calls(&self) -> Option<std::num::NonZeroUsize> {
+        self.asked();
+        None
+    }
+}
+
+impl nurt_connector::Destination for Says {
+    fn capabilities(&self) -> &nurt_connector::Capabilities {
+        self.asked();
+        unreachable!("only a connector that says the secret as it is asked is asked")
+    }
+
+    fn check(&self) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<()>> {
+        unreachable!("no test asks")
+    }
+
+    fn open<'a>(
+        &'a self,
+        _context: &'a nurt_connector::OpenContext,
+    ) -> nurt_connector::BoxFuture<'a, nurt_connector::Result<nurt_connector::OpenedSession>> {
+        unreachable!("no test asks")
+    }
+
+    fn max_calls(&self) -> Option<std::num::NonZeroUsize> {
+        self.asked();
+        None
+    }
+}
+
+impl nurt_connector::DestinationSession for Says {
+    fn apply_schema<'a>(
+        &'a mut self,
+        _change: &'a nurt_connector::TableChange,
+    ) -> nurt_connector::BoxFuture<'a, nurt_connector::Result<()>> {
+        unreachable!("no test asks")
+    }
+
+    fn writer<'a>(
+        &'a mut self,
+        _table: &'a nurt_connector::TableRef,
+    ) -> nurt_connector::BoxFuture<
+        'a,
+        nurt_connector::Result<Box<dyn nurt_connector::DestinationWriter>>,
+    > {
+        unreachable!("no test asks")
+    }
+
+    fn commit<'a>(
+        &'a mut self,
+        _meta: &'a nurt_connector::CommitMeta,
+    ) -> nurt_connector::BoxFuture<'a, nurt_connector::Result<nurt_connector::Receipt>> {
+        unreachable!("no test asks")
+    }
+
+    fn close(self: Box<Self>) -> nurt_connector::BoxFuture<'static, nurt_connector::Result<()>> {
+        unreachable!("no test asks")
+    }
+}
+
+impl nurt_connector::DestinationWriter for Says {
+    fn write(
+        &mut self,
+        _segment: nurt_connector::SegmentId,
+        _batch: arrow_array::RecordBatch,
+    ) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<()>> {
+        unreachable!("no test asks")
+    }
+
+    fn flush(
+        &mut self,
+    ) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<nurt_connector::WriteStats>> {
+        unreachable!("no test asks")
+    }
+}
+
+/// `inner` guarded, sent `hunter2`.
+fn guarded<T>(inner: T) -> super::Guarded<T> {
+    super::Guarded::new(inner, sent(&["hunter2"]))
+}
+
+/// The texts the hook was shown, before where each says a panic the guard raised again was
+/// raised.
+fn scrubbed_texts(hooked: &Hooked) -> Vec<Option<String>> {
+    let seen = texts(hooked);
+    let said = seen.iter().map(|text| scrubbed(text.as_deref()));
+    said.map(|said| said.map(str::to_owned)).collect()
+}
+
+#[test]
+fn a_guarded_call_dropped_as_it_waits_unwinds_scrubbed_of_what_its_future_says_as_it_drops() {
+    let hooked = hooked_mine();
+    let hunter2 = sent(&["hunter2"]);
+    let payload = raised_by(|| {
+        let call = async {
+            let _held = Says::AsItDrops;
+            std::future::pending::<()>().await;
+        };
+        let mut call = Box::pin(super::unwound(call, &hunter2));
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(call.as_mut().poll(&mut context).is_pending());
+        // As the engine drops a call whose wait passed, or that a run's end cancelled.
+        drop(call);
+    });
+    assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
+    let said = Some("checking with ***".to_owned());
+    assert_eq!(scrubbed_texts(&hooked), [said]);
+}
+
+#[test]
+fn what_the_host_asks_a_guarded_connector_beside_its_calls_unwinds_scrubbed() {
+    use nurt_connector::{Destination, DestinationSession, DestinationWriter, Source};
+    let hooked = hooked_mine();
+    let asks: [fn(); 7] = [
+        || drop(guarded(Box::new(Says::AsItDrops) as Box<dyn Source>)),
+        || drop(guarded(Box::new(Says::AsItDrops) as Box<dyn Destination>)),
+        || {
+            let session: Box<dyn DestinationSession> = Box::new(Says::AsItDrops);
+            drop(guarded(session));
+        },
+        || {
+            let writer: Box<dyn DestinationWriter> = Box::new(Says::AsItDrops);
+            drop(guarded(writer));
+        },
+        || {
+            guarded(Box::new(Says::AsAsked) as Box<dyn Source>).max_calls();
+        },
+        || {
+            guarded(Box::new(Says::AsAsked) as Box<dyn Destination>).max_calls();
+        },
+        || {
+            guarded(Box::new(Says::AsAsked) as Box<dyn Destination>).capabilities();
+        },
+    ];
+    for ask in asks {
+        let payload = raised_by(ask);
+        assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
+    }
+    let said = Some("checking with ***".to_owned());
+    assert_eq!(scrubbed_texts(&hooked), vec![said; 7]);
+}
+
+/// A cause that panics as it is shown, saying the secret.
+#[derive(Debug)]
+struct Unshowable;
+
+impl std::fmt::Display for Unshowable {
+    fn fmt(&self, _formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatted();
+        Ok(())
+    }
+}
+
+impl std::error::Error for Unshowable {}
+
+/// A destination whose check fails with a cause that panics as it is shown.
+struct FailsUnshowably;
+
+impl nurt_connector::Destination for FailsUnshowably {
+    fn capabilities(&self) -> &nurt_connector::Capabilities {
+        unreachable!("no test asks")
+    }
+
+    fn check(&self) -> nurt_connector::BoxFuture<'_, nurt_connector::Result<()>> {
+        let refused = ConnectorError::new(ConnectorErrorKind::Auth, "refused");
+        let refused = refused.with_source(Unshowable);
+        Box::pin(async move { Err(refused) })
+    }
+
+    fn open<'a>(
+        &'a self,
+        _context: &'a nurt_connector::OpenContext,
+    ) -> nurt_connector::BoxFuture<'a, nurt_connector::Result<nurt_connector::OpenedSession>> {
+        unreachable!("no test asks")
+    }
+}
+
+#[test]
+fn an_error_whose_cause_panics_as_it_is_shown_unwinds_scrubbed() {
+    use nurt_connector::Destination as _;
+    let hooked = hooked_mine();
+    let destination = guarded(Box::new(FailsUnshowably) as Box<dyn nurt_connector::Destination>);
+    let payload = panicked(async move { destination.check().await });
+    assert_eq!(scrubbed(text(payload.as_ref())), Some("checking with ***"));
+    let said = Some("checking with ***".to_owned());
+    assert_eq!(scrubbed_texts(&hooked), [said]);
 }
 
 /// A process whose guarded call panics saying the secret it was sent, under the process's own

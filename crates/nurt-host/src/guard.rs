@@ -7,8 +7,9 @@ use std::cell::RefCell;
 use std::future::{Future, poll_fn};
 use std::num::NonZeroUsize;
 use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::Once;
+use std::task::{Context, Poll};
 
 use arrow_array::RecordBatch;
 use nurt_connector::{
@@ -24,15 +25,18 @@ use crate::secrets::{Redactions, named_catalog, named_plan};
 mod tests;
 
 thread_local! {
-    /// The guarded calls this thread is polling, the innermost last.
+    /// The guarded calls this thread is running the connector's code of, the innermost last.
     static POLLING: RefCell<Vec<Polling>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Wraps the process's panic hook on a guarded call's first poll.
 static WRAPPED: Once = Once::new();
 
-/// A guarded call being polled: the secrets it was sent, and the last of its panics the process's
-/// panic hook withheld.
+/// What holds of a guarded connector whenever it is called.
+const HELD: &str = "a guarded connector is held until it is closed or dropped";
+
+/// A guarded call whose connector's code is running: the secrets it was sent, and the last of
+/// its panics the process's panic hook withheld.
 struct Polling {
     redactions: Redactions,
     withheld: Option<Withheld>,
@@ -60,38 +64,90 @@ pub(crate) fn received(error: &ConnectorError, redactions: &Redactions) -> Conne
     error.received(&|text| redactions.scrubbed(text))
 }
 
-/// What `call` answers; should it panic, the panic unwinds on with nothing `redactions` holds
-/// in its message, which whatever catches it may show.
+/// What `call` answers; should it panic as it is polled or dropped, the panic unwinds on with
+/// nothing `redactions` holds in its message, which whatever catches it may show.
 ///
 /// The first poll wraps the process's panic hook. A panic whose text holds a secret of a guarded
-/// call this thread is polling skips the hook, and is raised again here, scrubbed and saying
-/// where it was raised, for the hook to show; any other reaches the hook installed before as it
-/// was raised.
+/// call this thread is running the connector's code of skips the hook, and is raised again here,
+/// scrubbed and saying where it was raised, for the hook to show; any other reaches the hook
+/// installed before as it was raised.
 pub(crate) async fn unwound<F: Future>(call: F, redactions: &Redactions) -> F::Output {
-    let mut call = pin!(call);
-    // A panic the connector caught may be raised again in a later poll.
-    let mut withheld = None;
-    poll_fn(|context| polled(redactions, &mut withheld, || call.as_mut().poll(context))).await
+    let mut call = Held {
+        call: pin!(Some(call)),
+        redactions,
+        withheld: None,
+    };
+    poll_fn(|context| call.polled(context)).await
 }
 
-/// What `poll` answers, run as a poll of a guarded call sent `redactions`, the last of whose
-/// panics the hook withheld is `withheld`; should it panic, the panic is [`raised`] again.
-fn polled<T>(
+/// A guarded call's future, polled and dropped in a guarded scope.
+struct Held<'a, F> {
+    call: Pin<&'a mut Option<F>>,
+    redactions: &'a Redactions,
+    /// Kept from one poll to the next: a panic the connector caught may be raised again in a
+    /// later one.
+    withheld: Option<Withheld>,
+}
+
+impl<F: Future> Held<'_, F> {
+    /// What the call answers, dropping it once it has.
+    fn polled(&mut self, context: &mut Context<'_>) -> Poll<F::Output> {
+        let Self {
+            call,
+            redactions,
+            withheld,
+        } = self;
+        guarded(redactions, withheld, || {
+            let polled = call.as_mut().as_pin_mut().map(|call| call.poll(context));
+            let polled = polled.expect("a guarded call is polled only until it answers");
+            if polled.is_ready() {
+                call.set(None);
+            }
+            polled
+        })
+    }
+}
+
+impl<F> Drop for Held<'_, F> {
+    fn drop(&mut self) {
+        let Self {
+            call,
+            redactions,
+            withheld,
+        } = self;
+        if call.is_some() {
+            guarded(redactions, withheld, || call.set(None));
+        }
+    }
+}
+
+/// What `call`, the connector's code, answers, run for a guarded call sent `redactions` outside
+/// its polls; should it panic, the panic is [`raised`] again.
+fn asked<T>(redactions: &Redactions, call: impl FnOnce() -> T) -> T {
+    guarded(redactions, &mut None, call)
+}
+
+/// What `call`, the connector's code, answers, run for a guarded call sent `redactions`, the last
+/// of whose panics the hook withheld is `withheld`; should it panic, the panic is [`raised`]
+/// again.
+fn guarded<T>(
     redactions: &Redactions,
     withheld: &mut Option<Withheld>,
-    poll: impl FnOnce() -> T,
+    call: impl FnOnce() -> T,
 ) -> T {
     WRAPPED.call_once(wrap);
     let polling = Polling {
         redactions: redactions.clone(),
         withheld: withheld.take(),
     };
-    POLLING.with_borrow_mut(|calls| calls.push(polling));
-    let polled = panic::catch_unwind(AssertUnwindSafe(poll));
-    *withheld = POLLING
-        .with_borrow_mut(Vec::pop)
-        .and_then(|call| call.withheld);
-    polled.unwrap_or_else(|payload| raised(payload, redactions, withheld.as_ref()))
+    // A destructor may run as its thread ends, once the thread's own state is gone.
+    let pushed = POLLING.try_with(|calls| calls.borrow_mut().push(polling));
+    let answered = panic::catch_unwind(AssertUnwindSafe(call));
+    if pushed.is_ok() {
+        let popped = POLLING.with_borrow_mut(Vec::pop);
+        *withheld = popped.and_then(|call| call.withheld);
+    }
+    answered.unwrap_or_else(|payload| raised(payload, redactions, withheld.as_ref()))
 }
 
 /// Raises a guarded call's panic again: scrubbed of what `redactions` holds where that changes
@@ -181,27 +237,59 @@ fn owned(payload: Box<dyn Any + Send>) -> Result<String, Box<dyn Any + Send>> {
 /// scrubbed of what `redactions` holds.
 ///
 /// Each call is made in the future it is given as, so that what a connector does before its own
-/// future is made is caught too.
+/// future is made is caught too, and its error is received in it, since the connector's causes
+/// are shown and dropped there.
 async fn answered<V>(call: impl Future<Output = Result<V>>, redactions: &Redactions) -> Result<V> {
-    let answer = unwound(call, redactions).await;
-    answer.map_err(|error| received(&error, redactions))
+    let answered = async { call.await.map_err(|error| received(&error, redactions)) };
+    unwound(answered, redactions).await
 }
 
 /// A source, a destination, a session or a table writer placed in process, with the secrets it
-/// was sent.
+/// was sent; dropped, it drops the connector in a guarded scope.
 pub(crate) struct Guarded<T> {
-    pub(crate) inner: T,
-    pub(crate) redactions: Redactions,
+    /// Held until it is closed or dropped.
+    inner: Option<T>,
+    redactions: Redactions,
+}
+
+impl<T> Guarded<T> {
+    /// `inner` guarded, with the secrets it was sent.
+    pub(crate) fn new(inner: T, redactions: Redactions) -> Self {
+        Self {
+            inner: Some(inner),
+            redactions,
+        }
+    }
+
+    /// The connector, and the secrets it was sent.
+    fn parts(&self) -> (&T, &Redactions) {
+        let inner = self.inner.as_ref().expect(HELD);
+        (inner, &self.redactions)
+    }
+
+    /// The connector, to call mutably, and the secrets it was sent.
+    fn parts_mut(&mut self) -> (&mut T, &Redactions) {
+        let inner = self.inner.as_mut().expect(HELD);
+        (inner, &self.redactions)
+    }
+}
+
+impl<T> Drop for Guarded<T> {
+    fn drop(&mut self) {
+        if let Some(inner) = self.inner.take() {
+            asked(&self.redactions, || drop(inner));
+        }
+    }
 }
 
 impl Source for Guarded<Box<dyn Source>> {
     fn check(&self) -> BoxFuture<'_, Result<()>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(answered(async move { inner.check().await }, redactions))
     }
 
     fn discover(&self) -> BoxFuture<'_, Result<Catalog>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(async move {
             let catalog = answered(async move { inner.discover().await }, redactions).await?;
             named_catalog(catalog, redactions)
@@ -213,7 +301,7 @@ impl Source for Guarded<Box<dyn Source>> {
         stream: &'a StreamName,
         state: &'a StreamState,
     ) -> BoxFuture<'a, Result<PartitionPlan>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(async move {
             let plan = answered(async move { inner.plan(stream, state).await }, redactions).await?;
             named_plan(plan, redactions)
@@ -221,7 +309,7 @@ impl Source for Guarded<Box<dyn Source>> {
     }
 
     fn read(&self, request: ReadRequest, sink: PartitionSink) -> BoxFuture<'_, Result<()>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(answered(
             async move { inner.read(request, sink).await },
             redactions,
@@ -233,7 +321,7 @@ impl Source for Guarded<Box<dyn Source>> {
         stream: &'a StreamName,
         cursors: &'a [(PartitionId, Cursor)],
     ) -> BoxFuture<'a, Result<Vec<PartitionId>>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(answered(
             async move { inner.committed(stream, cursors).await },
             redactions,
@@ -241,42 +329,42 @@ impl Source for Guarded<Box<dyn Source>> {
     }
 
     fn max_calls(&self) -> Option<NonZeroUsize> {
-        self.inner.max_calls()
+        let (inner, redactions) = self.parts();
+        asked(redactions, || inner.max_calls())
     }
 }
 
 impl Destination for Guarded<Box<dyn Destination>> {
     fn capabilities(&self) -> &Capabilities {
-        self.inner.capabilities()
+        let (inner, redactions) = self.parts();
+        asked(redactions, || inner.capabilities())
     }
 
     fn check(&self) -> BoxFuture<'_, Result<()>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(answered(async move { inner.check().await }, redactions))
     }
 
     fn open<'a>(&'a self, context: &'a OpenContext) -> BoxFuture<'a, Result<OpenedSession>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts();
         Box::pin(async move {
             let opened = answered(async move { inner.open(context).await }, redactions).await?;
             Ok(OpenedSession {
-                session: Box::new(Guarded {
-                    inner: opened.session,
-                    redactions: redactions.clone(),
-                }),
+                session: Box::new(Guarded::new(opened.session, redactions.clone())),
                 ..opened
             })
         })
     }
 
     fn max_calls(&self) -> Option<NonZeroUsize> {
-        self.inner.max_calls()
+        let (inner, redactions) = self.parts();
+        asked(redactions, || inner.max_calls())
     }
 }
 
 impl DestinationSession for Guarded<Box<dyn DestinationSession>> {
     fn apply_schema<'a>(&'a mut self, change: &'a TableChange) -> BoxFuture<'a, Result<()>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts_mut();
         Box::pin(answered(
             async move { inner.apply_schema(change).await },
             redactions,
@@ -287,34 +375,31 @@ impl DestinationSession for Guarded<Box<dyn DestinationSession>> {
         &'a mut self,
         table: &'a TableRef,
     ) -> BoxFuture<'a, Result<Box<dyn DestinationWriter>>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts_mut();
         Box::pin(async move {
             let writer = answered(async move { inner.writer(table).await }, redactions).await?;
-            let redactions = redactions.clone();
-            Ok(Box::new(Guarded {
-                inner: writer,
-                redactions,
-            }) as Box<dyn DestinationWriter>)
+            let writer = Guarded::new(writer, redactions.clone());
+            Ok(Box::new(writer) as Box<dyn DestinationWriter>)
         })
     }
 
     fn commit<'a>(&'a mut self, meta: &'a CommitMeta) -> BoxFuture<'a, Result<Receipt>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts_mut();
         Box::pin(answered(
             async move { inner.commit(meta).await },
             redactions,
         ))
     }
 
-    fn close(self: Box<Self>) -> BoxFuture<'static, Result<()>> {
-        let Self { inner, redactions } = *self;
+    fn close(mut self: Box<Self>) -> BoxFuture<'static, Result<()>> {
+        let (inner, redactions) = (self.inner.take().expect(HELD), self.redactions.clone());
         Box::pin(async move { answered(async move { inner.close().await }, &redactions).await })
     }
 }
 
 impl DestinationWriter for Guarded<Box<dyn DestinationWriter>> {
     fn write(&mut self, segment: SegmentId, batch: RecordBatch) -> BoxFuture<'_, Result<()>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts_mut();
         Box::pin(answered(
             async move { inner.write(segment, batch).await },
             redactions,
@@ -322,7 +407,7 @@ impl DestinationWriter for Guarded<Box<dyn DestinationWriter>> {
     }
 
     fn flush(&mut self) -> BoxFuture<'_, Result<WriteStats>> {
-        let Self { inner, redactions } = self;
+        let (inner, redactions) = self.parts_mut();
         Box::pin(answered(async move { inner.flush().await }, redactions))
     }
 }
