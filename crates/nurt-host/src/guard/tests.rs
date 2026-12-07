@@ -343,3 +343,210 @@ async fn a_panic_before_a_call_s_future_unwinds_on_scrubbed_too() {
     let said = payload.downcast_ref::<String>().map(String::as_str);
     assert_eq!(said, Some("checking with ***"));
 }
+
+/// Held by the test whose hook is installed: the panic hook is the process's, so the tests that
+/// read it take turns at it.
+static TURN: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+std::thread_local! {
+    /// Whether this thread is in [`panicked`], whose panics the hook of this thread's test records.
+    static RAISING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A panic as the hook installed before the guard's was shown it: its text, and the file it was
+/// raised in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Seen {
+    text: Option<String>,
+    file: String,
+}
+
+/// The panics that reached the hook installed before the guard's, while a test has its turn.
+struct Hooked {
+    seen: std::sync::Arc<parking_lot::Mutex<Vec<Seen>>>,
+    _turn: parking_lot::MutexGuard<'static, ()>,
+}
+
+impl Hooked {
+    fn seen(&self) -> Vec<Seen> {
+        self.seen.lock().clone()
+    }
+}
+
+/// Records the panics `recorded` holds for, asked on the thread that panics, with the guard's
+/// hook wrapped around it as on a guarded call's first poll; any other, a failed assertion's or
+/// another test's, goes to the hook installed before.
+fn hooked(recorded: impl Fn() -> bool + Send + Sync + 'static) -> Hooked {
+    // The guard wraps the hook once, on whichever thread polls a guarded call first: that is over
+    // before this test takes the hook, so the two cannot each take it and one lose the other's.
+    super::WRAPPED.call_once(super::wrap);
+    let turn = TURN.lock();
+    let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let (recording, before) = (std::sync::Arc::clone(&seen), std::panic::take_hook());
+    std::panic::set_hook(Box::new(move |info| {
+        if recorded() {
+            recording.lock().push(Seen {
+                text: info.payload_as_str().map(str::to_owned),
+                file: info
+                    .location()
+                    .map(|at| at.file().to_owned())
+                    .unwrap_or_default(),
+            });
+        } else {
+            before(info);
+        }
+    }));
+    super::wrap();
+    Hooked { seen, _turn: turn }
+}
+
+/// Records the panics the calling thread raises in [`panicked`].
+fn hooked_mine() -> Hooked {
+    let mine = std::thread::current().id();
+    hooked(move || std::thread::current().id() == mine && RAISING.get())
+}
+
+fn sent(secrets: &[&str]) -> Redactions {
+    let redactions = Redactions::new();
+    for secret in secrets {
+        redactions.add(secret);
+    }
+    redactions
+}
+
+/// Polls `call` on this thread until it ends, and answers what it panicked with.
+fn panicked(call: impl Future) -> Box<dyn std::any::Any + Send> {
+    let mut call = std::pin::pin!(call);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    RAISING.set(true);
+    let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        while call.as_mut().poll(&mut context).is_pending() {}
+    }));
+    RAISING.set(false);
+    polled.expect_err("the call panics")
+}
+
+/// A call that panics as `panics` does when it is first polled, as a connector's connect may.
+fn raising(panics: fn()) -> impl Future<Output = ()> {
+    std::future::poll_fn(move |_| {
+        panics();
+        std::task::Poll::Ready(())
+    })
+}
+
+/// The check of a guarded destination that `panics`, sent `hunter2`.
+fn checked(panics: fn()) -> impl Future<Output = nurt_connector::Result<()>> {
+    use nurt_connector::Destination as _;
+    let guarded = super::Guarded {
+        inner: Box::new(Panicking(panics)) as Box<dyn nurt_connector::Destination>,
+        redactions: sent(&["hunter2"]),
+    };
+    async move { guarded.check().await }
+}
+
+fn text(payload: &(dyn std::any::Any + Send)) -> Option<&str> {
+    payload.downcast_ref::<String>().map(String::as_str)
+}
+
+/// The texts of the panics `hooked` recorded.
+fn texts(hooked: &Hooked) -> Vec<Option<String>> {
+    hooked.seen().into_iter().map(|seen| seen.text).collect()
+}
+
+fn plain() {
+    panic!("checking alone");
+}
+
+fn sworn() {
+    let (inner, outer) = (String::from("hunter2"), String::from("swordfish"));
+    panic!("checking with {inner} and {outer}");
+}
+
+fn sworn_outside() {
+    panic!("checking with swordfish");
+}
+
+#[test]
+fn a_guarded_panic_saying_a_secret_reaches_the_hook_installed_before_only_scrubbed() {
+    let hooked = hooked_mine();
+    for panics in [formatted as fn(), literal] {
+        // The registry polls a connector's connect so, and a guarded connector each call.
+        let connected = panicked(super::unwound(raising(panics), &sent(&["hunter2"])));
+        let called = panicked(checked(panics));
+        for payload in [connected, called] {
+            assert_eq!(text(payload.as_ref()), Some("checking with ***"));
+        }
+    }
+    let seen = hooked.seen();
+    let texts: Vec<Option<&str>> = seen.iter().map(|seen| seen.text.as_deref()).collect();
+    assert_eq!(texts, [Some("checking with ***"); 4], "{seen:?}");
+}
+
+#[test]
+fn a_guarded_panic_saying_no_secret_reaches_the_hook_installed_before_as_it_was_raised() {
+    let hooked = hooked_mine();
+    let connected = panicked(super::unwound(raising(plain), &sent(&["hunter2"])));
+    let called = panicked(checked(plain));
+    for payload in [connected, called] {
+        assert_eq!(text(payload.as_ref()), Some("checking alone"));
+    }
+    let coded = panicked(checked(coded));
+    assert_eq!(coded.downcast_ref::<u8>(), Some(&7));
+    let raised = |text: Option<&str>| Seen {
+        text: text.map(str::to_owned),
+        file: file!().to_owned(),
+    };
+    let alone = raised(Some("checking alone"));
+    assert_eq!(hooked.seen(), [alone.clone(), alone, raised(None)]);
+}
+
+#[test]
+fn a_panic_outside_a_guarded_poll_reaches_the_hook_installed_before_as_it_was_raised() {
+    let hooked = hooked_mine();
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let hunter2 = sent(&["hunter2"]);
+    let mut waiting = std::pin::pin!(super::unwound(std::future::pending::<()>(), &hunter2));
+    assert!(waiting.as_mut().poll(&mut context).is_pending());
+    drop(panicked(raising(formatted)));
+    drop(panicked(super::unwound(
+        raising(formatted),
+        &sent(&["hunter2"]),
+    )));
+    drop(panicked(raising(formatted)));
+    let raw = Some("checking with hunter2".to_owned());
+    let scrubbed = Some("checking with ***".to_owned());
+    assert_eq!(texts(&hooked), [raw.clone(), scrubbed, raw]);
+}
+
+#[test]
+fn a_panic_on_another_thread_reaches_the_hook_as_it_was_raised_while_a_call_is_guarded() {
+    const OTHER: &str = "another thread, panicking while a guarded call is polled";
+    let hooked = hooked(|| std::thread::current().name() == Some(OTHER));
+    let call = std::future::poll_fn(|_| {
+        let other = std::thread::Builder::new().name(OTHER.to_owned());
+        let other = other.spawn(formatted).expect("the thread starts");
+        assert!(other.join().is_err());
+        std::task::Poll::Ready(())
+    });
+    let hunter2 = sent(&["hunter2"]);
+    let mut call = std::pin::pin!(super::unwound(call, &hunter2));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(call.as_mut().poll(&mut context).is_ready());
+    assert_eq!(texts(&hooked), [Some("checking with hunter2".to_owned())]);
+}
+
+#[test]
+fn a_panic_of_nested_guarded_calls_reaches_the_hook_scrubbed_of_what_each_was_sent() {
+    let hooked = hooked_mine();
+    let (inner, outer) = (sent(&["hunter2"]), sent(&["swordfish"]));
+    let nested = |panics| super::unwound(super::unwound(raising(panics), &inner), &outer);
+    let both = panicked(nested(sworn));
+    assert_eq!(text(both.as_ref()), Some("checking with *** and ***"));
+    let outer = panicked(nested(sworn_outside));
+    assert_eq!(text(outer.as_ref()), Some("checking with ***"));
+    let seen = [
+        Some("checking with *** and ***".to_owned()),
+        Some("checking with ***".to_owned()),
+    ];
+    assert_eq!(texts(&hooked), seen);
+}

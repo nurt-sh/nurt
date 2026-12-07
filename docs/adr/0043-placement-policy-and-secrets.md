@@ -275,14 +275,18 @@ given. A host enforces that only where it closes each of these:
     and is kept as it is, and any other a value is found in is replaced whole by
     `invalid_code`. A call's error carries the last words of the process the call
     went to. An in-process connector's errors are flattened to text and scrubbed the same way,
-    and so is the message of its panic, which unwinds on to whatever catches it; the panic hook,
-    which runs first, sees it as it was raised. A name is shown as it is in reports, events,
-    metrics, spans and table names, and scrubbing it would rename what it names, so a catalog or
-    partition plan in which a stream's, a namespace's, a column's or a partition's name contains
-    a resolved value, found by one pass of the automaton over each name, is refused as a
-    configuration error, in process and out of it alike. Its
-    code, `named_by_secret`, is the host's: the error's cause is a `HostRefusal`, which the host
-    gives and a connector's own causes, kept only as text, never are.
+    and so is the message of its panic, which unwinds on to whatever catches it. The process's
+    panic hook runs before that, so the host wraps it as it first polls an in-process
+    connector's call: a panic raised on a thread while it polls one, whose text scrubbing with
+    the secrets of any call it is polling would change, skips the hook and is raised again by
+    the host once scrubbed, so the hook is shown it once, raised where the host raises it; any
+    other panic reaches the hook as it was raised, where it was raised. A name is shown as it is
+    in reports, events, metrics, spans and table names, and scrubbing it would rename what it
+    names, so a catalog or partition plan in which a stream's, a namespace's, a column's or a
+    partition's name contains a resolved value, found by one pass of the automaton over each
+    name, is refused as a configuration error, in process and out of it alike. Its code,
+    `named_by_secret`, is the host's: the error's cause is a `HostRefusal`, which the host gives
+    and a connector's own causes, kept only as text, never are.
   - `nurt certify` reads a configuration from a file or standard input, never the command
     line, resolves the references `--allow-env` and `--allow-files` allow, scrubs what the
     connector says, its errors and its output, of them before any of it is shown, as a host
@@ -365,8 +369,11 @@ Rejected:
     a program within a granted path, or a mount beneath a grant of the file system a program
     with a second name lies on, is not seen, as ADR 0047's mount-point rule does not see a
     bind mount of the same file system; what is mounted within a grant is the operator's;
-  - a secret a connector transforms before it says it, and an in-process connector's panic
-    as the process's panic hook sees it, before the host does;
+  - a secret a connector transforms before it says it;
+  - a panic an in-process connector raises on a thread or task of its own, outside the calls
+    the host polls, which the process's panic hook is shown as it was raised; and every
+    in-process connector's panic, where a panic hook an embedder installs after the host's
+    first poll of one replaces the host's;
   - a name the check does not see: a field name that first appears in a read's batches, as a
     schema drifts, a timestamp's time-zone text, and a name in the state a destination answers
     an open with, which the engine quotes in its own errors. The engine wrote that state, and
