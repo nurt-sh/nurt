@@ -58,9 +58,13 @@ landed key must hold across a database's transactions and a file system's operat
     the deciding read also counts it under the lock, as a whole and in the commit's segments,
     in one scan: fewer of the commit's rows than recorded refuse the commit as `Internal`, more,
     or any row outside them, delete instead. An appending table's staging is not counted, since
-    its append's count covers it. In a keyed staging, a row staged without its record is caught
-    by that count on the snapshot that empties; in an appending one it is emptied, and nothing
-    is lost, since no record names it for a commit to publish. A stale snapshot, or a
+    its append's count covers the rows the commit read; the deciding read reads the records of
+    the commit's and abandoned segments again under the lock, from the catalog alone, and
+    deletes where they name other rows than the commit read, as where a flush of one of those
+    segments landed after the commit read them, which the deletion's check then refuses. In a
+    keyed staging, a row staged without its record is caught by that count on the snapshot that
+    empties; in an appending one it is emptied, and nothing is lost, since no record names it
+    for a commit to publish. A stale snapshot, or a
     destination that empties despite another record, removes a later commit's rows, whose
     records survive, so that commit's own checks refuse it before it lands, as they refuse a
     commit whose row's record came after the row was emptied.
