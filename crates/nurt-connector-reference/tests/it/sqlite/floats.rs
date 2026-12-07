@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float32Array, Float64Array, RecordBatch};
-use nurt_connector::{ConnectorErrorKind, Field, LogicalType, SegmentId, TableChange, TableSchema};
+use nurt_connector::{
+    ConnectorErrorKind, Field, LogicalType, SegmentId, TableChange, TableSchema,
+    VALUE_UNREPRESENTABLE,
+};
 
 use super::kit::{Shared, refusal, table};
 
@@ -53,7 +56,7 @@ async fn nan_and_negative_zero_are_refused_and_nothing_of_their_batch_is_staged(
             refusal(writer.flush().await),
             (
                 ConnectorErrorKind::Data,
-                Some("float_unstorable".to_owned())
+                Some(VALUE_UNREPRESENTABLE.to_owned())
             )
         );
         assert_eq!(

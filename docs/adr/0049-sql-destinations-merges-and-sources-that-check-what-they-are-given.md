@@ -151,9 +151,11 @@ generated sources each take something as given unless they check it:
   tables the planner keeps is apart from that shape: a pipeline's open gives it to each of its
   tables that lacks one (ADR 0028).
 - **SQLite stages a row at a time and refuses a float it would change.** A float that is no
-  number, or negative zero, is a `Data` error coded `float_unstorable` before its row is bound,
-  and nothing of its batch stays. Storing them exactly needs a column without `REAL` affinity,
-  which changes what users query; a destination has no way to ask the engine to lower them.
+  number, or negative zero, is a `Data` error coded `value_unrepresentable` before its row is
+  bound, and nothing of its batch stays; a column of a type it does not store is one coded
+  `type_unstorable` before any row is. Storing such floats exactly needs a column without
+  `REAL` affinity, which changes what users query; a destination has no way to ask the engine
+  to lower them.
 - **The Arrow merge converts exactly or fails.** A stored column becomes its table's wider
   type by an allow-list: the lattice's widenings and re-encodings, temporal units through
   checked arithmetic, a wall-clock time placed in a zone as the instant it names there. A value

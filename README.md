@@ -667,7 +667,7 @@ code.
   yields is held where it lies, not copied: never write again into a buffer a read yielded, which
   the engine may still hold ([ADR 0055](docs/adr/0055-python.md)).
 - The SQLite reference destination refuses a float that is not a number, or negative zero, which
-  SQLite would not keep as sent (`float_unstorable`).
+  SQLite would not keep as sent (`value_unrepresentable`).
 
 ### Building an embedder
 
