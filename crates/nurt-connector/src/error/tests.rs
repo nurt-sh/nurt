@@ -72,6 +72,29 @@ fn limit_errors_carry_the_limit_and_a_code() {
 }
 
 #[test]
+fn a_configuration_beyond_a_limit_is_a_config_error_carrying_the_limit() {
+    let limit = LimitExceeded {
+        name: "partitions",
+        limit: 64,
+        actual: 65,
+    };
+    let error = ConnectorError::config_exceeds(limit);
+    assert_eq!(
+        (error.kind(), error.code(), error.limit()),
+        (
+            ConnectorErrorKind::Config,
+            Some(LIMIT_EXCEEDED),
+            Some(limit)
+        )
+    );
+    assert_eq!(
+        error.to_string(),
+        ConnectorError::exceeds(limit).to_string()
+    );
+    assert!(!error.is_retryable());
+}
+
+#[test]
 fn context_names_the_subject_and_keeps_what_classifies_the_error() {
     let limit = LimitExceeded {
         name: "row bytes",

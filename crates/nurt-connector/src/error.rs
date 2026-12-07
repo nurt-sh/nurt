@@ -53,8 +53,9 @@ pub const COLUMN_MISSING: &str = "column_missing";
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
 pub const COMMIT_STALE: &str = "commit_stale";
 
-/// The code of the error for a value beyond a limit, which carries the limit
-/// ([`ConnectorError::exceeds`]).
+/// The code of the error for a value beyond a limit, which always carries the limit: made by
+/// [`ConnectorError::exceeds`] for a value, and [`ConnectorError::config_exceeds`] for a
+/// configured one.
 pub const LIMIT_EXCEEDED: &str = nurt_wire::limits::LIMIT_EXCEEDED;
 
 /// The code of the `Data` error refusing a value outside what its column stores: a date or a
@@ -246,6 +247,15 @@ impl ConnectorError {
         Self {
             limit: Some(limit),
             ..Self::data(message).with_code(LIMIT_EXCEEDED)
+        }
+    }
+
+    /// A [`ConnectorErrorKind::Config`] error for a configured value over a limit, coded
+    /// [`LIMIT_EXCEEDED`], which carries the limit as [`exceeds`](Self::exceeds) does.
+    pub fn config_exceeds(limit: LimitExceeded) -> Self {
+        Self {
+            kind: ConnectorErrorKind::Config,
+            ..Self::exceeds(limit)
         }
     }
 
