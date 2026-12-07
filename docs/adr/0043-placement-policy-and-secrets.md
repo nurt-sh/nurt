@@ -260,9 +260,11 @@ given. A host enforces that only where it closes each of these:
     connector's own configuration; nothing else of the host's.
   - Every resolved value is kept in the `Redactions` of the placement, every start's
     together, and replaced by `***` in its errors, its last words and its output, as it is
-    written, as JSON and `{:?}` write it, and as `shown` writes each of those, so it is found
-    in a text whether or not the text was shown first, and where a text was cut within it: a
-    connector may say a value it was sent at an earlier start. A `***` may complete a value,
+    written, as JSON and `{:?}` write it, as `shown` writes each of those, and as
+    `text::quoted` writes it within its quotes, so it is found in a text whether or not the
+    text was shown first, and where a text, or a value quoted in it, was cut within it: a
+    connector may say a value it was sent at an earlier start. A value of nothing but `*` and
+    whitespace has no form to find, whatever its forms escape. A `***` may complete a value,
     or the part of one at a cut, with what is around it, so a text is scrubbed in steps, each
     finding every value in it and every part at a cut in the text as it is and replacing them,
     those that overlap with one `***`, until a step finds nothing: a value found within the part

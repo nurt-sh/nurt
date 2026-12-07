@@ -310,10 +310,11 @@ fn redactions_replace_every_secret_whole_and_show_none() {
         "*** *** ****** a***"
     );
     assert_eq!(format!("{redactions:?}"), "Redactions(3)");
-    // A secret that is written otherwise in JSON, by `Debug` or once shown has those forms.
+    // A secret that is written otherwise in JSON, by `Debug`, once shown or quoted has those
+    // forms.
     let quoted = Redactions::new();
     quoted.add("a\"b\u{1b}  c");
-    assert_eq!(format!("{quoted:?}"), "Redactions(6)");
+    assert_eq!(format!("{quoted:?}"), "Redactions(7)");
     for said in [
         "a\"b\u{1b}  c",
         r#"a\"b\u001b  c"#,
@@ -321,6 +322,7 @@ fn redactions_replace_every_secret_whole_and_show_none() {
         r#"a"b\u{1b} c"#,
         r#"a\"b\u001b c"#,
         r#"a\"b\u{1b} c"#,
+        r#"a\"b\u{1b} \u{20}c"#,
     ] {
         assert_eq!(quoted.scrubbed(format!("<{said}>")), "<***>", "{said}");
     }
@@ -452,15 +454,16 @@ proptest! {
         dropped in any::<bool>(),
     ) {
         use super::redact::maskable;
-        use nurt_connector::text::CUT;
-        let mut pieces: Vec<&str> = vec!["***", "*", "a", "b", "x", CUT, super::DROPPED];
+        use nurt_connector::text::{CUT, QUOTED_CUT};
+        let mut pieces: Vec<&str> =
+            vec!["***", "*", "a", "b", "x", CUT, QUOTED_CUT, super::DROPPED];
         for secret in &secrets {
             for at in 0..=secret.len() {
                 pieces.extend([&secret[..at], &secret[at..]]);
             }
         }
         // A piece is followed by a mark of a cut half the time.
-        let marks = [CUT, super::DROPPED, "", ""];
+        let marks = [CUT, super::DROPPED, QUOTED_CUT, ""];
         let text: String = picks
             .iter()
             .flat_map(|(pick, mark)| [*pick.get(&pieces), marks[usize::from(*mark)]])
@@ -470,7 +473,7 @@ proptest! {
             redactions.add(secret);
         }
         // A name, never cut, holds a secret where scrubbing it would change it.
-        if !text.contains(CUT) && !text.contains(super::DROPPED) {
+        if !text.contains(CUT) && !text.contains(QUOTED_CUT) && !text.contains(super::DROPPED) {
             prop_assert_eq!(redactions.holds(&text), redactions.scrubbed(text.clone()) != text);
         }
         let scrubbed = redactions.scrubbed_end(text.clone(), dropped);
@@ -484,8 +487,9 @@ proptest! {
                 for at in 1..secret.len() {
                     let (start, end) = secret.split_at(at);
                     let cut = format!("{start}{CUT}");
+                    let quoted = format!("{start}{QUOTED_CUT}");
                     let begun = format!("{}{end}", super::DROPPED);
-                    for part in [(start, &cut), (end, &begun)] {
+                    for part in [(start, &cut), (start, &quoted), (end, &begun)] {
                         prop_assert!(
                             !maskable(part.0) || !marked.contains(part.1.as_str()),
                             "{:?} at a cut in {marked:?} from {text:?}", part.0
@@ -496,25 +500,27 @@ proptest! {
         }
     }
 
-    /// A secret said as it is, or as JSON or `{:?}` writes it, within any text is found in that
-    /// text, whether or not the text was shown before it is scrubbed.
+    /// A secret said as it is, or as JSON, `{:?}` or `text::quoted` writes it, within any text is
+    /// found in that text, whether or not the text was shown before it is scrubbed.
     #[test]
     fn a_secret_said_in_any_form_is_found_shown_or_not(
         secret in "[ab*' \"\\\\\n\u{1b}]{1,6}".prop_filter("a character besides the mask's", |secret| {
             super::redact::maskable(secret)
         }),
-        form in 0..3_usize,
+        form in 0..4_usize,
         before in "[a \"*]{0,3}",
         after in "[a \"*]{0,3}",
         show in any::<bool>(),
     ) {
-        use nurt_connector::text::shown;
+        use nurt_connector::text::{quoted, shown};
         let json = serde_json::to_string(&secret).expect("a text serializes");
         let debug = format!("{secret:?}");
+        let quoted = quoted(&secret, usize::MAX);
         let said = match form {
             0 => secret.as_str(),
             1 => &json[1..json.len() - 1],
-            _ => &debug[1..debug.len() - 1],
+            2 => &debug[1..debug.len() - 1],
+            _ => &quoted[1..quoted.len() - 1],
         };
         let text = format!("{before}{said}{after}");
         let text = if show { shown(&text, usize::MAX) } else { text };
@@ -1047,7 +1053,7 @@ const ESCAPED: [&str; 5] = [
 #[test]
 fn a_secret_said_escaped_is_scrubbed_whether_or_not_it_was_shown_first() {
     use nurt_connector::limits::MAX_ERROR_TEXT_BYTES;
-    use nurt_connector::text::shown;
+    use nurt_connector::text::{quoted, shown};
     for secret in ESCAPED {
         let redactions = Redactions::new();
         redactions.add(secret);
@@ -1060,6 +1066,7 @@ fn a_secret_said_escaped_is_scrubbed_whether_or_not_it_was_shown_first() {
             pretty,
             debug,
             format!("{secret:?}"),
+            quoted(secret, MAX_ERROR_TEXT_BYTES),
         ] {
             let said = format!("it said {said} and stopped");
             for text in [said.clone(), shown(&said, MAX_ERROR_TEXT_BYTES)] {
@@ -1071,6 +1078,51 @@ fn a_secret_said_escaped_is_scrubbed_whether_or_not_it_was_shown_first() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn a_secret_a_connector_quotes_is_scrubbed_whatever_it_holds() {
+    use nurt_connector::limits::MAX_ERROR_TEXT_BYTES;
+    use nurt_connector::text::{quoted, shown};
+    // A run of spaces, a quote, a backslash, a NUL and a space no reader sees, each escaped.
+    let held = [
+        "pass  w0rd99",
+        "p\"ss\\w0rd",
+        "s3cr\u{0}t\"x9",
+        "a\u{a0}b\\c9z",
+    ];
+    for secret in ESCAPED.into_iter().chain(held) {
+        let redactions = Redactions::new();
+        redactions.add(secret);
+        let said = format!("row {} is refused", quoted(secret, MAX_ERROR_TEXT_BYTES));
+        assert!(redactions.holds(&said), "{said}");
+        for text in [said.clone(), shown(&said, MAX_ERROR_TEXT_BYTES)] {
+            let scrubbed = redactions.scrubbed(text.clone());
+            for fragment in fragments(secret) {
+                assert!(
+                    !scrubbed.contains(fragment),
+                    "{fragment:?} of {secret:?} in {scrubbed:?} from {text:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_part_of_a_secret_left_where_a_quoted_value_was_cut_is_scrubbed_too() {
+    use nurt_connector::text::{QUOTED_CUT, quoted};
+    for secret in ["t0ken-0123456789abcdefghijklmnop", "pä55wörd"] {
+        let redactions = Redactions::new();
+        redactions.add(secret);
+        // Cut at every point within the value, as a budget a message gives it cuts it.
+        for kept in 1..secret.len() - 3 {
+            let value = quoted(secret, 1 + kept + QUOTED_CUT.len());
+            assert!(value.ends_with(QUOTED_CUT), "{value}");
+            let scrubbed = redactions.scrubbed(format!("key {value} is refused"));
+            let expected = format!("key \"***{QUOTED_CUT} is refused");
+            assert_eq!(scrubbed, expected, "{value}");
         }
     }
 }

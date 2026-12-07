@@ -34,7 +34,7 @@ pub fn shown(text: impl fmt::Display, bytes: usize) -> String {
 /// naming a value, as the key of a row it refuses, names that value alone, within
 /// [`QUOTED_BYTES`](crate::limits::QUOTED_BYTES) where it has no budget of its own. A text that
 /// does not fit is cut within its quotes and ends in [`QUOTED_CUT`]. Showing a quoted text
-/// changes nothing.
+/// changes nothing, and a host scrubs a secret from it, whole or cut, as from the text itself.
 pub fn quoted(text: impl fmt::Display, bytes: usize) -> String {
     Showing::new(Form::Quoted, bytes).show(text)
 }

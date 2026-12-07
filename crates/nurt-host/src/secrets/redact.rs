@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
-use nurt_connector::text::{CUT, shown};
+use nurt_connector::text::{CUT, QUOTED_CUT, quoted, shown};
 use parking_lot::Mutex;
 use zeroize::Zeroizing;
 
@@ -33,7 +33,8 @@ pub(crate) const DROPPED: &str = "[cut] ";
 /// each is replaced wherever the connector says it back.
 ///
 /// A value is found as it is, as JSON and Rust's `{:?}` write it, and as [`shown`] writes each
-/// of those; where a text was cut, the part of a value left at the cut is replaced too. Each
+/// of those, and within the quotes [`quoted`] writes around it; where a text was cut, or a
+/// value quoted in it, the part of a value left at the cut is replaced too. Each
 /// line of a value that holds line ends and at least eight characters other than whitespace is
 /// found on its own as well, since output is logged a line at a time; a shorter line, such as
 /// a lone brace, would garble every text it is in. A form, or a part of one at a cut, of
@@ -67,7 +68,11 @@ impl Redactions {
         let lines = secret.lines().filter(long);
         let mut shared = self.forms.lock();
         let mut added = Vec::new();
-        for value in std::iter::once(secret).chain(lines) {
+        // A value the mask would hold is nothing to find, whatever its forms escape in it.
+        let values = std::iter::once(secret)
+            .chain(lines)
+            .filter(|value| maskable(value));
+        for value in values {
             for form in forms_of(value) {
                 if maskable(&form) && shared.position(&form).is_err() {
                     added.push(form);
@@ -102,7 +107,9 @@ impl Redactions {
             drop(Zeroizing::new(text));
             return WITHHELD.to_owned();
         };
-        let cut = text.contains(CUT) || text.contains(DROPPED);
+        let cut = [CUT, QUOTED_CUT, DROPPED]
+            .iter()
+            .any(|mark| text.contains(mark));
         for _ in 0..STEPS {
             let found;
             (text, found) = step(text, &forms, automaton, cut);
@@ -171,8 +178,9 @@ impl Forms {
 }
 
 /// `value` as it is and inside the quotes JSON and `{:?}` write around it, and each of those as
-/// [`shown`] writes it.
-fn forms_of(value: &str) -> [Zeroizing<String>; 6] {
+/// [`shown`] writes it, and inside the quotes [`quoted`] writes around it, which showing does
+/// not change.
+fn forms_of(value: &str) -> [Zeroizing<String>; 7] {
     // A byte is escaped in six at most: buffers that large never grow and leave a copy behind.
     let room = value.len().saturating_mul(6).saturating_add(2);
     let mut json = Zeroizing::new(Vec::with_capacity(room));
@@ -186,6 +194,7 @@ fn forms_of(value: &str) -> [Zeroizing<String>; 6] {
     };
     let json = unquoted(std::str::from_utf8(&json).unwrap_or_default());
     let debug = unquoted(&debug);
+    let quoted = unquoted(&Zeroizing::new(quoted(value, usize::MAX)));
     let shown = |form: &str| Zeroizing::new(shown(form, usize::MAX));
     [
         shown(value),
@@ -194,6 +203,7 @@ fn forms_of(value: &str) -> [Zeroizing<String>; 6] {
         Zeroizing::new(value.to_owned()),
         json,
         debug,
+        quoted,
     ]
 }
 
@@ -251,10 +261,15 @@ fn covered(text: &str, forms: &Forms, automaton: &AhoCorasick, cut: bool) -> Vec
     covered
 }
 
-/// The bytes of `text` that are the part of a form left before each mark of a cut, and after
-/// each mark of a dropped beginning; one the mask would hold not counted.
+/// The bytes of `text` that are the part of a form left before each mark of a cut, a text's or
+/// a quoted value's, and after each mark of a dropped beginning; one the mask would hold not
+/// counted.
 fn at_cuts(text: &str, forms: &Forms) -> Vec<Range<usize>> {
-    let cuts: Vec<usize> = text.match_indices(CUT).map(|(at, _)| at).collect();
+    let mut cuts: Vec<usize> = [CUT, QUOTED_CUT]
+        .iter()
+        .flat_map(|mark| text.match_indices(mark).map(|(at, _)| at))
+        .collect();
+    cuts.sort_unstable();
     let drops: Vec<usize> = text
         .match_indices(DROPPED)
         .map(|(at, mark)| at + mark.len())
