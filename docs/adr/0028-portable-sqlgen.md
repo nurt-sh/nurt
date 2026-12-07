@@ -157,6 +157,17 @@ what it plans must not lean on what only some databases have, nor on names that 
   their staging, tombstones, root index or key indexes, and a generation table with its
   indexes, cut to the dialect's identifiers. A cut name is a SHA-256 of the whole name under a
   prefix no table may take (ADR 0049).
+- **A table is refused where its staging would be wider than the database's tables.** A dialect
+  says how many columns one table holds (`SqlDialect::max_table_columns`, none by default; the
+  SQLite dialect declares SQLite's 2,000, and PostgreSQL holds 1,600). A staging holds a table's
+  columns and four of its own, and a change stream's its op and its flags too, so the planner
+  refuses a table whose staging would hold more where it is created or a column is added
+  (`SqlPlanner::change`), and where a change stream's tables are readied
+  (`SqlPlanner::change_tables`), before anything is written: `limit_exceeded`, the limit of the
+  columns of a table, at the most the table may hold beside its staging's own, as SQLite's
+  1,996, with the columns it would hold. The width is counted from what the plan adds, as it
+  adds it; without the limit, the database refuses the staging's `CREATE TABLE` or
+  `ADD COLUMN`, untyped, after the table may have been created.
 - **Every table the planner creates carries the identity its dialect asks for.** None of them has
   a key: no key fits a staging table, tombstones or `_nurt_segments`, and a target's key index is
   not unique, so a merge takes a table that appended repeated keys (ADR 0006). A dialect says how
@@ -236,6 +247,9 @@ what it plans must not lean on what only some databases have, nor on names that 
   table too wide for both ways of reading flagged columns is refused before its rows are staged,
   as wider than the widest table of its key and deletes the dialect merges: on PostgreSQL, past
   829 columns, or 826 where deletes mark.
+- A dialect declares its database's limit of a table's columns, or a table too wide for its
+  staging is refused by the database, untyped, where its staging is created or grows. One that
+  declares a limit below its database's refuses tables the database would hold.
 - Implementing `SqlDialect` requires `transactional_ddl`.
 - A PostgreSQL destination whose dialect gives this identity loads every write mode under a
   publication of every table's updates and deletes; a table it did not create needs an identity

@@ -299,6 +299,18 @@ pub trait SqlDialect: Send + Sync {
         Some(64)
     }
 
+    /// The most columns one table may hold, where the database limits them, as PostgreSQL's
+    /// 1,600 and SQLite's two thousand do; none by default.
+    ///
+    /// A staging holds a table's columns and four of its own, and a change stream's its op and
+    /// its flags too, so the planner refuses a table whose staging would hold more, where it is
+    /// created or a column is added and where a change stream's tables are readied, before
+    /// anything is written: a `Data` error coded `limit_exceeded`, the limit of the columns of
+    /// a table, at the most the table may hold beside its staging's own.
+    fn max_table_columns(&self) -> Option<usize> {
+        None
+    }
+
     /// Whether no destination table may take the name `name`: the database keeps it for itself,
     /// or would take it for another table's, as one matching names without case takes another
     /// case of a name; no name by default.
