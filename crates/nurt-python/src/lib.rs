@@ -58,6 +58,14 @@ fn register(module: &Bound<'_, PyModule>) -> Result<(), PyErr> {
         ("COLUMN_MISSING", nurt_connector::COLUMN_MISSING),
         ("RETENTION_LOST", nurt_connector::RETENTION_LOST),
         ("CURSOR_UNISSUED", nurt_connector::CURSOR_UNISSUED),
+        ("LIMIT_EXCEEDED", nurt_connector::LIMIT_EXCEEDED),
+        ("TYPE_UNSTORABLE", nurt_connector::TYPE_UNSTORABLE),
+        ("TEXT_UNSTORABLE", nurt_connector::TEXT_UNSTORABLE),
+        ("VALUE_OUT_OF_RANGE", nurt_connector::VALUE_OUT_OF_RANGE),
+        (
+            "VALUE_UNREPRESENTABLE",
+            nurt_connector::VALUE_UNREPRESENTABLE,
+        ),
     ] {
         module.add(name, code)?;
     }
