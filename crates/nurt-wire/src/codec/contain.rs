@@ -29,9 +29,11 @@ static WITHHELD: OnceLock<fn(&PanicHookInfo<'_>) -> bool> = OnceLock::new();
 /// Wraps the process's panic hook, once for the process, in one that skips it for a panic the
 /// decoder contains and for one `withheld` holds back; any other reaches it as it was raised.
 ///
-/// The decoder's first use wraps it too, so whichever comes first does; the hook asks the first
-/// `withheld` given from then on. Called on a thread that panics, which cannot change the hook,
-/// it wraps nothing, and a later call does. A hook installed after it sees each panic as raised.
+/// It is nurt-host's, and nurt-host gives a single `withheld`: only the first given is kept, and
+/// asked of each panic from then on, so another caller's is never asked. The decoder's first use
+/// wraps the hook too, so whichever comes first does. Called on a thread that panics, which
+/// cannot change the hook, it wraps nothing, and a later call does. A hook installed after the
+/// first wrap sees each panic as it was raised.
 pub fn quiet_panics(withheld: fn(&PanicHookInfo<'_>) -> bool) {
     WITHHELD.get_or_init(|| withheld);
     quiet();
