@@ -20,6 +20,7 @@ fn each_rule_fires_on_its_violation() {
     let cases: &[(&str, Rule)] = &[
         ("// fixed in Round-3\n", Rule::TrackerId),
         ("// since 044 this is lazy\n", Rule::TrackerId),
+        ("// 10,000 rows since 044\n", Rule::TrackerId),
         ("// see specs/foo.md\n", Rule::TrackerId),
         ("// lowered as spec §8.7 says\n", Rule::TrackerId),
         ("// RFC 9113 §3.4 as spec §8.7 says\n", Rule::TrackerId),
@@ -138,6 +139,21 @@ fn a_result_alias_of_one_argument_holding_a_string_passes() {
         "fn f() -> anyhow::Result<String> { g() }\n",
         "fn f() -> io::Result<&'static str> { g() }\n",
         "fn f() -> anyhow::Result<\n    String,\n> {\n    g()\n}\n",
+    ] {
+        assert_eq!(rules(source), Vec::<Rule>::new(), "source: {source:?}");
+    }
+}
+
+#[test]
+fn digit_groups_of_a_number_are_not_tracker_references() {
+    for source in [
+        "// loads 1 000 rows\n",
+        "// loads 10,000 rows\n",
+        "// loads 1.000.000 rows\n",
+        "// loads 1\u{a0}000 rows\n",
+        "// loads 1\u{2009}000 rows\n",
+        "// loads 1\u{202f}000 rows\n",
+        "// the 2 000-row case\n",
     ] {
         assert_eq!(rules(source), Vec::<Rule>::new(), "source: {source:?}");
     }
