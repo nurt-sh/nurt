@@ -3150,6 +3150,7 @@ dependencies = [
  "tower",
  "tracing",
  "unicase",
+ "unicode-general-category",
  "zeroize",
 ]
 

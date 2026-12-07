@@ -226,8 +226,11 @@ given. A host enforces that only where it closes each of these:
   report's texts, and to every reason of a certification report, whose plain form, `Display`
   and JSON are the same text. A message that names a value, as a connector's naming the key of
   a row it refuses, quotes it with `text::quoted`: shown the same way, in double quotes, with a
-  `"` or `\` in it escaped and every space of a run after the first written `\u{20}`, so it
-  names that value and no other, is cut within its quotes, and is shown again unchanged.
+  `"`, a `\` and a `…` in it escaped, every space of a run after the first written `\u{20}`,
+  and a mark escaped where it would join the opening quote or an escape, so it names that value
+  and no other and is shown again unchanged. A value that does not fit is cut within its
+  quotes and ends in `…"` (`QUOTED_CUT`) in place of its closing quote, which no value quoted
+  whole ends in, and which reads apart from the mark of a text cut where it is shown.
 - **A configuration is secret material, and its secrets are references.**
   - `Secret<T>` is not `Clone` (`duplicate` copies on purpose), is wiped when dropped, and
     compares text and bytes in constant time. A configuration error names the field, the
