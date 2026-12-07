@@ -224,7 +224,13 @@ given. A host enforces that only where it closes each of these:
   end that receives them has scrubbed them of what it sent the connector, and to its code,
   kept whole or withheld as `invalid_code`; to last words, to output lines, to an engine
   report's texts, and to every reason of a certification report, whose plain form, `Display`
-  and JSON are the same text.
+  and JSON are the same text. A message that names a value, as a connector's naming the key of
+  a row it refuses, quotes it with `text::quoted`: shown the same way, in double quotes, with a
+  `"`, a `\` and a `…` in it escaped, every space of a run after the first written `\u{20}`,
+  and a mark escaped where it would join the opening quote or an escape, so it names that value
+  and no other and is shown again unchanged. A value that does not fit is cut within its
+  quotes and ends in `…"` (`QUOTED_CUT`) in place of its closing quote, which no value quoted
+  whole ends in, and which reads apart from the mark of a text cut where it is shown.
 - **A configuration is secret material, and its secrets are references.**
   - `Secret<T>` is not `Clone` (`duplicate` copies on purpose), is wiped when dropped, and
     compares text and bytes in constant time. A configuration error names the field, the
@@ -254,9 +260,12 @@ given. A host enforces that only where it closes each of these:
     connector's own configuration; nothing else of the host's.
   - Every resolved value is kept in the `Redactions` of the placement, every start's
     together, and replaced by `***` in its errors, its last words and its output, as it is
-    written, as JSON and `{:?}` write it, and as `shown` writes each of those, so it is found
-    in a text whether or not the text was shown first, and where a text was cut within it: a
-    connector may say a value it was sent at an earlier start. A `***` may complete a value,
+    written, as JSON and `{:?}` write it, as `shown` writes each of those, and as
+    `text::quoted` writes it within a quoted value, whatever is before it there, since its
+    escapes follow what is before it, so it is found in a text whether or not the
+    text was shown first, and where a text, or a value quoted in it, was cut within it: a
+    connector may say a value it was sent at an earlier start. A value of nothing but `*` and
+    whitespace has no form to find, whatever its forms escape. A `***` may complete a value,
     or the part of one at a cut, with what is around it, so a text is scrubbed in steps, each
     finding every value in it and every part at a cut in the text as it is and replacing them,
     those that overlap with one `***`, until a step finds nothing: a value found within the part
@@ -381,6 +390,8 @@ Rejected:
     with a second name lies on, is not seen, as ADR 0047's mount-point rule does not see a
     bind mount of the same file system; what is mounted within a grant is the operator's;
   - a secret a connector transforms before it says it;
+  - a value escaped twice, as a quoted or JSON form written again by `{:?}` or JSON, where the
+    first escaping changed anything: one level of escaping is found, not two;
   - the code of an in-process connector the host does not run in its guard, whose panic
     unwinds unscrubbed to whatever catches it, such as the engine, whose error for the attempt
     that panicked then holds its text, and which the process's panic hook is shown as it was

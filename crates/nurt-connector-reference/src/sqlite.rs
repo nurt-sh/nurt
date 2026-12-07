@@ -45,7 +45,7 @@ pub struct SqliteDestinationConfig {
 ///
 /// Two floats do not load: a float that is no number, which SQLite stores as a null, and negative
 /// zero, which a `REAL` column reads back as zero. A batch holding either is refused where it
-/// is flushed, as a data error coded `float_unstorable`, and nothing of it is staged; a stream
+/// is flushed, as a data error coded `value_unrepresentable`, and nothing of it is staged; a stream
 /// whose floats may be either needs them made nulls or text before this destination.
 #[derive(Debug)]
 pub struct SqliteDestination {

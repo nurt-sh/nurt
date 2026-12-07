@@ -398,6 +398,13 @@ pub trait TableWriter: Send + 'static {
     /// partition resolved before the widen writes it. A column may be dictionary-encoded, as the
     /// engine sends columns holding one value per batch; its values are what the column stores
     /// (clause `D-ENCODING`).
+    ///
+    /// A value, a row or a column the destination does not store as it is, it refuses with a
+    /// `Data` error coded as [`ConnectorError`](crate::ConnectorError) says:
+    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED),
+    /// [`TYPE_UNSTORABLE`](crate::TYPE_UNSTORABLE), [`TEXT_UNSTORABLE`](crate::TEXT_UNSTORABLE),
+    /// [`VALUE_OUT_OF_RANGE`](crate::VALUE_OUT_OF_RANGE) or
+    /// [`VALUE_UNREPRESENTABLE`](crate::VALUE_UNREPRESENTABLE), the first that fits.
     fn write(
         &mut self,
         segment: SegmentId,

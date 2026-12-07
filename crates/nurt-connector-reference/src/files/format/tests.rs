@@ -17,7 +17,7 @@ use arrow_array::{
 };
 use arrow_ipc::writer::{FileWriter, IpcWriteOptions};
 use arrow_schema::{DataType, Field, Fields, Schema, SchemaRef};
-use nurt_connector::ConnectorErrorKind;
+use nurt_connector::{ConnectorError, ConnectorErrorKind, LIMIT_EXCEEDED, LimitExceeded};
 use nurt_testkit::drawn::{Drawn, Scalar, array, field, values};
 use nurt_wire::Limits;
 use nurt_wire::limits::{FRAME_BYTES, NESTING_DEPTH, SCHEMA_COLUMNS};
@@ -245,6 +245,29 @@ fn nested_encodings() -> Vec<Named> {
 /// nested in one another.
 fn encodings() -> Vec<Named> {
     [plain(), texts(), keyed(), nested_encodings()].concat()
+}
+
+#[test]
+fn an_error_reading_a_file_names_it_and_keeps_its_kind_code_limit_and_cause() {
+    use std::error::Error as _;
+    let limit = LimitExceeded {
+        name: "frame bytes",
+        limit: 4,
+        actual: 9,
+    };
+    let raised = ConnectorError::exceeds(limit).with_source(std::io::Error::other("short read"));
+    let said = raised.to_string();
+    let located = super::located(std::path::Path::new("dir/rows.arrow"), raised);
+    assert_eq!(
+        located.to_string(),
+        format!("reading dir/rows.arrow: {said}")
+    );
+    assert_eq!(
+        (located.kind(), located.code(), located.limit()),
+        (ConnectorErrorKind::Data, Some(LIMIT_EXCEEDED), Some(limit))
+    );
+    let cause = located.source().map(ToString::to_string);
+    assert_eq!(cause.as_deref(), Some("short read"));
 }
 
 #[test]
@@ -495,8 +518,7 @@ fn a_writer_refuses_at_its_start_every_schema_a_reader_refuses() {
                 assert!(own.is_empty(), "{fields}");
             }
             (Err(read), Err(created)) => {
-                let limit =
-                    |error: &nurt_connector::ConnectorError| error.limit().map(|limit| limit.name);
+                let limit = |error: &ConnectorError| error.limit().map(|limit| limit.name);
                 assert!(limit(&read).is_some(), "{fields}: {read}");
                 assert_eq!(limit(&created), limit(&read), "{fields}: {created}");
                 assert!(!root.path().join("rows.arrow").exists(), "{fields}");

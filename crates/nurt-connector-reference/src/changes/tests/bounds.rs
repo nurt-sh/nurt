@@ -39,6 +39,8 @@ async fn a_stream_past_what_a_source_holds_is_refused() {
         let refused = connect(config).await.err().expect("past a limit");
         assert_eq!(refused.kind(), ConnectorErrorKind::Config, "{field}");
         assert_eq!(refused.code(), Some("limit_exceeded"), "{field}");
+        let limit = refused.limit().expect("a limit's refusal carries it");
+        assert!(limit.actual > limit.limit, "{field}: {limit:?}");
     }
 }
 

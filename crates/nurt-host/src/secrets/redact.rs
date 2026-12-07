@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
-use nurt_connector::text::{CUT, shown};
+use nurt_connector::text::{CUT, QUOTED_CUT, quoted, shown};
 use parking_lot::Mutex;
 use zeroize::Zeroizing;
 
@@ -32,14 +32,18 @@ pub(crate) const DROPPED: &str = "[cut] ";
 /// The secret values one connector was sent, shared by everything that receives its text:
 /// each is replaced wherever the connector says it back.
 ///
-/// A value is found as it is, as JSON and Rust's `{:?}` write it, and as [`shown`] writes each
-/// of those; where a text was cut, the part of a value left at the cut is replaced too. Each
-/// line of a value that holds line ends and at least eight characters other than whitespace is
+/// A value is found as it is, as JSON and Rust's `{:?}` write it, as [`shown`] writes each of
+/// those, and as [`quoted`] writes it within any value, whatever is before it; where a text was
+/// cut, or a value quoted in it, the part of a value left at the cut is replaced too. Each line
+/// of a value that holds line ends and at least eight characters other than whitespace is
 /// found on its own as well, since output is logged a line at a time; a shorter line, such as
 /// a lone brace, would garble every text it is in. A form, or a part of one at a cut, of
 /// nothing but `*` and whitespace is not found, since the mask would hold it.
-/// A connector that transforms a secret before it says it, by an encoding or a split
-/// elsewhere, is beyond this.
+///
+/// One level of escaping is found, not two: a value escaped twice, as a quoted or JSON form
+/// written again by `{:?}` or JSON, is not, wherever the first escaped anything, a `"`, a `\`,
+/// a control character or a second space of a run among them. A connector that transforms a
+/// secret before it says it, by an encoding or a split elsewhere, is beyond this too.
 #[derive(Clone, Default)]
 pub struct Redactions {
     /// The values' forms; a text is scrubbed with the forms there were as it began.
@@ -67,7 +71,11 @@ impl Redactions {
         let lines = secret.lines().filter(long);
         let mut shared = self.forms.lock();
         let mut added = Vec::new();
-        for value in std::iter::once(secret).chain(lines) {
+        // A value the mask would hold is nothing to find, whatever its forms escape in it.
+        let values = std::iter::once(secret)
+            .chain(lines)
+            .filter(|value| maskable(value));
+        for value in values {
             for form in forms_of(value) {
                 if maskable(&form) && shared.position(&form).is_err() {
                     added.push(form);
@@ -115,7 +123,9 @@ impl Redactions {
             drop(Zeroizing::new(text));
             return (WITHHELD.to_owned(), true);
         };
-        let cut = text.contains(CUT) || text.contains(DROPPED);
+        let cut = [CUT, QUOTED_CUT, DROPPED]
+            .iter()
+            .any(|mark| text.contains(mark));
         for steps in 0..STEPS {
             let found;
             (text, found) = step(text, &forms, automaton, cut);
@@ -183,9 +193,15 @@ impl Forms {
     }
 }
 
+/// What a quoted value may hold before a secret within it, each as [`quoted`] leaves its next
+/// character: nothing, or an escape, which a mark is escaped after; a character, which it is
+/// not; a space, after which another is escaped; and a space escaped so.
+const QUOTED_BEFORE: [&str; 4] = ["", "x", " ", "  "];
+
 /// `value` as it is and inside the quotes JSON and `{:?}` write around it, and each of those as
-/// [`shown`] writes it.
-fn forms_of(value: &str) -> [Zeroizing<String>; 6] {
+/// [`shown`] writes it, and as [`quoted`] writes it within a value after each of
+/// [`QUOTED_BEFORE`], which showing does not change.
+fn forms_of(value: &str) -> Vec<Zeroizing<String>> {
     // A byte is escaped in six at most: buffers that large never grow and leave a copy behind.
     let room = value.len().saturating_mul(6).saturating_add(2);
     let mut json = Zeroizing::new(Vec::with_capacity(room));
@@ -200,14 +216,23 @@ fn forms_of(value: &str) -> [Zeroizing<String>; 6] {
     let json = unquoted(std::str::from_utf8(&json).unwrap_or_default());
     let debug = unquoted(&debug);
     let shown = |form: &str| Zeroizing::new(shown(form, usize::MAX));
-    [
+    let mut forms = vec![
         shown(value),
         shown(&json),
         shown(&debug),
         Zeroizing::new(value.to_owned()),
         json,
         debug,
-    ]
+    ];
+    for before in QUOTED_BEFORE {
+        let written = unquoted(&quoted(before, usize::MAX));
+        // Every copy of the value is wiped.
+        let joined = Zeroizing::new(format!("{before}{value}"));
+        let within = unquoted(&Zeroizing::new(quoted(joined.as_str(), usize::MAX)));
+        let form = within.strip_prefix(written.as_str()).unwrap_or_default();
+        forms.push(Zeroizing::new(form.to_owned()));
+    }
+    forms
 }
 
 /// Whether `text` holds a character other than `*` and whitespace: one that holds none may be
@@ -264,10 +289,15 @@ fn covered(text: &str, forms: &Forms, automaton: &AhoCorasick, cut: bool) -> Vec
     covered
 }
 
-/// The bytes of `text` that are the part of a form left before each mark of a cut, and after
-/// each mark of a dropped beginning; one the mask would hold not counted.
+/// The bytes of `text` that are the part of a form left before each mark of a cut, a text's or
+/// a quoted value's, and after each mark of a dropped beginning; one the mask would hold not
+/// counted.
 fn at_cuts(text: &str, forms: &Forms) -> Vec<Range<usize>> {
-    let cuts: Vec<usize> = text.match_indices(CUT).map(|(at, _)| at).collect();
+    let mut cuts: Vec<usize> = [CUT, QUOTED_CUT]
+        .iter()
+        .flat_map(|mark| text.match_indices(mark).map(|(at, _)| at))
+        .collect();
+    cuts.sort_unstable();
     let drops: Vec<usize> = text
         .match_indices(DROPPED)
         .map(|(at, mark)| at + mark.len())

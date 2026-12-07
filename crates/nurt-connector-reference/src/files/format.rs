@@ -226,12 +226,7 @@ impl Reader {
 
 /// `error` reading the file at `path`, naming the file.
 fn located(path: &std::path::Path, error: ConnectorError) -> ConnectorError {
-    let message = format!("reading {}: {error}", path.display());
-    let located = match error.limit() {
-        Some(limit) => ConnectorError::exceeds(limit),
-        None => ConnectorError::new(error.kind(), message),
-    };
-    located.with_source(error)
+    error.context(format_args!("reading {}", path.display()))
 }
 
 /// An error reading published lines of the file at `path`: a line of more than one record is a

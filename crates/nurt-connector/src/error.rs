@@ -12,6 +12,7 @@ pub(crate) mod codes;
 mod tests;
 
 use std::error::Error as StdError;
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -52,6 +53,32 @@ pub const COLUMN_MISSING: &str = "column_missing";
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
 pub const COMMIT_STALE: &str = "commit_stale";
 
+/// The code of the error for a size or a count beyond a numeric limit, which always carries the
+/// limit: made by [`ConnectorError::exceeds`] for a value or a row, and
+/// [`ConnectorError::config_exceeds`] for a configured value.
+///
+/// Where another code of a refused value fits too, this one wins ([`ConnectorError`]).
+pub const LIMIT_EXCEEDED: &str = nurt_wire::limits::LIMIT_EXCEEDED;
+
+/// The code of the `Data` error refusing a value beyond the range its column holds: larger or
+/// smaller than any it holds, of more integer digits, or a date or an instant outside its
+/// calendar; one within that range is [`VALUE_UNREPRESENTABLE`] where it is refused.
+pub const VALUE_OUT_OF_RANGE: &str = "value_out_of_range";
+
+/// The code of the `Data` error refusing a value within its column's range that the column
+/// would hold only as another value, or not at all: one finer than it keeps, a float it would
+/// change, or a special value its type has no place for, as an infinite date or a decimal's
+/// `NaN`.
+pub const VALUE_UNREPRESENTABLE: &str = "value_unrepresentable";
+
+/// The code of the `Data` error refusing text that holds a character the destination's text
+/// does not store, as a NUL, ahead of [`VALUE_UNREPRESENTABLE`].
+pub const TEXT_UNSTORABLE: &str = "text_unstorable";
+
+/// The code of the `Data` error refusing a batch's column whose Arrow type its table's column
+/// does not hold when the batch is written, before any of its values is looked at.
+pub const TYPE_UNSTORABLE: &str = "type_unstorable";
+
 /// The code of the error a destination that cannot read back what it published refuses to.
 pub(crate) const PUBLISHED_CODE: &str = "published";
 
@@ -65,6 +92,10 @@ const PUBLISHED_CODES: &[&str] = &[
     TABLE_OWNED,
     COLUMN_MISSING,
     COMMIT_STALE,
+    VALUE_OUT_OF_RANGE,
+    VALUE_UNREPRESENTABLE,
+    TEXT_UNSTORABLE,
+    TYPE_UNSTORABLE,
     INVALID_CODE,
     INVALID_MESSAGE,
     PROTOCOL_VERSION,
@@ -75,7 +106,7 @@ const PUBLISHED_CODES: &[&str] = &[
     UNENCODABLE_BATCH,
     PUBLISHED_CODE,
     crate::source::ACKNOWLEDGED_CODE,
-    nurt_wire::limits::LIMIT_EXCEEDED,
+    LIMIT_EXCEEDED,
     nurt_wire::limits::LIMIT_BELOW_MINIMUM,
 ];
 
@@ -136,6 +167,28 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 }
 
 /// A connector failure: a kind, a one-line message, an optional machine code and the cause.
+///
+/// # Refusing a value
+///
+/// A value, a row or a column the connector cannot take is a
+/// [`Data`](ConnectorErrorKind::Data) error coded with the SDK's names for refused values,
+/// which every connector shares and a host keeps as they are; where more than one fits, the
+/// first here wins:
+///
+/// 1. [`LIMIT_EXCEEDED`]: a size or a count beyond a numeric limit, as a row's bytes beyond what
+///    a batch or the destination holds; [`exceeds`](Self::exceeds) makes it, with the limit.
+/// 2. [`TYPE_UNSTORABLE`]: a batch's column of an Arrow type its table's column does not hold
+///    when the batch is written.
+/// 3. [`TEXT_UNSTORABLE`]: text holding a character the destination's text does not store.
+/// 4. [`VALUE_OUT_OF_RANGE`]: a value beyond the range its column holds.
+/// 5. [`VALUE_UNREPRESENTABLE`]: a value within that range its column would hold only as
+///    another, or not at all.
+///
+/// Its message names the column, and a row by its key, each quoted with
+/// [`text::quoted`](crate::text::quoted). A type a destination never stores it leaves out of
+/// its [`Capabilities::types`](crate::Capabilities::types): the engine lowers a column of one
+/// before a table or a batch holds it, and a schema change asking for one anyway is refused
+/// as [`Unsupported`](ConnectorErrorKind::Unsupported), not with these codes.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct ConnectorError {
@@ -209,7 +262,8 @@ impl ConnectorError {
         )
     }
 
-    /// A [`ConnectorErrorKind::Data`] error for a value over a limit, with code `limit_exceeded`.
+    /// A [`ConnectorErrorKind::Data`] error for a value over a limit, coded [`LIMIT_EXCEEDED`],
+    /// which carries the limit; [`context`](Self::context) names what passed it.
     pub fn exceeds(limit: LimitExceeded) -> Self {
         let message = format!(
             "{} is {}, over the limit of {}",
@@ -217,7 +271,16 @@ impl ConnectorError {
         );
         Self {
             limit: Some(limit),
-            ..Self::data(message).with_code(nurt_wire::limits::LIMIT_EXCEEDED)
+            ..Self::data(message).with_code(LIMIT_EXCEEDED)
+        }
+    }
+
+    /// A [`ConnectorErrorKind::Config`] error for a configured value over a limit, coded
+    /// [`LIMIT_EXCEEDED`], which carries the limit as [`exceeds`](Self::exceeds) does.
+    pub fn config_exceeds(limit: LimitExceeded) -> Self {
+        Self {
+            kind: ConnectorErrorKind::Config,
+            ..Self::exceeds(limit)
         }
     }
 
@@ -234,10 +297,23 @@ impl ConnectorError {
         self
     }
 
-    /// Names `stream` as the subject, for errors that would otherwise not say which stream failed.
+    /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
+    /// limit, wait and causes: a connector names where an error arose without making another.
+    ///
+    /// ```
+    /// use nurt_connector::limits::QUOTED_BYTES;
+    /// use nurt_connector::text::quoted;
+    /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded};
+    ///
+    /// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
+    /// let column = quoted("note", QUOTED_BYTES);
+    /// let error = ConnectorError::exceeds(limit).context(format_args!("column {column}"));
+    /// assert_eq!(error.to_string(), r#"column "note": row bytes is 100, over the limit of 64"#);
+    /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
+    /// ```
     #[must_use]
-    pub(crate) fn in_stream(mut self, stream: &crate::id::StreamName) -> Self {
-        self.message = format!("stream {stream}: {}", self.message);
+    pub fn context(mut self, subject: impl fmt::Display) -> Self {
+        self.message = format!("{subject}: {}", self.message);
         self
     }
 
@@ -386,51 +462,82 @@ struct Cause {
 }
 
 /// Classifies a foreign error at the call site, keeping it as the cause.
+///
+/// Each makes a new error of its kind whose message is `message`. On a result whose error is a
+/// [`ConnectorError`] already, that error becomes only the cause, without its kind, code or
+/// limit: name its subject with [`ContextExt::at`] instead.
 pub trait ResultExt<T> {
     /// Classifies the error as [`ConnectorErrorKind::Config`].
-    fn config(self, context: impl Into<String>) -> Result<T>;
+    fn config(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Auth`].
-    fn auth(self, context: impl Into<String>) -> Result<T>;
+    fn auth(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Transient`].
-    fn transient(self, context: impl Into<String>) -> Result<T>;
+    fn transient(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Data`].
-    fn data(self, context: impl Into<String>) -> Result<T>;
+    fn data(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Unsupported`].
-    fn unsupported(self, context: impl Into<String>) -> Result<T>;
+    fn unsupported(self, message: impl Into<String>) -> Result<T>;
     /// Classifies the error as [`ConnectorErrorKind::Internal`].
-    fn internal(self, context: impl Into<String>) -> Result<T>;
+    fn internal(self, message: impl Into<String>) -> Result<T>;
 }
 
 impl<T, E: StdError + Send + Sync + 'static> ResultExt<T> for std::result::Result<T, E> {
-    fn config(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Config, context)
+    fn config(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Config, message)
     }
 
-    fn auth(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Auth, context)
+    fn auth(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Auth, message)
     }
 
-    fn transient(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Transient, context)
+    fn transient(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Transient, message)
     }
 
-    fn data(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Data, context)
+    fn data(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Data, message)
     }
 
-    fn unsupported(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Unsupported, context)
+    fn unsupported(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Unsupported, message)
     }
 
-    fn internal(self, context: impl Into<String>) -> Result<T> {
-        classify(self, ConnectorErrorKind::Internal, context)
+    fn internal(self, message: impl Into<String>) -> Result<T> {
+        classify(self, ConnectorErrorKind::Internal, message)
     }
 }
 
 fn classify<T, E: StdError + Send + Sync + 'static>(
     result: std::result::Result<T, E>,
     kind: ConnectorErrorKind,
-    context: impl Into<String>,
+    message: impl Into<String>,
 ) -> Result<T> {
-    result.map_err(|error| ConnectorError::new(kind, context).with_source(error))
+    result.map_err(|error| ConnectorError::new(kind, message).with_source(error))
+}
+
+/// Names the subject of the error a connector's own result holds, keeping what classifies it.
+///
+/// Its method is `at`, not `context`: `anyhow::Context`, `eyre::WrapErr` and `snafu::ResultExt`
+/// each give every result whose error is a std error a `context`, and a connector reporting with
+/// one of them beside this crate would have two to choose from. On the error itself,
+/// [`ConnectorError::context`] does the same, which none of them reaches.
+///
+/// ```
+/// use nurt_connector::prelude::*;
+/// use nurt_connector::{LIMIT_EXCEEDED, LimitExceeded};
+///
+/// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
+/// let failed: Result<()> = Err(ConnectorError::exceeds(limit));
+/// let error = failed.at("table orders").unwrap_err();
+/// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
+/// ```
+pub trait ContextExt<T> {
+    /// The result, its error named `subject` as [`ConnectorError::context`] names it.
+    fn at(self, subject: impl fmt::Display) -> Result<T>;
+}
+
+impl<T> ContextExt<T> for Result<T> {
+    fn at(self, subject: impl fmt::Display) -> Result<T> {
+        self.map_err(|error| error.context(subject))
+    }
 }

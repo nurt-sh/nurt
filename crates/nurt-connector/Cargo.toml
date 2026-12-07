@@ -74,6 +74,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-util.workspace = true
 unicase = { workspace = true, optional = true }
+unicode-general-category.workspace = true
 zeroize.workspace = true
 
 [target.'cfg(unix)'.dependencies]
@@ -81,6 +82,7 @@ nix = { workspace = true, optional = true, features = ["process", "resource", "s
 nurt-adopt = { workspace = true, optional = true }
 
 [dev-dependencies]
+anyhow.workspace = true
 http-body.workspace = true
 hyper = { workspace = true, features = ["client", "http2"] }
 proptest.workspace = true
