@@ -365,10 +365,31 @@ impl Seen {
     }
 }
 
-/// The panics that reached the hook installed before the guard's, while a test has its turn.
+/// A process's panic hook.
+type Hook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync + 'static>;
+
+/// The panics that reached the hook installed before the guard's, while a test has its turn;
+/// dropped, it installs again the hook its test replaced, so tests run in one process do not
+/// pile up hooks.
 struct Hooked {
     seen: std::sync::Arc<parking_lot::Mutex<Vec<Seen>>>,
+    /// The hook installed before, which the test's own calls on.
+    before: Option<std::sync::Arc<Hook>>,
     _turn: parking_lot::MutexGuard<'static, ()>,
+}
+
+impl Drop for Hooked {
+    fn drop(&mut self) {
+        // The thread of a test that failed panics, and cannot change the hook.
+        let Some(before) = self.before.take().filter(|_| !std::thread::panicking()) else {
+            return;
+        };
+        // The test's own hook holds the other handle on the hook before.
+        drop(std::panic::take_hook());
+        let before = std::sync::Arc::try_unwrap(before)
+            .unwrap_or_else(|before| Box::new(move |info| before(info)));
+        std::panic::set_hook(before);
+    }
 }
 
 impl Hooked {
@@ -392,7 +413,9 @@ fn hooked(recorded: impl Fn() -> bool + Send + Sync + 'static) -> Hooked {
     nurt_wire::quiet_panics(super::held_back);
     let turn = TURN.lock();
     let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
-    let (recording, before) = (std::sync::Arc::clone(&seen), std::panic::take_hook());
+    let recording = std::sync::Arc::clone(&seen);
+    let before = std::sync::Arc::new(std::panic::take_hook());
+    let calling = std::sync::Arc::clone(&before);
     std::panic::set_hook(Box::new(move |info| {
         if super::held_back(info) {
             return;
@@ -406,10 +429,14 @@ fn hooked(recorded: impl Fn() -> bool + Send + Sync + 'static) -> Hooked {
                 column: at.column(),
             });
         } else {
-            before(info);
+            calling(info);
         }
     }));
-    Hooked { seen, _turn: turn }
+    Hooked {
+        seen,
+        before: Some(before),
+        _turn: turn,
+    }
 }
 
 /// Records the panics the calling thread raises in [`panicked`].
