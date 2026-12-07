@@ -628,9 +628,10 @@ admitted, and what a remote connector's calls hold in transport.
 
 - A push that keeps more alive than its rows take is charged for all of it, each push for
   itself: a source that pushes slices of one large buffer loads slower than one that pushes
-  whole batches, and in process a slice of a buffer it shares, beyond a frame, is refused. The
-  spare capacity a batch's builders left is charged while the batch is within a frame, and
-  given back where it is not.
+  whole batches. A slice keeps alive the buffer it was cut from, but for the capacity past the
+  end of one it alone holds, and in process one keeping alive more than a frame is refused.
+  The spare capacity a batch's builders left is charged while the batch is within a frame,
+  and given back where it is not.
 - Nested data is measured by its JSON text whether or not its table stores it natively, so it
   is lowered in smaller pieces.
 - A unit whose every column is converted is charged for its source and what it was lowered to
