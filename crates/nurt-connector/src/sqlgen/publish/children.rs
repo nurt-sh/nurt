@@ -4,13 +4,14 @@
 use super::super::{Owned, Sql, SqlDialect, SqlPlanner, Statement};
 use super::keyed::Of;
 use super::keyless;
+use crate::RESERVED_PREFIX;
 use crate::destination::{MergeKey, RootKey, TableRef};
 use crate::error::{ConnectorError, Result};
 
 impl<D: SqlDialect> SqlPlanner<D> {
     /// The name of the index of the child table `target` by its root id.
     pub(in crate::sqlgen) fn root_index_name(&self, target: &str) -> String {
-        self.fitted(format!("_nurt_root__{target}"))
+        self.fitted(format!("{RESERVED_PREFIX}root__{target}"))
     }
 
     /// The statement indexing `table`, which `owned` names, a child table of a merge table, by

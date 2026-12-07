@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use hmac::{Hmac, Mac as _};
-use nurt_connector::META_PREFIX;
+use nurt_connector::RESERVED_PREFIX;
 use nurt_engine::WriteMode;
 use sha2::Sha256;
 
@@ -91,7 +91,7 @@ impl Reshaping {
         let engine = stream
             .drift
             .iter()
-            .any(|drift| drift.name.starts_with(META_PREFIX));
+            .any(|drift| drift.name.starts_with(RESERVED_PREFIX));
         let filters = rng.chance(500) && stream.write != WriteMode::Merge && !engine;
         let (rename, constant) = (rng.chance(500), rng.chance(500));
         let (masks, hashes, doubled) = (rng.chance(500), rng.chance(500), rng.chance(500));

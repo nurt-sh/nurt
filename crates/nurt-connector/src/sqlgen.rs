@@ -44,7 +44,7 @@ pub use owned::{Check, Owned, Standing};
 pub use publish::{BulkStage, Clear, Publish, Removal, Staged, merge_key};
 pub use retired::Retirement;
 pub use sqlite::Sqlite;
-pub use tables::{STAGING_COLUMNS, TABLE_PREFIX};
+pub use tables::STAGING_COLUMNS;
 pub use upsert::Upserts;
 
 /// A value a statement binds to one of its placeholders.

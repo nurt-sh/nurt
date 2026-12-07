@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use super::tables::STAGING_COLUMNS;
 use super::{Owned, SqlDialect, SqlPlanner, SqlValue, Statement};
+use crate::RESERVED_PREFIX;
 use crate::error::{ConnectorError, Result};
 
 /// An index the planner does not make that a database holds on a table the destination keeps,
@@ -28,7 +29,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// [`SqlPlanner::retirements`] drops: cut to the dialect's longest identifier as every name
     /// the planner derives is.
     pub fn retired_index_name(&self, staging: &str) -> String {
-        self.fitted(format!("_nurt_staged__{staging}"))
+        self.fitted(format!("{RESERVED_PREFIX}staged__{staging}"))
     }
 
     /// The query returning the indexes [`SqlPlanner::retirements`] reads: every index led by a

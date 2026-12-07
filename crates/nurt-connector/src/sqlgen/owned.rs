@@ -9,9 +9,9 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use super::catalog::{CATALOG, CATALOG_OBJECTS, CATALOG_OWNERS};
-use super::tables::TABLE_PREFIX;
 use super::upsert::Row;
 use super::{SqlDialect, SqlPlanner, SqlValue, Statement};
+use crate::RESERVED_PREFIX;
 use crate::destination::TableRef;
 use crate::error::{ConnectorError, Result};
 use crate::id::PipelineId;
@@ -226,12 +226,12 @@ fn unowned(name: &str, found: &str) -> ConnectorError {
 
 impl<D: SqlDialect> SqlPlanner<D> {
     /// Refuses `name` as a destination table's where the planner keeps it, as every name under
-    /// [`TABLE_PREFIX`] in any case, where the dialect does, or where it holds a NUL, which no
+    /// [`RESERVED_PREFIX`] in any case, where the dialect does, or where it holds a NUL, which no
     /// statement's text carries: a `Config` error coded `table_name_reserved`.
     pub fn named(&self, name: &str) -> Result<()> {
         let kept = name
-            .get(..TABLE_PREFIX.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(TABLE_PREFIX));
+            .get(..RESERVED_PREFIX.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(RESERVED_PREFIX));
         if name.is_empty() || name.contains('\0') || kept || self.dialect.reserves_table(name) {
             return Err(ConnectorError::config(format!(
                 "{name:?} is a name the destination keeps for itself, which no table may take"

@@ -18,7 +18,7 @@ use datafusion_sql::sqlparser::ast::{
 };
 use datafusion_sql::sqlparser::parser::ParserError;
 use datafusion_sql::sqlparser::tokenizer::Location;
-use nurt_connector::META_PREFIX;
+use nurt_connector::RESERVED_PREFIX;
 use nurt_engine::Bound;
 use regex::{Regex, RegexBuilder};
 
@@ -46,10 +46,10 @@ pub(crate) fn check(statement: &Statement) -> Result<bool, SqlError> {
             ));
         }
         if let SelectItem::ExprWithAlias { alias, .. } = item
-            && alias.value.starts_with(META_PREFIX)
+            && alias.value.starts_with(RESERVED_PREFIX)
         {
             let message = format!(
-                "an output column is named with the prefix {META_PREFIX}, which the engine keeps \
+                "an output column is named with the prefix {RESERVED_PREFIX}, which the engine keeps \
                  for its own"
             );
             return Err(SqlError::new(SqlErrorKind::Shape, message));

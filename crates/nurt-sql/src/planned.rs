@@ -29,7 +29,7 @@ use datafusion_optimizer::analyzer::type_coercion::TypeCoercion;
 use datafusion_physical_expr::{PhysicalExpr, create_physical_expr};
 use datafusion_sql::planner::SqlToRel;
 use datafusion_sql::sqlparser::ast::Statement;
-use nurt_connector::META_PREFIX;
+use nurt_connector::RESERVED_PREFIX;
 use nurt_engine::{Bound, NAMED_COLUMNS, TransformError};
 
 use self::checked::checked;
@@ -103,9 +103,9 @@ impl Planned {
         let mut computed = BTreeSet::new();
         for (expr, field) in projection.expr.iter().zip(projection.schema.fields()) {
             let column = field.name().clone();
-            if column.starts_with(META_PREFIX) {
+            if column.starts_with(RESERVED_PREFIX) {
                 let refused = TransformError::new(format!(
-                    "the query names an output column with the prefix {META_PREFIX}, which the \
+                    "the query names an output column with the prefix {RESERVED_PREFIX}, which the \
                      engine keeps for its own"
                 ));
                 return Err(refused.with_column(column));

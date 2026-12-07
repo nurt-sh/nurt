@@ -5,7 +5,9 @@ mod tests;
 
 use std::collections::BTreeSet;
 
-use nurt_connector::{ColumnPath, META_PREFIX, OP_COLUMN, ReadMode, SEQ_COLUMN, UNCHANGED_COLUMN};
+use nurt_connector::{
+    ColumnPath, OP_COLUMN, RESERVED_PREFIX, ReadMode, SEQ_COLUMN, UNCHANGED_COLUMN,
+};
 
 use super::{DeleteMode, StreamPlan, WriteMode};
 use crate::error::{Code, Error, codes};
@@ -88,9 +90,9 @@ fn check_op(stream: &StreamPlan, op: &Op, written: &mut BTreeSet<String>) -> Res
                  transform as they arrive"
             ));
         }
-        if name.starts_with(META_PREFIX) {
+        if name.starts_with(RESERVED_PREFIX) {
             return invalid(&format!(
-                "an op names column {name}, beginning {META_PREFIX} as the engine's own columns do"
+                "an op names column {name}, beginning {RESERVED_PREFIX} as the engine's own columns do"
             ));
         }
     }

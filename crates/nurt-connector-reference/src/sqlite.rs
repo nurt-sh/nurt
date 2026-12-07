@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use arrow_array::RecordBatch;
 use nurt_connector::prelude::*;
-use nurt_connector::sqlgen::{STAGING_COLUMNS, SqlPlanner, Sqlite, TABLE_PREFIX};
+use nurt_connector::sqlgen::{STAGING_COLUMNS, SqlPlanner, Sqlite};
 use nurt_connector::{
     DeleteModes, IdentifierCase, IdentifierChars, IdentifierRules, SchemaChanges, TypeKind,
     WriteModes,
@@ -140,7 +140,7 @@ fn capabilities() -> Capabilities {
             .iter()
             .map(|&name| name.to_owned())
             .collect(),
-        reserved_table_prefixes: [TABLE_PREFIX, "sqlite_", "pragma_"]
+        reserved_table_prefixes: [nurt_connector::RESERVED_PREFIX, "sqlite_", "pragma_"]
             .map(str::to_owned)
             .into(),
     };
