@@ -8,8 +8,9 @@ class is one of the Rust SDK's `ConnectorErrorKind`s, named as a Python exceptio
 
 from __future__ import annotations
 
+import copy
 import re
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from nurt import _native
 
@@ -25,6 +26,20 @@ RETENTION_LOST = _native.RETENTION_LOST
 """The code of the failure where a source's retention dropped where a read would resume."""
 CURSOR_UNISSUED = _native.CURSOR_UNISSUED
 """The code of the failure where a read is asked to start from a cursor it cannot have issued."""
+LIMIT_EXCEEDED = _native.LIMIT_EXCEEDED
+"""The code of `InvalidData` refusing a size or a count beyond a numeric limit, as a row's bytes."""
+TYPE_UNSTORABLE = _native.TYPE_UNSTORABLE
+"""The code of `InvalidData` refusing a column of an Arrow type its table's column does not hold."""
+TEXT_UNSTORABLE = _native.TEXT_UNSTORABLE
+"""The code of `InvalidData` refusing text that holds a character the destination's text cannot."""
+VALUE_OUT_OF_RANGE = _native.VALUE_OUT_OF_RANGE
+"""The code of `InvalidData` refusing a value beyond the range its column holds."""
+VALUE_UNREPRESENTABLE = _native.VALUE_UNREPRESENTABLE
+"""The code of `InvalidData` refusing a value its column would hold only as another, or not at all.
+
+Where more than one of the codes of refused values fits, the first of `LIMIT_EXCEEDED`,
+`TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` and this one wins, as in Rust.
+"""
 
 _CODE = re.compile(r"[a-z0-9_.-]+")
 """What a code may hold, as the protocol admits it: lower-case letters, digits, `_`, `.`, `-`."""
@@ -50,6 +65,16 @@ class ConnectorError(Exception):
             raise ValueError(refused)
         super().__init__(message)
         self.code = code
+
+    def context(self, subject: object) -> Self:
+        """This failure with `subject` named before its message, `table orders: ...`.
+
+        It is of its class, with its code and, for `RateLimited`, its wait, as Rust's
+        `ConnectorError::context` keeps them: `raise error.context(f"table {name}") from error`.
+        """
+        named = copy.copy(self)
+        named.args = (f"{subject}: {self}",)
+        return named
 
 
 class Transient(ConnectorError):

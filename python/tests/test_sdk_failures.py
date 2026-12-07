@@ -8,7 +8,16 @@ from pathlib import Path
 import pytest
 
 import nurt
-from nurt.connector import InvalidData, RateLimited, Transient
+from nurt.connector import (
+    LIMIT_EXCEEDED,
+    TEXT_UNSTORABLE,
+    TYPE_UNSTORABLE,
+    VALUE_OUT_OF_RANGE,
+    VALUE_UNREPRESENTABLE,
+    InvalidData,
+    RateLimited,
+    Transient,
+)
 
 
 def into_sqlite(tmp_path: Path) -> nurt.Connector:
@@ -94,3 +103,31 @@ def test_a_code_of_lower_case_letters_digits_and_separators_is_kept() -> None:
 def test_a_failure_may_not_take_a_code_the_host_keeps_for_itself(code: str) -> None:
     with pytest.raises(ValueError, match="host"):
         Transient("the API is restarting", code=code)
+
+
+def test_context_names_the_subject_and_keeps_the_class_the_code_and_the_wait() -> None:
+    raised = RateLimited("slow down", retry_after=2.5, code="api.limit")
+    named = raised.context("table orders")
+    assert type(named) is RateLimited
+    assert str(named) == "table orders: slow down"
+    assert (named.code, named.retry_after) == ("api.limit", 2.5)
+    assert str(raised) == "slow down"
+    refused = InvalidData("the value is too long", code=LIMIT_EXCEEDED).context("column note")
+    assert (type(refused), refused.code) == (InvalidData, LIMIT_EXCEEDED)
+
+
+def test_the_codes_of_refused_values_are_the_rust_sdk_s() -> None:
+    codes = (
+        LIMIT_EXCEEDED,
+        TYPE_UNSTORABLE,
+        TEXT_UNSTORABLE,
+        VALUE_OUT_OF_RANGE,
+        VALUE_UNREPRESENTABLE,
+    )
+    assert codes == (
+        "limit_exceeded",
+        "type_unstorable",
+        "text_unstorable",
+        "value_out_of_range",
+        "value_unrepresentable",
+    )
