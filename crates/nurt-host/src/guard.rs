@@ -109,8 +109,29 @@ fn wrap() {
 }
 
 /// Whether `info` is a panic whose text scrubbing changes, of a thread polling a guarded call:
-/// the innermost call is told the hook was shown nothing of it.
+/// the innermost call is told what the hook was shown of it, the last panic it raised deciding.
 fn withheld(info: &PanicHookInfo<'_>) -> bool {
+    let withheld = holds_a_secret(info);
+    let hooked = if withheld {
+        Hooked::Withheld
+    } else {
+        Hooked::AsRaised
+    };
+    POLLING
+        .try_with(|calls| {
+            if let Ok(mut calls) = calls.try_borrow_mut()
+                && let Some(innermost) = calls.last_mut()
+            {
+                innermost.hooked = hooked;
+            }
+        })
+        .ok();
+    withheld
+}
+
+/// Whether scrubbing `info`'s text with the secrets of any guarded call this thread is polling
+/// changes it.
+fn holds_a_secret(info: &PanicHookInfo<'_>) -> bool {
     let Some(message) = info.payload_as_str() else {
         return false;
     };
@@ -125,19 +146,7 @@ fn withheld(info: &PanicHookInfo<'_>) -> bool {
         })
         .unwrap_or_default();
     let holds = |redactions: &Redactions| redactions.scrubbed(message.to_owned()) != message;
-    if !sent.iter().any(holds) {
-        return false;
-    }
-    POLLING
-        .try_with(|calls| {
-            if let Ok(mut calls) = calls.try_borrow_mut()
-                && let Some(innermost) = calls.last_mut()
-            {
-                innermost.hooked = Hooked::Withheld;
-            }
-        })
-        .ok();
-    true
+    sent.iter().any(holds)
 }
 
 /// A panic's `payload` scrubbed: its message, where it is text; any other payload as it is,

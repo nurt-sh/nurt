@@ -550,3 +550,51 @@ fn a_panic_of_nested_guarded_calls_reaches_the_hook_scrubbed_of_what_each_was_se
     ];
     assert_eq!(texts(&hooked), seen);
 }
+
+/// Catches the panic `formatted` raises, saying the secret, then panics as `plain` does.
+fn caught_then_plain() {
+    assert!(std::panic::catch_unwind(formatted).is_err());
+    plain();
+}
+
+#[test]
+fn a_panic_after_one_its_connector_caught_reaches_the_hook_once_as_it_was_raised() {
+    let hooked = hooked_mine();
+    let payload = panicked(super::unwound(
+        raising(caught_then_plain),
+        &sent(&["hunter2"]),
+    ));
+    assert_eq!(text(payload.as_ref()), Some("checking alone"));
+    let raised = Seen {
+        text: Some("checking alone".to_owned()),
+        file: file!().to_owned(),
+    };
+    assert_eq!(hooked.seen(), [raised]);
+}
+
+/// A process whose guarded call panics saying the secret it was sent, under the process's own
+/// panic hook, which nothing but the guard's first poll wraps.
+#[test]
+#[ignore = "run by the test below, as the process whose panic hook is the default one"]
+fn stand_in_whose_guarded_call_panics_saying_a_secret() {
+    drop(panicked(super::unwound(
+        raising(formatted),
+        &sent(&["hunter2"]),
+    )));
+}
+
+#[test]
+fn a_guarded_call_s_first_poll_wraps_the_process_s_panic_hook() {
+    let mut command = nurt_testkit::process::stand_in(
+        "guard::tests::stand_in_whose_guarded_call_panics_saying_a_secret",
+    );
+    command
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    let child = nurt_testkit::process::guarded(&mut command).expect("the stand-in runs");
+    let output = child.wait_with_output().expect("it ends");
+    assert!(output.status.success(), "{output:?}");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("checking with ***"), "{said}");
+    assert!(!said.contains("hunter2"), "{said}");
+}
