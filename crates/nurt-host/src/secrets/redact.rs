@@ -93,25 +93,38 @@ impl Redactions {
     ///
     /// A step is one pass of one automaton over the text, however many forms there are, and,
     /// where the text holds a mark of a cut, one more for each form.
-    pub fn scrubbed(&self, mut text: String) -> String {
+    pub fn scrubbed(&self, text: String) -> String {
+        self.scrubbing(text).0
+    }
+
+    /// Whether [`scrubbed`](Self::scrubbed) changes `text`: the copy it scrubs to tell is
+    /// wiped, whatever it holds.
+    pub(crate) fn changes(&self, text: &str) -> bool {
+        let (scrubbed, changed) = self.scrubbing(text.to_owned());
+        drop(Zeroizing::new(scrubbed));
+        changed
+    }
+
+    /// `text` [`scrubbed`](Self::scrubbed), and whether that changed it.
+    fn scrubbing(&self, mut text: String) -> (String, bool) {
         let forms = Arc::clone(&self.forms.lock());
         if forms.forms.is_empty() {
-            return text;
+            return (text, false);
         }
         let Some(automaton) = forms.automaton() else {
             drop(Zeroizing::new(text));
-            return WITHHELD.to_owned();
+            return (WITHHELD.to_owned(), true);
         };
         let cut = text.contains(CUT) || text.contains(DROPPED);
-        for _ in 0..STEPS {
+        for steps in 0..STEPS {
             let found;
             (text, found) = step(text, &forms, automaton, cut);
             if !found {
-                return text;
+                return (text, steps > 0);
             }
         }
         drop(Zeroizing::new(text));
-        WITHHELD.to_owned()
+        (WITHHELD.to_owned(), true)
     }
 
     /// Whether `text`, a name, holds a secret: the host never cuts a name, so a mark of a cut in

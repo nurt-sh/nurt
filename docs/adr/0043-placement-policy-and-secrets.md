@@ -275,14 +275,29 @@ given. A host enforces that only where it closes each of these:
     and is kept as it is, and any other a value is found in is replaced whole by
     `invalid_code`. A call's error carries the last words of the process the call
     went to. An in-process connector's errors are flattened to text and scrubbed the same way,
-    and so is the message of its panic, which unwinds on to whatever catches it; the panic hook,
-    which runs first, sees it as it was raised. A name is shown as it is in reports, events,
-    metrics, spans and table names, and scrubbing it would rename what it names, so a catalog or
-    partition plan in which a stream's, a namespace's, a column's or a partition's name contains
-    a resolved value, found by one pass of the automaton over each name, is refused as a
-    configuration error, in process and out of it alike. Its
-    code, `named_by_secret`, is the host's: the error's cause is a `HostRefusal`, which the host
-    gives and a connector's own causes, kept only as text, never are.
+    and so is the message of its panic, which unwinds on to whatever catches it. The host runs
+    each piece of an in-process connector's code it calls in a guard: the polls of its calls,
+    the drop of a call's future and of the connector, its limit of calls and its capabilities,
+    and the showing and dropping of its errors' causes. The process's panic hook runs before a
+    panic unwinds, so the host wraps it as it first runs such code, once with the decoder
+    (`nurt_wire::quiet_panics`, ADR 0038): a panic raised on a thread in a guard, whose text
+    scrubbing with the secrets of any guarded call there would change, skips the hook. The
+    guard that catches a panic decides by what it caught: a panic whose text its call's secrets
+    change is raised again scrubbed, its message ending with where it was raised, a place fixed
+    as the code is compiled; any other unwinds on as it is. The hook is so shown each panic
+    once: scrubbed and raised in the host where its text held a value, and where it was raised
+    otherwise. A panic whose text holds a value is shown so only where it unwinds to its guard
+    as it was raised: one the connector catches and does not raise again is not shown; one that
+    cannot unwind, at a function that cannot unwind or out of a destructor the connector runs
+    as another panic unwinds, ends the process with the hook shown only the abort's own
+    message; and one raised outside a guard, on a thread of the connector's own, and raised
+    again inside one is shown as it was raised, then again scrubbed. A name is shown as it is
+    in reports, events, metrics, spans and table names, and scrubbing it would rename what it
+    names, so a catalog or partition plan in which a stream's, a namespace's, a column's or a
+    partition's name contains a resolved value, found by one pass of the automaton over each
+    name, is refused as a configuration error, in process and out of it alike. Its code,
+    `named_by_secret`, is the host's: the error's cause is a `HostRefusal`, which the host gives
+    and a connector's own causes, kept only as text, never are.
   - `nurt certify` reads a configuration from a file or standard input, never the command
     line, resolves the references `--allow-env` and `--allow-files` allow, scrubs what the
     connector says, its errors and its output, of them before any of it is shown, as a host
@@ -365,8 +380,24 @@ Rejected:
     a program within a granted path, or a mount beneath a grant of the file system a program
     with a second name lies on, is not seen, as ADR 0047's mount-point rule does not see a
     bind mount of the same file system; what is mounted within a grant is the operator's;
-  - a secret a connector transforms before it says it, and an in-process connector's panic
-    as the process's panic hook sees it, before the host does;
+  - a secret a connector transforms before it says it;
+  - the code of an in-process connector the host does not run in its guard, whose panic
+    unwinds unscrubbed to whatever catches it, such as the engine, whose error for the attempt
+    that panicked then holds its text, and which the process's panic hook is shown as it was
+    raised: what the connector runs on a thread or task of its own; the code of a value it
+    hands the engine, which runs where the engine reads or drops the value, as the owner of
+    bytes it pushes or an Arrow array of its own type; and its factory's code other than its
+    connect;
+  - an in-process connector's panic in its guard the process's panic hook is shown as it was
+    raised, though it unwinds on scrubbed: until the hook is wrapped, where the host's first
+    call of one is made on a thread that is panicking, which cannot change the hook; and where
+    a thread runs the connector's code in the guard as it ends, from a destructor of its own
+    state, once the guard's state is gone;
+  - every in-process connector's panic, for a panic hook installed after the process's hook was
+    first wrapped, by the host's first call of an in-process connector or the decoder's first
+    use, whichever comes first (ADR 0038): such a hook sees each panic as it was raised,
+    whether or not it calls the one it replaced, so an embedder installs its own before it
+    builds a pipeline or calls a connector;
   - a name the check does not see: a field name that first appears in a read's batches, as a
     schema drifts, a timestamp's time-zone text, and a name in the state a destination answers
     an open with, which the engine quotes in its own errors. The engine wrote that state, and

@@ -260,6 +260,74 @@ impl SecretResolver for StallsOnce {
     }
 }
 
+/// A cause that panics as it is shown, saying the token its connector was sent.
+#[derive(Debug)]
+struct Unshowable(String);
+
+impl std::fmt::Display for Unshowable {
+    fn fmt(&self, _formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        panic!("showing {}", self.0)
+    }
+}
+
+impl std::error::Error for Unshowable {}
+
+/// A source whose connect fails with a cause that panics as it is shown, saying its token.
+struct FailsUnshowably;
+
+impl nurt_connector::SourceConnector for FailsUnshowably {
+    const ID: &'static str = "io.test.fails-unshowably";
+    const VERSION: &'static str = "1.0.0";
+    type Config = std::collections::BTreeMap<String, String>;
+
+    async fn connect(
+        mut config: Self::Config,
+        _context: &nurt_connector::ConnectContext,
+    ) -> nurt_connector::Result<Self> {
+        let token = config.remove("token").unwrap_or_default();
+        let refused = nurt_connector::ConnectorError::new(ConnectorErrorKind::Auth, "refused");
+        Err(refused.with_source(Unshowable(token)))
+    }
+
+    async fn check(&self) -> nurt_connector::Result<()> {
+        Ok(())
+    }
+
+    fn streams(&self) -> nurt_connector::Streams<Self> {
+        nurt_connector::Streams::new()
+    }
+}
+
+/// Resolves every reference to `hunter2`.
+#[derive(Debug)]
+struct Hunter2;
+
+impl SecretResolver for Hunter2 {
+    fn resolve<'a>(
+        &'a self,
+        _reference: &'a SecretReference,
+    ) -> BoxFuture<'a, Result<nurt_connector::Secret<String>, SecretFault>> {
+        Box::pin(async { Ok(nurt_connector::Secret::new("hunter2".to_owned())) })
+    }
+}
+
+#[tokio::test]
+async fn a_connect_whose_error_panics_as_it_is_shown_unwinds_scrubbed() {
+    let registry = Registry::trusted()
+        .trusted_source::<FailsUnshowably>()
+        .secrets(Hunter2);
+    let id = ConnectorId::parse("io.test.fails-unshowably").expect("a valid id");
+    let config = serde_json::json!({ "token": "${secret:token}" });
+    let placing = tokio::spawn(async move {
+        let placed = Provider::source(&registry, &ConnectorRef::new(id), &config).await;
+        placed.map(drop)
+    });
+    let payload = placing.await.expect_err("the cause panics").into_panic();
+    let said = payload.downcast_ref::<String>().map(String::as_str);
+    let scrubbed = said.is_some_and(|said| said.starts_with("showing *** (panicked at "));
+    assert!(scrubbed, "{said:?}");
+}
+
 // In-process placement precedes any run and has no deadline of its own: what ends it is its
 // caller dropping it, which must leave no ask waiting and the registry placing again.
 #[tokio::test(start_paused = true)]
