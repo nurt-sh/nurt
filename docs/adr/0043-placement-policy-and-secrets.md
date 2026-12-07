@@ -261,7 +261,8 @@ given. A host enforces that only where it closes each of these:
   - Every resolved value is kept in the `Redactions` of the placement, every start's
     together, and replaced by `***` in its errors, its last words and its output, as it is
     written, as JSON and `{:?}` write it, as `shown` writes each of those, and as
-    `text::quoted` writes it within its quotes, so it is found in a text whether or not the
+    `text::quoted` writes it within a quoted value, whatever is before it there, since its
+    escapes follow what is before it, so it is found in a text whether or not the
     text was shown first, and where a text, or a value quoted in it, was cut within it: a
     connector may say a value it was sent at an earlier start. A value of nothing but `*` and
     whitespace has no form to find, whatever its forms escape. A `***` may complete a value,

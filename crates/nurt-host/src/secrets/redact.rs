@@ -32,10 +32,10 @@ pub(crate) const DROPPED: &str = "[cut] ";
 /// The secret values one connector was sent, shared by everything that receives its text:
 /// each is replaced wherever the connector says it back.
 ///
-/// A value is found as it is, as JSON and Rust's `{:?}` write it, and as [`shown`] writes each
-/// of those, and within the quotes [`quoted`] writes around it; where a text was cut, or a
-/// value quoted in it, the part of a value left at the cut is replaced too. Each
-/// line of a value that holds line ends and at least eight characters other than whitespace is
+/// A value is found as it is, as JSON and Rust's `{:?}` write it, as [`shown`] writes each of
+/// those, and as [`quoted`] writes it within any value, whatever is before it; where a text was
+/// cut, or a value quoted in it, the part of a value left at the cut is replaced too. Each line
+/// of a value that holds line ends and at least eight characters other than whitespace is
 /// found on its own as well, since output is logged a line at a time; a shorter line, such as
 /// a lone brace, would garble every text it is in. A form, or a part of one at a cut, of
 /// nothing but `*` and whitespace is not found, since the mask would hold it.
@@ -177,10 +177,15 @@ impl Forms {
     }
 }
 
+/// What a quoted value may hold before a secret within it, each as [`quoted`] leaves its next
+/// character: nothing, or an escape, which a mark is escaped after; a character, which it is
+/// not; a space, after which another is escaped; and a space escaped so.
+const QUOTED_BEFORE: [&str; 4] = ["", "x", " ", "  "];
+
 /// `value` as it is and inside the quotes JSON and `{:?}` write around it, and each of those as
-/// [`shown`] writes it, and inside the quotes [`quoted`] writes around it, which showing does
-/// not change.
-fn forms_of(value: &str) -> [Zeroizing<String>; 7] {
+/// [`shown`] writes it, and as [`quoted`] writes it within a value after each of
+/// [`QUOTED_BEFORE`], which showing does not change.
+fn forms_of(value: &str) -> Vec<Zeroizing<String>> {
     // A byte is escaped in six at most: buffers that large never grow and leave a copy behind.
     let room = value.len().saturating_mul(6).saturating_add(2);
     let mut json = Zeroizing::new(Vec::with_capacity(room));
@@ -194,17 +199,24 @@ fn forms_of(value: &str) -> [Zeroizing<String>; 7] {
     };
     let json = unquoted(std::str::from_utf8(&json).unwrap_or_default());
     let debug = unquoted(&debug);
-    let quoted = unquoted(&Zeroizing::new(quoted(value, usize::MAX)));
     let shown = |form: &str| Zeroizing::new(shown(form, usize::MAX));
-    [
+    let mut forms = vec![
         shown(value),
         shown(&json),
         shown(&debug),
         Zeroizing::new(value.to_owned()),
         json,
         debug,
-        quoted,
-    ]
+    ];
+    for before in QUOTED_BEFORE {
+        let written = unquoted(&quoted(before, usize::MAX));
+        // Every copy of the value is wiped.
+        let joined = Zeroizing::new(format!("{before}{value}"));
+        let within = unquoted(&Zeroizing::new(quoted(joined.as_str(), usize::MAX)));
+        let form = within.strip_prefix(written.as_str()).unwrap_or_default();
+        forms.push(Zeroizing::new(form.to_owned()));
+    }
+    forms
 }
 
 /// Whether `text` holds a character other than `*` and whitespace: one that holds none may be

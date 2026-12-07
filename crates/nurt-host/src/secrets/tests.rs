@@ -515,14 +515,17 @@ proptest! {
         use nurt_connector::text::{quoted, shown};
         let json = serde_json::to_string(&secret).expect("a text serializes");
         let debug = format!("{secret:?}");
-        let quoted = quoted(&secret, usize::MAX);
-        let said = match form {
-            0 => secret.as_str(),
-            1 => &json[1..json.len() - 1],
-            2 => &debug[1..debug.len() - 1],
-            _ => &quoted[1..quoted.len() - 1],
+        let json = &json[1..json.len() - 1];
+        let debug = &debug[1..debug.len() - 1];
+        // A value quoted is quoted whole, so the escapes of the secret in it follow what is
+        // before it.
+        let text = match form {
+            0 => format!("{before}{secret}{after}"),
+            1 => format!("{before}{json}{after}"),
+            2 => format!("{before}{debug}{after}"),
+            _ => quoted(format!("{before}{secret}{after}"), usize::MAX),
         };
-        let text = format!("{before}{said}{after}");
+        let said = text.clone();
         let text = if show { shown(&text, usize::MAX) } else { text };
         let redactions = Redactions::new();
         redactions.add(&secret);
@@ -1111,6 +1114,23 @@ fn a_secret_a_connector_quotes_is_scrubbed_whatever_it_holds() {
 }
 
 #[test]
+fn a_secret_quoted_within_a_longer_value_is_found_whatever_is_before_it() {
+    use nurt_connector::text::quoted;
+    // Its first space is escaped after a space, and its first mark after the opening quote.
+    for secret in [" t0ken-hunter2", "\u{301}t0ken-hunter2", "  t0ken-hunter2"] {
+        let redactions = Redactions::new();
+        redactions.add(secret);
+        for before in ["", "x", " ", "  ", "\"", "\n"] {
+            let said = quoted(format!("{before}{secret} and more"), usize::MAX);
+            assert!(
+                redactions.holds(&said),
+                "{secret:?} after {before:?}: {said}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_part_of_a_secret_left_where_a_quoted_value_was_cut_is_scrubbed_too() {
     use nurt_connector::text::{QUOTED_CUT, quoted};
     for secret in ["t0ken-0123456789abcdefghijklmnop", "pä55wörd"] {
@@ -1130,7 +1150,7 @@ fn the_part_of_a_secret_left_where_a_quoted_value_was_cut_is_scrubbed_too() {
 #[test]
 fn checking_many_names_and_scrubbing_many_cuts_takes_one_pass_whatever_the_forms() {
     use nurt_connector::text::CUT;
-    // A key of a thousand indented, quoted lines, each found on its own in six forms.
+    // A key of a thousand indented, quoted lines, each found on its own in ten forms.
     let lines: Vec<String> = (0..1024)
         .map(|line| format!("  \"line-{line:04}\": \"{:052x}\",", line * 7919))
         .collect();
