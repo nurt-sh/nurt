@@ -154,7 +154,9 @@ impl<D: SqlDialect> SqlPlanner<D> {
     /// A change stream's table whose merge no statement fits the dialect's limits of columns
     /// ([`SqlDialect::max_columns`]) and of windows ([`SqlDialect::max_windows`]) is refused too,
     /// as its commit would be, before any of its rows is staged: a `Data` error coded
-    /// `limit_exceeded`. A history or a child table of changes plans no change merge.
+    /// `limit_exceeded`, the limit of the columns of a change stream's table, at the widest
+    /// table of its key and deletes the dialect merges. A history or a child table of changes
+    /// plans no change merge.
     pub fn merges(&self, table: &TableRef, columns: &[Column]) -> Result<()> {
         let Some(key) = &table.merge else {
             return Ok(());

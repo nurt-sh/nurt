@@ -425,14 +425,21 @@ fn a_merge_reads_flags_by_number_where_that_fits_then_column_by_column_then_is_r
                 .merges(&orders.table, &orders.columns())
                 .unwrap();
         }
-        // Past the narrower reading too, a commit is refused, and a table writer before it.
-        let orders = Orders::new(
-            Limited::new(ordered - 1, ValueAt::FirstValue),
-            width,
-            hard,
-            flags,
+        // Past the narrower reading too, a commit is refused, and a table writer before it, as
+        // wider than a table one column narrower, which merges.
+        let narrower = |width| {
+            Orders::new(
+                Limited::new(ordered - 1, ValueAt::FirstValue),
+                width,
+                hard,
+                flags,
+            )
+        };
+        refused_as(&narrower(width), width + 2, hard);
+        assert_eq!(
+            reading_of(&narrower(width - 1).plan().unwrap()),
+            Some(Reading::Ordered)
         );
-        refused_as(&orders, COLUMNS, counts(ordered - 1, ordered), hard);
     }
     // A table whose rows flag nothing has one reading, refused one column short.
     let unflagged = shape(6, true, false).widest(None, ValueAt::NthValue);
@@ -452,12 +459,12 @@ fn counts(limit: usize, actual: usize) -> (u64, u64) {
     )
 }
 
-/// The name SQLite's limit of a select list's columns takes in a refusal.
-const COLUMNS: &str = "columns of a change stream merge's select list";
+/// The name a refusal of a change stream's table too wide to merge gives its limit.
+const COLUMNS: &str = "columns of a change stream's table";
 
-/// Checks that the commit of `orders` is refused, and a table writer of it before, as exceeding
-/// the limit `name` at `wanted`, its limit and the value seen.
-fn refused_as<D: SqlDialect>(orders: &Orders<D>, name: &str, wanted: (u64, u64), hard: bool) {
+/// Checks that the commit of `orders` is refused, and a table writer of it before, as a table of
+/// more columns than the widest its dialect merges, `widest`.
+fn refused_as<D: SqlDialect>(orders: &Orders<D>, widest: usize, hard: bool) {
     let refusals = [
         orders.plan().map(drop).unwrap_err(),
         orders
@@ -469,7 +476,8 @@ fn refused_as<D: SqlDialect>(orders: &Orders<D>, name: &str, wanted: (u64, u64),
         assert_eq!(refused.kind(), ConnectorErrorKind::Data, "hard: {hard}");
         assert_eq!(refused.code(), Some("limit_exceeded"), "hard: {hard}");
         let limit = refused.limit().unwrap();
-        assert_eq!(limit.name, name, "hard: {hard}");
+        assert_eq!(limit.name, COLUMNS, "hard: {hard}");
+        let wanted = counts(widest, orders.columns().len());
         assert_eq!((limit.limit, limit.actual), wanted, "hard: {hard}");
     }
 }
@@ -488,8 +496,14 @@ fn a_merge_reads_column_by_column_only_within_the_dialect_s_windows() {
         };
         let orders = Orders::new(at(windows, ValueAt::NthValue), width, hard, true);
         assert_eq!(reading_of(&orders.plan().unwrap()), Some(Reading::Ordered));
+        // A window fewer merges a table a column narrower, and refuses this one as wider.
         let orders = Orders::new(at(windows - 1, ValueAt::NthValue), width, hard, true);
-        refused_as(&orders, WINDOWS, counts(windows - 1, windows), hard);
+        refused_as(&orders, width + 2, hard);
+        let narrower = Orders::new(at(windows - 1, ValueAt::NthValue), width - 1, hard, true);
+        assert_eq!(
+            reading_of(&narrower.plan().unwrap()),
+            Some(Reading::Ordered)
+        );
         // Read by number in standard SQL, each column is a window of its own too: of 13 where
         // deletes mark too, past 12, which reading one by one keeps within where the time is read
         // apart.
@@ -500,15 +514,12 @@ fn a_merge_reads_column_by_column_only_within_the_dialect_s_windows() {
         };
         let orders = Orders::new(wide, width, hard, true);
         if hard {
-            refused_as(&orders, WINDOWS, counts(12, 13), hard);
+            refused_as(&orders, width + 2, hard);
         } else {
             assert_eq!(reading_of(&orders.plan().unwrap()), Some(Reading::Ordered));
         }
     }
 }
-
-/// The name SQLite's limit of a statement's windows of their own takes in a refusal.
-const WINDOWS: &str = "windows of a change stream merge's statement";
 
 #[test]
 fn sqlite_reads_as_many_columns_one_by_one_as_it_says() {
@@ -559,11 +570,13 @@ fn sqlite_merges_the_widest_table_read_by_number_and_refuses_one_wider() {
         let plan = orders.plan().unwrap();
         assert_eq!(reading_of(&plan), Some(Reading::Numbered), "hard: {hard}");
         assert_eq!(orders.run(&plan, 2_000), Ok(()), "hard: {hard}");
-        // One column wider, SQLite would read it column by column, more windows than it takes.
+        // One column wider, SQLite would read it column by column, more windows than it takes:
+        // it is refused as wider than the widest table SQLite merges.
         let orders = Orders::new(Sqlite, fits + 1, hard, true);
         let windows =
             shape(fits + 1, hard, true).windows(Some(Reading::Ordered), ValueAt::NthValue);
-        refused_as(&orders, WINDOWS, counts(64, windows), hard);
+        assert!(windows > 64, "hard: {hard}");
+        refused_as(&orders, fits + 3, hard);
     }
 }
 
@@ -636,7 +649,12 @@ fn figures<D: SqlDialect>(dialect: &D, hard: bool, numbered: usize, ordered: Opt
         }
         None => numbered,
     };
-    assert!(of(widest + 1).reading(dialect).is_err(), "{case}");
+    // One column wider is refused as wider than the widest table the dialect merges.
+    let refused = of(widest + 1).reading(dialect).unwrap_err();
+    let limit = refused.limit().unwrap();
+    assert_eq!(limit.name, COLUMNS, "{case}");
+    let wanted = counts(widest, widest + 1);
+    assert_eq!((limit.limit, limit.actual), wanted, "{case}");
 }
 
 #[test]
@@ -668,6 +686,6 @@ fn the_default_dialect_reads_at_most_64_windows() {
             .planner
             .merges(&orders.table, &orders.columns())
             .unwrap();
-        refused_as(&at(width + 1), WINDOWS, counts(64, 65), hard);
+        refused_as(&at(width + 1), width + 3, hard);
     }
 }

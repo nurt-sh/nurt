@@ -163,35 +163,51 @@ impl Shape {
 
     /// How `dialect` merges the table, its statement within the dialect's limits: reading flagged
     /// columns by number where that fits, column by column where only that does, and `None` where
-    /// rows flag nothing; a `Data` error coded `limit_exceeded` where nothing fits.
+    /// rows flag nothing.
+    ///
+    /// Where nothing fits, it is a `Data` error coded `limit_exceeded`, the limit of the columns
+    /// of a change stream's table: the widest table of the same key and deletes the dialect
+    /// merges, and the table's columns. That tells a user what to drop, where the limit the
+    /// statement would exceed, of a select list's columns or a statement's windows, would not.
     pub(in crate::sqlgen) fn reading<D: SqlDialect>(self, dialect: &D) -> Result<Option<Reading>> {
-        let readings: &[Option<Reading>] = if self.flags() {
+        let fitting = |shape: Self| {
+            let mut readings = shape.readings().iter().copied();
+            readings.find(|reading| shape.fits(dialect, *reading))
+        };
+        if let Some(reading) = fitting(self) {
+            return Ok(reading);
+        }
+        let narrower = |columns| Self { columns, ..self };
+        let widest = (0..self.columns)
+            .rev()
+            .find(|columns| fitting(narrower(*columns)).is_some())
+            .unwrap_or_default();
+        Err(ConnectorError::exceeds(LimitExceeded {
+            name: COLUMNS,
+            limit: u64::try_from(widest).unwrap_or(u64::MAX),
+            actual: u64::try_from(self.columns).unwrap_or(u64::MAX),
+        }))
+    }
+
+    /// The ways of reading the table's flags, in the order they are tried: by number, then
+    /// column by column, where rows flag columns, and `None`, where they flag none.
+    fn readings(self) -> &'static [Option<Reading>] {
+        if self.flags() {
             &[Some(Reading::Numbered), Some(Reading::Ordered)]
         } else {
             &[None]
-        };
-        let (columns, windows) = (dialect.max_columns(), dialect.max_windows());
-        let mut refused = None;
-        for reading in readings {
-            let (widest, own) = (
-                self.widest(*reading, dialect.value_at()),
-                self.windows(*reading, dialect.value_at()),
-            );
-            let exceeds = |name, limit: usize, actual: usize| LimitExceeded {
-                name,
-                limit: u64::try_from(limit).unwrap_or(u64::MAX),
-                actual: u64::try_from(actual).unwrap_or(u64::MAX),
-            };
-            refused = if widest > columns {
-                Some(exceeds(COLUMNS, columns, widest))
-            } else if let Some(windows) = windows.filter(|windows| own > *windows) {
-                Some(exceeds(WINDOWS, windows, own))
-            } else {
-                return Ok(*reading);
-            };
         }
-        let refused = refused.expect("a reading was tried");
-        Err(ConnectorError::exceeds(refused))
+    }
+
+    /// Whether the statement computing the merge, reading flagged columns as `reading` says, fits
+    /// `dialect`'s limits of columns ([`SqlDialect::max_columns`]) and of windows
+    /// ([`SqlDialect::max_windows`]).
+    fn fits<D: SqlDialect>(self, dialect: &D, reading: Option<Reading>) -> bool {
+        let value_at = dialect.value_at();
+        self.widest(reading, value_at) <= dialect.max_columns()
+            && dialect
+                .max_windows()
+                .is_none_or(|windows| self.windows(reading, value_at) <= windows)
     }
 }
 
@@ -200,8 +216,6 @@ impl Shape {
 /// column more refuses no commit after its rows are staged.
 const SPARE: usize = 1;
 
-/// The name of the limit of the columns of a change stream merge's select list.
-const COLUMNS: &str = "columns of a change stream merge's select list";
-
-/// The name of the limit of the windows of their own a change stream merge's statement reads.
-const WINDOWS: &str = "windows of a change stream merge's statement";
+/// The name of the limit of the columns of a change stream's table, which the widest table a
+/// dialect merges a change stream into sets.
+const COLUMNS: &str = "columns of a change stream's table";
