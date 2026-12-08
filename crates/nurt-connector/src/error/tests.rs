@@ -2,9 +2,10 @@ use std::error::Error as _;
 use std::time::Duration;
 
 use super::{
-    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE, LIMIT_EXCEEDED,
-    LimitExceeded, RETENTION_LOST, ResultExt, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
-    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+    COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
+    LIMIT_EXCEEDED, LimitExceeded, PERMISSION_DENIED, RETENTION_LOST, ResultExt, SCHEMA_MISSING,
+    TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE,
+    VALUE_UNREPRESENTABLE,
 };
 
 #[test]
@@ -253,6 +254,28 @@ fn the_codes_of_refused_values_are_the_engine_s_and_a_host_keeps_them_whole() {
         assert_eq!(code, text);
         let raised = ConnectorError::data("refused").with_code(code);
         assert_eq!(raised.received(&scrubbed).code(), Some(code));
+    }
+}
+
+#[test]
+fn the_codes_of_what_a_connector_cannot_find_or_reach_are_shared_and_a_host_keeps_them_whole() {
+    let codes = [
+        (SCHEMA_MISSING, "schema_missing", ConnectorErrorKind::Config),
+        (TABLE_MISSING, "table_missing", ConnectorErrorKind::Config),
+        (COLUMN_MISSING, "column_missing", ConnectorErrorKind::Config),
+        (
+            PERMISSION_DENIED,
+            "permission_denied",
+            ConnectorErrorKind::Auth,
+        ),
+    ];
+    // A scrubber that would change each, as one a value occurs in would.
+    let scrubbed = |text: String| text.replace('_', "***");
+    for (code, text, kind) in codes {
+        assert_eq!(code, text);
+        let raised = ConnectorError::new(kind, "refused").with_code(code);
+        let received = raised.received(&scrubbed);
+        assert_eq!((received.kind(), received.code()), (kind, Some(code)));
     }
 }
 

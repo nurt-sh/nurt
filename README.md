@@ -841,7 +841,10 @@ a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a sour
 column's Arrow type does not hold, is a `Data` error coded with the SDK's names for refused
 values, which every connector shares, the first that fits winning: `LIMIT_EXCEEDED`,
 `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or `VALUE_UNREPRESENTABLE`, each
-defined on `ConnectorError`. A message naming a column, or a row by its key, quotes it with
+defined on `ConnectorError`. A schema, a table or a column the connector was told of that its
+system does not hold is a `Config` error coded `SCHEMA_MISSING`, `TABLE_MISSING` or
+`COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
+`PERMISSION_DENIED`. A message naming a column, or a row by its key, quotes it with
 `nurt_connector::in_quotes`, which is `text::quoted`: within a budget of its own,
 `text::quoted_within`.
 

@@ -45,9 +45,22 @@ pub const SCHEMA_CONFLICT: &str = "schema_conflict";
 /// pipeline created.
 pub const TABLE_OWNED: &str = "table_owned";
 
-/// The code of the error a commit fails with where a table it publishes into lacks a column its
-/// rows were written with: the commit publishes nothing.
+/// The code of the `Config` error naming a schema, a database's namespace of tables, that the
+/// connector was told to read or write in and its system does not hold.
+pub const SCHEMA_MISSING: &str = "schema_missing";
+
+/// The code of the `Config` error naming a table the connector was told to read or write that
+/// its system does not hold.
+pub const TABLE_MISSING: &str = "table_missing";
+
+/// The code of the error naming a column a table lacks: a `Config` error where the connector
+/// was told of it, as the column a source reads in order of, and a `Data` error where rows were
+/// written with it and the table a commit publishes them into lacks it.
 pub const COLUMN_MISSING: &str = "column_missing";
+
+/// The code of the `Auth` error for what the connector's credentials may not do that it was
+/// asked to, as reading a table, writing into a schema or making a table in it.
+pub const PERMISSION_DENIED: &str = "permission_denied";
 
 /// The code of the `Fenced` error a commit fails with where it expects another commit landed
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
@@ -90,7 +103,10 @@ const PUBLISHED_CODES: &[&str] = &[
     DEADLINE_EXCEEDED,
     SCHEMA_CONFLICT,
     TABLE_OWNED,
+    SCHEMA_MISSING,
+    TABLE_MISSING,
     COLUMN_MISSING,
+    PERMISSION_DENIED,
     COMMIT_STALE,
     VALUE_OUT_OF_RANGE,
     VALUE_UNREPRESENTABLE,
@@ -212,6 +228,18 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 /// its [`Capabilities::types`](crate::Capabilities::types): the engine lowers a column of one
 /// before a table or a batch holds it, and a schema change asking for one anyway is refused
 /// as [`Unsupported`](ConnectorErrorKind::Unsupported), not with these codes.
+///
+/// # Refusing what it was told to reach
+///
+/// A connector that cannot find or reach what its configuration names, or what a stream needs
+/// of its system, codes the error with the SDK's names for it, which a host keeps as they are:
+///
+/// - [`SCHEMA_MISSING`], [`TABLE_MISSING`] and [`COLUMN_MISSING`]: a schema, a table or a
+///   column its system does not hold, a [`Config`](ConnectorErrorKind::Config) error;
+/// - [`PERMISSION_DENIED`]: what its credentials may not do, an
+///   [`Auth`](ConnectorErrorKind::Auth) error;
+/// - [`LIMIT_EXCEEDED`]: a configured value beyond a limit, which
+///   [`config_exceeds`](Self::config_exceeds) makes.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct ConnectorError {
@@ -328,7 +356,8 @@ impl ConnectorError {
         Self::config(format!("table {table} belongs to pipeline {owner}")).with_code(TABLE_OWNED)
     }
 
-    /// Attaches a stable machine code, such as `pg.permission_denied`.
+    /// Attaches a stable machine code: the SDK's where one means the failure, as
+    /// [`PERMISSION_DENIED`], else the connector's own, such as `pg.lock_timeout`.
     #[must_use]
     pub fn with_code(mut self, code: impl Into<Arc<str>>) -> Self {
         self.code = Some(code.into());

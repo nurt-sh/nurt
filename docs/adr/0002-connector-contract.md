@@ -52,6 +52,12 @@ without boxing tricks that leak into author code.
   lowers a column of it before a table or a batch holds it; a schema change asking for one
   anyway is `Unsupported`. A message naming a column, or a row by its key, quotes it with
   `text::quoted` (ADR 0043).
+- What a connector was told to reach and cannot is coded with the SDK's names for it too, each
+  defined by what it means rather than by where a connector first met it, so every database
+  connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`
+  errors for a schema, a table or a column its system does not hold, and `permission_denied`,
+  an `Auth` error for what its credentials may not do. `column_missing` is a `Data` error
+  where a commit's table lacks a column its rows were written with.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a
