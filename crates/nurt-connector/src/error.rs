@@ -142,7 +142,8 @@ pub enum ConnectorErrorKind {
 /// A numeric limit that a value exceeded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LimitExceeded {
-    /// The limit's name: a [`nurt_wire::Limit`]'s, or one the connector names its own limit by.
+    /// The limit's name: a [`Limit`](crate::limits::Limit)'s, or one the connector names its own
+    /// limit by.
     pub name: &'static str,
     /// The largest allowed value.
     pub limit: u64,

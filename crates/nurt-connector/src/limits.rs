@@ -1,14 +1,29 @@
-//! Limits the connector SDK keeps beside the protocol's own in `nurt_wire::limits`: what a
-//! catalog, a plan, a destination's reserved names, a served source's acknowledgeable positions,
-//! a connector's errors and its configuration's schema may hold, how short a destination's
-//! identifiers may be, how many connections a listening connector holds, and what a message
-//! gives a value it quotes.
+//! The limits a connector meets: the protocol's, and those the connector SDK keeps beside them.
+//!
+//! The protocol's own, defined by `nurt_wire::limits`, are named here as constants a connector
+//! compares against and bounds its configuration's schema by, as
+//! `#[schemars(range(max = BATCH_ROWS))]`: what a push, a schema, a cursor, a catalog, state and a
+//! configuration may hold where a host lowers none, and the least a host may lower each to. The
+//! limits one connection agreed, which a host may have lowered, are its
+//! [`Limits`](crate::Limits).
+//!
+//! The SDK's own bound what a catalog, a plan, a destination's reserved names, a served source's
+//! acknowledgeable positions, a connector's errors and its configuration's schema may hold, how
+//! short a destination's identifiers may be, how many connections a listening connector holds,
+//! and what a message gives a value it quotes.
 
 mod listen;
 #[cfg(test)]
 mod tests;
 
 pub use listen::{ListenLimits, TooFewDescriptors, UnfairSessions};
+pub use nurt_wire::Limit;
+pub use nurt_wire::limits::{
+    BATCH_ROWS, BATCH_VALUES, CATALOG_BYTES, CONFIG_BYTES, CONTROL_MESSAGE_BYTES,
+    CONTROL_STRING_BYTES, CURSOR_BYTES, DICTIONARY_FRAMES, FRAME_BYTES, JSON_PUSH_BYTES,
+    MIN_BATCH_ROWS, MIN_BATCH_VALUES, MIN_CURSOR_BYTES, MIN_DICTIONARY_BYTES, MIN_FRAME_BYTES,
+    NESTING_DEPTH, SCHEMA_BYTES, SCHEMA_COLUMNS, STAGED_FRAMES, STATE_BYTES,
+};
 
 /// Streams: bounds one catalog.
 pub const MAX_CATALOG_STREAMS: usize = 65_536;
@@ -34,7 +49,7 @@ pub const MAX_TABLE_PATH_KEY_BYTES: usize = 256;
 
 /// Bytes: bounds one segment of a table path.
 ///
-/// It makes room for [`NESTING_DEPTH`](nurt_wire::limits::NESTING_DEPTH) keys of up to
+/// It makes room for [`NESTING_DEPTH`] keys of up to
 /// [`MAX_TABLE_PATH_KEY_BYTES`] bytes each, every `.` and `\` within a key escaped by `\`, the
 /// keys joined by `.`.
 #[expect(
@@ -42,7 +57,7 @@ pub const MAX_TABLE_PATH_KEY_BYTES: usize = 256;
     reason = "the nesting limit is a few dozen levels"
 )]
 pub const MAX_TABLE_PATH_SEGMENT_BYTES: usize = {
-    let keys = nurt_wire::limits::NESTING_DEPTH as usize;
+    let keys = NESTING_DEPTH as usize;
     keys * 2 * MAX_TABLE_PATH_KEY_BYTES + keys - 1
 };
 
