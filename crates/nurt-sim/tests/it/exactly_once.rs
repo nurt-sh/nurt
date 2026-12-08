@@ -6,8 +6,10 @@ use nurt_sim::{
 /// Seeds on which the simulation once found a defect, each held to the path it found it on.
 ///
 /// A seed fails if its defect comes back, unless its comment says otherwise: such a seed keeps
-/// only the path, and its defect may come back unseen.
-const FOUND: [(u64, Reach); 19] = [
+/// only the path, and its defect may come back unseen. Seeds 743, 3232 and 43421 draw heavy
+/// values, which none of their streams carries, so they run as they did before them; seeds 302
+/// and 728591 carry them in some streams, and 728591 still fails with its defect brought back.
+const FOUND: [(u64, Reach); 20] = [
     // Over the network: a host whose handshake a partition cut short held its connection, and
     // its connector's stop, forever.
     (743, Reach::LinkCut),
@@ -46,6 +48,9 @@ const FOUND: [(u64, Reach); 19] = [
     // these seeds.
     (577_320, Reach::Crashed),
     (777_590, Reach::Replanned),
+    // In process: a push of one heavy value, cut beside its ballast, was held three times as its
+    // piece was read back, Arrow's writer having grown the piece's frame to twice its bytes.
+    (61_647, Reach::Cut),
     // Over the network: a heartbeat drawn to wait 102 ms for its echoes lost a source whose reads'
     // transport frames, queued ahead of the echoes, took longer than that to cross the link, so a
     // run with nothing new took two attempts. The defect may not fail this seed.
@@ -280,6 +285,8 @@ const SERVED_AGAIN: u64 = 14;
 
 /// A seed whose run read rows from a source that forgets and did not land them: the source was
 /// told nothing of them, so it serves them again to the next run, which lands them once.
+///
+/// It draws heavy values, which none of its streams carries, so it runs as it did before them.
 #[test]
 fn a_seed_whose_rows_only_the_source_held_passes() {
     let checked = check_exactly_once(Seed::new(SERVED_AGAIN));

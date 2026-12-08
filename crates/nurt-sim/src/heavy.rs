@@ -35,7 +35,7 @@ pub(crate) fn bytes(frame: u64, rng: &mut SplitMix64) -> usize {
 pub(crate) fn value(row: &Row, bytes: usize) -> String {
     let header = format!("{bytes}:");
     let digits = run(row.id.rem_euclid(10), bytes.saturating_sub(header.len()));
-    header + &digits
+    format!("{header}{digits}")
 }
 
 /// `length` digits, each one more than the last, modulo ten, from `first`.
