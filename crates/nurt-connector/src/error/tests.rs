@@ -57,6 +57,28 @@ fn every_classifier_sets_its_kind() {
 }
 
 #[test]
+fn each_kind_a_connector_raises_has_a_constructor_as_it_has_a_classifier() {
+    let cases = [
+        (ConnectorError::config("c"), ConnectorErrorKind::Config),
+        (ConnectorError::auth("c"), ConnectorErrorKind::Auth),
+        (
+            ConnectorError::transient("c"),
+            ConnectorErrorKind::Transient,
+        ),
+        (ConnectorError::data("c"), ConnectorErrorKind::Data),
+        (
+            ConnectorError::unsupported("c"),
+            ConnectorErrorKind::Unsupported,
+        ),
+        (ConnectorError::internal("c"), ConnectorErrorKind::Internal),
+    ];
+    for (error, kind) in cases {
+        assert_eq!((error.kind(), error.code()), (kind, None));
+        assert_eq!(error.to_string(), "c");
+    }
+}
+
+#[test]
 fn limit_errors_carry_the_limit_and_a_code() {
     let limit = LimitExceeded {
         name: "cursor bytes",

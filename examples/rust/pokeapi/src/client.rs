@@ -109,12 +109,8 @@ fn failure(status: StatusCode, retry_after: Option<&HeaderValue>, path: &str) ->
             let wait = retry_after.and_then(|value| asked(value.to_str().ok()?));
             ConnectorError::rate_limited(message, Some(wait.unwrap_or(DEFAULT_RETRY_AFTER)))
         }
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            ConnectorError::new(ConnectorErrorKind::Auth, message)
-        }
-        _ if status.is_server_error() => {
-            ConnectorError::new(ConnectorErrorKind::Transient, message)
-        }
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ConnectorError::auth(message),
+        _ if status.is_server_error() => ConnectorError::transient(message),
         _ => ConnectorError::config(message),
     }
 }

@@ -219,9 +219,24 @@ impl ConnectorError {
         Self::new(ConnectorErrorKind::Config, message)
     }
 
+    /// A [`ConnectorErrorKind::Auth`] error.
+    pub fn auth(message: impl Into<String>) -> Self {
+        Self::new(ConnectorErrorKind::Auth, message)
+    }
+
+    /// A [`ConnectorErrorKind::Transient`] error.
+    pub fn transient(message: impl Into<String>) -> Self {
+        Self::new(ConnectorErrorKind::Transient, message)
+    }
+
     /// A [`ConnectorErrorKind::Data`] error.
     pub fn data(message: impl Into<String>) -> Self {
         Self::new(ConnectorErrorKind::Data, message)
+    }
+
+    /// A [`ConnectorErrorKind::Unsupported`] error.
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::new(ConnectorErrorKind::Unsupported, message)
     }
 
     /// A [`ConnectorErrorKind::Internal`] error.
