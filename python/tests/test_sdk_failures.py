@@ -24,6 +24,7 @@ from nurt.connector import (
     InvalidData,
     RateLimited,
     Transient,
+    in_quotes,
 )
 
 
@@ -186,3 +187,13 @@ def test_the_codes_of_what_a_connector_cannot_reach_are_the_rust_sdk_s() -> None
         "stream_name_invalid",
         "partition_id_invalid",
     )
+
+
+def test_in_quotes_names_a_value_as_the_rust_sdk_does() -> None:
+    assert in_quotes("orders") == '"orders"'
+    # What would end the quotes, start an escape or deceive a reader is named by an escape.
+    assert in_quotes('a"b\\c\u202e') == '"a\\"b\\\\c\\u{202e}"'
+    assert in_quotes(7) == '"7"'
+    cut = in_quotes("x" * 1000)
+    assert len(cut.encode()) <= 128
+    assert cut.endswith('\u2026"')

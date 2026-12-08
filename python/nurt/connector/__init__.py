@@ -59,6 +59,7 @@ from nurt.connector._failures import (
     Transient,
     Unauthorized,
     Unsupported,
+    in_quotes,
 )
 from nurt.connector._landed import Answer, Fence, answer
 from nurt.connector._secret import Secret
@@ -141,6 +142,7 @@ __all__ = [
     "changes",
     "checkpoint",
     "destination",
+    "in_quotes",
     "merge",
     "readable_destination_factory",
     "serve",

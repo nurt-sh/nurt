@@ -64,6 +64,18 @@ Where more than one of the codes of refused values fits, the first of `LIMIT_EXC
 `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` and this one wins, as in Rust.
 """
 
+
+def in_quotes(text: object) -> str:
+    """`text`, as `str()` says it, in double quotes as a reader may be shown it, naming it alone.
+
+    It is the Rust SDK's `in_quotes`: what would close the quotes, start an escape or deceive a
+    reader is written as an escape that names it, and a text beyond the budget a message gives a
+    value is cut within its quotes. A failure's message names a column, a table or the key of a
+    row it refuses with it: `InvalidData(f"column {in_quotes(name)} holds a NUL")`.
+    """
+    return _native.in_quotes(str(text))
+
+
 _CODE = re.compile(r"[a-z0-9_.-]+")
 """What a code may hold, as the protocol admits it: lower-case letters, digits, `_`, `.`, `-`."""
 

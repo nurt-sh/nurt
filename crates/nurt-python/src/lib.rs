@@ -106,6 +106,7 @@ fn register(module: &Bound<'_, PyModule>) -> Result<(), PyErr> {
         module
     )?)?;
     module.add_function(pyo3::wrap_pyfunction!(landed::answer, module)?)?;
+    module.add_function(pyo3::wrap_pyfunction!(errors::in_quotes, module)?)?;
     merge::register(module)?;
     module.add_function(pyo3::wrap_pyfunction!(certify::clauses, module)?)?;
     module.add_function(pyo3::wrap_pyfunction!(certify::certify_source, module)?)?;

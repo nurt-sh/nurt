@@ -383,7 +383,8 @@ or `False` where `None` is, fails the call, naming the method.
   cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
   them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
   `with_hint` does, and `error.context(subject)` names where it arose, keeping its class, code,
-  hint and wait, as Rust's `ConnectorError::context` does.
+  hint and wait, as Rust's `ConnectorError::context` does. `in_quotes(name)` names a column, a
+  table or a row's key in a message as Rust's `in_quotes` does.
 - **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
   launcher ending in `raise SystemExit(nurt.connector.serve(Tickets))` serves it as a connector
   binary. `serve(Tickets, Warehouse)` serves a source class and a destination class in one

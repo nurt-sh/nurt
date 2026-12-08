@@ -11,7 +11,14 @@ use nurt_connector::wire::HOST_CODES;
 use nurt_connector::{ConnectorError, ConnectorErrorKind};
 use pyo3::exceptions::{PyConnectionError, PyTimeoutError};
 use pyo3::types::{PyAnyMethods as _, PyTypeMethods as _};
-use pyo3::{Bound, PyAny, PyErr, Python};
+use pyo3::{Bound, PyAny, PyErr, Python, pyfunction};
+
+/// `text` in double quotes as a reader may be shown it, naming that text and no other, as the
+/// Rust SDK's `in_quotes` writes it, within its budget.
+#[pyfunction]
+pub(crate) fn in_quotes(text: &str) -> String {
+    nurt_connector::in_quotes(text)
+}
 
 /// The `nurt.errors` exception for `error`.
 pub(crate) fn raised(py: Python<'_>, error: &nurt::Error) -> PyErr {
