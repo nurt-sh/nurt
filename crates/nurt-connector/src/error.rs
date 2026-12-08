@@ -571,10 +571,30 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 pub trait ContextExt<T> {
     /// The result, its error named `subject` as [`ConnectorError::context`] names it.
     fn at(self, subject: impl fmt::Display) -> Result<T>;
+
+    /// The result, its error named by the subject `subject` makes, which it calls only where
+    /// the result failed: a path that succeeds over and over formats no subject.
+    ///
+    /// ```
+    /// use nurt_connector::limits::QUOTED_BYTES;
+    /// use nurt_connector::prelude::*;
+    /// use nurt_connector::text::quoted;
+    ///
+    /// let table = "orders";
+    /// let failed: Result<()> = Err(ConnectorError::data("refused"));
+    /// let named = failed.at_with(|| format!("table {}", quoted(table, QUOTED_BYTES)));
+    /// let error = named.unwrap_err();
+    /// assert_eq!(error.to_string(), r#"table "orders": refused"#);
+    /// ```
+    fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T>;
 }
 
 impl<T> ContextExt<T> for Result<T> {
     fn at(self, subject: impl fmt::Display) -> Result<T> {
         self.map_err(|error| error.context(subject))
+    }
+
+    fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T> {
+        self.map_err(|error| error.context(subject()))
     }
 }

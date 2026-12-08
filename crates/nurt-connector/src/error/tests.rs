@@ -188,6 +188,28 @@ fn at_on_a_connector_s_own_result_names_its_subject_and_keeps_what_classifies_it
 }
 
 #[test]
+fn at_with_makes_its_subject_only_where_the_result_failed() {
+    let made = std::cell::Cell::new(0);
+    let subject = || {
+        made.set(made.get() + 1);
+        "table orders"
+    };
+    let passed: super::Result<u8> = Ok(7);
+    assert_eq!(passed.at_with(subject).unwrap(), 7);
+    assert_eq!(made.get(), 0);
+    let limit = LimitExceeded::new("row bytes", 64_u64, 100_u64);
+    let failed: super::Result<()> = Err(ConnectorError::exceeds(limit));
+    let named = failed.at_with(subject).unwrap_err();
+    assert_eq!(made.get(), 1);
+    assert_eq!(
+        (named.kind(), named.code(), named.limit()),
+        (ConnectorErrorKind::Data, Some(LIMIT_EXCEEDED), Some(limit))
+    );
+    let said = ConnectorError::exceeds(limit).to_string();
+    assert_eq!(named.to_string(), format!("table orders: {said}"));
+}
+
+#[test]
 fn a_connector_s_own_result_names_its_subject_beside_anyhows_context() {
     // A connector that reports with anyhow too has its `Context` in scope, which every `Result`
     // whose error is a std error has.
