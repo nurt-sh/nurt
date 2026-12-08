@@ -643,12 +643,12 @@ admitted, and what a remote connector's calls hold in transport.
   at `2558fa38e`, those apart beyond what their reads hold. Over the network the allowance is the
   next whole mebibyte above five quarters of the most a seed holds among the four network seeds,
   not hostile, that hold the most the nightly has measured, replayed under these faults: 8.9 MB
-  on seed 732369 at `19c125975`, three times the most of seeds 0 to 99 999 over the network. No
-  sweep of the nightly's million has measured the network's tail, so the allowance rests on those
-  four seeds and the nightly is what tests it further. Played processes share it, though it rests
-  on no seed of theirs: no sweep has taken their tail either. In process the allowance is the
-  next whole mebibyte above a mebibyte more than the most seeds 0 to 99 999 held at `19c125975`,
-  12.5 MB. A failing seed
+  on seed 732369 at `19c125975`. No sweep of the nightly's million has measured the network's
+  tail, so the allowance rests on those four seeds and the nightly is what tests it further.
+  Played processes share it, though it rests on no seed of theirs: no sweep has taken their tail
+  either. In process the allowance is the next whole mebibyte above a mebibyte more than the most
+  seeds 0 to 99 999 hold. It rests on 12.5 MB, measured at `19c125975`, and is restated by that
+  rule once a nightly's million seeds have been measured at this code. A failing seed
   names its phase; replayed with `NURT_SIM_TRACE` set, it names the change of the charge after which
   its thread held too much, and the code that made it. The world is one of fat values: a wide object
   of JSON on every eighth record of a stream pushing JSON, a sixteenth of the least push, and spaces
