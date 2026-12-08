@@ -222,6 +222,11 @@ mod sealed {
         /// The value as a `u64`, `u64::MAX` where it is larger than any `u64`.
         fn saturated(self) -> u64;
     }
+
+    /// What [`ContextExt`](super::ContextExt) is sealed by: a connector's own result.
+    pub trait OwnResult {}
+
+    impl<T> OwnResult for super::Result<T> {}
 }
 
 /// Makes each integer given `Unsigned`: a `lossless` one as `u64::from` converts it, a `wide`
@@ -717,7 +722,26 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 /// let error = failed.at("table orders").unwrap_err();
 /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
 /// ```
-pub trait ContextExt<T> {
+///
+/// It is sealed: a connector's own result, `Result<T, ConnectorError>`, has it, and nothing else
+/// may.
+///
+/// ```compile_fail
+/// use nurt_connector::ContextExt;
+///
+/// struct Mine;
+///
+/// impl ContextExt<()> for Mine {
+///     fn at(self, _: impl std::fmt::Display) -> nurt_connector::Result<()> {
+///         Ok(())
+///     }
+///
+///     fn at_with<S: std::fmt::Display>(self, _: impl FnOnce() -> S) -> nurt_connector::Result<()> {
+///         Ok(())
+///     }
+/// }
+/// ```
+pub trait ContextExt<T>: sealed::OwnResult {
     /// The result, its error named `subject` as [`ConnectorError::context`] names it.
     fn at(self, subject: impl fmt::Display) -> Result<T>;
 
