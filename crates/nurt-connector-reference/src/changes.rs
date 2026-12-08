@@ -17,6 +17,7 @@ use arrow_array::{
 use nurt_connector::prelude::*;
 use nurt_connector::{
     ChangeOp, Field, OP_COLUMN, PartitionPlan, PartitionState, SEQ_COLUMN, UNCHANGED_COLUMN,
+    in_quotes,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -130,7 +131,9 @@ impl SourceConnector for ChangesSource {
 
     async fn connect(config: ChangesConfig, context: &ConnectContext) -> Result<Self> {
         for stream in &config.streams {
-            StreamName::new(&stream.name).config(format!("stream name {:?}", stream.name))?;
+            StreamName::new(&stream.name)
+                .map_err(ConnectorError::stream_name_invalid)
+                .at_with(|| format!("stream {}", in_quotes(&stream.name)))?;
             stream.bounded()?;
         }
         keeper_name(config.slot.as_deref(), "slot")?;

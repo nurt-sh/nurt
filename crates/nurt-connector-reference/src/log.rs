@@ -8,8 +8,8 @@ pub(crate) mod tests;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::Field;
 use nurt_connector::prelude::*;
+use nurt_connector::{Field, in_quotes};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -147,7 +147,9 @@ impl SourceConnector for LogSource {
 
     async fn connect(config: LogConfig, context: &ConnectContext) -> Result<Self> {
         for stream in &config.streams {
-            StreamName::new(&stream.name).config(format!("stream name {:?}", stream.name))?;
+            StreamName::new(&stream.name)
+                .map_err(ConnectorError::stream_name_invalid)
+                .at_with(|| format!("stream {}", in_quotes(&stream.name)))?;
             if stream.partitions == 0 || stream.batch_rows == 0 {
                 return Err(ConnectorError::config(format!(
                     "stream {}: partitions and batch_rows must be at least 1",

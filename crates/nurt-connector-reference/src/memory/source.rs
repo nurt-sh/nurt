@@ -6,6 +6,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use nurt_connector::in_quotes;
 use nurt_connector::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,7 +43,9 @@ impl SourceConnector for MemorySource {
             return Err(ConnectorError::config("page_size must be at least 1"));
         }
         for name in config.streams.keys() {
-            StreamName::new(name).config(format!("stream name {name:?}"))?;
+            StreamName::new(name)
+                .map_err(ConnectorError::stream_name_invalid)
+                .at_with(|| format!("stream {}", in_quotes(name)))?;
         }
         let streams = config
             .streams

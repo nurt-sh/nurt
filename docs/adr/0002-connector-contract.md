@@ -57,7 +57,12 @@ without boxing tricks that leak into author code.
   connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`
   errors for a schema, a table or a column its system does not hold, and `permission_denied`,
   an `Auth` error for what its credentials may not do. `column_missing` is a `Data` error
-  where a commit's table lacks a column its rows were written with.
+  where a commit's table lacks a column its rows were written with. What a source would read
+  as a stream, as a table, whose name no `StreamName` takes is refused by every source alike,
+  as the `Config` error `stream_name_invalid` that `ConnectorError::stream_name_invalid` makes,
+  the reason its cause: left out, it would go unread unseen, and a name made up for it could
+  be another stream's. A source whose own rule for what is a stream leaves such names out, as
+  the files source leaves them out with hidden entries, reads nothing by them, and meets none.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a

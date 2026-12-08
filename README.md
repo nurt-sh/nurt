@@ -844,7 +844,10 @@ values, which every connector shares, the first that fits winning: `LIMIT_EXCEED
 defined on `ConnectorError`. A schema, a table or a column the connector was told of that its
 system does not hold is a `Config` error coded `SCHEMA_MISSING`, `TABLE_MISSING` or
 `COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
-`PERMISSION_DENIED`. A message naming a column, or a row by its key, quotes it with
+`PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no
+`StreamName` takes it refuses with `ConnectorError::stream_name_invalid`, coded
+`STREAM_NAME_INVALID`, rather than leave it out or name it otherwise; a source whose own rule
+for what is a stream leaves such names out, as the files source does, meets none. A message naming a column, or a row by its key, quotes it with
 `nurt_connector::in_quotes`, which is `text::quoted`: within a budget of its own,
 `text::quoted_within`.
 

@@ -4,9 +4,10 @@ use std::time::Duration;
 use super::{
     COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
     LIMIT_EXCEEDED, LimitExceeded, PERMISSION_DENIED, RETENTION_LOST, ResultExt, SCHEMA_MISSING,
-    TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE,
-    VALUE_UNREPRESENTABLE,
+    STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
+    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
+use crate::StreamName;
 
 #[test]
 fn only_transient_and_rate_limited_errors_are_retryable() {
@@ -277,6 +278,35 @@ fn the_codes_of_what_a_connector_cannot_find_or_reach_are_shared_and_a_host_keep
         let received = raised.received(&scrubbed);
         assert_eq!((received.kind(), received.code()), (kind, Some(code)));
     }
+}
+
+#[test]
+fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_name_raw() {
+    let long = "x".repeat(300);
+    let refusals = [
+        StreamName::with_namespace("public", "left\u{202e}right").unwrap_err(),
+        StreamName::with_namespace("", "orders").unwrap_err(),
+        StreamName::new(&long).unwrap_err(),
+    ];
+    for refused in refusals {
+        let reason = refused.to_string();
+        let error = ConnectorError::stream_name_invalid(refused);
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
+        );
+        assert_eq!(causes(&error), [reason]);
+        let texts = [error.to_string()].into_iter().chain(causes(&error));
+        for text in texts {
+            assert!(
+                !text.contains('\u{202e}') && !text.contains(&long),
+                "{text}"
+            );
+        }
+        let received = error.received(&|text| text.replace('_', "***"));
+        assert_eq!(received.code(), Some(STREAM_NAME_INVALID));
+    }
+    assert_eq!(STREAM_NAME_INVALID, "stream_name_invalid");
 }
 
 #[test]

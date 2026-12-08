@@ -16,6 +16,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::id::IdError;
 use codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, MALFORMED_FRAME,
     PROTOCOL_VERSION, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE,
@@ -62,6 +63,18 @@ pub const COLUMN_MISSING: &str = "column_missing";
 /// asked to, as reading a table, writing into a schema or making a table in it.
 pub const PERMISSION_DENIED: &str = "permission_denied";
 
+/// The code of the `Config` error refusing what a source would read as a stream, as a table,
+/// whose name no [`StreamName`](crate::StreamName) takes: an empty or a too long one, or one
+/// holding a character that acts on a terminal or reorders or hides the text around it.
+///
+/// A source refuses it, rather than leave it out or name its stream otherwise: left out, what
+/// it was told or found to read would go unread unseen, and a name made up could be another
+/// stream's. [`ConnectorError::stream_name_invalid`] makes the refusal. A source whose own
+/// rule for what is a stream leaves such names out, as the files source leaves out an entry
+/// whose name no stream takes as it leaves out a hidden one, reads nothing by them, and meets
+/// none.
+pub const STREAM_NAME_INVALID: &str = "stream_name_invalid";
+
 /// The code of the `Fenced` error a commit fails with where it expects another commit landed
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
 pub const COMMIT_STALE: &str = "commit_stale";
@@ -107,6 +120,7 @@ const PUBLISHED_CODES: &[&str] = &[
     TABLE_MISSING,
     COLUMN_MISSING,
     PERMISSION_DENIED,
+    STREAM_NAME_INVALID,
     COMMIT_STALE,
     VALUE_OUT_OF_RANGE,
     VALUE_UNREPRESENTABLE,
@@ -229,15 +243,19 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 /// before a table or a batch holds it, and a schema change asking for one anyway is refused
 /// as [`Unsupported`](ConnectorErrorKind::Unsupported), not with these codes.
 ///
-/// # Refusing what it was told to reach
+/// # Refusing what it was told to read or write
 ///
-/// A connector that cannot find or reach what its configuration names, or what a stream needs
-/// of its system, codes the error with the SDK's names for it, which a host keeps as they are:
+/// A connector that cannot find, reach or name what its configuration names, or what a stream
+/// needs of its system, codes the error with the SDK's names for it, which a host keeps as they
+/// are:
 ///
 /// - [`SCHEMA_MISSING`], [`TABLE_MISSING`] and [`COLUMN_MISSING`]: a schema, a table or a
 ///   column its system does not hold, a [`Config`](ConnectorErrorKind::Config) error;
 /// - [`PERMISSION_DENIED`]: what its credentials may not do, an
 ///   [`Auth`](ConnectorErrorKind::Auth) error;
+/// - [`STREAM_NAME_INVALID`]: what a source would read as a stream whose name no
+///   [`StreamName`](crate::StreamName) takes, which
+///   [`stream_name_invalid`](Self::stream_name_invalid) refuses;
 /// - [`LIMIT_EXCEEDED`]: a configured value beyond a limit, which
 ///   [`config_exceeds`](Self::config_exceeds) makes.
 #[derive(Debug, thiserror::Error)]
@@ -348,6 +366,32 @@ impl ConnectorError {
             kind: ConnectorErrorKind::Config,
             ..Self::exceeds(limit)
         }
+    }
+
+    /// The [`ConnectorErrorKind::Config`] error coded [`STREAM_NAME_INVALID`] refusing a name no
+    /// [`StreamName`](crate::StreamName) takes, which `refused` says why of as its cause: the
+    /// SDK's one refusal of such a name, so every source refuses one alike.
+    ///
+    /// It quotes nothing of the name; the source names what bore it, quoted with
+    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's.
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    /// use nurt_connector::{STREAM_NAME_INVALID, in_quotes};
+    ///
+    /// let (schema, table) = ("public", "left\u{202e}right");
+    /// let error = StreamName::with_namespace(schema, table)
+    ///     .map_err(ConnectorError::stream_name_invalid)
+    ///     .at_with(|| format!("table {}.{}", in_quotes(schema), in_quotes(table)))
+    ///     .unwrap_err();
+    /// assert_eq!(error.code(), Some(STREAM_NAME_INVALID));
+    /// let said = r#"table "public"."left\u{202e}right": no stream takes its name"#;
+    /// assert_eq!(error.to_string(), said);
+    /// ```
+    pub fn stream_name_invalid(refused: IdError) -> Self {
+        Self::config("no stream takes its name")
+            .with_code(STREAM_NAME_INVALID)
+            .with_source(refused)
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`TABLE_OWNED`] a destination answers when a
