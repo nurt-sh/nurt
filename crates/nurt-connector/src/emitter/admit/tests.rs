@@ -261,6 +261,23 @@ fn a_batch_whose_spare_capacity_is_immaterial_is_answered_as_it_is() {
 }
 
 #[test]
+fn spare_capacity_is_material_only_beyond_64_kib_and_beyond_a_quarter_of_the_rest() {
+    const KIB: u64 = 1 << 10;
+    const MIB: u64 = 1 << 20;
+    // Spare bytes, of what a batch holds, at each threshold and a byte past it: beside little
+    // else, 64 KiB; beside 4 MiB, a quarter of it.
+    let cases = [
+        (64 * KIB, 64 * KIB, false),
+        (64 * KIB + 1, 64 * KIB + 1, true),
+        (MIB, 5 * MIB, false),
+        (MIB + 1, 5 * MIB + 1, true),
+    ];
+    for (spare, held, material) in cases {
+        assert_eq!(super::material(spare, held), material, "{spare} of {held}");
+    }
+}
+
+#[test]
 fn a_batch_whose_columns_the_source_still_holds_has_no_spare_capacity_to_give_back() {
     let given = grown();
     let kept = given.clone();
