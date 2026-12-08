@@ -226,6 +226,17 @@ pub use state::{
     Fills, Identity, NameConflict, NameMap, PartitionState, PipelineState, Sequences, StateChange,
     StateEntry, StateError, StateKey, StateRecord, StreamState, TableState,
 };
+/// `text` in double quotes as a reader may be shown it, naming that text and no other, within
+/// [`QUOTED_BYTES`](limits::QUOTED_BYTES): [`text::quoted`] at the crate's root, under a name
+/// neither a connector's own `text` module nor the `quoted` it may quote SQL with hides.
+///
+/// ```
+/// use nurt_connector::in_quotes;
+///
+/// let column = "note\u{202e}";
+/// assert_eq!(format!("column {}", in_quotes(column)), r#"column "note\u{202e}""#);
+/// ```
+pub use text::quoted as in_quotes;
 pub use types::{
     DecimalType, Field, Fields, LOGICAL_TYPE_KEY, LogicalType, MAX_DECIMAL_PRECISION, TimeUnit,
     TypeError, TypeKind, UnsupportedType,

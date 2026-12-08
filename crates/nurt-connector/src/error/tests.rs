@@ -229,7 +229,7 @@ fn contexts_name_their_subjects_outermost_first() {
         actual: 100,
     });
     let said = error.to_string();
-    let column = crate::text::quoted("b", crate::limits::QUOTED_BYTES);
+    let column = crate::text::quoted("b");
     let named = error
         .context(format_args!("column {column}"))
         .context("stream orders");

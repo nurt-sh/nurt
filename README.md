@@ -833,7 +833,7 @@ A connector's error has a kind. While the retry policy allows, the engine starts
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
 where the read goes on from the earliest data kept.
-`error.context(format_args!("column {}", quoted(name, QUOTED_BYTES)))` names where an error arose
+`error.context(format_args!("column {}", in_quotes(name)))` names where an error arose
 and keeps its kind, code, limit, wait and causes, as `.at(subject)` does on a connector's own
 `Result` (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt`
 would make a new error with it as the cause; and `ConnectorError::exceeds` refuses a value beyond
@@ -842,7 +842,8 @@ column's Arrow type does not hold, is a `Data` error coded with the SDK's names 
 values, which every connector shares, the first that fits winning: `LIMIT_EXCEEDED`,
 `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or `VALUE_UNREPRESENTABLE`, each
 defined on `ConnectorError`. A message naming a column, or a row by its key, quotes it with
-`nurt_connector::text::quoted`.
+`nurt_connector::in_quotes`, which is `text::quoted`: within a budget of its own,
+`text::quoted_within`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the
 binary serves the socket the host passed it (`--nurt-fd`); run on its own, it listens for hosts

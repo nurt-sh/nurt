@@ -207,7 +207,7 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 ///    another, or not at all.
 ///
 /// Its message names the column, and a row by its key, each quoted with
-/// [`text::quoted`](crate::text::quoted). A type a destination never stores it leaves out of
+/// [`in_quotes`](crate::in_quotes). A type a destination never stores it leaves out of
 /// its [`Capabilities::types`](crate::Capabilities::types): the engine lowers a column of one
 /// before a table or a batch holds it, and a schema change asking for one anyway is refused
 /// as [`Unsupported`](ConnectorErrorKind::Unsupported), not with these codes.
@@ -338,12 +338,10 @@ impl ConnectorError {
     /// limit, wait and causes: a connector names where an error arose without making another.
     ///
     /// ```
-    /// use nurt_connector::limits::QUOTED_BYTES;
-    /// use nurt_connector::text::quoted;
-    /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded};
+    /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded, in_quotes};
     ///
-    /// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
-    /// let column = quoted("note", QUOTED_BYTES);
+    /// let limit = LimitExceeded::new("row bytes", 64_u64, 100_u64);
+    /// let column = in_quotes("note");
     /// let error = ConnectorError::exceeds(limit).context(format_args!("column {column}"));
     /// assert_eq!(error.to_string(), r#"column "note": row bytes is 100, over the limit of 64"#);
     /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
@@ -576,14 +574,12 @@ pub trait ContextExt<T> {
     /// the result failed: a path that succeeds over and over formats no subject.
     ///
     /// ```
-    /// use nurt_connector::limits::QUOTED_BYTES;
+    /// use nurt_connector::in_quotes;
     /// use nurt_connector::prelude::*;
-    /// use nurt_connector::text::quoted;
     ///
     /// let table = "orders";
     /// let failed: Result<()> = Err(ConnectorError::data("refused"));
-    /// let named = failed.at_with(|| format!("table {}", quoted(table, QUOTED_BYTES)));
-    /// let error = named.unwrap_err();
+    /// let error = failed.at_with(|| format!("table {}", in_quotes(table))).unwrap_err();
     /// assert_eq!(error.to_string(), r#"table "orders": refused"#);
     /// ```
     fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T>;

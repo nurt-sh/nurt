@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
-use nurt_connector::text::{CUT, QUOTED_CUT, quoted, shown};
+use nurt_connector::text::{CUT, QUOTED_CUT, quoted_within, shown};
 use parking_lot::Mutex;
 use zeroize::Zeroizing;
 
@@ -33,12 +33,12 @@ pub(crate) const DROPPED: &str = "[cut] ";
 /// each is replaced wherever the connector says it back.
 ///
 /// A value is found as it is, as JSON and Rust's `{:?}` write it, as [`shown`] writes each of
-/// those, and as [`quoted`] writes it within any value, whatever is before it; where a text was
-/// cut, or a value quoted in it, the part of a value left at the cut is replaced too. Each line
-/// of a value that holds line ends and at least eight characters other than whitespace is
-/// found on its own as well, since output is logged a line at a time; a shorter line, such as
-/// a lone brace, would garble every text it is in. A form, or a part of one at a cut, of
-/// nothing but `*` and whitespace is not found, since the mask would hold it.
+/// those, and as [`quoted_within`] writes it within any value, whatever is before it; where a text
+/// was cut, or a value quoted in it, the part of a value left at the cut is replaced too. Each line
+/// of a value that holds line ends and at least eight characters other than whitespace is found on
+/// its own as well, since output is logged a line at a time; a shorter line, such as a lone brace,
+/// would garble every text it is in. A form, or a part of one at a cut, of nothing but `*` and
+/// whitespace is not found, since the mask would hold it.
 ///
 /// One level of escaping is found, not two: a value escaped twice, as a quoted or JSON form
 /// written again by `{:?}` or JSON, is not, wherever the first escaped anything, a `"`, a `\`,
@@ -193,13 +193,13 @@ impl Forms {
     }
 }
 
-/// What a quoted value may hold before a secret within it, each as [`quoted`] leaves its next
-/// character: nothing, or an escape, which a mark is escaped after; a character, which it is
+/// What a quoted value may hold before a secret within it, each as [`quoted_within`] leaves its
+/// next character: nothing, or an escape, which a mark is escaped after; a character, which it is
 /// not; a space, after which another is escaped; and a space escaped so.
 const QUOTED_BEFORE: [&str; 4] = ["", "x", " ", "  "];
 
 /// `value` as it is and inside the quotes JSON and `{:?}` write around it, and each of those as
-/// [`shown`] writes it, and as [`quoted`] writes it within a value after each of
+/// [`shown`] writes it, and as [`quoted_within`] writes it within a value after each of
 /// [`QUOTED_BEFORE`], which showing does not change.
 fn forms_of(value: &str) -> Vec<Zeroizing<String>> {
     // A byte is escaped in six at most: buffers that large never grow and leave a copy behind.
@@ -225,10 +225,10 @@ fn forms_of(value: &str) -> Vec<Zeroizing<String>> {
         debug,
     ];
     for before in QUOTED_BEFORE {
-        let written = unquoted(&quoted(before, usize::MAX));
+        let written = unquoted(&quoted_within(before, usize::MAX));
         // Every copy of the value is wiped.
         let joined = Zeroizing::new(format!("{before}{value}"));
-        let within = unquoted(&Zeroizing::new(quoted(joined.as_str(), usize::MAX)));
+        let within = unquoted(&Zeroizing::new(quoted_within(joined.as_str(), usize::MAX)));
         let form = within.strip_prefix(written.as_str()).unwrap_or_default();
         forms.push(Zeroizing::new(form.to_owned()));
     }

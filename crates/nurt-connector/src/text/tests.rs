@@ -1,6 +1,7 @@
 use proptest::prelude::*;
 
-use super::{CUT, QUOTED_CUT, quoted, shown};
+use super::{CUT, QUOTED_CUT, quoted, quoted_within, shown};
+use crate::limits::QUOTED_BYTES;
 
 /// Every character of a general category that hides, reorders, breaks or pads the text
 /// around it, or acts on a terminal, and every one a renderer ignores by default: all but
@@ -229,7 +230,7 @@ fn a_quoted_text_reads_as_one_text_between_its_quotes() {
         ("e\u{301}", "\"e\u{301}\""),
         (" \u{301}", "\" \u{301}\""),
     ] {
-        let text = quoted(given, 64);
+        let text = quoted_within(given, 64);
         assert_eq!(text, quoted_as, "{given:?}");
         assert_eq!(unquoted(&text).as_deref(), Some(given), "{given:?}");
     }
@@ -247,15 +248,29 @@ fn a_mark_that_would_join_what_quoting_adds_is_escaped_and_one_after_the_value_s
         met += 1;
         let escape: String = c.escape_default().collect();
         for given in [format!("{c}x"), format!("\"{c}x"), format!("a  {c}x")] {
-            let text = quoted(&given, 64);
+            let text = quoted_within(&given, 64);
             assert!(!text.contains(c), "U+{:04X}: {text}", u32::from(c));
             assert!(text.contains(&escape), "U+{:04X}: {text}", u32::from(c));
         }
         if !super::deceives(c) {
-            assert_eq!(quoted(format!("a{c}"), 64), format!("\"a{c}\""));
+            assert_eq!(quoted_within(format!("a{c}"), 64), format!("\"a{c}\""));
         }
     }
     assert!(met > 2_000, "{met}");
+}
+
+#[test]
+fn quoted_alone_gives_a_value_the_budget_a_message_gives_one() {
+    let long = "x".repeat(4 * QUOTED_BYTES);
+    for given in ["orders", "a\"b\u{202e}", long.as_str()] {
+        assert_eq!(
+            quoted(given),
+            quoted_within(given, QUOTED_BYTES),
+            "{given:?}"
+        );
+    }
+    assert_eq!(quoted(&long).len(), QUOTED_BYTES);
+    assert!(quoted(&long).ends_with(QUOTED_CUT));
 }
 
 #[test]
@@ -263,7 +278,7 @@ fn a_quoted_text_that_does_not_fit_is_cut_within_its_quotes_and_marked() {
     for bytes in [1 + QUOTED_CUT.len(), 16, 64, 2048] {
         for length in 0..=bytes + 3 {
             let given = "x".repeat(length);
-            let text = quoted(&given, bytes);
+            let text = quoted_within(&given, bytes);
             if length + 2 <= bytes {
                 assert_eq!(text, format!("\"{given}\""), "{length} in {bytes}");
             } else {
@@ -277,10 +292,10 @@ fn a_quoted_text_that_does_not_fit_is_cut_within_its_quotes_and_marked() {
 
 #[test]
 fn a_quoted_text_cut_reads_apart_from_one_whole_and_from_a_text_shown_cut() {
-    let cut = quoted("x".repeat(64), 16);
+    let cut = quoted_within("x".repeat(64), 16);
     assert!(cut.ends_with(QUOTED_CUT) && !cut.ends_with(CUT), "{cut}");
     for whole in ["x…", "x…\"", "x\u{2026}\\"] {
-        let text = quoted(whole, 64);
+        let text = quoted_within(whole, 64);
         assert!(!text.ends_with(QUOTED_CUT), "{text}");
         assert_eq!(unquoted(&text).as_deref(), Some(whole));
     }
@@ -288,14 +303,14 @@ fn a_quoted_text_cut_reads_apart_from_one_whole_and_from_a_text_shown_cut() {
 
 #[test]
 fn a_limit_smaller_than_the_quote_and_the_mark_keeps_them_alone() {
-    assert_eq!(quoted("abcdefgh", 3), format!("\"{QUOTED_CUT}"));
-    assert_eq!(quoted("a", 3), "\"a\"");
+    assert_eq!(quoted_within("abcdefgh", 3), format!("\"{QUOTED_CUT}"));
+    assert_eq!(quoted_within("a", 3), "\"a\"");
 }
 
 #[test]
 fn no_more_of_a_quoted_text_is_formatted_than_is_kept() {
     let pieces = std::cell::Cell::new(0);
-    let text = quoted(Counted(&pieces), 100);
+    let text = quoted_within(Counted(&pieces), 100);
     assert_eq!(text.len(), 100);
     assert!(pieces.get() <= 11, "{}", pieces.get());
 }
@@ -320,7 +335,7 @@ proptest! {
         given in any::<String>(),
         bytes in 1 + QUOTED_CUT.len()..200,
     ) {
-        let text = quoted(&given, bytes);
+        let text = quoted_within(&given, bytes);
         prop_assert!(text.len() <= bytes, "{:?}", text);
         prop_assert!(!deceiving().is_match(&text), "{:?}", text);
         prop_assert_eq!(shown(&text, bytes), text.clone());
