@@ -18,12 +18,13 @@ all_features = true
 # group has a living member, and that bubblewrap launches nothing, on other platforms.
 #
 # A mutant that returns what the function already returns is the code as it is: a dialect reserves
-# no table name, a sandbox names no program that confines a connector, and a secret resolver reads
-# from no directory, unless they say otherwise; one that names an empty path for a sandbox is the
-# code as it is too, as the guard on roots passes over a path that is not absolute. The dialect a
-# SQL transform's text is read in forwards each rule of sqlparser's generic dialect, every one of
-# which but the identifiers' characters answers true: a mutant that answers true there is the rule
-# as it is. Its own answer to a query read with its table first, false, is no forward.
+# no table name, and has no statement emptying, locking alone or identifying a table, nor a query of
+# the indexes a column leads, a sandbox names no program that confines a connector, and a secret
+# resolver reads from no directory, unless they say otherwise; one that names an empty path for a
+# sandbox is the code as it is too, as the guard on roots passes over a path that is not absolute.
+# The dialect a SQL transform's text is read in forwards each rule of sqlparser's generic dialect,
+# every one of which but the identifiers' characters answers true: a mutant that answers true there
+# is the rule as it is. Its own answer to a query read with its table first, false, is no forward.
 # So is one that joins open flags, or the options of a wait for a child, each a bit of its own
 # (read-only is none, on Linux and macOS alike), with `^` for `|`; and one that takes every widen a
 # destination refuses for a column not yet kept from widening: the resolver widens no column kept
@@ -84,6 +85,8 @@ exclude_re = [
   "crates/nurt-connector/src/cost/held\\.rs:.*replace > with >= in Allocations::buffer$",
   "crates/nurt-connector/src/sqlgen/tables\\.rs:.*replace \\| with \\^ in base32$",
   "crates/nurt-connector/src/sqlgen\\.rs:.*replace SqlDialect::reserves_table -> bool with false",
+  "crates/nurt-connector/src/sqlgen\\.rs:.*replace SqlDialect::(empty_table|lock_alone|identify) -> Option<String> with None$",
+  "crates/nurt-connector/src/sqlgen\\.rs:.*replace SqlDialect::indexes_and_tables_led_by -> Option<Statement> with None$",
   "crates/nurt-engine/src/env/inline\\.rs:.*replace <impl Env for InlineEnv>::cores -> NonZeroUsize with 1\\.try_into\\(\\)\\.unwrap\\(\\)",
   "crates/nurt-engine/src/shred/render\\.rs:.*replace > with >= in Rendering::string$",
   "crates/nurt-engine/src/normalize/identity\\.rs:.*replace match guard short < 0x80 with false in length_of$",
