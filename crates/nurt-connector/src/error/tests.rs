@@ -91,9 +91,8 @@ fn a_limit_exceeded_takes_counts_of_any_width_saturating_one_no_u64_holds() {
     assert_eq!(limit, literal);
     let wide = LimitExceeded::new("row bytes", u64::MAX, u128::MAX);
     assert_eq!((wide.limit, wide.actual), (u64::MAX, u64::MAX));
-    // A negative count is a bug of its caller, shown as beyond any limit.
-    let negative = LimitExceeded::new("row bytes", 64_i32, -1_i64);
-    assert_eq!((negative.limit, negative.actual), (64, u64::MAX));
+    let narrow = LimitExceeded::new("row bytes", u8::MAX, u16::MAX);
+    assert_eq!((narrow.limit, narrow.actual), (255, 65_535));
 }
 
 #[test]

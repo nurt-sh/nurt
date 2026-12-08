@@ -182,10 +182,9 @@ pub struct LimitExceeded {
 }
 
 impl LimitExceeded {
-    /// The limit `name`, of `limit`, that a size or a count of `actual` exceeded, each as wide as
-    /// its caller holds it: one no `u64` holds is `u64::MAX`, so it reads as beyond any limit.
-    ///
-    /// No size or count is negative: a negative one is its caller's bug, and is `u64::MAX` too.
+    /// The limit `name`, of `limit`, that a size or a count of `actual` exceeded, each in
+    /// whichever [`Unsigned`] its caller holds it: one no `u64` holds is `u64::MAX`, so it reads
+    /// as beyond any limit.
     ///
     /// ```
     /// use nurt_connector::{ConnectorError, LimitExceeded};
@@ -194,14 +193,55 @@ impl LimitExceeded {
     /// let error = ConnectorError::exceeds(LimitExceeded::new("row bytes", limit, held));
     /// assert_eq!(error.to_string(), "row bytes is 100, over the limit of 64");
     /// ```
-    pub fn new(name: &'static str, limit: impl TryInto<u64>, actual: impl TryInto<u64>) -> Self {
+    ///
+    /// No size or count is negative, nor a flag, so neither compiles:
+    ///
+    /// ```compile_fail
+    /// let _ = nurt_connector::LimitExceeded::new("row bytes", 64_u64, -1_i64);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let _ = nurt_connector::LimitExceeded::new("row bytes", 64_u64, true);
+    /// ```
+    pub fn new(name: &'static str, limit: impl Unsigned, actual: impl Unsigned) -> Self {
         Self {
             name,
-            limit: limit.try_into().unwrap_or(u64::MAX),
-            actual: actual.try_into().unwrap_or(u64::MAX),
+            limit: limit.saturated(),
+            actual: actual.saturated(),
         }
     }
 }
+
+/// An unsigned integer a size or a count is held in, as [`LimitExceeded::new`] takes one: `u8`
+/// to `u128` and `usize`, and no other, since no size or count is negative or a flag.
+pub trait Unsigned: sealed::Saturating {}
+
+mod sealed {
+    /// What [`Unsigned`](super::Unsigned) is sealed by: an integer the crate saturates.
+    pub trait Saturating: Copy {
+        /// The value as a `u64`, `u64::MAX` where it is larger than any `u64`.
+        fn saturated(self) -> u64;
+    }
+}
+
+/// Makes each integer given `Unsigned`: a `lossless` one as `u64::from` converts it, a `wide`
+/// one saturating where `u64` holds less.
+macro_rules! unsigned {
+    ($convert:ident: $($integer:ty),*) => {$(
+        impl sealed::Saturating for $integer {
+            fn saturated(self) -> u64 {
+                unsigned!(@$convert self)
+            }
+        }
+
+        impl Unsigned for $integer {}
+    )*};
+    (@lossless $value:ident) => { u64::from($value) };
+    (@wide $value:ident) => { u64::try_from($value).unwrap_or(u64::MAX) };
+}
+
+unsigned!(lossless: u8, u16, u32, u64);
+unsigned!(wide: u128, usize);
 
 impl From<nurt_wire::Refusal> for LimitExceeded {
     fn from(refusal: nurt_wire::Refusal) -> Self {
