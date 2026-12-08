@@ -42,9 +42,9 @@ impl SourceConnector for MemorySource {
             return Err(ConnectorError::config("page_size must be at least 1"));
         }
         for name in config.streams.keys() {
-            StreamName::new(name)
-                .map_err(ConnectorError::stream_name_invalid)
-                .at_with(|| format!("stream {}", in_quotes(name)))?;
+            StreamName::new(name).map_err(|refused| {
+                ConnectorError::stream_name_invalid(format!("stream {}", in_quotes(name)), refused)
+            })?;
         }
         let streams = config
             .streams

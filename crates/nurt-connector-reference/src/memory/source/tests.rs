@@ -1,12 +1,32 @@
 use std::num::NonZeroUsize;
 
 use nurt_connector::{
-    ConnectContext, Cursor, Partition, PartitionId, Push, ReadRequest, SourceEvent, StreamName,
-    partition_channel, source_factory,
+    ConnectContext, ConnectorErrorKind, Cursor, Partition, PartitionId, Push, ReadRequest,
+    STREAM_NAME_INVALID, SourceEvent, StreamName, partition_channel, source_factory,
 };
 use serde_json::{Deserializer, Value, json};
 
 use super::{MemorySource, Offset};
+
+#[tokio::test]
+async fn a_stream_named_as_no_stream_is_refused_as_every_source_refuses_one() {
+    let config = json!({ "streams": { "left\u{202e}right": [{ "id": 0 }] } });
+    let refused = source_factory::<MemorySource>()
+        .connect(config, ConnectContext::new())
+        .await
+        .err()
+        .expect("a name no stream takes");
+    assert_eq!(
+        (refused.kind(), refused.code()),
+        (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
+    );
+    assert!(
+        refused
+            .to_string()
+            .starts_with(r#"stream "left\u{202e}right": "#),
+        "{refused}"
+    );
+}
 
 #[tokio::test]
 async fn a_page_as_large_as_a_number_holds_reads_the_rest_from_any_row() {

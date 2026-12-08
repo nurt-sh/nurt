@@ -417,12 +417,13 @@ impl ConnectorError {
         }
     }
 
-    /// The [`ConnectorErrorKind::Config`] error coded [`STREAM_NAME_INVALID`] refusing a name no
-    /// [`StreamName`](crate::StreamName) takes, which `refused` says why of as its cause: the
-    /// SDK's one refusal of such a name, so every source refuses one alike.
+    /// The [`ConnectorErrorKind::Config`] error coded [`STREAM_NAME_INVALID`] refusing what
+    /// `subject` names, whose name no [`StreamName`](crate::StreamName) takes, which `refused`
+    /// says why of as its cause: the SDK's one refusal of such a name, so every source refuses
+    /// one alike, naming what bore it.
     ///
-    /// It quotes nothing of the name; the source names what bore it, quoted with
-    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's, and may say
+    /// The SDK's own words quote no part of the name: `subject` names it, quoted with
+    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's. A source may say
     /// with [`with_hint`](Self::with_hint) how to rename it or leave it out.
     ///
     /// ```
@@ -432,17 +433,20 @@ impl ConnectorError {
     /// let (schema, table) = ("public", "left\u{202e}right");
     /// let hint = "rename it, or revoke the role's SELECT on it";
     /// let error = StreamName::with_namespace(schema, table)
-    ///     .map_err(|refused| ConnectorError::stream_name_invalid(refused).with_hint(hint))
-    ///     .at_with(|| format!("table {}.{}", in_quotes(schema), in_quotes(table)))
+    ///     .map_err(|refused| {
+    ///         let subject = format!("table {}.{}", in_quotes(schema), in_quotes(table));
+    ///         ConnectorError::stream_name_invalid(subject, refused).with_hint(hint)
+    ///     })
     ///     .unwrap_err();
     /// assert_eq!((error.code(), error.hint()), (Some(STREAM_NAME_INVALID), Some(hint)));
     /// let said = r#"table "public"."left\u{202e}right": no stream takes its name"#;
     /// assert_eq!(error.to_string(), said);
     /// ```
-    pub fn stream_name_invalid(refused: IdError) -> Self {
+    pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
         Self::config("no stream takes its name")
             .with_code(STREAM_NAME_INVALID)
             .with_source(refused)
+            .context(subject)
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`TABLE_OWNED`] a destination answers when a

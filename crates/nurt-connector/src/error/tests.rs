@@ -306,11 +306,12 @@ fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_na
     ];
     for refused in refusals {
         let reason = refused.to_string();
-        let error = ConnectorError::stream_name_invalid(refused);
+        let error = ConnectorError::stream_name_invalid("table 7", refused);
         assert_eq!(
             (error.kind(), error.code()),
             (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
         );
+        assert_eq!(error.to_string(), "table 7: no stream takes its name");
         assert_eq!(causes(&error), [reason]);
         let texts = [error.to_string()].into_iter().chain(causes(&error));
         for text in texts {

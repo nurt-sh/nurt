@@ -130,9 +130,10 @@ impl SourceConnector for ChangesSource {
 
     async fn connect(config: ChangesConfig, context: &ConnectContext) -> Result<Self> {
         for stream in &config.streams {
-            StreamName::new(&stream.name)
-                .map_err(ConnectorError::stream_name_invalid)
-                .at_with(|| format!("stream {}", in_quotes(&stream.name)))?;
+            StreamName::new(&stream.name).map_err(|refused| {
+                let subject = format!("stream {}", in_quotes(&stream.name));
+                ConnectorError::stream_name_invalid(subject, refused)
+            })?;
             stream.bounded()?;
         }
         keeper_name(config.slot.as_deref(), "slot")?;

@@ -238,6 +238,29 @@ async fn a_stream_without_partitions_or_rows_to_a_batch_is_refused() {
     }
 }
 
+#[tokio::test]
+async fn a_stream_named_as_no_stream_is_refused_as_every_source_refuses_one() {
+    let stream = json!({ "name": "left\u{202e}right", "partitions": 1, "messages": 1 });
+    let refused = source_factory::<LogSource>()
+        .connect(config(&stream, "named"), ConnectContext::new())
+        .await
+        .err()
+        .expect("a name no stream takes");
+    assert_eq!(
+        (refused.kind(), refused.code()),
+        (
+            ConnectorErrorKind::Config,
+            Some(nurt_connector::STREAM_NAME_INVALID)
+        )
+    );
+    assert!(
+        refused
+            .to_string()
+            .starts_with(r#"stream "left\u{202e}right": "#),
+        "{refused}"
+    );
+}
+
 #[test]
 fn a_partition_count_at_its_limit_neither_wraps_nor_panics() {
     let stream: LoggedStream = serde_json::from_value(json!({
