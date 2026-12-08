@@ -3,7 +3,8 @@
 
 use std::ops::Range;
 
-use nurt_connector::{Checkpointing, Partition, ReadMode};
+use futures_util::FutureExt as _;
+use nurt_connector::{Checkpointing, ConnectorErrorKind, Emitter, Partition, ReadMode, Result};
 
 use super::SimCursor;
 use super::plans::PlannedRead;
@@ -70,5 +71,25 @@ pub(super) fn ended(world: &World, stream: usize, reading: &PlannedRead<'_>, sen
         && world.phase() == 0
     {
         world.ends.note(stream, end);
+    }
+}
+
+/// What a read of `stream` that ended as `read` says: a source of heavy values answers the
+/// engine's request to stop by ending its read, as one waiting on it does, which leaves the read's
+/// end to refuse a batch `out` left part way pushed.
+pub(super) fn stopped(
+    stream: &SimStream,
+    read: Result<()>,
+    out: &Emitter<SimCursor>,
+) -> Result<()> {
+    match read {
+        Err(error)
+            if stream.heavy
+                && error.kind() == ConnectorErrorKind::Stopped
+                && out.stopped().now_or_never().is_some() =>
+        {
+            Ok(())
+        }
+        other => other,
     }
 }

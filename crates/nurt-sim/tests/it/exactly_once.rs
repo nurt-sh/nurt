@@ -173,6 +173,27 @@ fn a_seed_whose_reports_fail_owes_their_cursors_and_passes() {
     }
 }
 
+/// The seed of [`a_seed_whose_pushes_pass_the_frame_goes_in_pieces_and_refuses_a_torn_push_and_passes`].
+const TORN: u64 = 775;
+
+/// A seed whose source pushes heavy values beyond the engine's frame, which go in pieces, and
+/// gives one such push up part way through its pieces, whose batch pushed again is refused, so
+/// neither path drops out of the simulation unseen.
+///
+/// It was confirmed to fail with the rule that refuses a call after a torn batch undone, its
+/// rows held once more than the model expects; a seed kept in its stead must be confirmed so.
+#[test]
+fn a_seed_whose_pushes_pass_the_frame_goes_in_pieces_and_refuses_a_torn_push_and_passes() {
+    let checked = check_exactly_once(Seed::new(TORN));
+    for path in [Reach::Cut, Reach::Torn] {
+        assert!(
+            checked.reached.has(path),
+            "seed {TORN} no longer reaches {path:?}: keep a seed that does, and that fails with \
+             the rule undone"
+        );
+    }
+}
+
 /// The seed of [`a_seed_whose_commits_are_sent_again_and_whose_late_tries_are_refused_passes`].
 const RETRIED: u64 = 558;
 
@@ -280,7 +301,7 @@ fn a_seed_whose_rows_only_the_source_held_passes() {
 /// hold.
 #[test]
 fn attempts_are_measured_in_process_over_the_network_and_in_played_processes() {
-    for (seed, network, process) in [(0, false, false), (508, true, false), (1, false, true)] {
+    for (seed, network, process) in [(0, false, false), (8, true, false), (1, false, true)] {
         let features = Features::draw(&mut SplitMix64::new(seed));
         assert_eq!((features.network, features.process), (network, process));
         let recorded = check_exactly_once(Seed::new(seed)).recorded();

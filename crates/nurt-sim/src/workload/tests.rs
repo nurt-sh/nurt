@@ -577,6 +577,7 @@ const NONE: Features = Features {
     churn: false,
     reset: false,
     fat: false,
+    heavy: false,
     hostile: false,
     framing: false,
     exclude: false,

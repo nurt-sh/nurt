@@ -635,11 +635,17 @@ admitted, and what a remote connector's calls hold in transport.
   event or, where it is less, the host's frame limit, the largest push and 16 of the largest cursor;
   and the frames credit lets go before the host takes them, two of the largest or the host's credit
   floor of 4 MiB,
-  whichever is more. The allowance is what the world holds beside the engine and keeps uncounted,
+  whichever is more. In process, in a world of heavy values, so is what the engine holds as it cuts
+  a push of them: the piece it makes, held twice, as Arrow's writer grows its frame or as that
+  frame and the copy read back from it, less the room the push gave back while its source's hold
+  still counts it, which is one heavy value; a piece read back and waiting for room holds no more
+  than its push gave back, so the other reads add nothing. The allowance is what the world holds
+  beside the engine and keeps uncounted,
   the runtime, its maps and builders' spare room, apart by where the connectors run: 13 MiB in
   process and 11 MiB over the network or in played processes. Beyond their charge, seeds 0 to
   99 999 hold at most 12.5 MB in process and 4.3 MB over the network, the network's beyond what
-  its reads hold. Over the network the allowance is the next whole mebibyte above five quarters
+  its reads hold and a heavy world's in process beyond what its cut holds. Over the network the
+  allowance is the next whole mebibyte above five quarters
   of the most a seed holds among the four network seeds, not
   hostile, that hold the most the nightly has measured, replayed under these faults: 8.9 MB on seed
   732369, twice the most of seeds 0 to 99 999. No sweep of the nightly's million has measured the
@@ -651,8 +657,9 @@ admitted, and what a remote connector's calls hold in transport.
   its thread held too much, and the code that made it. The world is one of fat values: a wide object
   of JSON on every eighth record of a stream pushing JSON, a sixteenth of the least push, and spaces
   beside some pushes up to their limit; on every fourth record the least budget refuses the batches.
-  The world keeps its rows apart from the batches they were written in, and the short form of each
-  fat value. Not measured: seeds that change rows, seeds under stress, whose compute runs on Rayon's
+  In a quarter of the seeds it is one of heavy values too, as above. The world keeps its rows apart
+  from the batches they were written in, and the short form of each fat or heavy value. Not
+  measured: seeds that change rows, seeds under stress, whose compute runs on Rayon's
   threads, hostile seeds over the network, whose hostile host's heap shares the seed's thread, and
   the runs with nothing new that check the reports a source hears.
 - **What the check sees.** Every seed of 0 to 99 999 holds to it: what a charge covers is freed
@@ -702,8 +709,14 @@ admitted, and what a remote connector's calls hold in transport.
   partition and twice that, and gives a run one slot more than the unbounded partitions it
   follows. Its in-process sources press on them: in three worlds of four, pushes keeping alive a
   fifth to nine tenths of a frame, and in every world cursors of half to all a cursor may be, as
-  half of its reads end on rows, which seal no cursor at their end. Over the 2,500 seeds 60,000
-  to 62,499, pushes wait for lowering's room in 814 and cursors wait for a commit in 290.
+  half of its reads end on rows, which seal no cursor at their end. In a quarter of its worlds,
+  two consecutive records of every thirty-two that a stream pushing Arrow whole sends carry a
+  string of more than half a frame, built in twice the room it takes, which is given back: a push
+  holding both is cut, in process and on the wire, and so is one holding one where the buffer its
+  source shares with it takes it past a frame. Where faults are on, the source gives one push of
+  both in four up part way and pushes it again, which is refused where a piece went. Over the
+  2,500 seeds 60,000 to 62,499, pushes wait for lowering's room in 898 and cursors wait for a
+  commit in 319.
   The exactly-once sweep holds the shares that keep the budget pressed, pushes waiting in a fifth
   of its seeds at least and cursors in a tenth, as a one-sided binomial test: a count fails only
   where a true share of that least would give that count or fewer under once in a thousand. At 200

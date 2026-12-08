@@ -121,6 +121,10 @@ pub struct SimStream {
     /// Keys of the wide object of JSON each eighth record carries in its `fat` column, in a
     /// world of fat values and a stream that pushes JSON and does not normalize; 0 otherwise.
     pub fat: u64,
+    /// Whether two consecutive records of every thirty-two carry a heavy value in its `heavy`
+    /// column, in a world of heavy values and a stream that pushes Arrow whole, neither normalizing
+    /// nor reshaping its rows.
+    pub heavy: bool,
     /// Whether the source sends each batch as a slice of a larger one.
     pub sliced: bool,
     /// Whether a JSON stream pushes floats JSON cannot hold, by name; otherwise its floats are
@@ -296,6 +300,7 @@ impl SimStream {
             pipeline,
             json,
             fat: 0,
+            heavy: false,
             sliced: features.sliced && rng.chance(500),
             named_floats: json && rng.chance(250),
             replayable: !(features.forgetting && incremental && index.is_multiple_of(2)),
@@ -315,13 +320,22 @@ impl SimStream {
         if write == WriteMode::Merge && features.keys {
             stream.draw_keys(rng);
         }
-        if features.fat && stream.json && !stream.normalized() {
-            stream.fat = crate::fat::keys(salt, index, &stream.reshaping);
-        }
+        stream.weigh(features, salt, index);
         stream.rows = (0..stream.partitions.len())
             .map(|partition| stream.draw_rows(salt, partition))
             .collect();
         stream
+    }
+
+    /// Gives stream `index` of a workload salted `salt` the wide values `features` call for: fat
+    /// values where it pushes JSON and does not normalize, and heavy values where it pushes Arrow
+    /// whole, neither normalizing nor reshaping its rows.
+    fn weigh(&mut self, features: Features, salt: u64, index: u64) {
+        if features.fat && self.json && !self.normalized() {
+            self.fat = crate::fat::keys(salt, index, &self.reshaping);
+        }
+        self.heavy =
+            features.heavy && !self.json && !self.sliced && !self.normalized() && !self.reshapes();
     }
 
     /// The value excluded column `column` holds in `row`: any its shape holds, and for a JSON

@@ -35,6 +35,7 @@ mod changes;
 mod destination;
 mod env;
 mod fat;
+mod heavy;
 mod network;
 mod oracle;
 mod owners;

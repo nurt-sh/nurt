@@ -23,7 +23,8 @@ pub(super) use trace::{Rise, Tracing};
 /// charged for it: the runtime's, the world's copies of what it stores and builders' spare room;
 /// ADR 0039 says how it was found.
 ///
-/// Fat values do not raise it: the data they add is smaller than this fixed overhead.
+/// Fat values do not raise it: the data they add is smaller than this fixed overhead. Heavy
+/// values do not either: what cutting a push of them holds is counted beside it, by [`cutting`].
 const IN_PROCESS: u64 = 13 << 20;
 
 /// Bytes: as [`IN_PROCESS`], where the connectors are served apart from the engine, on the
@@ -85,8 +86,19 @@ fn queued(reads: u64, largest: Largest, frame: u64, floor: u64) -> u64 {
     reads.saturating_mul(read)
 }
 
-/// What a seed's thread held over its worst attempt beyond what was charged for it, and what
-/// its reads hold over the network.
+/// Bytes: what an attempt in process holds beyond its charge as the engine cuts a push of heavy
+/// values each `heavy` bytes long, one value.
+///
+/// The piece being made is held twice, as Arrow's writer grows its frame or as that frame and
+/// the copy read back from it, less the room the push gave back while its source's hold still
+/// counts it. A piece read back and waiting for room holds no more than its push gave back, so
+/// the other reads add nothing.
+fn cutting(heavy: usize) -> u64 {
+    u64::try_from(heavy).unwrap_or(u64::MAX)
+}
+
+/// What a seed's thread held over its worst attempt beyond what was charged for it, what its
+/// reads hold over the network, and what cutting a push of heavy values holds in process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Held {
     /// Bytes: the most the thread held at any moment beyond what was charged for it then: what
@@ -96,16 +108,20 @@ pub struct Held {
     /// Bytes: over the network, what the reads hold between the source and the engine; none in
     /// process.
     pub queued: u64,
+    /// Bytes: in process, in a world of heavy values, what cutting a push of them holds beyond
+    /// the charge, as [`cutting`] says; none otherwise.
+    pub cutting: u64,
 }
 
 impl Held {
-    /// Bytes: how far `held` passed what the reads hold, below zero where it stayed within it.
+    /// Bytes: how far `held` passed what the reads and the cut hold, below zero where it stayed
+    /// within it.
     fn over(self) -> i128 {
-        i128::from(self.held) - i128::from(self.queued)
+        i128::from(self.held) - i128::from(self.queued) - i128::from(self.cutting)
     }
 
     /// The worse of the worst attempt so far, if any, and `attempt`: whichever passed what its
-    /// reads hold by more.
+    /// reads and its cut hold by more.
     fn worse(worst: Option<Self>, attempt: Self) -> Self {
         match worst {
             Some(worst) if worst.over() >= attempt.over() => worst,
@@ -113,23 +129,25 @@ impl Held {
         }
     }
 
-    /// Adds what the worst attempt held beyond its charge, and what its reads hold, to a timing
-    /// line.
+    /// Adds what the worst attempt held beyond its charge, and what its reads and its cut hold,
+    /// to a timing line.
     pub(super) fn record(self, fields: &mut Map<String, Value>) {
         fields.insert("held_bytes".to_owned(), json!(self.held));
         fields.insert("queued_bytes".to_owned(), json!(self.queued));
+        fields.insert("cutting_bytes".to_owned(), json!(self.cutting));
     }
 
     /// Checks that over `phase` of `seed` the thread held no more beyond its charge than its
-    /// reads hold and `allowance`, where a traced attempt's `rises` name when it held more.
+    /// reads and its cut hold and `allowance`, where a traced attempt's `rises` name when it held
+    /// more.
     ///
     /// # Panics
     ///
     /// Panics, naming the seed and phase, and the change of the charge after which it held more
     /// where the attempt was traced, where it held more.
     fn within(self, seed: Seed, phase: usize, allowance: u64, rises: &[Rise]) {
-        let (held, queued) = (self.held, self.queued);
-        let limit = queued.saturating_add(allowance);
+        let (held, queued, cutting) = (self.held, self.queued, self.cutting);
+        let limit = queued.saturating_add(cutting).saturating_add(allowance);
         if held <= limit {
             return;
         }
@@ -143,15 +161,16 @@ impl Held {
         panic!(
             "seed {seed}: phase {phase}: an attempt's thread held {held} bytes of heap beyond \
              what was charged for it at that moment, past the {queued} its reads hold over the \
-             network and an allowance of {allowance}: {moment}"
+             network, the {cutting} cutting a push of heavy values holds in process and an \
+             allowance of {allowance}: {moment}"
         );
     }
 }
 
 impl super::Simulation {
     /// Checks that over an attempt of `phase` whose runs went as `executed` say, the thread held
-    /// `held` bytes at most beyond what was charged for it, no more than the reads hold and the
-    /// allowance; `lifted` is what the attempt's counterweight found.
+    /// `held` bytes at most beyond what was charged for it, no more than the reads and the cut
+    /// hold and the allowance; `lifted` is what the attempt's counterweight found.
     ///
     /// # Panics
     ///
@@ -178,7 +197,15 @@ impl super::Simulation {
             let largest = self.world.pushes.largest();
             queued(reads, largest, placing.frame_bytes(), placing.read_floor())
         });
-        let attempt = Held { held, queued };
+        let cutting = match self.placing {
+            Some(_) => 0,
+            None => cutting(self.world.pressure().heavy),
+        };
+        let attempt = Held {
+            held,
+            queued,
+            cutting,
+        };
         self.held = Some(Held::worse(self.held, attempt));
         attempt.within(seed, phase, allowance, &lifted.rises);
     }

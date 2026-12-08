@@ -5,7 +5,7 @@ use alloc_tracker::Session;
 
 use super::{
     CHANNEL, Counterweight, Held, IN_PROCESS, Kept, NETWORK, QUEUED, Rise, Tracing, Window,
-    account, allowance, charged, freed, installed, queued,
+    account, allowance, charged, cutting, freed, installed, queued,
 };
 use crate::seed::Seed;
 use crate::world::Largest;
@@ -106,14 +106,17 @@ fn the_worst_attempt_is_the_one_that_passed_what_its_reads_hold_by_most() {
     let within = Held {
         held: 10,
         queued: 100,
+        cutting: 0,
     };
     let past = Held {
         held: 150,
         queued: 100,
+        cutting: 0,
     };
     let further = Held {
         held: 300,
         queued: 200,
+        cutting: 0,
     };
     assert_eq!(Held::worse(None, within), within);
     assert_eq!(Held::worse(Some(within), past), past);
@@ -122,16 +125,23 @@ fn the_worst_attempt_is_the_one_that_passed_what_its_reads_hold_by_most() {
     let tied = Held {
         held: 101,
         queued: 1,
+        cutting: 0,
     };
     assert_eq!(Held::worse(Some(further), tied), further);
 }
 
 #[test]
-fn a_timing_line_records_what_was_held_and_what_reads_hold() {
+fn a_timing_line_records_what_was_held_and_what_reads_and_the_cut_hold() {
     let mut fields = serde_json::Map::new();
-    Held { held: 9, queued: 4 }.record(&mut fields);
+    Held {
+        held: 9,
+        queued: 4,
+        cutting: 2,
+    }
+    .record(&mut fields);
     assert_eq!(fields["held_bytes"].as_u64(), Some(9));
     assert_eq!(fields["queued_bytes"].as_u64(), Some(4));
+    assert_eq!(fields["cutting_bytes"].as_u64(), Some(2));
 }
 
 #[test]
@@ -139,11 +149,13 @@ fn an_attempt_within_what_its_reads_hold_and_the_allowance_passes() {
     Held {
         held: 150,
         queued: 100,
+        cutting: 0,
     }
     .within(Seed::new(7), 2, 50, &[]);
     Held {
         held: 10,
         queued: 100,
+        cutting: 0,
     }
     .within(Seed::new(7), 2, 0, &[]);
 }
@@ -154,8 +166,52 @@ fn an_attempt_past_what_its_reads_hold_and_the_allowance_fails_naming_its_seed_a
     Held {
         held: 151,
         queued: 100,
+        cutting: 0,
     }
     .within(Seed::new(7), 2, 50, &[]);
+}
+
+#[test]
+fn an_attempt_in_process_within_what_cutting_a_heavy_push_holds_and_the_allowance_passes() {
+    Held {
+        held: 150,
+        queued: 0,
+        cutting: 100,
+    }
+    .within(Seed::new(7), 2, 50, &[]);
+}
+
+#[test]
+#[should_panic(expected = "seed 7: phase 2: an attempt's thread held 151 bytes")]
+fn an_attempt_in_process_past_what_cutting_a_heavy_push_holds_and_the_allowance_fails() {
+    Held {
+        held: 151,
+        queued: 0,
+        cutting: 100,
+    }
+    .within(Seed::new(7), 2, 50, &[]);
+}
+
+#[test]
+fn the_worst_attempt_leaves_out_what_its_cut_holds() {
+    let cut = Held {
+        held: 150,
+        queued: 0,
+        cutting: 100,
+    };
+    let uncut = Held {
+        held: 60,
+        queued: 0,
+        cutting: 0,
+    };
+    assert_eq!(Held::worse(Some(cut), uncut), uncut);
+    assert_eq!(Held::worse(Some(uncut), cut), uncut);
+}
+
+#[test]
+fn cutting_a_heavy_push_holds_one_of_its_values() {
+    assert_eq!(cutting(0), 0);
+    assert_eq!(cutting(6 << 20), 6 << 20);
 }
 
 #[test]
@@ -164,6 +220,7 @@ fn an_attempt_not_traced_says_how_to_name_the_change_after_which_it_held_too_muc
     Held {
         held: 151,
         queued: 100,
+        cutting: 0,
     }
     .within(Seed::new(7), 2, 50, &[]);
 }
@@ -185,6 +242,7 @@ fn a_traced_attempt_names_the_first_change_after_which_it_held_too_much() {
     Held {
         held: 200,
         queued: 100,
+        cutting: 0,
     }
     .within(Seed::new(7), 2, 50, &rises);
 }

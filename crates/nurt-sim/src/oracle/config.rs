@@ -8,6 +8,7 @@ use nurt_engine::{CommitPolicy, EngineConfig, GrowthLimits, RetryPolicy};
 use super::churn::Swapping;
 use crate::rng::SplitMix64;
 use crate::seed::Seed;
+use crate::swarm::HEAVY;
 use crate::workload::{PHASES, Workload};
 use crate::world::Pressure;
 
@@ -154,6 +155,10 @@ pub(super) fn pressed(seed: Seed, config: &EngineConfig, workload: &Workload) ->
             .saturating_sub(crate::fat::least_push() / 16 + (64 << 10));
         let mut drawn = SplitMix64::new(seed.value().rotate_left(59));
         pressure.spaces = usize::try_from(room / 2 + drawn.below((room / 2).max(1))).unwrap_or(0);
+    }
+    if workload.features.heavy {
+        let mut drawn = SplitMix64::new(seed.value() ^ HEAVY);
+        pressure.heavy = crate::heavy::bytes(config.limits().frame_bytes, &mut drawn);
     }
     pressure
 }

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use arrow_array::cast::AsArray;
-use arrow_array::{RecordBatch, RecordBatchOptions, StringArray, UInt32Array};
+use arrow_array::{ArrayRef, RecordBatch, RecordBatchOptions, StringArray, UInt32Array};
 use arrow_schema::DataType;
 use arrow_select::take::take_record_batch;
 use nurt_connector::{ColumnKey, ColumnPath, ConnectorError, NameMap, Result, TableSchema};
@@ -109,29 +109,48 @@ pub(crate) fn number(row: &Stored, names: &NameMap, column: &str) -> Option<u64>
     }
 }
 
-/// `batch` with each fat value of its column of them in the short form the destination keeps,
-/// and every other value as it is: the world keeps every row it stores for as long as it lives.
+/// `batch` with each fat or heavy value of its column of them in the short form the destination
+/// keeps, and every other value as it is: the world keeps every row it stores for as long as it
+/// lives.
 fn condensed(batch: &RecordBatch) -> Result<RecordBatch> {
+    let mut columns = batch.columns().to_vec();
+    let fat = shortened(batch, crate::fat::COLUMN, crate::fat::condense)?;
+    let heavy = shortened(batch, crate::heavy::COLUMN, crate::heavy::condense)?;
+    for (index, short) in fat.into_iter().chain(heavy) {
+        columns[index] = short;
+    }
+    let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
+    RecordBatch::try_new_with_options(batch.schema(), columns, &options)
+        .map_err(|error| unkept(&error))
+}
+
+/// Where `batch` has a column named `name`, its index and the column with each value `condense`
+/// reads as a fat or heavy value in the short form it gives, and every other value as it is.
+fn shortened(
+    batch: &RecordBatch,
+    name: &str,
+    condense: fn(&str) -> Option<String>,
+) -> Result<Option<(usize, ArrayRef)>> {
     let schema = batch.schema();
-    let fat = schema
+    let found = schema
         .fields()
         .iter()
-        .position(|field| field.name().eq_ignore_ascii_case(crate::fat::COLUMN));
-    let Some(index) = fat else {
-        return Ok(batch.clone());
-    };
-    let failed = |error: arrow_schema::ArrowError| {
-        ConnectorError::data(format!("keeping a fat value: {error}"))
+        .position(|field| field.name().eq_ignore_ascii_case(name));
+    let Some(index) = found else {
+        return Ok(None);
     };
     let column = batch.column(index);
-    let texts = arrow_cast::cast(column, &DataType::Utf8).map_err(failed)?;
+    let texts = arrow_cast::cast(column, &DataType::Utf8).map_err(|error| unkept(&error))?;
     let short: StringArray = texts
         .as_string::<i32>()
         .iter()
-        .map(|text| text.map(|text| crate::fat::condense(text).unwrap_or_else(|| text.to_owned())))
+        .map(|text| text.map(|text| condense(text).unwrap_or_else(|| text.to_owned())))
         .collect();
-    let mut columns = batch.columns().to_vec();
-    columns[index] = arrow_cast::cast(&short, column.data_type()).map_err(failed)?;
-    let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
-    RecordBatch::try_new_with_options(schema, columns, &options).map_err(failed)
+    let short = arrow_cast::cast(&short, column.data_type()).map_err(|error| unkept(&error))?;
+    Ok(Some((index, short)))
+}
+
+/// The error of a fat or heavy value Arrow could not keep in its short form.
+fn unkept(error: &arrow_schema::ArrowError) -> ConnectorError {
+    ConnectorError::data(format!("keeping a fat or heavy value: {error}"))
 }
