@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use arrow_array::builder::{BinaryViewBuilder, Int64Builder, ListBuilder};
+use arrow_array::builder::{BinaryViewBuilder, Int64Builder, ListBuilder, StringBuilder};
 use arrow_array::types::{Int8Type, Int16Type, Int32Type, Int64Type};
 use arrow_array::{
     ArrayRef, DictionaryArray, Int8Array, Int32Array, Int64Array, ListArray, ListViewArray,
@@ -308,6 +308,29 @@ fn a_batch_within_the_frame_gives_back_material_spare_capacity() {
     assert_eq!(admitted, grown());
     let kept = Allocations::of(&admitted).bytes();
     assert!(kept * 10 < held, "{kept} of {held}");
+}
+
+#[test]
+fn a_batch_whose_rows_weigh_more_than_it_holds_gives_back_material_spare_capacity() {
+    // Eight rows naming one mebibyte, built in four times the room it takes: a frame of them
+    // holds eight, the batch four.
+    let viewed = || {
+        let mut long = StringBuilder::with_capacity(1, 4 << 20);
+        long.append_value("x".repeat(1 << 20));
+        let views = ListViewArray::new(
+            item(DataType::Utf8),
+            ScalarBuffer::from(vec![0_i32; 8]),
+            ScalarBuffer::from(vec![1_i32; 8]),
+            Arc::new(long.finish()),
+            None,
+        );
+        batch(Arc::new(views))
+    };
+    let held = Allocations::of(&viewed()).bytes();
+    let admitted = whole(viewed());
+    assert_eq!(admitted, viewed());
+    let kept = Allocations::of(&admitted).bytes();
+    assert!(kept * 3 < held, "{kept} of {held}");
 }
 
 #[test]

@@ -86,8 +86,7 @@ pub(super) fn admit(batch: RecordBatch, whole: bool, limits: &Limits) -> Result<
     }
     let mut batch = batch;
     let mut held = Allocations::of(&batch).bytes();
-    // What it keeps alive beyond what its rows weigh bounds what giving back could free.
-    if held.saturating_sub(weight.frame_bytes()) > SPARE && material(spare(&batch), held) {
+    if material(spare(&batch), held) {
         batch = shrunk(batch);
         held = Allocations::of(&batch).bytes();
     }
