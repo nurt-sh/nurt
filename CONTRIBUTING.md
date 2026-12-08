@@ -175,7 +175,8 @@ request, not the doc.
 - Crate roots hold a crate doc with one example, `mod` declarations and an explicit `pub use`
   list. No glob re-exports.
 - Every numeric limit a crate enforces lives in that crate's `limits.rs`; a limit of the protocol
-  lives in `nurt_wire::limits` alone, and every crate that enforces it names it there.
+  is defined in `nurt_wire::limits` alone, and every crate that enforces it names it there, or
+  through `nurt_connector::limits`, which re-exports, defining none, those a connector meets.
 
 ## Naming
 
