@@ -251,13 +251,20 @@ fn a_batch_that_is_cut_as_it_is_sent_is_held_to_its_rows_and_schema_alone() {
 
 #[test]
 fn a_batch_whose_spare_capacity_is_immaterial_is_answered_as_it_is() {
-    // A builder sized for a thousand rows, given a hundred: some kilobytes it keeps.
-    let mut ids = Int64Builder::with_capacity(1_000);
-    ids.append_slice(&[7; 100]);
-    let given = batch(Arc::new(ids.finish()));
-    let held = Allocations::of(&given).bytes();
-    let admitted = whole(given);
-    assert_eq!(Allocations::of(&admitted).bytes(), held);
+    // Builders sized for more rows than they are given: some kilobytes spare beside a few, and
+    // 80 KB beside 720 KB, past 64 KiB but within a quarter of the rest.
+    for (capacity, rows) in [(1_000, 100), (100_000, 90_000)] {
+        let mut ids = Int64Builder::with_capacity(capacity);
+        ids.append_slice(&vec![7; rows]);
+        let given = batch(Arc::new(ids.finish()));
+        let held = Allocations::of(&given).bytes();
+        let admitted = whole(given);
+        assert_eq!(
+            Allocations::of(&admitted).bytes(),
+            held,
+            "{rows} of {capacity}"
+        );
+    }
 }
 
 #[test]

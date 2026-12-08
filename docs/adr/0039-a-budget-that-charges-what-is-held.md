@@ -477,12 +477,12 @@ budget before it is held, or bounded by a limit with a typed refusal.
     whatever the frame: a batch a source built is held to what its data takes, whatever room
     its builders reserved, and the budget charges what is then held, with no jump where a batch
     nears the frame. Buffers it shares, with its source or another batch, are not its to give
-    back and count whole. Spare capacity is measured in every batch held whole, since what its
-    rows weigh does not bound it, rows naming one value weighing it each time, and only in the
-    columns and buffers the batch alone holds, so one whose columns or buffers its source keeps,
-    as a replaying source's, is not made again for nothing; one whose spare capacity is
-    immaterial, as a batch built to its size, is untouched, and giving back reallocates each
-    buffer and checks the batch made again.
+    back and count whole. Spare capacity is measured only in a batch holding more than 64 KiB,
+    as one holding no more has none that is material, and only in the columns and buffers the
+    batch alone holds, so one whose columns or buffers its source keeps, as a replaying source's,
+    is not made again for nothing; one whose spare capacity is immaterial, as a batch built to its
+    size, is untouched, and giving back reallocates each buffer and checks the batch made again.
+    What a batch's rows weigh bounds none of it, since rows naming one value weigh it each time.
   - A batch whose weight is within a frame, and whose allocations, its schema and dictionaries
     among them, are within the frame limit, is held whole, as it is. Any other is cut in
     process as a served read's batch is cut on the wire (ADR 0038), not refused: `Cut` gives the
