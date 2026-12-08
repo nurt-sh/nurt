@@ -8,6 +8,7 @@ from nurt.connector import (
     Checkpointing,
     Config,
     Cursor,
+    InvalidData,
     Secret,
     StreamContext,
     Transient,
@@ -23,6 +24,7 @@ class TicketsConfig(Config):
     pages: int
     token: Secret[str]
     fail_with_token: bool = False
+    hint_with_token: bool = False
     fail_transient: bool = False
     fail_deadline: bool = False
 
@@ -67,6 +69,9 @@ class Tickets:
         for page in range(since.after + 1, self.config.pages):
             if self.config.fail_with_token and page == 1:
                 raise RuntimeError(f"the API refused token {self.config.token.expose()}")
+            if self.config.hint_with_token and page == 1:
+                hint = f"renew the token {self.config.token.expose()}"
+                raise InvalidData("the API refused the page", hint=hint)
             if self.config.fail_transient and page == 1:
                 raise Transient("the API is restarting")
             if self.config.fail_deadline and page == 1:
