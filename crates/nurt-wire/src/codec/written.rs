@@ -104,12 +104,12 @@ impl Written {
 
     /// Takes `metadata`, the message's header, and makes room for it and the body it declares.
     fn metadata(&mut self, metadata: &[u8]) -> io::Result<()> {
-        // The writer's own metadata, read as deep as its bytes could nest.
+        // The writer's own metadata, held to no limit: a schema's nests as deep as its fields.
         let options = flatbuffers::VerifierOptions {
-            max_depth: metadata.len() / 4,
-            max_tables: metadata.len() / 4,
-            max_apparent_size: metadata.len().saturating_mul(16),
-            ..flatbuffers::VerifierOptions::default()
+            max_depth: usize::MAX,
+            max_tables: usize::MAX,
+            max_apparent_size: usize::MAX,
+            ignore_missing_null_terminator: false,
         };
         let message = arrow_ipc::root_as_message_with_opts(&options, metadata)
             .map_err(|_| unexpected("a message's metadata is not a message"))?;

@@ -32,7 +32,8 @@ all_features = true
 # change. A JSON lines reader's `Debug` names the type and nothing else, since its decoder has none,
 # and so does that of the function a host is told each spawned connector's process id through and
 # the one that plays a simulated one's; a file writer's names its path only for a failing test's
-# message, and a resolver of the environment's secrets its scope only for a person to read: what
+# message, and a resolver of the environment's secrets its scope only for a person to read, as an
+# encoder does its options, columns and dictionaries beside the writer Arrow gives no `Debug`: what
 # they write is no behaviour a test can hold.
 # The engine's inline test env has one core, which a mutant answering one also has. A mutant that
 # judges a plain column of 64-bit integers through the rows it names reads what the plain arm reads,
@@ -106,6 +107,7 @@ exclude_re = [
   "crates/nurt-host/src/secrets/resolve\\.rs:.*replace SecretResolver::directories -> Vec<PathBuf> with vec!\\[\\]$",
   "crates/nurt-sql/src/dialect\\.rs:.*replace <impl Dialect for Guarded>::(supports|support|allow)_([^f]\\w*|filter_during_aggregation) -> bool with true$",
   "crates/nurt-sql/src/provider\\.rs:.*replace <impl ContextProvider for Provider>::(udf_names|higher_order_function_names|udaf_names|udwf_names) -> Vec<String> with ",
+  "crates/nurt-wire/src/codec\\.rs:.*replace <impl fmt::Debug for Encoder>::fmt -> fmt::Result with Ok\\(Default::default\\(\\)\\)",
   "crates/nurt/src/lower\\.rs:.*replace \\| with \\^ in digest_of$",
   "crates/nurt/src/lower/transforms\\.rs:.*replace sql_refused -> Result<Step, Error> with ",
 ]

@@ -7,6 +7,7 @@ use arrow_ipc::writer::{
     DictionaryTracker, EncodedData, IpcDataGenerator, IpcWriteContext, IpcWriteOptions,
     StreamWriter,
 };
+use arrow_schema::DataType;
 
 use super::Written;
 use crate::codec::{Encoder, IpcFrame};
@@ -86,6 +87,34 @@ fn the_schema_message_is_the_one_arrow_encodes() {
     );
     let schema = Encoder::default().schema(&batch.schema()).unwrap();
     assert_eq!(schema[..], arrow.ipc_message[..]);
+}
+
+#[test]
+fn a_message_of_no_body_is_a_frame_of_its_header_alone() {
+    // A schema whose message ends off the alignment a body would begin at.
+    let schema = (1..64)
+        .map(|length| {
+            let field = arrow_schema::Field::new("x".repeat(length), DataType::Int64, false);
+            arrow_schema::Schema::new(vec![field])
+        })
+        .find(|schema| {
+            let mut tracker = DictionaryTracker::new(false);
+            let options = IpcWriteOptions::default();
+            let encoded = IpcDataGenerator {}.schema_to_bytes_with_dictionary_tracker(
+                schema,
+                &mut tracker,
+                &options,
+            );
+            !encoded.ipc_message.len().is_multiple_of(64)
+        })
+        .unwrap();
+    let options = IpcWriteOptions::default();
+    let mut writer =
+        StreamWriter::try_new_with_options(Written::default(), &schema, options).unwrap();
+    let frame = writer.get_mut().last().unwrap();
+    assert!(frame.body.is_empty());
+    assert!(frame.allocation.is_empty());
+    assert!(!frame.header.len().is_multiple_of(64));
 }
 
 #[test]
