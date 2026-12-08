@@ -486,9 +486,10 @@ budget before it is held, or bounded by a limit with a typed refusal.
   - A batch whose weight is within a frame, and whose allocations, its schema and dictionaries
     among them, are within the frame limit, is held whole, as it is. Any other is cut in
     process as a served read's batch is cut on the wire (ADR 0038), not refused: `Cut` gives the
-    longest run of rows a frame holds, the encoder writes it as a frame, which keeps its bytes
-    alone, not the room Arrow's writer grew it by, and the decoder reads it back into an
-    allocation of its own, so each piece holds its own rows and nothing of the buffers they were
+    longest run of rows a frame holds, the encoder writes it as a frame, its header and body
+    copied once into an allocation sized to them before the body is written, and the decoder
+    reads it back into an allocation of its own, so each piece holds its own rows and nothing of
+    the buffers they were
     cut from, a buffer the source shares among them. The encoder is in the path because the
     narrower behind `Cut` rebuilds only the layouts Arrow's writer would send whole, and leaves
     every other a slice of its batch: it is the encoding that copies them.
