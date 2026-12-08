@@ -208,7 +208,8 @@ This record decides what holds each statement, and says where a check ends.
     archive one job of the same run builds, through the artifact actions, held to commits like
     every action. An artifact needs no token beyond the run's own, a download checks its digest,
     and the archive lives a day; a rerun replaces what its earlier attempt uploaded. The shards
-    upload each seed's timing lines the same way.
+    upload each seed's timing lines the same way, and the `mutants` workflow hands its diff to its
+    shards, each of which uploads its `mutants.out`.
   - Workflows run on `pull_request`, `push`, a schedule and by hand. None references a secret,
     and none runs a fork's code with more than a read-only token.
 

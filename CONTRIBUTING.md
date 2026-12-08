@@ -17,8 +17,11 @@ this standard, and points here where a rule is already stated.
   72 characters. Details go in the body.
 - Keep commits small and focused. Every fixed defect gets a regression test in the same change.
 - Run `just ready` before pushing: lint, tests, the examples' checks and tests, Kani's proofs and
-  the specs where your change touches them, and mutation testing of your change, which CI does
-  not repeat; CI runs the rest of the pull-request gate.
+  the specs where your change touches them, and mutation testing of your change, which the
+  pull-request gate does not repeat; CI runs the rest of that gate. The `mutants` workflow tests
+  a branch's mutants in CI on demand, `gh workflow run mutants.yml --ref main -f ref=<branch>`,
+  against the tests of every package that links each changed crate; a missed mutant fails it,
+  and its summary lists each one.
 - A change that makes a case of `just instructions` take more than 2% more instructions or
   allocations than `main`, or that adds, removes or renames one, names each such case in an
   `Instructions-Accepted: <case>` trailer, with the reason in the commit body; the
