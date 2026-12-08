@@ -193,6 +193,8 @@ struct Scenario {
     ends: Ends,
     /// The code its error must have, as the host's and not its connector's, where it must.
     coded: Option<&'static str>,
+    /// Whether its error must carry its connector's hint, scrubbed.
+    hinted: bool,
 }
 
 impl Scenario {
@@ -202,14 +204,22 @@ impl Scenario {
             runs,
             ends,
             coded: None,
+            hinted: false,
         }
     }
 
-    /// Asserts `error`, which the scenario's pipeline met, has the code it must.
+    /// Asserts `error`, which the scenario's pipeline met, has the code it must, and the
+    /// connector's hint, scrubbed, where it must.
     fn coded(&self, error: &nurt::Error) {
         if let Some(code) = self.coded {
             let coded = (error.code().map(nurt::Code::as_str), error.connector_code());
             assert_eq!(coded, (Some(code), None), "{error:?}");
+        }
+        if self.hinted {
+            let hint = error
+                .connector_hint()
+                .expect("the connector's hint arrives");
+            assert!(hint.contains("***"), "{hint}");
         }
     }
 }
@@ -299,8 +309,9 @@ fn hmac_mask(column: &str) -> TransformStep {
     TransformStep::Mask(MaskStep::new([column], MaskWith::HmacSha256).key("${secret:mask}"))
 }
 
-/// The failing source's scenarios: a check and a read that say a secret, a read tried again, a
-/// panic, a stream and a partition named by a secret, each in process and spawned.
+/// The failing source's scenarios: a connect and a check that say a secret, each in its hint too,
+/// a read that says one, a read tried again, a panic, a stream and a partition named by a
+/// secret, each in process and spawned.
 fn failures(file: &str) -> Vec<Scenario> {
     use Ends::{Failed, Refused};
     use Runs::{InProcess, Spawned};
@@ -308,6 +319,13 @@ fn failures(file: &str) -> Vec<Scenario> {
     let named = serde_json::json!({ "stream": plain });
     let partitioned = serde_json::json!({ "partition": plain });
     let failures = [
+        (
+            "connected",
+            "connect",
+            "${secret:plain}",
+            serde_json::json!({}),
+            Refused,
+        ),
         ("echoed", "check", file, serde_json::json!({}), Refused),
         (
             "read",
@@ -348,6 +366,7 @@ fn failures(file: &str) -> Vec<Scenario> {
             let coded = named.then_some(nurt_host::NAMED_BY_SECRET);
             scenarios.push(Scenario {
                 coded,
+                hinted: matches!(name, "connected" | "echoed"),
                 ..Scenario::new(pipeline, runs, ends)
             });
         }

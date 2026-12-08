@@ -9,6 +9,8 @@ use serde_json::json;
 #[derive(Clone, Copy, Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Failing {
+    /// It refuses to connect, saying the token in its message and its hint.
+    Connect,
     /// Its check refuses, saying the token.
     Check,
     /// Its read fails, saying the token.
@@ -52,6 +54,13 @@ impl SourceConnector for FailingSource {
     type Config = FailingConfig;
 
     async fn connect(config: FailingConfig, _context: &ConnectContext) -> Result<Self> {
+        if let Failing::Connect = config.fail {
+            let token = &config.token;
+            return Err(
+                ConnectorError::config(format!("the connection refused {token}"))
+                    .with_hint(format!("connect with a token other than {token}")),
+            );
+        }
         let stream = config.stream.as_deref().unwrap_or("rows");
         let partition = config.partition.map(PartitionId::parse).transpose();
         Ok(Self {
@@ -69,7 +78,11 @@ impl SourceConnector for FailingSource {
                 self.token
             ))
             .with_hint(format!("configure a token other than {}", self.token))),
-            Failing::Read | Failing::Transient | Failing::Panic | Failing::Never => Ok(()),
+            Failing::Connect
+            | Failing::Read
+            | Failing::Transient
+            | Failing::Panic
+            | Failing::Never => Ok(()),
         }
     }
 
@@ -118,7 +131,7 @@ impl ReadStream<FailingSource> for Rows {
             ))
             .with_hint(format!("read without {}", source.token))),
             Failing::Panic => panic!("the read panicked holding {}", source.token),
-            Failing::Check | Failing::Never => {
+            Failing::Connect | Failing::Check | Failing::Never => {
                 out.rows(&[json!({ "id": 1, "token": source.token })]).await
             }
         }
