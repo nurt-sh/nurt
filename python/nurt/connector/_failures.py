@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import ClassVar, Self
+from typing import ClassVar, Self, cast
 
 from nurt import _native
 
@@ -78,7 +78,7 @@ class ConnectorError(Exception):
 
     `hint` says how its user may mend it, as `list fewer schemas`, apart from the message, as Rust's
     `with_hint`: the host keeps it as it keeps the message, and the error report gives it as
-    `connector_hint`, the connector's words.
+    `connector_hint`, the connector's words. It is text; one of nothing but whitespace is none.
     """
 
     kind: ClassVar[str] = "internal"
@@ -90,9 +90,13 @@ class ConnectorError(Exception):
         if code in _native.HOST_CODES:
             refused = f"{code!r} is a code the host keeps for its own findings"
             raise ValueError(refused)
+        # A caller that is not type-checked may pass anything.
+        if hint is not None and not isinstance(cast("object", hint), str):
+            refused = f"a hint is text, not {type(hint).__name__}"
+            raise TypeError(refused)
         super().__init__(message)
         self.code = code
-        self.hint = hint
+        self.hint = hint if hint is not None and hint.strip() else None
 
     def context(self, subject: object) -> Self:
         """This failure with `subject` named before its message, `table orders: ...`.

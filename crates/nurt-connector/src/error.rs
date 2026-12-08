@@ -509,9 +509,12 @@ impl ConnectorError {
     /// assert_eq!(error.hint(), Some("list fewer schemas"));
     /// assert_eq!(error.to_string(), "schemas is 65, over the limit of 64");
     /// ```
+    ///
+    /// A hint of nothing but whitespace is no hint, and leaves the error with none.
     #[must_use]
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into().into_boxed_str());
+        let hint = hint.into();
+        self.hint = (!hint.trim().is_empty()).then(|| hint.into_boxed_str());
         self
     }
 

@@ -130,6 +130,17 @@ def test_a_failure_may_not_take_a_code_the_host_keeps_for_itself(code: str) -> N
         Transient("the API is restarting", code=code)
 
 
+@pytest.mark.parametrize("hint", ["", "  ", " \t\n"])
+def test_an_empty_hint_is_no_hint(hint: str) -> None:
+    assert InvalidConfig("the schema is not listed", hint=hint).hint is None
+
+
+@pytest.mark.parametrize("hint", [3, b"list fewer schemas", ["list fewer schemas"]])
+def test_a_hint_that_is_not_text_is_refused(hint: object) -> None:
+    with pytest.raises(TypeError, match="hint"):
+        InvalidConfig("the schema is not listed", hint=hint)  # pyright: ignore[reportArgumentType]
+
+
 def test_context_names_the_subject_and_keeps_the_class_the_code_the_wait_and_the_hint() -> None:
     raised = RateLimited("slow down", retry_after=2.5, code="api.limit", hint="ask less often")
     named = raised.context("table orders")

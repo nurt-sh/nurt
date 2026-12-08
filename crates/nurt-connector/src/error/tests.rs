@@ -228,6 +228,18 @@ fn a_hint_says_how_to_mend_a_failure_apart_from_its_message_and_subject() {
 }
 
 #[test]
+fn an_empty_hint_is_no_hint_and_takes_the_place_of_one_given_before() {
+    for empty in ["", " ", " \t\n "] {
+        let error = ConnectorError::config("refused").with_hint(empty);
+        assert_eq!(error.hint(), None, "{empty:?}");
+        let replaced = ConnectorError::config("refused")
+            .with_hint("list fewer schemas")
+            .with_hint(empty);
+        assert_eq!(replaced.hint(), None, "{empty:?}");
+    }
+}
+
+#[test]
 fn a_connector_s_own_result_names_its_subject_beside_anyhows_context() {
     // A connector that reports with anyhow too has its `Context` in scope, which every `Result`
     // whose error is a std error has.
