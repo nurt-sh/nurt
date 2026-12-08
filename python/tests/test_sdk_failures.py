@@ -9,7 +9,12 @@ import pytest
 
 import nurt
 from nurt.connector import (
+    COLUMN_MISSING,
     LIMIT_EXCEEDED,
+    PERMISSION_DENIED,
+    SCHEMA_MISSING,
+    STREAM_NAME_INVALID,
+    TABLE_MISSING,
     TEXT_UNSTORABLE,
     TYPE_UNSTORABLE,
     VALUE_OUT_OF_RANGE,
@@ -130,4 +135,15 @@ def test_the_codes_of_refused_values_are_the_rust_sdk_s() -> None:
         "text_unstorable",
         "value_out_of_range",
         "value_unrepresentable",
+    )
+
+
+def test_the_codes_of_what_a_connector_cannot_reach_are_the_rust_sdk_s() -> None:
+    codes = (SCHEMA_MISSING, TABLE_MISSING, COLUMN_MISSING, PERMISSION_DENIED, STREAM_NAME_INVALID)
+    assert codes == (
+        "schema_missing",
+        "table_missing",
+        "column_missing",
+        "permission_denied",
+        "stream_name_invalid",
     )

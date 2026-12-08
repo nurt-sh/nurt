@@ -20,8 +20,25 @@ TABLE_OWNED = _native.TABLE_OWNED
 """The code of `InvalidConfig` where a table another pipeline created is changed or written."""
 SCHEMA_CONFLICT = _native.SCHEMA_CONFLICT
 """The code of `InvalidData` where a schema change conflicts with what its table holds."""
+SCHEMA_MISSING = _native.SCHEMA_MISSING
+"""The code of `InvalidConfig` naming a schema the connector was told of that its system lacks."""
+TABLE_MISSING = _native.TABLE_MISSING
+"""The code of `InvalidConfig` naming a table the connector was told of that its system lacks."""
 COLUMN_MISSING = _native.COLUMN_MISSING
-"""The code of `InvalidData` where a commit's table lacks a column its rows were written with."""
+"""The code of the failure naming a column its table lacks.
+
+It is `InvalidConfig` where the connector was told of the column, and `InvalidData` where a
+commit's table lacks a column its rows were written with.
+"""
+PERMISSION_DENIED = _native.PERMISSION_DENIED
+"""The code of `Unauthorized` for what the connector was asked that its credentials may not do."""
+STREAM_NAME_INVALID = _native.STREAM_NAME_INVALID
+"""The code of `InvalidConfig` refusing what a source would read as a stream, as a table, by name.
+
+A source refuses one whose name no stream takes, as one holding a character that reorders text,
+rather than leave it out or name it otherwise, as Rust's `ConnectorError::stream_name_invalid`
+does.
+"""
 RETENTION_LOST = _native.RETENTION_LOST
 """The code of the failure where a source's retention dropped where a read would resume."""
 CURSOR_UNISSUED = _native.CURSOR_UNISSUED

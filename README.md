@@ -379,7 +379,9 @@ or `False` where `None` is, fails the call, naming the method.
 - **Errors.** `ConnectorError` and its kinds, such as `Transient` and `RateLimited(retry_after=)`,
   say what kind of failure the connector met. `InvalidConfig`, `Unauthorized` and `InvalidData`
   are Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its
-  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, among them.
+  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, and of what a connector
+  cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
+  them.
   `error.context(subject)` names where a failure arose, keeping its class, code and wait, as
   Rust's `ConnectorError::context` does.
 - **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
