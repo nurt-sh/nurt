@@ -493,20 +493,20 @@ fn an_error_a_host_received_is_bounded_in_text_and_in_causes() {
 #[test]
 fn what_a_host_scrubs_is_gone_from_every_text_of_an_error_before_any_is_cut() {
     use crate::limits::MAX_ERROR_TEXT_BYTES;
-    // The secret straddles the point where the text is cut.
-    let said = format!("{}hunter2", "x".repeat(MAX_ERROR_TEXT_BYTES - 3));
+    // One secret is kept whole, and the other straddles the point where the text is cut.
+    let said = format!("hunter2 {}hunter2", "x".repeat(MAX_ERROR_TEXT_BYTES - 11));
     let raised = ConnectorError::config(&said)
         .with_code("hunter2")
         .with_hint(&said)
         .with_source(*chain(2, &said).expect("a chain"));
     let received = raised.received(&|text| text.replace("hunter2", "***"));
-    let texts = [
-        received.to_string(),
-        received.code().unwrap().to_owned(),
-        received.hint().unwrap().to_owned(),
-    ];
+    let texts = [received.to_string(), received.hint().unwrap().to_owned()];
     for text in texts.into_iter().chain(causes(&received)) {
         assert!(!text.contains("hun"), "{text}");
+        assert!(
+            text.contains("*** x"),
+            "the secret kept whole is masked: {text}"
+        );
     }
     assert_eq!(received.code(), Some(INVALID_CODE));
 }
