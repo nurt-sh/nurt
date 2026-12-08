@@ -6,7 +6,9 @@ mod tests;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use nurt_connector::{ConnectorError, ConnectorErrorKind, LimitExceeded, Result};
+use nurt_connector::{
+    ConnectorError, ConnectorErrorKind, LimitExceeded, PERMISSION_DENIED, Result,
+};
 
 use crate::limits::PUBLISH_ATTEMPTS;
 use crate::rooted::{self, Refusal};
@@ -34,7 +36,8 @@ pub(super) const NOT_A_REGULAR_FILE: &str = "not_a_regular_file";
 
 /// Classifies a filesystem error from `what` on `path` by what refused, never by the error a
 /// platform happens to answer with: a path the connector may not use is a configuration error,
-/// a name or a file it refuses a data error, anything else transient.
+/// and one its user lacks a permission for an `Auth` error coded `permission_denied`; a name or
+/// a file it refuses is a data error, anything else transient.
 pub(crate) fn failed<'a>(
     what: &'a str,
     path: &'a Path,
@@ -67,11 +70,14 @@ pub(crate) fn failed<'a>(
             Some(Refusal::TooDeep { .. }) => ConnectorError::data(message)
                 .with_code(TOO_DEEP)
                 .with_source(error),
+            None if error.kind() == ErrorKind::PermissionDenied => ConnectorError::auth(message)
+                .with_code(PERMISSION_DENIED)
+                .with_source(error),
             None => {
                 let kind = match error.kind() {
-                    ErrorKind::PermissionDenied
-                    | ErrorKind::ReadOnlyFilesystem
-                    | ErrorKind::NotADirectory => ConnectorErrorKind::Config,
+                    ErrorKind::ReadOnlyFilesystem | ErrorKind::NotADirectory => {
+                        ConnectorErrorKind::Config
+                    }
                     // What was read is not what belongs there: no retry reads it differently.
                     ErrorKind::InvalidData => ConnectorErrorKind::Data,
                     _ => ConnectorErrorKind::Transient,
