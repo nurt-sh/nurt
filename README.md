@@ -853,7 +853,7 @@ connector was told of that its system does not hold is a `Config` error coded `S
 takes it refuses with `ConnectorError::stream_name_invalid`, coded `STREAM_NAME_INVALID`, rather
 than leave it out or name it otherwise; a source whose own rule for what is a stream leaves such
 names out, as the files source does, meets none. A message naming a column, or a row by its key,
-quotes it with `nurt_connector::in_quotes`, which is `text::quoted`: within a budget of its own,
+quotes it with `in_quotes`, in the prelude, and within a budget of its own with
 `text::quoted_within`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the

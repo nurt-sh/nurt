@@ -6,8 +6,8 @@ mod tests;
 use std::sync::Arc;
 
 use arrow_array::{Int64Array, RecordBatch, StringArray};
+use nurt_connector::Field;
 use nurt_connector::prelude::*;
-use nurt_connector::{Field, in_quotes};
 use nurt_wire::limits::BATCH_ROWS;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

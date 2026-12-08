@@ -8,8 +8,8 @@ pub(crate) mod tests;
 use std::sync::Arc;
 use std::time::Duration;
 
+use nurt_connector::Field;
 use nurt_connector::prelude::*;
-use nurt_connector::{Field, in_quotes};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

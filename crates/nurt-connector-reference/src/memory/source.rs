@@ -6,7 +6,6 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use nurt_connector::in_quotes;
 use nurt_connector::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

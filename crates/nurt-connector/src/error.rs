@@ -426,8 +426,8 @@ impl ConnectorError {
     /// with [`with_hint`](Self::with_hint) how to rename it or leave it out.
     ///
     /// ```
+    /// use nurt_connector::STREAM_NAME_INVALID;
     /// use nurt_connector::prelude::*;
-    /// use nurt_connector::{STREAM_NAME_INVALID, in_quotes};
     ///
     /// let (schema, table) = ("public", "left\u{202e}right");
     /// let hint = "rename it, or revoke the role's SELECT on it";
@@ -749,7 +749,6 @@ pub trait ContextExt<T>: sealed::OwnResult {
     /// the result failed: a path that succeeds over and over formats no subject.
     ///
     /// ```
-    /// use nurt_connector::in_quotes;
     /// use nurt_connector::prelude::*;
     ///
     /// let table = "orders";

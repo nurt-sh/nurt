@@ -31,8 +31,8 @@ pub fn shown(text: impl fmt::Display, bytes: usize) -> String {
 /// [`QUOTED_BYTES`]: what a message gives a value it names, as a column or the key of a row it
 /// refuses, where it has no budget of its own.
 ///
-/// It is [`quoted_within`] that budget; [`in_quotes`](crate::in_quotes) at the crate's root is
-/// this function, for a connector whose own `text` or `quoted` would hide this one.
+/// It is [`quoted_within`] that budget. A connector names it
+/// [`in_quotes`](crate::in_quotes), in the prelude.
 ///
 /// ```
 /// use nurt_connector::text::quoted;

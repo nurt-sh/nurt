@@ -228,8 +228,11 @@ pub use state::{
     StateEntry, StateError, StateKey, StateRecord, StreamState, TableState,
 };
 /// `text` in double quotes as a reader may be shown it, naming that text and no other, within
-/// [`QUOTED_BYTES`](limits::QUOTED_BYTES): [`text::quoted`] at the crate's root, under a name
-/// neither a connector's own `text` module nor the `quoted` it may quote SQL with hides.
+/// [`QUOTED_BYTES`](limits::QUOTED_BYTES): how a connector's message names a column, a table or
+/// the key of a row it refuses.
+///
+/// It is [`text::quoted`], in the prelude, under a name neither a connector's own `text` module
+/// nor the `quoted` it may quote SQL with hides.
 ///
 /// ```
 /// use nurt_connector::in_quotes;
@@ -251,7 +254,7 @@ pub mod prelude {
         LogicalType, OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt,
         Result, ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState,
         Streams, TableChange, TableRef, TableSchema, TableWriter, WriteStats, destination_factory,
-        source_factory,
+        in_quotes, source_factory,
     };
     #[cfg(feature = "certify")]
     pub use crate::{PublishedRows, ReadBack, readable_destination_factory};

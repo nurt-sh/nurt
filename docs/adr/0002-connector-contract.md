@@ -53,7 +53,7 @@ without boxing tricks that leak into author code.
   A type a destination never stores it leaves out of its capabilities' `types`, and the engine
   lowers a column of it before a table or a batch holds it; a schema change asking for one
   anyway is `Unsupported`. A message naming a column, or a row by its key, quotes it with
-  `text::quoted` (ADR 0043).
+  `in_quotes`, in the prelude (ADR 0043).
 - What a connector was told to reach and cannot is coded with the SDK's names for it too, each
   defined by what it means rather than by where a connector first met it, so every database
   connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`

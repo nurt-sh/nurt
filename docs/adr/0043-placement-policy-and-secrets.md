@@ -225,7 +225,7 @@ given. A host enforces that only where it closes each of these:
   kept whole or withheld as `invalid_code`; to last words, to output lines, to an engine
   report's texts, and to every reason of a certification report, whose plain form, `Display`
   and JSON are the same text. A message that names a value, as a connector's naming the key of
-  a row it refuses, quotes it with `text::quoted`: shown the same way, in double quotes, with a
+  a row it refuses, quotes it with `in_quotes`: shown the same way, in double quotes, with a
   `"`, a `\` and a `…` in it escaped, every space of a run after the first written `\u{20}`,
   and a mark escaped where it would join the opening quote or an escape, so it names that value
   and no other and is shown again unchanged. A value that does not fit is cut within its
@@ -261,7 +261,7 @@ given. A host enforces that only where it closes each of these:
   - Every resolved value is kept in the `Redactions` of the placement, every start's
     together, and replaced by `***` in its errors, its last words and its output, as it is
     written, as JSON and `{:?}` write it, as `shown` writes each of those, and as
-    `text::quoted` writes it within a quoted value, whatever is before it there, since its
+    `in_quotes` writes it within a quoted value, whatever is before it there, since its
     escapes follow what is before it, so it is found in a text whether or not the
     text was shown first, and where a text, or a value quoted in it, was cut within it: a
     connector may say a value it was sent at an earlier start. A value of nothing but `*` and

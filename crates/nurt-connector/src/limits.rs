@@ -84,7 +84,7 @@ pub const MAX_ERROR_CODE_BYTES: usize = 128;
 /// Causes: bounds the chain of causes of a connector's error a host keeps.
 pub const MAX_ERROR_CAUSES: usize = 8;
 
-/// Bytes: what a message gives one value it quotes with [`text::quoted`](crate::text::quoted),
+/// Bytes: what a message gives one value it quotes with [`in_quotes`](crate::in_quotes),
 /// as each field of the key of a row it refuses; a message quoting a few such stays far within
 /// [`MAX_ERROR_TEXT_BYTES`].
 pub const QUOTED_BYTES: usize = 128;

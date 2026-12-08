@@ -17,7 +17,6 @@ use arrow_array::{
 use nurt_connector::prelude::*;
 use nurt_connector::{
     ChangeOp, Field, OP_COLUMN, PartitionPlan, PartitionState, SEQ_COLUMN, UNCHANGED_COLUMN,
-    in_quotes,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
