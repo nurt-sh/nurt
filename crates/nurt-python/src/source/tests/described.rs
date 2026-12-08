@@ -3,7 +3,7 @@
 use arrow_schema::{DataType, Field as ArrowField, Schema, TimeUnit as ArrowTimeUnit};
 use nurt_connector::{
     Catalog, ColumnPath, ConnectContext, ConnectorErrorKind, Field, LogicalType, ReadMode,
-    StreamName, TableSchema, TimeUnit,
+    STREAM_NAME_INVALID, StreamName, TableSchema, TimeUnit,
 };
 use pyo3::types::{PyAnyMethods as _, PyDict};
 use pyo3::{Py, PyAny, Python};
@@ -124,6 +124,17 @@ fn a_source_that_discovers_answers_its_own_catalog_checked_as_rust_checks_one() 
         let refused = discovered(py, &code(&["a", "b", "a"])).expect_err("a stream named twice");
         assert_eq!(refused.kind(), ConnectorErrorKind::Internal);
         assert_eq!(refused.code(), None);
+        // A name no stream takes is refused as the Rust SDK refuses one, quoted as a subject.
+        let refused =
+            discovered(py, &code(&["a", "b\\u202e"])).expect_err("a name no stream takes");
+        assert_eq!(
+            (refused.kind(), refused.code()),
+            (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
+        );
+        assert!(
+            refused.to_string().starts_with(r#"stream "b\u{202e}": "#),
+            "{refused}"
+        );
     });
 }
 
