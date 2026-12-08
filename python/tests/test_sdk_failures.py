@@ -19,6 +19,7 @@ from nurt.connector import (
     TYPE_UNSTORABLE,
     VALUE_OUT_OF_RANGE,
     VALUE_UNREPRESENTABLE,
+    InvalidConfig,
     InvalidData,
     RateLimited,
     Transient,
@@ -90,8 +91,26 @@ def test_invalid_data_fails_the_run_as_data_and_is_not_retried(
         built.build(host).run()
     report = raised.value.report()
     assert report.connector_code == "missing_id"
+    assert report.connector_hint is None
     assert report.causes == ("row 7 has no id",)
     assert not raised.value.retryable
+
+
+def test_a_failure_s_hint_reaches_the_report_as_the_connector_s_apart_from_its_message(
+    tmp_path: Path, connectors: Path
+) -> None:
+    @nurt.connector.stream()
+    def unlisted() -> Iterator[object]:
+        raise InvalidConfig("the schema is not listed", hint="list fewer schemas\x1b[2J")
+        yield {}
+
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    built = nurt.pipeline("unlisted", source=unlisted, destination=into_sqlite(tmp_path))
+    with pytest.raises(nurt.ConfigError) as raised:
+        built.build(host).run()
+    report = raised.value.report()
+    assert report.connector_hint == "list fewer schemas\\u{1b}[2J"
+    assert report.causes == ("the schema is not listed",)
 
 
 @pytest.mark.parametrize("code", ["HTTP 429", "Http429", "", "rate limited", "naïve"])
@@ -110,12 +129,12 @@ def test_a_failure_may_not_take_a_code_the_host_keeps_for_itself(code: str) -> N
         Transient("the API is restarting", code=code)
 
 
-def test_context_names_the_subject_and_keeps_the_class_the_code_and_the_wait() -> None:
-    raised = RateLimited("slow down", retry_after=2.5, code="api.limit")
+def test_context_names_the_subject_and_keeps_the_class_the_code_the_wait_and_the_hint() -> None:
+    raised = RateLimited("slow down", retry_after=2.5, code="api.limit", hint="ask less often")
     named = raised.context("table orders")
     assert type(named) is RateLimited
     assert str(named) == "table orders: slow down"
-    assert (named.code, named.retry_after) == ("api.limit", 2.5)
+    assert (named.code, named.retry_after, named.hint) == ("api.limit", 2.5, "ask less often")
     assert str(raised) == "slow down"
     refused = InvalidData("the value is too long", code=LIMIT_EXCEEDED).context("column note")
     assert (type(refused), refused.code) == (InvalidData, LIMIT_EXCEEDED)

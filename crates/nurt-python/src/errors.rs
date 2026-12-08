@@ -60,7 +60,8 @@ fn own(py: Python<'_>, kind: &str, code: Option<&str>, message: &str) -> PyErr {
 pub(crate) fn reported(kind: &str, code: Option<&str>, message: &str) -> String {
     let report = serde_json::json!({
         "kind": kind, "origin": "engine", "stream": null, "code": code,
-        "connector_code": null, "message": message, "causes": [], "retryable": false,
+        "connector_code": null, "connector_hint": null, "message": message, "causes": [],
+        "retryable": false,
     });
     report.to_string()
 }
@@ -96,6 +97,8 @@ pub(crate) struct Failure {
     code: String,
     /// How long before a retry, where a remote system said.
     retry_after: Option<Duration>,
+    /// How its user may mend it, where a failure class of `nurt.connector` said.
+    hint: Option<String>,
     /// Whether it is a failure class of `nurt.connector`: said as its author wrote it, with no
     /// traceback.
     declared: bool,
@@ -127,9 +130,16 @@ impl Failure {
             traceback,
             kind,
             retry_after: None,
+            hint: None,
             declared: false,
         };
-        if let Some((kind, code, retry_after)) = declared(py, value) {
+        if let Some(Declared {
+            kind,
+            code,
+            retry_after,
+            hint,
+        }) = declared(py, value)
+        {
             failure.kind = kind;
             let class = coded(failure.type_name.rsplit('.').next().unwrap_or_default());
             failure.code = match code {
@@ -139,6 +149,7 @@ impl Failure {
                 None => class,
             };
             failure.retry_after = retry_after;
+            failure.hint = hint;
             failure.declared = true;
         }
         failure
@@ -147,16 +158,19 @@ impl Failure {
     /// The connector error the failure is, of its kind and code; the host shows and bounds each
     /// as connector text.
     ///
-    /// A failure class of `nurt.connector` says its message as written, with no cause: its
-    /// author chose what it says, and a refused configuration must carry nothing of its input.
-    /// Any other exception's message says its type, with its traceback its cause.
+    /// A failure class of `nurt.connector` says its message as written, and its hint, with no
+    /// cause: its author chose what it says, and a refused configuration must carry nothing of
+    /// its input. Any other exception's message says its type, with its traceback its cause.
     pub(crate) fn connector_error(&self) -> ConnectorError {
         if self.declared {
-            let error = if self.kind == ConnectorErrorKind::RateLimited {
+            let mut error = if self.kind == ConnectorErrorKind::RateLimited {
                 ConnectorError::rate_limited(self.message.clone(), self.retry_after)
             } else {
                 ConnectorError::new(self.kind, self.message.clone())
             };
+            if let Some(hint) = &self.hint {
+                error = error.with_hint(hint.clone());
+            }
             return error.with_code(self.code.clone());
         }
         let message = format!("{}: {}", self.type_name, self.message);
@@ -196,12 +210,21 @@ fn coded(name: &str) -> String {
     code
 }
 
-/// What a failure class of `nurt.connector` declares of `value`: its kind, its code and its retry
-/// hint; none for any other exception.
-fn declared(
-    py: Python<'_>,
-    value: &Bound<'_, PyAny>,
-) -> Option<(ConnectorErrorKind, Option<String>, Option<Duration>)> {
+/// What a failure class of `nurt.connector` declares of itself.
+struct Declared {
+    /// Its kind.
+    kind: ConnectorErrorKind,
+    /// Its code, where it gave one.
+    code: Option<String>,
+    /// How long before a retry, where it said.
+    retry_after: Option<Duration>,
+    /// How its user may mend it, where it said.
+    hint: Option<String>,
+}
+
+/// What a failure class of `nurt.connector` declares of `value`: its kind, its code, its wait
+/// before a retry and its hint; none for any other exception.
+fn declared(py: Python<'_>, value: &Bound<'_, PyAny>) -> Option<Declared> {
     let class = py
         .import("nurt.connector._failures")
         .and_then(|failures| failures.getattr("ConnectorError"))
@@ -235,7 +258,17 @@ fn declared(
         .ok()
         .flatten()
         .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok());
-    Some((kind, code, retry_after))
+    let hint = value
+        .getattr("hint")
+        .and_then(|hint| hint.extract::<Option<String>>())
+        .ok()
+        .flatten();
+    Some(Declared {
+        kind,
+        code,
+        retry_after,
+        hint,
+    })
 }
 
 /// A Python traceback, as the cause of the error it explains.

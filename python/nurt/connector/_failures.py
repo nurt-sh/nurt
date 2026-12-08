@@ -69,11 +69,15 @@ class ConnectorError(Exception):
     host keeps for its own findings, such as `transport`. By default it is the class's name in
     snake case, `transient` for `Transient`, qualified by its module where that name is one of the
     host's: `tickets.deadline_exceeded` for `tickets.DeadlineExceeded`.
+
+    `hint` says how its user may mend it, as `list fewer schemas`, apart from the message, as Rust's
+    `with_hint`: the host keeps it as it keeps the message, and the error report gives it as
+    `connector_hint`, the connector's words.
     """
 
     kind: ClassVar[str] = "internal"
 
-    def __init__(self, message: str, *, code: str | None = None) -> None:
+    def __init__(self, message: str, *, code: str | None = None, hint: str | None = None) -> None:
         if code is not None and _CODE.fullmatch(code) is None:
             refused = f"a code is lower-case letters, digits, `_`, `.` and `-`, not {code!r}"
             raise ValueError(refused)
@@ -82,11 +86,12 @@ class ConnectorError(Exception):
             raise ValueError(refused)
         super().__init__(message)
         self.code = code
+        self.hint = hint
 
     def context(self, subject: object) -> Self:
         """This failure with `subject` named before its message, `table orders: ...`.
 
-        It is of its class, with its code and, for `RateLimited`, its wait, as Rust's
+        It is of its class, with its code, its hint and, for `RateLimited`, its wait, as Rust's
         `ConnectorError::context` keeps them: `raise error.context(f"table {name}") from error`.
         """
         named = copy.copy(self)
@@ -109,9 +114,14 @@ class RateLimited(ConnectorError):
     kind = "rate_limited"
 
     def __init__(
-        self, message: str, *, retry_after: float | None = None, code: str | None = None
+        self,
+        message: str,
+        *,
+        retry_after: float | None = None,
+        code: str | None = None,
+        hint: str | None = None,
     ) -> None:
-        super().__init__(message, code=code)
+        super().__init__(message, code=code, hint=hint)
         self.retry_after = retry_after
 
 

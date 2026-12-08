@@ -381,9 +381,9 @@ or `False` where `None` is, fails the call, naming the method.
   are Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its
   codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, and of what a connector
   cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
-  them.
-  `error.context(subject)` names where a failure arose, keeping its class, code and wait, as
-  Rust's `ConnectorError::context` does.
+  them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
+  `with_hint` does, and `error.context(subject)` names where it arose, keeping its class, code,
+  hint and wait, as Rust's `ConnectorError::context` does.
 - **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
   launcher ending in `raise SystemExit(nurt.connector.serve(Tickets))` serves it as a connector
   binary. `serve(Tickets, Warehouse)` serves a source class and a destination class in one

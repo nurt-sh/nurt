@@ -95,6 +95,9 @@ class ErrorReport:
     """The engine's code for it."""
     connector_code: str | None
     """The code a connector's error carried, shown and bounded."""
+    connector_hint: str | None
+    """How its user may mend it, as a connector's error said, shown and bounded: the connector's
+    words, never the engine's advice."""
     message: str
     """A one-line description naming its subject."""
     causes: tuple[str, ...]
@@ -114,6 +117,7 @@ class ErrorReport:
             stream=_maybe_text(fields, "stream"),
             code=_maybe_text(fields, "code"),
             connector_code=_maybe_text(fields, "connector_code"),
+            connector_hint=_maybe_text(fields, "connector_hint"),
             message=_text(fields, "message"),
             causes=tuple(cast("list[str]", causes)),
             retryable=_flag(fields, "retryable"),
