@@ -145,46 +145,53 @@ fn discover(root: &Dir) -> Result<Vec<FileStream>> {
     let mut found = BTreeMap::<String, String>::new();
     for (entry, kind) in entries(root)? {
         let named = entry.clone();
-        let stream = match kind {
-            Kind::Dir => entry.clone(),
+        let (stream, dir, files) = match kind {
+            Kind::Dir => {
+                let listed = root
+                    .dir(&entry)
+                    .map_err(io::failed("listing", &root.at(&entry)))?;
+                let mut files = Vec::new();
+                for (file, kind) in entries(&listed)? {
+                    if let (Kind::File, Some((_, format))) = (kind, split(&file)) {
+                        files.push((file, format));
+                    }
+                }
+                (entry.clone(), Some(entry), files)
+            }
             Kind::File => match split(&entry) {
-                Some((stem, _)) => stem.to_owned(),
+                Some((stem, format)) => (stem.to_owned(), None, vec![(entry.clone(), format)]),
                 None => continue,
             },
             // A link, a pipe, a device or a socket is no stream: none is opened.
             Kind::Other => continue,
         };
-        // A name that is no stream's is skipped, as a hidden one is, before it is opened: a
-        // directory the source would refuse to enter fails nothing unless it is a stream's.
-        let Ok(name) = StreamName::new(&stream) else {
+        // An entry holding no partition is no stream, whatever its name; one that holds any is
+        // refused where no stream or partition takes a name of it, never left unread.
+        if files.is_empty() {
             continue;
-        };
-        let (dir, files): (_, Vec<_>) = if kind == Kind::Dir {
-            let listed = root
-                .dir(&entry)
-                .map_err(io::failed("listing", &root.at(&entry)))?;
-            let files = entries(&listed)?
-                .into_iter()
-                .filter(|(_, kind)| *kind == Kind::File)
-                .filter_map(|(file, _)| partition(file))
-                .collect();
-            (Some(entry), files)
-        } else {
-            (None, partition(entry).into_iter().collect())
-        };
-        if !files.is_empty() {
-            if let Some(first) = found.insert(stream.clone(), named.clone()) {
-                return Err(duplicate(&stream, &first, &named));
-            }
-            streams.push(FileStream {
-                name,
-                dir,
-                files: Arc::new(files),
-            });
         }
+        let name = StreamName::new(&stream).map_err(|refused| {
+            let subject = format!("the entry {}", in_quotes(&named));
+            ConnectorError::stream_name_invalid(subject, refused).with_hint(RENAMED)
+        })?;
+        let files = files
+            .into_iter()
+            .map(|(file, format)| partition(file, format, dir.as_deref()))
+            .collect::<Result<Vec<_>>>()?;
+        if let Some(first) = found.insert(stream.clone(), named.clone()) {
+            return Err(duplicate(&stream, &first, &named));
+        }
+        streams.push(FileStream {
+            name,
+            dir,
+            files: Arc::new(files),
+        });
     }
     Ok(streams)
 }
+
+/// How to mend an entry refused for its name.
+const RENAMED: &str = "rename it, or move it out of the source's root";
 
 /// The code of two entries of a root that name the same stream.
 const DUPLICATE_STREAM: &str = "duplicate_stream";
@@ -197,11 +204,19 @@ fn duplicate(stream: &str, first: &str, second: &str) -> ConnectorError {
     .with_code(DUPLICATE_STREAM)
 }
 
-/// The file `name` as a partition, if its extension is a format's and its name a partition's.
-fn partition(name: String) -> Option<(PartitionId, String, FileFormat)> {
-    let (_, format) = split(&name)?;
-    let id = PartitionId::parse(&name).ok()?;
-    Some((id, name, format))
+/// The file `name`, of `format`, as a partition of the stream of the directory `dir`, or of its
+/// own stream where it is at the root; refused where no partition takes its name.
+fn partition(
+    name: String,
+    format: FileFormat,
+    dir: Option<&str>,
+) -> Result<(PartitionId, String, FileFormat)> {
+    let id = PartitionId::parse(&name).map_err(|refused| {
+        let entry = dir.map_or_else(|| name.clone(), |dir| format!("{dir}/{name}"));
+        let subject = format!("the entry {}", in_quotes(&entry));
+        ConnectorError::partition_id_invalid(subject, refused).with_hint(RENAMED)
+    })?;
+    Ok((id, name, format))
 }
 
 /// Classifies a filesystem error from `what` on `path`, a directory the configuration names or

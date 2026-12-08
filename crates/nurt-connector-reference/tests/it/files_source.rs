@@ -10,8 +10,9 @@ use std::time::Duration;
 use arrow_array::{ArrayRef, Int64Array, RecordBatch};
 use arrow_schema::{DataType, Field, Schema};
 use nurt_connector::{
-    ConnectContext, ConnectorError, ConnectorErrorKind, Cursor, Push, ReadRequest, Source,
-    SourceEvent, StreamName, StreamState, partition_channel, source_factory,
+    ConnectContext, ConnectorError, ConnectorErrorKind, Cursor, PARTITION_ID_INVALID, Push,
+    ReadRequest, STREAM_NAME_INVALID, Source, SourceEvent, StreamName, StreamState,
+    partition_channel, source_factory,
 };
 use nurt_connector_reference::FilesSource;
 use serde_json::{Value, json};
@@ -229,12 +230,41 @@ async fn a_pipe_in_the_source_root_is_never_opened_to_wait_on() {
 }
 
 #[tokio::test]
-async fn a_file_the_source_cannot_name_is_skipped() {
+async fn a_file_that_would_be_a_stream_or_a_partition_by_a_name_no_id_takes_is_refused() {
+    // An entry holding a character that acts on a terminal: a stream's file at the root, and a
+    // partition's in a stream's directory.
+    for (entry, file, code) in [
+        ("", "ev\u{1b}[31mil\n.jsonl", STREAM_NAME_INVALID),
+        ("inner", "a\tb.jsonl", PARTITION_ID_INVALID),
+    ] {
+        let root = crate::fixtures::tempdir().unwrap();
+        std::fs::write(root.path().join("orders.jsonl"), "{\"id\":1}\n").unwrap();
+        let dir = root.path().join(entry);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.jsonl"), "{\"id\":2}\n").unwrap();
+        std::fs::write(dir.join(file), "{\"id\":3}\n").unwrap();
+        let refused = connect_with(root.path(), json!({}))
+            .await
+            .err()
+            .expect("an entry named as none is refused");
+        assert_eq!(
+            (refused.kind(), refused.code()),
+            (ConnectorErrorKind::Config, Some(code)),
+            "{refused}"
+        );
+        assert!(refused.hint().is_some(), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn an_entry_that_would_never_be_a_stream_or_a_partition_is_skipped_whatever_its_name() {
     let root = crate::fixtures::tempdir().unwrap();
     std::fs::create_dir(root.path().join("inner")).unwrap();
     std::fs::write(root.path().join("orders.jsonl"), "{\"id\":1}\n").unwrap();
-    std::fs::write(root.path().join("ev\u{1b}[31mil\n.jsonl"), "").unwrap();
-    std::fs::write(root.path().join("inner").join("a\tb.jsonl"), "").unwrap();
+    // No format's extension, at the root and in a stream's directory, and hidden.
+    std::fs::write(root.path().join("ev\u{1b}[31mil\n.txt"), "").unwrap();
+    std::fs::write(root.path().join(".a\tb.jsonl"), "").unwrap();
+    std::fs::write(root.path().join("inner").join("a\tb.txt"), "").unwrap();
     std::fs::write(root.path().join("inner").join("a.jsonl"), "{\"id\":2}\n").unwrap();
     let source = connect(root.path()).await;
     assert_eq!(streams(source.as_ref()).await, ["inner", "orders"]);
@@ -710,22 +740,26 @@ async fn two_entries_that_name_the_same_stream_are_refused_by_both_names() {
 }
 
 #[tokio::test]
-async fn a_directory_whose_name_is_no_stream_s_is_skipped_unopened() {
-    use std::os::unix::fs::PermissionsExt as _;
-    // A directory that names no stream is none of the source's: it is not entered, so one the
-    // source would refuse to enter, as a file system's own directory may be, fails nothing.
-    let root = crate::fixtures::tempdir().unwrap();
-    std::fs::write(root.path().join("orders.jsonl"), "{\"id\":1}\n").unwrap();
+async fn a_directory_named_as_no_stream_is_refused_where_it_holds_partitions() {
     for name in ["no\tstream", "no\nstream"] {
         assert!(StreamName::new(name).is_err(), "{name}");
+        let root = crate::fixtures::tempdir().unwrap();
+        std::fs::write(root.path().join("orders.jsonl"), "{\"id\":1}\n").unwrap();
         let other = root.path().join(name);
         std::fs::create_dir(&other).unwrap();
+        // Holding no partition, it would be no stream, and is skipped.
+        std::fs::write(other.join("notes.txt"), "").unwrap();
+        let source = connect(root.path()).await;
+        assert_eq!(streams(source.as_ref()).await, ["orders"]);
         std::fs::write(other.join("a.jsonl"), "{}\n").unwrap();
-        std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let refused = connect_with(root.path(), json!({}))
+            .await
+            .err()
+            .expect("a directory of partitions named as no stream is refused");
+        assert_eq!(
+            (refused.kind(), refused.code()),
+            (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID)),
+            "{refused}"
+        );
     }
-    let source = connect(root.path()).await;
-    let (events, ended) = read(source.as_ref(), "orders", None).await;
-    ended.expect("the stream reads");
-    assert_eq!(pushed(&events), ["{\"id\":1}\n"]);
-    assert_eq!(streams(source.as_ref()).await, ["orders"]);
 }

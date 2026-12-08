@@ -70,9 +70,8 @@ pub const PERMISSION_DENIED: &str = "permission_denied";
 /// A source refuses it, rather than leave it out or name its stream otherwise: left out, what
 /// it was told or found to read would go unread unseen, and a name made up could be another
 /// stream's. [`ConnectorError::stream_name_invalid`] makes the refusal, and its hint says how
-/// to rename it or leave it out. A source whose own rule for what is a stream leaves such names
-/// out, as the files source leaves out an entry whose name no stream takes as it leaves out a
-/// hidden one, reads nothing by them, and meets none.
+/// to rename it or leave it out. What would never be a stream, as a hidden file is to a files
+/// source, is no stream whatever its name, and is not refused.
 pub const STREAM_NAME_INVALID: &str = "stream_name_invalid";
 
 /// The code of the `Config` error refusing what a source would read as a partition, as a file
