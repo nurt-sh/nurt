@@ -118,6 +118,29 @@ fn a_message_of_no_body_is_a_frame_of_its_header_alone() {
 }
 
 #[test]
+fn an_opening_written_in_pieces_opens_its_message_as_one_written_whole() {
+    let batch = batch(&["apple"]);
+    let options = IpcWriteOptions::default();
+    let mut tracker = DictionaryTracker::new(false);
+    let encoded = IpcDataGenerator {}.schema_to_bytes_with_dictionary_tracker(
+        &batch.schema(),
+        &mut tracker,
+        &options,
+    );
+    let header = encoded.ipc_message.clone();
+    let mut stream = Vec::new();
+    arrow_ipc::writer::write_message(&mut stream, encoded, &options).unwrap();
+    let mut written = Written::default();
+    // Half the opening, then its other half with the metadata after it, then the padding.
+    written.write_all(&stream[..4]).unwrap();
+    written.write_all(&stream[4..8 + header.len()]).unwrap();
+    written.write_all(&stream[8 + header.len()..]).unwrap();
+    let frame = written.last().unwrap();
+    assert_eq!(frame.header[..], header[..]);
+    assert!(frame.body.is_empty());
+}
+
+#[test]
 fn a_message_that_does_not_open_with_the_continuation_marker_is_refused() {
     let mut written = Written::default();
     let refused = written.write(&[0, 0, 0, 0, 8, 0, 0, 0]).unwrap_err();
