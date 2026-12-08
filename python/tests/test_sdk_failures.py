@@ -11,6 +11,7 @@ import nurt
 from nurt.connector import (
     COLUMN_MISSING,
     LIMIT_EXCEEDED,
+    PARTITION_ID_INVALID,
     PERMISSION_DENIED,
     SCHEMA_MISSING,
     STREAM_NAME_INVALID,
@@ -158,11 +159,19 @@ def test_the_codes_of_refused_values_are_the_rust_sdk_s() -> None:
 
 
 def test_the_codes_of_what_a_connector_cannot_reach_are_the_rust_sdk_s() -> None:
-    codes = (SCHEMA_MISSING, TABLE_MISSING, COLUMN_MISSING, PERMISSION_DENIED, STREAM_NAME_INVALID)
+    codes = (
+        SCHEMA_MISSING,
+        TABLE_MISSING,
+        COLUMN_MISSING,
+        PERMISSION_DENIED,
+        STREAM_NAME_INVALID,
+        PARTITION_ID_INVALID,
+    )
     assert codes == (
         "schema_missing",
         "table_missing",
         "column_missing",
         "permission_denied",
         "stream_name_invalid",
+        "partition_id_invalid",
     )

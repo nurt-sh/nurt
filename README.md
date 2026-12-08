@@ -852,9 +852,10 @@ connector was told of that its system does not hold is a `Config` error coded `S
 `PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no `StreamName`
 takes it refuses with `ConnectorError::stream_name_invalid`, coded `STREAM_NAME_INVALID`, rather
 than leave it out or name it otherwise; a source whose own rule for what is a stream leaves such
-names out, as the files source does, meets none. A message naming a column, or a row by its key,
-quotes it with `in_quotes`, in the prelude, and within a budget of its own with
-`text::quoted_within`.
+names out, as the files source does, meets none. A partition whose name no `PartitionId` takes it
+refuses alike, with `ConnectorError::partition_id_invalid`, coded `PARTITION_ID_INVALID`. A message
+naming a column, or a row by its key, quotes it with `in_quotes`, in the prelude, and within a
+budget of its own with `text::quoted_within`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the
 binary serves the socket the host passed it (`--nurt-fd`); run on its own, it listens for hosts

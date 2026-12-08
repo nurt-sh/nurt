@@ -75,6 +75,12 @@ pub const PERMISSION_DENIED: &str = "permission_denied";
 /// hidden one, reads nothing by them, and meets none.
 pub const STREAM_NAME_INVALID: &str = "stream_name_invalid";
 
+/// The code of the `Config` error refusing what a source would read as a partition, as a file
+/// of a stream's directory, whose name no [`PartitionId`](crate::PartitionId) takes, as
+/// [`STREAM_NAME_INVALID`] refuses a stream's: [`ConnectorError::partition_id_invalid`] makes
+/// the refusal.
+pub const PARTITION_ID_INVALID: &str = "partition_id_invalid";
+
 /// The code of the `Fenced` error a commit fails with where it expects another commit landed
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
 pub const COMMIT_STALE: &str = "commit_stale";
@@ -121,6 +127,7 @@ const PUBLISHED_CODES: &[&str] = &[
     COLUMN_MISSING,
     PERMISSION_DENIED,
     STREAM_NAME_INVALID,
+    PARTITION_ID_INVALID,
     COMMIT_STALE,
     VALUE_OUT_OF_RANGE,
     VALUE_UNREPRESENTABLE,
@@ -301,7 +308,9 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 ///   [`Auth`](ConnectorErrorKind::Auth) error;
 /// - [`STREAM_NAME_INVALID`]: what a source would read as a stream whose name no
 ///   [`StreamName`](crate::StreamName) takes, which
-///   [`stream_name_invalid`](Self::stream_name_invalid) refuses;
+///   [`stream_name_invalid`](Self::stream_name_invalid) refuses, and [`PARTITION_ID_INVALID`]
+///   what it would read as a partition whose name no [`PartitionId`](crate::PartitionId) takes,
+///   which [`partition_id_invalid`](Self::partition_id_invalid) refuses;
 /// - [`LIMIT_EXCEEDED`]: a configured value beyond a limit, which
 ///   [`config_exceeds`](Self::config_exceeds) makes.
 #[derive(Debug, thiserror::Error)]
@@ -445,6 +454,30 @@ impl ConnectorError {
     pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
         Self::config("no stream takes its name")
             .with_code(STREAM_NAME_INVALID)
+            .with_source(refused)
+            .context(subject)
+    }
+
+    /// The [`ConnectorErrorKind::Config`] error coded [`PARTITION_ID_INVALID`] refusing what
+    /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, which `refused`
+    /// says why of as its cause, as [`stream_name_invalid`](Self::stream_name_invalid) refuses a
+    /// stream's.
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    /// use nurt_connector::{PARTITION_ID_INVALID, PartitionId};
+    ///
+    /// let file = "orders\u{202e}.jsonl";
+    /// let error = PartitionId::parse(file)
+    ///     .map_err(|refused| {
+    ///         ConnectorError::partition_id_invalid(format!("file {}", in_quotes(file)), refused)
+    ///     })
+    ///     .unwrap_err();
+    /// assert_eq!(error.code(), Some(PARTITION_ID_INVALID));
+    /// ```
+    pub fn partition_id_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
+        Self::config("no partition takes its name")
+            .with_code(PARTITION_ID_INVALID)
             .with_source(refused)
             .context(subject)
     }

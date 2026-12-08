@@ -45,7 +45,7 @@ fn native(module: &Bound<'_, PyModule>) -> Result<(), PyErr> {
 }
 
 /// The codes of the failures the Rust SDK names, which a Python connector raises as Rust's do.
-const CODES: [(&str, &str); 15] = [
+const CODES: [(&str, &str); 16] = [
     ("COMMIT_STALE", nurt_connector::COMMIT_STALE),
     ("TABLE_OWNED", nurt_connector::TABLE_OWNED),
     ("SCHEMA_CONFLICT", nurt_connector::SCHEMA_CONFLICT),
@@ -64,6 +64,7 @@ const CODES: [(&str, &str); 15] = [
     ("TABLE_MISSING", nurt_connector::TABLE_MISSING),
     ("PERMISSION_DENIED", nurt_connector::PERMISSION_DENIED),
     ("STREAM_NAME_INVALID", nurt_connector::STREAM_NAME_INVALID),
+    ("PARTITION_ID_INVALID", nurt_connector::PARTITION_ID_INVALID),
 ];
 
 /// Adds the extension's classes and functions to `module`.

@@ -2,7 +2,7 @@
 
 use nurt_connector::{
     Checkpointing, ConnectorError, Cursor, Partition, PartitionId, PartitionPlan, ReadMode, Result,
-    ResultExt as _, StreamName, StreamSpec, TableSchema, in_quotes,
+    StreamName, StreamSpec, TableSchema, in_quotes,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -121,7 +121,10 @@ pub(super) fn plan_of(
     Ok(plan)
 }
 
-/// The partition `key` names, as a Python plan names it.
+/// The partition `key` names, as a Python plan names it; one no partition takes refused as a
+/// Rust source refuses it.
 fn partition(key: &str) -> Result<PartitionId> {
-    PartitionId::parse(key).config(format!("partition {key:?}"))
+    PartitionId::parse(key).map_err(|refused| {
+        ConnectorError::partition_id_invalid(format!("partition {}", in_quotes(key)), refused)
+    })
 }

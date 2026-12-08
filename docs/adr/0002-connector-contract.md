@@ -65,6 +65,8 @@ without boxing tricks that leak into author code.
   the reason its cause: left out, it would go unread unseen, and a name made up for it could
   be another stream's. A source whose own rule for what is a stream leaves such names out, as
   the files source leaves them out with hidden entries, reads nothing by them, and meets none.
+  What it would read as a partition whose name no `PartitionId` takes it refuses alike, as
+  the `Config` error `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a

@@ -39,6 +39,12 @@ A source refuses one whose name no stream takes, as one holding a character that
 rather than leave it out or name it otherwise, as Rust's `ConnectorError::stream_name_invalid`
 does.
 """
+PARTITION_ID_INVALID = _native.PARTITION_ID_INVALID
+"""The code of `InvalidConfig` refusing what a source would read as a partition, by its name.
+
+A plan's partition whose name no partition id takes is refused so, as Rust's
+`ConnectorError::partition_id_invalid` refuses one.
+"""
 RETENTION_LOST = _native.RETENTION_LOST
 """The code of the failure where a source's retention dropped where a read would resume."""
 CURSOR_UNISSUED = _native.CURSOR_UNISSUED

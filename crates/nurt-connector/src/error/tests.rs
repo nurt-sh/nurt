@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use super::{
     COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
-    LIMIT_EXCEEDED, LimitExceeded, PERMISSION_DENIED, RETENTION_LOST, ResultExt, SCHEMA_MISSING,
-    STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
-    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+    LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST,
+    ResultExt, SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE,
+    TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 use crate::StreamName;
 
@@ -324,6 +324,24 @@ fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_na
         assert_eq!(received.code(), Some(STREAM_NAME_INVALID));
     }
     assert_eq!(STREAM_NAME_INVALID, "stream_name_invalid");
+}
+
+#[test]
+fn a_name_no_partition_takes_is_refused_alike_naming_what_bore_it() {
+    for name in ["left\u{202e}right", ""] {
+        let refused = crate::PartitionId::parse(name).unwrap_err();
+        let reason = refused.to_string();
+        let error = ConnectorError::partition_id_invalid("file 7", refused);
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ConnectorErrorKind::Config, Some(PARTITION_ID_INVALID))
+        );
+        assert_eq!(error.to_string(), "file 7: no partition takes its name");
+        assert_eq!(causes(&error), [reason]);
+        let received = error.received(&|text| text.replace('_', "***"));
+        assert_eq!(received.code(), Some(PARTITION_ID_INVALID));
+    }
+    assert_eq!(PARTITION_ID_INVALID, "partition_id_invalid");
 }
 
 #[test]
