@@ -54,10 +54,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
             return Ok(());
         }
         let own = staged.saturating_sub(width);
-        Err(ConnectorError::exceeds(LimitExceeded {
-            name: TABLE_COLUMNS,
-            limit: u64::try_from(max.saturating_sub(own)).unwrap_or(u64::MAX),
-            actual: u64::try_from(width).unwrap_or(u64::MAX),
-        }))
+        Err(ConnectorError::exceeds(LimitExceeded::new(
+            TABLE_COLUMNS,
+            max.saturating_sub(own),
+            width,
+        )))
     }
 }

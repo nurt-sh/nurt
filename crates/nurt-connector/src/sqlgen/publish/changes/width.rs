@@ -182,11 +182,11 @@ impl Shape {
             .rev()
             .find(|columns| fitting(narrower(*columns)).is_some())
             .unwrap_or_default();
-        Err(ConnectorError::exceeds(LimitExceeded {
-            name: COLUMNS,
-            limit: u64::try_from(widest).unwrap_or(u64::MAX),
-            actual: u64::try_from(self.columns).unwrap_or(u64::MAX),
-        }))
+        Err(ConnectorError::exceeds(LimitExceeded::new(
+            COLUMNS,
+            widest,
+            self.columns,
+        )))
     }
 
     /// The ways of reading the table's flags, in the order they are tried: by number, then

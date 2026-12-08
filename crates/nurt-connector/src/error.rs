@@ -150,6 +150,28 @@ pub struct LimitExceeded {
     pub actual: u64,
 }
 
+impl LimitExceeded {
+    /// The limit `name`, of `limit`, that a size or a count of `actual` exceeded, each as wide as
+    /// its caller holds it: one no `u64` holds is `u64::MAX`, so it reads as beyond any limit.
+    ///
+    /// No size or count is negative: a negative one is its caller's bug, and is `u64::MAX` too.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, LimitExceeded};
+    ///
+    /// let (limit, held): (usize, usize) = (64, 100);
+    /// let error = ConnectorError::exceeds(LimitExceeded::new("row bytes", limit, held));
+    /// assert_eq!(error.to_string(), "row bytes is 100, over the limit of 64");
+    /// ```
+    pub fn new(name: &'static str, limit: impl TryInto<u64>, actual: impl TryInto<u64>) -> Self {
+        Self {
+            name,
+            limit: limit.try_into().unwrap_or(u64::MAX),
+            actual: actual.try_into().unwrap_or(u64::MAX),
+        }
+    }
+}
+
 impl From<nurt_wire::Refusal> for LimitExceeded {
     fn from(refusal: nurt_wire::Refusal) -> Self {
         Self {
