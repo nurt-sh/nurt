@@ -220,8 +220,8 @@ given. A host enforces that only where it closes each of these:
 - **Connector text is shown and bounded where the host receives it.** One function,
   `nurt_connector::text::shown`, escapes every character a terminal obeys or a reader cannot
   see, makes a run of spaces one, and cuts at a limit with a mark; showing twice changes
-  nothing. It is applied to an error's message and causes as the wire delivers them, once the
-  end that receives them has scrubbed them of what it sent the connector, and to its code,
+  nothing. It is applied to an error's message, hint and causes as the wire delivers them, once
+  the end that receives them has scrubbed them of what it sent the connector, and to its code,
   kept whole or withheld as `invalid_code`; to last words, to output lines, to an engine
   report's texts, and to every reason of a certification report, whose plain form, `Display`
   and JSON are the same text. A message that names a value, as a connector's naming the key of

@@ -212,6 +212,23 @@ fn at_with_makes_its_subject_only_where_the_result_failed() {
 }
 
 #[test]
+fn a_hint_says_how_to_mend_a_failure_apart_from_its_message_and_subject() {
+    let limit = LimitExceeded::new("schemas", 64_u64, 65_u64);
+    let error = ConnectorError::config_exceeds(limit).with_hint("list fewer schemas");
+    assert_eq!(error.hint(), Some("list fewer schemas"));
+    let said = error.to_string();
+    assert!(!said.contains("fewer"), "{said}");
+    let failed: super::Result<()> = Err(error);
+    let named = failed.at("the configuration's schemas").unwrap_err();
+    assert_eq!(named.hint(), Some("list fewer schemas"));
+    assert_eq!(
+        (named.to_string(), named.limit()),
+        (format!("the configuration's schemas: {said}"), Some(limit))
+    );
+    assert_eq!(ConnectorError::config("refused").hint(), None);
+}
+
+#[test]
 fn a_connector_s_own_result_names_its_subject_beside_anyhows_context() {
     // A connector that reports with anyhow too has its `Context` in scope, which every `Result`
     // whose error is a std error has.
@@ -380,11 +397,12 @@ fn an_error_a_host_received_keeps_what_classifies_it() {
         limit: 1,
         actual: 2,
     };
-    let raised = ConnectorError::exceeds(limit);
+    let raised = ConnectorError::exceeds(limit).with_hint("ask for fewer rows");
     let received = raised.received(&|text| text);
     assert_eq!(received.kind(), ConnectorErrorKind::Data);
     assert_eq!(received.code(), Some("limit_exceeded"));
     assert_eq!(received.limit(), Some(limit));
+    assert_eq!(received.hint(), Some("ask for fewer rows"));
     assert_eq!(received.to_string(), raised.to_string());
     let wait = Some(Duration::from_secs(7));
     let received = ConnectorError::rate_limited("slow down", wait).received(&|text| text);
@@ -394,17 +412,20 @@ fn an_error_a_host_received_keeps_what_classifies_it() {
 }
 
 #[test]
-fn an_error_a_host_received_shows_its_message_code_and_causes_and_obeys_none() {
+fn an_error_a_host_received_shows_its_message_code_hint_and_causes_and_obeys_none() {
     let hostile = "\u{1b}[2J\r INFO forged\n\u{202e}\u{200b}\u{9b}";
     let raised = ConnectorError::internal(hostile)
         .with_code(hostile)
+        .with_hint(hostile)
         .with_source(*chain(3, hostile).expect("a chain"));
     let received = raised.received(&|text| text);
-    let texts: Vec<String> = [received.to_string(), received.code().unwrap().to_owned()]
-        .into_iter()
-        .chain(causes(&received))
-        .collect();
-    assert_eq!(texts.len(), 5);
+    let said = [
+        received.to_string(),
+        received.code().unwrap().to_owned(),
+        received.hint().unwrap().to_owned(),
+    ];
+    let texts: Vec<String> = said.into_iter().chain(causes(&received)).collect();
+    assert_eq!(texts.len(), 6);
     for text in texts {
         assert!(
             text.is_ascii() && !text.chars().any(char::is_control),
@@ -419,12 +440,15 @@ fn an_error_a_host_received_is_bounded_in_text_and_in_causes() {
     use crate::limits::{MAX_ERROR_CAUSES, MAX_ERROR_CODE_BYTES, MAX_ERROR_TEXT_BYTES};
     let long = "x".repeat(MAX_ERROR_TEXT_BYTES * 4);
     for depth in [0, 1, MAX_ERROR_CAUSES, MAX_ERROR_CAUSES + 1, 1000] {
-        let mut raised = ConnectorError::internal(&long).with_code(long.as_str());
+        let mut raised = ConnectorError::internal(&long)
+            .with_code(long.as_str())
+            .with_hint(&long);
         if let Some(source) = chain(depth, &long) {
             raised = raised.with_source(*source);
         }
         let received = raised.received(&|text| text);
         assert_eq!(received.to_string().len(), MAX_ERROR_TEXT_BYTES);
+        assert_eq!(received.hint().unwrap().len(), MAX_ERROR_TEXT_BYTES);
         assert_eq!(received.code().unwrap().len(), MAX_ERROR_CODE_BYTES);
         let causes = causes(&received);
         assert_eq!(causes.len(), depth.min(MAX_ERROR_CAUSES), "{depth}");
@@ -437,15 +461,20 @@ fn an_error_a_host_received_is_bounded_in_text_and_in_causes() {
 }
 
 #[test]
-fn what_a_host_scrubs_is_gone_from_the_message_the_code_and_every_cause_before_any_is_cut() {
+fn what_a_host_scrubs_is_gone_from_every_text_of_an_error_before_any_is_cut() {
     use crate::limits::MAX_ERROR_TEXT_BYTES;
     // The secret straddles the point where the text is cut.
     let said = format!("{}hunter2", "x".repeat(MAX_ERROR_TEXT_BYTES - 3));
     let raised = ConnectorError::config(&said)
         .with_code("hunter2")
+        .with_hint(&said)
         .with_source(*chain(2, &said).expect("a chain"));
     let received = raised.received(&|text| text.replace("hunter2", "***"));
-    let texts = [received.to_string(), received.code().unwrap().to_owned()];
+    let texts = [
+        received.to_string(),
+        received.code().unwrap().to_owned(),
+        received.hint().unwrap().to_owned(),
+    ];
     for text in texts.into_iter().chain(causes(&received)) {
         assert!(!text.contains("hun"), "{text}");
     }

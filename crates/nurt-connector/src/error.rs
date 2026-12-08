@@ -69,10 +69,10 @@ pub const PERMISSION_DENIED: &str = "permission_denied";
 ///
 /// A source refuses it, rather than leave it out or name its stream otherwise: left out, what
 /// it was told or found to read would go unread unseen, and a name made up could be another
-/// stream's. [`ConnectorError::stream_name_invalid`] makes the refusal. A source whose own
-/// rule for what is a stream leaves such names out, as the files source leaves out an entry
-/// whose name no stream takes as it leaves out a hidden one, reads nothing by them, and meets
-/// none.
+/// stream's. [`ConnectorError::stream_name_invalid`] makes the refusal, and its hint says how
+/// to rename it or leave it out. A source whose own rule for what is a stream leaves such names
+/// out, as the files source leaves out an entry whose name no stream takes as it leaves out a
+/// hidden one, reads nothing by them, and meets none.
 pub const STREAM_NAME_INVALID: &str = "stream_name_invalid";
 
 /// The code of the `Fenced` error a commit fails with where it expects another commit landed
@@ -219,7 +219,8 @@ impl From<nurt_wire::Refusal> for ConnectorError {
     }
 }
 
-/// A connector failure: a kind, a one-line message, an optional machine code and the cause.
+/// A connector failure: a kind, a one-line message, an optional machine code, an optional hint
+/// at how to mend it, and the cause.
 ///
 /// # Refusing a value
 ///
@@ -262,10 +263,12 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 #[error("{message}")]
 pub struct ConnectorError {
     kind: ConnectorErrorKind,
-    message: String,
+    // The texts are boxed, so a `Result` of one stays within clippy's `result_large_err`.
+    message: Box<str>,
     code: Option<Arc<str>>,
     retry_after: Option<Duration>,
     limit: Option<LimitExceeded>,
+    hint: Option<Box<str>>,
     #[source]
     source: Option<Box<dyn StdError + Send + Sync>>,
 }
@@ -275,10 +278,11 @@ impl ConnectorError {
     pub fn new(kind: ConnectorErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
-            message: message.into(),
+            message: message.into().into_boxed_str(),
             code: None,
             retry_after: None,
             limit: None,
+            hint: None,
             source: None,
         }
     }
@@ -373,18 +377,20 @@ impl ConnectorError {
     /// SDK's one refusal of such a name, so every source refuses one alike.
     ///
     /// It quotes nothing of the name; the source names what bore it, quoted with
-    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's.
+    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's, and may say
+    /// with [`with_hint`](Self::with_hint) how to rename it or leave it out.
     ///
     /// ```
     /// use nurt_connector::prelude::*;
     /// use nurt_connector::{STREAM_NAME_INVALID, in_quotes};
     ///
     /// let (schema, table) = ("public", "left\u{202e}right");
+    /// let hint = "rename it, or revoke the role's SELECT on it";
     /// let error = StreamName::with_namespace(schema, table)
-    ///     .map_err(ConnectorError::stream_name_invalid)
+    ///     .map_err(|refused| ConnectorError::stream_name_invalid(refused).with_hint(hint))
     ///     .at_with(|| format!("table {}.{}", in_quotes(schema), in_quotes(table)))
     ///     .unwrap_err();
-    /// assert_eq!(error.code(), Some(STREAM_NAME_INVALID));
+    /// assert_eq!((error.code(), error.hint()), (Some(STREAM_NAME_INVALID), Some(hint)));
     /// let said = r#"table "public"."left\u{202e}right": no stream takes its name"#;
     /// assert_eq!(error.to_string(), said);
     /// ```
@@ -408,8 +414,29 @@ impl ConnectorError {
         self
     }
 
+    /// Says how its user may mend the failure, as `list fewer schemas`, apart from the message
+    /// and the subject [`context`](Self::context) names.
+    ///
+    /// A host keeps it as it keeps the message, scrubbed, shown and bounded, and an error report
+    /// gives it beside the message as the connector's own words, never as its host's advice.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, LimitExceeded};
+    ///
+    /// let limit = LimitExceeded::new("schemas", 64_u64, 65_u64);
+    /// let error = ConnectorError::config_exceeds(limit).with_hint("list fewer schemas");
+    /// assert_eq!(error.hint(), Some("list fewer schemas"));
+    /// assert_eq!(error.to_string(), "schemas is 65, over the limit of 64");
+    /// ```
+    #[must_use]
+    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into().into_boxed_str());
+        self
+    }
+
     /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
-    /// limit, wait and causes: a connector names where an error arose without making another.
+    /// limit, wait, hint and causes: a connector names where an error arose without making
+    /// another.
     ///
     /// ```
     /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded, in_quotes};
@@ -422,7 +449,7 @@ impl ConnectorError {
     /// ```
     #[must_use]
     pub fn context(mut self, subject: impl fmt::Display) -> Self {
-        self.message = format!("{subject}: {}", self.message);
+        self.message = format!("{subject}: {}", self.message).into_boxed_str();
         self
     }
 
@@ -450,8 +477,9 @@ impl ConnectorError {
     }
 
     /// This error as a host keeps one a connector raised, in process or over the wire: its
-    /// kind, wait and limit, its message and each of its causes passed through `scrubbed` and
-    /// then [shown](crate::text::shown) within their limits, and its code whole or not at all:
+    /// kind, wait and limit, its message, its hint and each of its causes passed through
+    /// `scrubbed` and then [shown](crate::text::shown) within their limits, and its code whole
+    /// or not at all:
     /// one the protocol publishes as it is, and another `scrubbed` would change as
     /// [`INVALID_CODE`].
     ///
@@ -470,10 +498,14 @@ impl ConnectorError {
         });
         Self {
             kind: self.kind,
-            message: text(self.message.clone()),
+            message: text(self.message.to_string()).into_boxed_str(),
             code,
             retry_after: self.retry_after,
             limit: self.limit,
+            hint: self
+                .hint
+                .as_deref()
+                .map(|hint| text(hint.to_owned()).into_boxed_str()),
             source: None,
         }
         .with_causes(causes)
@@ -522,6 +554,11 @@ impl ConnectorError {
     /// The limit a value exceeded, for [`ConnectorError::exceeds`] errors.
     pub fn limit(&self) -> Option<LimitExceeded> {
         self.limit
+    }
+
+    /// How its user may mend the failure, where the connector said.
+    pub fn hint(&self) -> Option<&str> {
+        self.hint.as_deref()
     }
 
     /// Whether retrying the operation may succeed.

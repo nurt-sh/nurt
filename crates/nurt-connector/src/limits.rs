@@ -75,7 +75,7 @@ pub const MIN_IDENTIFIER_LEN: u16 = 16;
 /// and a partition about fifty, so a host costs the connector some twenty megabytes at most.
 pub const MAX_ACKNOWLEDGEABLE: usize = 1 << 18;
 
-/// Bytes: bounds the message, and each cause, of a connector's error as a host keeps it.
+/// Bytes: bounds the message, the hint and each cause of a connector's error as a host keeps it.
 pub const MAX_ERROR_TEXT_BYTES: usize = 4096;
 
 /// Bytes: bounds the machine code of a connector's error as a host keeps it.
@@ -93,6 +93,10 @@ pub const QUOTED_BYTES: usize = 128;
 /// [`MAX_ERROR_CAUSES`] it sends take no more than the control string limit beside its message,
 /// and a failed call's trailers fit the host's header limit.
 pub const SENT_CAUSE_BYTES: u64 = 8 * 1024;
+
+/// Bytes: bounds the hint of an error a served connector sends its host, which a failed call's
+/// trailers carry beside its message and causes within the host's header limit.
+pub const SENT_HINT_BYTES: u64 = 8 * 1024;
 
 /// Bytes: bounds the JSON schema of a connector's configuration, as its handshake answers it.
 pub const MAX_CONFIG_SCHEMA_BYTES: usize = 1024 * 1024;

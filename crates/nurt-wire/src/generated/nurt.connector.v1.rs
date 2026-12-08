@@ -654,6 +654,9 @@ pub struct Error {
     /// Its causes as text, the outermost first.
     #[prost(string, repeated, tag = "6")]
     pub causes: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// How its user may mend it, if the connector says: its own words, apart from the message.
+    #[prost(string, optional, tag = "7")]
+    pub hint: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// What kind of failure an error is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]

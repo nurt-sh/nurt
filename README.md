@@ -835,22 +835,24 @@ A connector's error has a kind. While the retry policy allows, the engine starts
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
 where the read goes on from the earliest data kept.
-`error.context(format_args!("column {}", in_quotes(name)))` names where an error arose
-and keeps its kind, code, limit, wait and causes, as `.at(subject)` does on a connector's own
-`Result` (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt`
-would make a new error with it as the cause; and `ConnectorError::exceeds` refuses a value beyond
-a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a source reads that its
-column's Arrow type does not hold, is a `Data` error coded with the SDK's names for refused
-values, which every connector shares, the first that fits winning: `LIMIT_EXCEEDED`,
-`TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or `VALUE_UNREPRESENTABLE`, each
-defined on `ConnectorError`. A schema, a table or a column the connector was told of that its
-system does not hold is a `Config` error coded `SCHEMA_MISSING`, `TABLE_MISSING` or
-`COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
-`PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no
-`StreamName` takes it refuses with `ConnectorError::stream_name_invalid`, coded
-`STREAM_NAME_INVALID`, rather than leave it out or name it otherwise; a source whose own rule
-for what is a stream leaves such names out, as the files source does, meets none. A message naming a column, or a row by its key, quotes it with
-`nurt_connector::in_quotes`, which is `text::quoted`: within a budget of its own,
+`error.context(format_args!("column {}", in_quotes(name)))` names where an error arose and keeps its
+kind, code, limit, wait, hint and causes, as `.at(subject)` does on a connector's own `Result`
+(`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt` would make a
+new error with it as the cause; `.at_with(|| subject)` makes the subject only where the result
+failed; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
+which the host and the error report carry as the connector's words; and `ConnectorError::exceeds`
+refuses a value beyond a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a
+source reads that its column's Arrow type does not hold, is a `Data` error coded with the SDK's
+names for refused values, which every connector shares, the first that fits winning:
+`LIMIT_EXCEEDED`, `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or
+`VALUE_UNREPRESENTABLE`, each defined on `ConnectorError`. A schema, a table or a column the
+connector was told of that its system does not hold is a `Config` error coded `SCHEMA_MISSING`,
+`TABLE_MISSING` or `COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
+`PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no `StreamName`
+takes it refuses with `ConnectorError::stream_name_invalid`, coded `STREAM_NAME_INVALID`, rather
+than leave it out or name it otherwise; a source whose own rule for what is a stream leaves such
+names out, as the files source does, meets none. A message naming a column, or a row by its key,
+quotes it with `nurt_connector::in_quotes`, which is `text::quoted`: within a budget of its own,
 `text::quoted_within`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the

@@ -258,6 +258,7 @@ impl SourceConnector for Denied {
         Err(
             ConnectorError::new(ConnectorErrorKind::Auth, "the token was refused")
                 .with_code("test.denied")
+                .with_hint("renew the token")
                 .with_source(Refused("the token".to_owned())),
         )
     }

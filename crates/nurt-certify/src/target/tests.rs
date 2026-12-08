@@ -81,11 +81,21 @@ fn an_error_a_connector_sends_is_scrubbed_of_what_it_was_sent_before_it_is_shown
         retry_after: None,
         limit: None,
         causes: Vec::new(),
+        hint: Some(format!("send another password than {secret:?}")),
     };
     let carried = Status::with_details(Code::Unauthenticated, "", sent.encode_to_vec().into());
     let shown = r#"the password "***" was refused\u{1b}[2J"#;
-    assert_eq!(target.error(&carried).to_string(), shown);
-    assert_eq!(target.decoded(sent).expect("it decodes").to_string(), shown);
+    let hint = r#"send another password than "***""#;
+    let received = target.error(&carried);
+    assert_eq!(
+        (received.to_string().as_str(), received.hint()),
+        (shown, Some(hint))
+    );
+    let decoded = target.decoded(sent).expect("it decodes");
+    assert_eq!(
+        (decoded.to_string().as_str(), decoded.hint()),
+        (shown, Some(hint))
+    );
     // A status with no error in its details shows the peer's message, scrubbed too.
     let said = Status::new(Code::Unavailable, format!("gone with {secret:?}"));
     let transport = target.error(&said).to_string();
