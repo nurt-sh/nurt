@@ -597,9 +597,10 @@ An `Outcome` holds a `Report` and the `Error` that ended the run, if one did. A 
 with serde: the status, the latest 128 attempts, rows, bytes, commits, the most the run reserved of
 its memory budget, and a report per stream. Its row and byte totals come from the destination's
 commit receipts. An `Error` has a kind and names who failed (`Origin`). `Error::code` gives the
-failure's code (from `nurt::codes`, the host's or the engine's), and `Error::connector_code` the
-code a connector's error carried, such as `retention_lost`. `Error::report` gives the error as
-data that serializes, every text shown and bounded.
+failure's code (from `nurt::codes`, the host's or the engine's), `Error::connector_code` the
+code a connector's error carried, such as `retention_lost`, and `Error::connector_hint` the hint
+it gave at how to mend the failure, its words and never the engine's. `Error::report` gives the
+error as data that serializes, every text shown and bounded.
 
 A run's metrics go through the `metrics` crate to whichever recorder the embedder installs:
 counters and histograms from its events (rows and bytes committed, commit time and phases, retries,

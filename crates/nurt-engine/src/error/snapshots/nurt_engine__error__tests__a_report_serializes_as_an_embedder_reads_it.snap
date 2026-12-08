@@ -9,6 +9,7 @@ expression: "serde_json::to_string_pretty(&reports).expect(\"reports serialize\"
     "stream": "orders",
     "code": null,
     "connector_code": "pg.unique_violation",
+    "connector_hint": "remove the duplicate row from the source",
     "message": "writing a batch",
     "causes": [
       "the batch was refused",
@@ -22,6 +23,7 @@ expression: "serde_json::to_string_pretty(&reports).expect(\"reports serialize\"
     "stream": "orders",
     "code": "schema_frozen",
     "connector_code": null,
+    "connector_hint": null,
     "message": "stream orders: column total cannot hold text",
     "causes": [],
     "retryable": false

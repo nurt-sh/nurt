@@ -1,4 +1,5 @@
-//! How a failure reads on a terminal: what failed, why, and a hint where one really helps.
+//! How a failure reads on a terminal: what failed, why, the hint the connector gave, and a hint
+//! of the command line's own where one really helps.
 
 #[cfg(test)]
 mod tests;
@@ -88,6 +89,19 @@ fn reported(report: &ErrorReport, file_not_found: bool, ui: &Ui) -> String {
                 shown(cause)
             )));
         }
+    }
+    // A connector's hint is its own words, under its side's name: never the host's `hint:`.
+    if let Some(said) = &report.connector_hint {
+        let whose = match report.origin {
+            Origin::Source => "the source's hint:",
+            Origin::Destination => "the destination's hint:",
+            Origin::Engine => "the connector's hint:",
+        };
+        text.push_str(&block(&format!(
+            "  {} {}",
+            brush.paint(Tone::Dim, whose),
+            shown(said)
+        )));
     }
     if let Some(hint) = hint(report, file_not_found) {
         text.push_str(&block(&format!(

@@ -21,6 +21,7 @@ fn attempt(failed: bool) -> AttemptReport {
         stream: None,
         code: None,
         connector_code: None,
+        connector_hint: None,
         message: "the read failed".to_owned(),
         causes: Vec::new(),
         retryable: true,

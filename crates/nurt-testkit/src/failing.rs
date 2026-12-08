@@ -1,5 +1,6 @@
-//! A source that fails where its configuration says, saying its `token` as it fails, its stream
-//! and partition named as it says: for tests of exit codes and of secrets that must not leak.
+//! A source that fails where its configuration says, saying its `token` as it fails, in its
+//! message and its hint, its stream and partition named as it says: for tests of exit codes and
+//! of secrets that must not leak.
 
 use nurt_connector::prelude::*;
 use serde_json::json;
@@ -66,7 +67,8 @@ impl SourceConnector for FailingSource {
             Failing::Check => Err(ConnectorError::config(format!(
                 "the check refused {}",
                 self.token
-            ))),
+            ))
+            .with_hint(format!("configure a token other than {}", self.token))),
             Failing::Read | Failing::Transient | Failing::Panic | Failing::Never => Ok(()),
         }
     }
@@ -108,11 +110,13 @@ impl ReadStream<FailingSource> for Rows {
             Failing::Read => Err(ConnectorError::internal(format!(
                 "the read failed holding {}",
                 source.token
-            ))),
-            Failing::Transient => Err(ConnectorError::new(
-                ConnectorErrorKind::Transient,
-                format!("the read failed holding {}", source.token),
-            )),
+            ))
+            .with_hint(format!("read without {}", source.token))),
+            Failing::Transient => Err(ConnectorError::transient(format!(
+                "the read failed holding {}",
+                source.token
+            ))
+            .with_hint(format!("read without {}", source.token))),
             Failing::Panic => panic!("the read panicked holding {}", source.token),
             Failing::Check | Failing::Never => {
                 out.rows(&[json!({ "id": 1, "token": source.token })]).await

@@ -12,6 +12,7 @@ fn report(origin: Origin, kind: ErrorKind, code: Option<&'static str>) -> ErrorR
         stream: None,
         code: code.map(Code::new),
         connector_code: None,
+        connector_hint: None,
         message: "opening the database at /x/y.db".to_owned(),
         causes: vec!["unable to open database file".to_owned()],
         retryable: false,
@@ -116,6 +117,28 @@ fn state_nurt_reads_is_reset_by_stream_and_only_state_it_cannot_read_by_pipeline
         let text = rendered(invalid).replace("\n  ", " ");
         assert!(text.contains(message) && text.contains(given), "{text}");
     }
+}
+
+#[test]
+fn a_connector_s_hint_is_said_as_its_side_s_and_never_as_the_command_line_s() {
+    let mut given = report(Origin::Source, ErrorKind::Config, None);
+    given.causes = Vec::new();
+    given.connector_hint = Some("pass --trust-binaries\u{1b}[2J".to_owned());
+    let text = rendered(given);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "✗ source failed: opening the database at /x/y.db",
+            "  the source's hint: pass --trust-binaries\\u{1b}[2J",
+        ]
+    );
+    let mut both = report(Origin::Destination, ErrorKind::Fenced, None);
+    both.causes = Vec::new();
+    both.connector_hint = Some("wait".to_owned());
+    let text = rendered(both);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[1], "  the destination's hint: wait", "{text}");
+    assert!(lines[2].starts_with("  hint: a newer run"), "{text}");
 }
 
 #[test]

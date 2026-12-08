@@ -674,6 +674,7 @@ impl Echo {
         let message = format!("it said {said} and {said:?}");
         ConnectorError::new(ConnectorErrorKind::Transient, message)
             .with_code(said.to_string())
+            .with_hint(format!("say {said} again"))
             .with_source(Refused(format!("{said:#}")))
     }
 }
