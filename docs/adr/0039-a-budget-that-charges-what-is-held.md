@@ -486,11 +486,12 @@ budget before it is held, or bounded by a limit with a typed refusal.
   - A batch whose weight is within a frame, and whose allocations, its schema and dictionaries
     among them, are within the frame limit, is held whole, as it is. Any other is cut in
     process as a served read's batch is cut on the wire (ADR 0038), not refused: `Cut` gives the
-    longest run of rows a frame holds, the encoder writes it as a frame and the decoder reads
-    it back into an allocation of its own, so each piece holds its own rows and nothing of the
-    buffers they were cut from, a buffer the source shares among them. The encoder is in the
-    path because the narrower behind `Cut` rebuilds only the layouts Arrow's writer would send
-    whole, and leaves every other a slice of its batch: it is the encoding that copies them.
+    longest run of rows a frame holds, the encoder writes it as a frame, which keeps its bytes
+    alone, not the room Arrow's writer grew it by, and the decoder reads it back into an
+    allocation of its own, so each piece holds its own rows and nothing of the buffers they were
+    cut from, a buffer the source shares among them. The encoder is in the path because the
+    narrower behind `Cut` rebuilds only the layouts Arrow's writer would send whole, and leaves
+    every other a slice of its batch: it is the encoding that copies them.
     Each piece is given the batch's own schema, and is cut to the frame less what every piece
     keeps alive beside its rows: the schema, and a copy of the values of each dictionary field,
     since the wire gives every field a dictionary of its own however many share their values,
@@ -509,8 +510,9 @@ budget before it is held, or bounded by a limit with a typed refusal.
     refused. `frame_bytes` is what a source sizes its batches to, not a refusal it must stay
     clear of.
   - The pieces of a batch go one after another, the next cut only once the last was taken,
-    so the source's task holds the batch and one piece beyond it. Nothing else the read sends
-    goes between them. A call dropped, or refused, after some of its pieces went leaves the
+    so the source's task holds the batch and one piece beyond it, twice as the piece is read
+    back: its frame and the copy, each within a frame. Nothing else the read sends goes
+    between them. A call dropped, or refused, after some of its pieces went leaves the
     read unable to send anything more: every later call of its `Emitter` fails, `Internal`, or
     `Stopped` once the engine asked it to stop, since what followed would follow rows that
     never went, and so does the read's end, which would otherwise finish a bounded partition

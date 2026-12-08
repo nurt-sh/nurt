@@ -200,10 +200,11 @@ impl Encoder {
                 source,
             })?;
         let frame = |encoded: arrow_ipc::writer::EncodedData| {
-            IpcFrame::new(
-                Bytes::from(encoded.ipc_message),
-                Bytes::from(encoded.arrow_data),
-            )
+            let mut body = encoded.arrow_data;
+            // Arrow grows the body as it writes each buffer and its padding, up to twice its
+            // length: a frame keeps its bytes alone alive.
+            body.shrink_to_fit();
+            IpcFrame::new(Bytes::from(encoded.ipc_message), Bytes::from(body))
         };
         Ok((
             dictionaries.into_iter().map(frame).collect(),
