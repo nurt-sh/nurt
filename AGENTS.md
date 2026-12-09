@@ -19,7 +19,7 @@ decisions and their reasons are in `docs/adr/`. Read those before changing code.
   where your change touches them, and mutation testing of your change. CI runs the rest of the
   pull-request gate (coverage, Miri, the simulation, macOS, instruction and allocation counts
   against main, and the proofs and specs again) but not mutation testing (ADR 0003), so a missed
-  mutant is caught here or by the nightly pass.
+  mutant is caught here, by a run of the `mutants` workflow, or by the nightly pass.
 - A change that makes a case of `just instructions` take more than 2% more instructions or
   allocations than `main` names the case in an `Instructions-Accepted: <case>` trailer of the
   commit that does it, with the reason in the body; CI fails it otherwise. The counts need
@@ -29,6 +29,13 @@ decisions and their reasons are in `docs/adr/`. Read those before changing code.
   package that links its crate, over four nights (ADR 0003). Fix a mutant the nightly finds the
   next day, and when the crate's packages in `mutants-diff` missed it, add the package that
   caught it. `just mutants <crate>` runs one crate's part of the full pass.
+- `gh workflow run mutants.yml --ref main -f ref=<branch>` tests a branch's mutants in CI, on
+  demand, where a machine cannot spare the hours: the diff from the branch's merge-base with
+  `origin/main` (`-f base=<ref>` names another), each changed crate's mutants in it against the
+  tests of every package that links the crate, as the full pass tests them, which takes in
+  `mutants-diff`'s packages. A missed mutant fails the run, and so does one whose tests time out,
+  or a baseline that fails; the run's summary lists the mutants missed, and each shard uploads
+  its `mutants.out`. A second run on the same branch replaces the one in flight.
 - Test mutants on an otherwise idle machine: a test that times out counts its mutant as caught, so
   load hides survivors. Mutation builds carry no debug info and optimise dependencies, and four
   jobs' build directories (about 2 GB each) fit a 16 GB `/tmp`; use fewer jobs when memory is

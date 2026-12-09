@@ -19,6 +19,14 @@ same check on a CI runner.
 - The pull-request workflow has no `mutants` job, and `mutants` is not a required check on
   `main`. CI's pull-request gate runs the rest: coverage, Miri, the simulation, macOS, and the
   instruction and allocation counts against `main`.
+- The `mutants` workflow tests a branch's mutants in CI on demand, run by hand on `main`
+  (`gh workflow run mutants.yml --ref main -f ref=<branch>`), for a branch whose author's machine
+  cannot spare the hours. It takes the diff from the branch's merge-base with `base`,
+  `origin/main` by default, and tests each changed crate's mutants in it against the tests of
+  every package that links the crate, as the full pass does; the slow crates' mutants are cut
+  into four shards. A missed mutant fails it, and so does one whose tests time out, or a baseline
+  that fails; its summary lists the mutants missed. It gates nothing, and a second run on a
+  branch replaces the one in flight.
 - The nightly workflow runs the full pass: every crate's mutants against the tests of every
   package that links the crate (`just mutants <crate>`), the crate's own first, through a
   nextest profile of its own, where most mutants are caught. The whole pass takes far more
