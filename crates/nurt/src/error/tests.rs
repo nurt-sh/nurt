@@ -84,7 +84,7 @@ fn a_connector_that_cannot_start_or_be_reached_fails_its_side() {
 }
 
 #[test]
-fn a_handshake_s_failure_keeps_whether_to_retry_and_the_connector_s_bounded_code() {
+fn a_handshake_s_failure_keeps_whether_to_retry_and_the_connector_s_bounded_code_and_hint() {
     let answered = |error: ConnectorError| {
         let handshake = ProviderError::HandshakeFailed {
             id: id(),
@@ -93,9 +93,17 @@ fn a_handshake_s_failure_keeps_whether_to_retry_and_the_connector_s_bounded_code
         Error::placement(Role::Source, handshake)
     };
     let long = "c".repeat(MAX_ERROR_CODE_BYTES + 8);
-    let busy =
-        answered(ConnectorError::new(ConnectorErrorKind::RateLimited, "busy").with_code(long));
+    let busy = answered(
+        ConnectorError::new(ConnectorErrorKind::RateLimited, "busy")
+            .with_code(long)
+            .with_hint("lower the pipeline's readers"),
+    );
     assert!(busy.is_retryable());
+    assert_eq!(busy.connector_hint(), Some("lower the pipeline's readers"));
+    assert_eq!(
+        busy.report().connector_hint.as_deref(),
+        Some("lower the pipeline's readers")
+    );
     let code = busy
         .connector_code()
         .expect("the connector's code")
@@ -107,7 +115,10 @@ fn a_handshake_s_failure_keeps_whether_to_retry_and_the_connector_s_bounded_code
     assert_eq!(busy.report().connector_code.as_deref(), Some(code.as_str()));
     let refused = answered(ConnectorError::config("no such table"));
     assert!(!refused.is_retryable());
-    assert_eq!(refused.connector_code(), None);
+    assert_eq!(
+        (refused.connector_code(), refused.connector_hint()),
+        (None, None)
+    );
     let unstarted = ProviderError::NotFound {
         id: id(),
         source: None,
@@ -282,8 +293,10 @@ fn a_secret_that_does_not_resolve_is_config_coded_as_the_host_codes_it() {
 }
 
 #[test]
-fn a_connector_s_failure_keeps_its_code_apart_and_says_whether_to_try_again() {
-    let transient = ConnectorError::new(ConnectorErrorKind::Transient, "busy").with_code("busy");
+fn a_connector_s_failure_keeps_its_code_and_hint_apart_and_says_whether_to_try_again() {
+    let transient = ConnectorError::new(ConnectorErrorKind::Transient, "busy")
+        .with_code("busy")
+        .with_hint("try again once the server is idle");
     let error = Error::connector(Role::Destination, "discovering the catalog", transient);
     assert_eq!(
         (error.kind(), error.origin()),
@@ -296,8 +309,16 @@ fn a_connector_s_failure_keeps_its_code_apart_and_says_whether_to_try_again() {
         error.to_string(),
         "discovering the catalog: the destination failed"
     );
+    assert_eq!(
+        error.connector_hint(),
+        Some("try again once the server is idle")
+    );
     let report = error.report();
     assert_eq!(report.connector_code.as_deref(), Some("busy"));
+    assert_eq!(
+        report.connector_hint.as_deref(),
+        Some("try again once the server is idle")
+    );
     assert!(report.retryable);
     assert_eq!(report.causes, ["busy"]);
     for (failure, kind) in [

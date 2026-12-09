@@ -22,11 +22,13 @@ fn a_filesystem_error_is_classified_by_what_refused() {
         ConnectorErrorKind::Transient,
         ConnectorErrorKind::Data,
     );
-    for kind in [
-        ErrorKind::PermissionDenied,
-        ErrorKind::ReadOnlyFilesystem,
-        ErrorKind::NotADirectory,
-    ] {
+    // A permission the connector lacks is the SDK's to name, as every connector names it.
+    let denied = (
+        ConnectorErrorKind::Auth,
+        Some(nurt_connector::PERMISSION_DENIED.to_owned()),
+    );
+    assert_eq!(classified(ErrorKind::PermissionDenied.into()), denied);
+    for kind in [ErrorKind::ReadOnlyFilesystem, ErrorKind::NotADirectory] {
         assert_eq!(classified(kind.into()), (config, None), "{kind:?}");
     }
     for kind in [
@@ -100,7 +102,7 @@ fn a_listed_file_that_is_missing_is_lost_for_good() {
     assert_eq!(error.code(), Some("file_missing"));
     // Anything else is classified as any filesystem error is.
     let error = listed("opening", path)(ErrorKind::PermissionDenied.into());
-    assert_eq!(error.kind(), ConnectorErrorKind::Config);
+    assert_eq!(error.kind(), ConnectorErrorKind::Auth);
     let error = listed("opening", path)(Refusal::NotRegular.into());
     assert_eq!(error.code(), Some(NOT_A_REGULAR_FILE));
 }

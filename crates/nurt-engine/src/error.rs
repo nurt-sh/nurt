@@ -93,8 +93,10 @@ pub struct Error {
     kind: ErrorKind,
     origin: Origin,
     context: String,
-    stream: Option<StreamName>,
+    // Boxed, so a `Result` of one stays within clippy's `result_large_err`.
+    stream: Option<Box<StreamName>>,
     code: Option<Coded>,
+    connector_hint: Option<Box<str>>,
     retryable: bool,
     retry_after: Option<Duration>,
     source: Option<Box<dyn StdError + Send + Sync>>,
@@ -108,6 +110,7 @@ impl Error {
             context: context.into(),
             stream: None,
             code: None,
+            connector_hint: None,
             retryable: false,
             retry_after: None,
             source: None,
@@ -150,6 +153,8 @@ impl Error {
     /// connector's, [shown](nurt_connector::text::shown) within a code's limit: the error's
     /// [`connector_code`](Self::connector_code), never its [`code`](Self::code). An answer the
     /// connector's host refused, as its [`HostRefusal`] says, has the host's code as its code.
+    /// Its hint stays the connector's too, shown within a text's limit:
+    /// [`connector_hint`](Self::connector_hint).
     ///
     /// A call the engine's wait ended is no connector's failure: it is the engine's, as
     /// [`expired`](Self::expired) builds it.
@@ -178,6 +183,7 @@ impl Error {
                     Coded::Connector(shown.into())
                 }),
             },
+            connector_hint: error.hint().map(|hint| shown(hint).into()),
             retryable: error.is_retryable(),
             retry_after,
             source: Some(Box::new(error)),
@@ -219,7 +225,7 @@ impl Error {
     /// Names the stream the failure belongs to.
     #[must_use]
     pub(crate) fn with_stream(mut self, stream: &StreamName) -> Self {
-        self.stream = Some(stream.clone());
+        self.stream = Some(Box::new(stream.clone()));
         self
     }
 
@@ -235,7 +241,7 @@ impl Error {
 
     /// The stream the failure belongs to, if it belongs to one.
     pub fn stream(&self) -> Option<&StreamName> {
-        self.stream.as_ref()
+        self.stream.as_deref()
     }
 
     /// The engine's code for the failure, if it has one: never a connector's, which
@@ -255,6 +261,14 @@ impl Error {
             Some(Coded::Connector(code)) => Some(code),
             Some(Coded::Engine(_)) | None => None,
         }
+    }
+
+    /// How its user may mend the failure, as a connector's error said, as a connector's text is
+    /// [shown](nurt_connector::text::shown), within
+    /// [`MAX_ERROR_TEXT_BYTES`](nurt_connector::limits::MAX_ERROR_TEXT_BYTES): the connector's
+    /// words, never the engine's advice.
+    pub fn connector_hint(&self) -> Option<&str> {
+        self.connector_hint.as_deref()
     }
 
     /// Whether a new attempt may succeed.
@@ -283,9 +297,10 @@ impl Error {
         ErrorReport {
             kind: self.kind,
             origin: self.origin,
-            stream: self.stream.as_ref().map(shown),
+            stream: self.stream.as_deref().map(shown),
             code: self.code(),
             connector_code: self.connector_code().map(str::to_owned),
+            connector_hint: self.connector_hint().map(str::to_owned),
             message: shown(&self.context),
             causes,
             retryable: self.retryable,
@@ -316,6 +331,7 @@ impl fmt::Debug for Error {
             .field("stream", &self.stream)
             .field("code", &self.code())
             .field("connector_code", &self.connector_code())
+            .field("connector_hint", &self.connector_hint())
             .field("retryable", &self.retryable)
             .field("source", &self.source)
             .finish_non_exhaustive()
@@ -340,7 +356,8 @@ impl ScopeError for Error {
     }
 }
 
-/// An [`Error`] as data: its kind, who failed, its stream, codes, message and causes.
+/// An [`Error`] as data: its kind, who failed, its stream, codes, message, a connector's hint and
+/// causes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ErrorReport {
     /// The failure's kind.
@@ -353,6 +370,9 @@ pub struct ErrorReport {
     pub code: Option<Code>,
     /// The code a connector's error carried, shown and bounded.
     pub connector_code: Option<String>,
+    /// How its user may mend the failure, as a connector's error said, shown and bounded: the
+    /// connector's words, never the engine's advice.
+    pub connector_hint: Option<String>,
     /// A one-line description naming the failure's subject.
     pub message: String,
     /// Each cause, outermost first.

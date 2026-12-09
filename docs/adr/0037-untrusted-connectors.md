@@ -31,7 +31,9 @@ the host can. ADR 0038 to ADR 0050 implement this decision.
   whose connector or host raised it. The engine's codes, and those of the host and the facade above
   it, are a closed set only the trusted computing base makes (`nurt_engine::codes`,
   `Code::new`); a code a connector's error carries is kept apart as the connector's, shown and
-  bounded (`Error::connector_code`).
+  bounded (`Error::connector_code`), and so is the hint it gives at how to mend the failure
+  (`Error::connector_hint`), which the command line shows under the side's name, `the source's
+  hint:`, and never as its own `hint:`, whose words only the command line chooses.
 - **Damage is confined to the connector's own pipeline.** A connector cannot read or change
   another pipeline's tables, state, log or secrets, and cannot make the engine do so.
 - **Untrusted code never shares the engine's address space or its access.** Where a connector

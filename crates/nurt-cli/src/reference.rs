@@ -48,8 +48,11 @@ Where standard output is a terminal a verb prints its result in its full layout:
 table, or `Created <path>` and what to run next. Off a terminal `--output plain` keeps one line per
 result, and `--output auto` prints JSON.
 
-Where standard error is a terminal a failure is printed in its full layout, with its causes and,
-where one helps, a hint; off a terminal it is one line beginning `nurt:`.
+Where standard error is a terminal a failure is printed in its full layout, with its causes, the
+hint a connector gave, under that side's name as its words (`the source's hint:`), and, where one
+helps, a hint of the command line's own; a line that wraps goes on deeper than these labels, so no
+text a connector chose reads as one. Off a terminal it is one line beginning `nurt:`, ending in
+the connector's hint, `; the source's hint: …`, where it gave one.
 
 `--quiet` drops progress, notes and event lines; results and failures always print. Text a
 connector or a document supplies is shown with every control sequence escaped, on a terminal and
@@ -72,13 +75,13 @@ standard error holds notes.
   the events as NDJSON instead, one object a line, and then
   `{\"outcome\": {\"report\": <report>, \"error\": <failure or null>}}`.
 - A failure is `{\"error\": <failure>}`, whichever verb it was. A failure of a pipeline is an
-  error report: `{\"kind\", \"origin\", \"stream\", \"code\", \"connector_code\", \"message\",
-  \"causes\", \"retryable\"}`, `kind` one of `config`, `schema`, `source`, `destination`,
-  `transform`, `fenced`, `memory`, `internal`, `cancelled`. A failure of the command line's own
-  is `{\"kind\", \"message\"}`, `kind` one of `usage`, `config`, `io`, `signal`, the last for a
-  verb a signal stopped before it had a result to print. A refusal of `connector install` adds
-  its `code`, where an error report has its own: `kind` `config`, or `io` for a file it could
-  not read or write.
+  error report: `{\"kind\", \"origin\", \"stream\", \"code\", \"connector_code\",
+  \"connector_hint\", \"message\", \"causes\", \"retryable\"}`, `kind` one of `config`,
+  `schema`, `source`, `destination`, `transform`, `fenced`, `memory`, `internal`, `cancelled`.
+  A failure of the command line's own is `{\"kind\", \"message\"}`, `kind` one of `usage`,
+  `config`, `io`, `signal`, the last for a verb a signal stopped before it had a result to
+  print. A refusal of `connector install` adds its `code`, where an error report has its own:
+  `kind` `config`, or `io` for a file it could not read or write.
 - A usage error under an explicit `--output json` has that second form on standard output; under
   `auto` off a terminal, and in plain text, it is the usual message on standard error.
 - A failure to write events or a report after the run ended is the run's `error` where the run

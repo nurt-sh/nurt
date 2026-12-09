@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import ClassVar, Self
+from typing import ClassVar, Self, cast
 
 from nurt import _native
 
@@ -20,8 +20,31 @@ TABLE_OWNED = _native.TABLE_OWNED
 """The code of `InvalidConfig` where a table another pipeline created is changed or written."""
 SCHEMA_CONFLICT = _native.SCHEMA_CONFLICT
 """The code of `InvalidData` where a schema change conflicts with what its table holds."""
+SCHEMA_MISSING = _native.SCHEMA_MISSING
+"""The code of `InvalidConfig` naming a schema the connector was told of that its system lacks."""
+TABLE_MISSING = _native.TABLE_MISSING
+"""The code of `InvalidConfig` naming a table the connector was told of that its system lacks."""
 COLUMN_MISSING = _native.COLUMN_MISSING
-"""The code of `InvalidData` where a commit's table lacks a column its rows were written with."""
+"""The code of the failure naming a column its table lacks.
+
+It is `InvalidConfig` where the connector was told of the column, and `InvalidData` where a
+commit's table lacks a column its rows were written with.
+"""
+PERMISSION_DENIED = _native.PERMISSION_DENIED
+"""The code of `Unauthorized` for what the connector was asked that its credentials may not do."""
+STREAM_NAME_INVALID = _native.STREAM_NAME_INVALID
+"""The code of `InvalidConfig` refusing what a source would read as a stream, as a table, by name.
+
+A source refuses one whose name no stream takes, as one holding a character that reorders text,
+rather than leave it out or name it otherwise, as Rust's `ConnectorError::stream_name_invalid`
+does.
+"""
+PARTITION_ID_INVALID = _native.PARTITION_ID_INVALID
+"""The code of `InvalidConfig` refusing what a source would read as a partition, by its name.
+
+A plan's partition whose name no partition id takes is refused so, as Rust's
+`ConnectorError::partition_id_invalid` refuses one.
+"""
 RETENTION_LOST = _native.RETENTION_LOST
 """The code of the failure where a source's retention dropped where a read would resume."""
 CURSOR_UNISSUED = _native.CURSOR_UNISSUED
@@ -41,6 +64,18 @@ Where more than one of the codes of refused values fits, the first of `LIMIT_EXC
 `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` and this one wins, as in Rust.
 """
 
+
+def in_quotes(text: object) -> str:
+    """`text`, as `str()` says it, in double quotes as a reader may be shown it, naming it alone.
+
+    It is the Rust SDK's `in_quotes`: what would close the quotes, start an escape or deceive a
+    reader is written as an escape that names it, and a text beyond the budget a message gives a
+    value is cut within its quotes. A failure's message names a column, a table or the key of a
+    row it refuses with it: `InvalidData(f"column {in_quotes(name)} holds a NUL")`.
+    """
+    return _native.in_quotes(str(text))
+
+
 _CODE = re.compile(r"[a-z0-9_.-]+")
 """What a code may hold, as the protocol admits it: lower-case letters, digits, `_`, `.`, `-`."""
 
@@ -52,24 +87,33 @@ class ConnectorError(Exception):
     host keeps for its own findings, such as `transport`. By default it is the class's name in
     snake case, `transient` for `Transient`, qualified by its module where that name is one of the
     host's: `tickets.deadline_exceeded` for `tickets.DeadlineExceeded`.
+
+    `hint` says how its user may mend it, as `list fewer schemas`, apart from the message, as Rust's
+    `with_hint`: the host keeps it as it keeps the message, and the error report gives it as
+    `connector_hint`, the connector's words. It is text; one of nothing but whitespace is none.
     """
 
     kind: ClassVar[str] = "internal"
 
-    def __init__(self, message: str, *, code: str | None = None) -> None:
+    def __init__(self, message: str, *, code: str | None = None, hint: str | None = None) -> None:
         if code is not None and _CODE.fullmatch(code) is None:
             refused = f"a code is lower-case letters, digits, `_`, `.` and `-`, not {code!r}"
             raise ValueError(refused)
         if code in _native.HOST_CODES:
             refused = f"{code!r} is a code the host keeps for its own findings"
             raise ValueError(refused)
+        # A caller that is not type-checked may pass anything.
+        if hint is not None and not isinstance(cast("object", hint), str):
+            refused = f"a hint is text, not {type(hint).__name__}"
+            raise TypeError(refused)
         super().__init__(message)
         self.code = code
+        self.hint = hint if hint is not None and hint.strip() else None
 
     def context(self, subject: object) -> Self:
         """This failure with `subject` named before its message, `table orders: ...`.
 
-        It is of its class, with its code and, for `RateLimited`, its wait, as Rust's
+        It is of its class, with its code, its hint and, for `RateLimited`, its wait, as Rust's
         `ConnectorError::context` keeps them: `raise error.context(f"table {name}") from error`.
         """
         named = copy.copy(self)
@@ -92,9 +136,14 @@ class RateLimited(ConnectorError):
     kind = "rate_limited"
 
     def __init__(
-        self, message: str, *, retry_after: float | None = None, code: str | None = None
+        self,
+        message: str,
+        *,
+        retry_after: float | None = None,
+        code: str | None = None,
+        hint: str | None = None,
     ) -> None:
-        super().__init__(message, code=code)
+        super().__init__(message, code=code, hint=hint)
         self.retry_after = retry_after
 
 

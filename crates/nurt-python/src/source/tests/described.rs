@@ -2,8 +2,8 @@
 
 use arrow_schema::{DataType, Field as ArrowField, Schema, TimeUnit as ArrowTimeUnit};
 use nurt_connector::{
-    Catalog, ColumnPath, ConnectContext, ConnectorErrorKind, Field, LogicalType, ReadMode,
-    StreamName, TableSchema, TimeUnit,
+    Catalog, ColumnPath, ConnectContext, ConnectorErrorKind, Field, LogicalType,
+    PARTITION_ID_INVALID, ReadMode, STREAM_NAME_INVALID, StreamName, TableSchema, TimeUnit,
 };
 use pyo3::types::{PyAnyMethods as _, PyDict};
 use pyo3::{Py, PyAny, Python};
@@ -124,7 +124,35 @@ fn a_source_that_discovers_answers_its_own_catalog_checked_as_rust_checks_one() 
         let refused = discovered(py, &code(&["a", "b", "a"])).expect_err("a stream named twice");
         assert_eq!(refused.kind(), ConnectorErrorKind::Internal);
         assert_eq!(refused.code(), None);
+        // A name no stream takes is refused as the Rust SDK refuses one, quoted as a subject.
+        let refused =
+            discovered(py, &code(&["a", "b\\u202e"])).expect_err("a name no stream takes");
+        assert_eq!(
+            (refused.kind(), refused.code()),
+            (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
+        );
+        assert!(
+            refused.to_string().starts_with(r#"stream "b\u{202e}": "#),
+            "{refused}"
+        );
     });
+}
+
+#[test]
+fn a_plan_naming_a_partition_no_id_takes_is_refused_as_the_rust_sdk_refuses_one() {
+    let stream = StreamName::new("rows").unwrap();
+    let planned = (None, vec![("a\u{202e}b".to_owned(), false)], Vec::new());
+    let refused = super::super::described::plan_of(planned, &stream, 1).unwrap_err();
+    assert_eq!(
+        (refused.kind(), refused.code()),
+        (ConnectorErrorKind::Config, Some(PARTITION_ID_INVALID))
+    );
+    assert!(
+        refused
+            .to_string()
+            .starts_with(r#"partition "a\u{202e}b": "#),
+        "{refused}"
+    );
 }
 
 #[test]

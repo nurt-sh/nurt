@@ -50,7 +50,9 @@ when it is read and never written in a form its reader refuses.
   file is at most `max_file_bytes` (16 GiB), counted while it is read: a file that grows past the
   limit under its reader fails the read and is never cut short. A cursor that stands beyond the
   end of its file fails as `cursor_beyond_file`: the file is not the one the cursor was taken
-  from. Two entries of a source root that name one stream are refused as `duplicate_stream`.
+  from. Two entries of a source root that name one stream are refused as `duplicate_stream`,
+  and an entry that would be a stream or a partition by a name no stream or partition takes as
+  `stream_name_invalid` or `partition_id_invalid`, never left unread (ADR 0006).
 - **Names are checked before they are used.** A table name is an identifier of the destination:
   lower-case ASCII letters, digits and underscores, at most 128 bytes, so no two names are one
   entry on a file system that folds case; any other name, from the host or

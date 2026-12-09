@@ -66,7 +66,10 @@ impl SourceConnector for GeneratorSource {
 
     async fn connect(config: GeneratorConfig, _context: &ConnectContext) -> Result<Self> {
         for stream in &config.streams {
-            StreamName::new(&stream.name).config(format!("stream name {:?}", stream.name))?;
+            StreamName::new(&stream.name).map_err(|refused| {
+                let subject = format!("stream {}", in_quotes(&stream.name));
+                ConnectorError::stream_name_invalid(subject, refused)
+            })?;
             if stream.partitions == 0 || stream.batch_rows == 0 {
                 return Err(ConnectorError::config(format!(
                     "stream {}: partitions and batch_rows must be at least 1",

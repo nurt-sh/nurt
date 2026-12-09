@@ -104,6 +104,29 @@ def test_a_secret_in_a_source_exception_is_scrubbed(
     assert os.environ["NURT_TEST_TOKEN"] == _PLANTED
 
 
+def test_a_secret_in_a_failure_s_hint_is_scrubbed(
+    tmp_path: Path, connectors: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NURT_TEST_TOKEN", _PLANTED)
+    host = nurt.Host(
+        connectors=connectors,
+        writable=[tmp_path],
+        allow_env=["NURT_TEST_TOKEN"],
+        trust_binaries=True,
+    )
+    local = nurt.local(
+        Tickets,
+        config={"pages": 3, "token": "${env:NURT_TEST_TOKEN}", "hint_with_token": True},
+    )
+    built = nurt.pipeline("hinted", source=local, destination=into_sqlite(tmp_path))
+    with pytest.raises(nurt.SourceError) as raised:
+        built.build(host).run()
+    report = raised.value.report()
+    assert report.connector_hint == "renew the token ***"
+    for shown in (str(raised.value), report.message, *report.causes):
+        assert _PLANTED not in shown
+
+
 def test_a_class_without_check_is_refused_where_it_is_declared() -> None:
     with pytest.raises(TypeError, match="check"):
 

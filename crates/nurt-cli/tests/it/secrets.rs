@@ -27,6 +27,12 @@ const CHECKED: &str = "the check refused ***";
 const READ: &str = "the read failed holding ***";
 const PANICKED: &str = "the read panicked holding ***";
 
+/// What the failing source's check hints, scrubbed: its token in it.
+const CHECK_HINT: &str = "configure a token other than ***";
+
+/// What the failing source's read hints, scrubbed.
+const READ_HINT: &str = "read without ***";
+
 /// Written out in a document: the host cannot know it is a secret, so nothing scrubs it.
 const UNTOLD: &str = "CANARY-untold-3c8a";
 
@@ -148,6 +154,8 @@ struct Case {
     document: String,
     code: i32,
     says: Option<&'static str>,
+    /// The hint the connector's error gives, which every output must show.
+    hints: Option<&'static str>,
     coded: Option<&'static str>,
     verbs: &'static [&'static str],
 }
@@ -159,6 +167,7 @@ impl Case {
             document,
             code,
             says: None,
+            hints: None,
             coded: None,
             verbs: &[],
         }
@@ -170,19 +179,34 @@ impl Case {
 /// stream named by one, and a run that loads one.
 fn cases(file: &str, database: &Path) -> Vec<Case> {
     let failures = [
-        ("refused", ENV, "", 2, None),
-        ("check-env", "check", ENV, 2, Some(CHECKED)),
-        ("check-file", "check", file, 2, Some(CHECKED)),
-        ("read-env", "read", ENV, 4, Some(READ)),
-        ("read-file", "read", file, 4, Some(READ)),
-        ("retried", "transient", ENV, 4, Some(READ)),
-        ("panic", "panic", ENV, 4, Some(PANICKED)),
-        ("loaded", "never", ENV, 0, None),
+        ("refused", ENV, "", 2, None, None),
+        (
+            "check-env",
+            "check",
+            ENV,
+            2,
+            Some(CHECKED),
+            Some(CHECK_HINT),
+        ),
+        (
+            "check-file",
+            "check",
+            file,
+            2,
+            Some(CHECKED),
+            Some(CHECK_HINT),
+        ),
+        ("read-env", "read", ENV, 4, Some(READ), Some(READ_HINT)),
+        ("read-file", "read", file, 4, Some(READ), Some(READ_HINT)),
+        ("retried", "transient", ENV, 4, Some(READ), Some(READ_HINT)),
+        ("panic", "panic", ENV, 4, Some(PANICKED), None),
+        ("loaded", "never", ENV, 0, None, None),
     ];
     let mut cases: Vec<Case> = failures
         .into_iter()
-        .map(|(name, fail, token, code, says)| Case {
+        .map(|(name, fail, token, code, says, hints)| Case {
             says,
+            hints,
             ..Case::new(name, failing_document(name, fail, token, database), code)
         })
         .collect();
@@ -236,12 +260,12 @@ async fn no_secret_reaches_the_command_line_s_output() {
     for case in cases(&file, &database) {
         let name = case.name;
         for said in each_said(&scratch, &case, files.path()).await {
-            if let Some(words) = case.says {
+            for words in case.says.into_iter().chain(case.hints) {
                 let shown = said.places().iter().any(|(_, text)| text.contains(words));
                 let (stdout, stderr) = (&said.stdout, &said.stderr);
                 assert!(
                     shown,
-                    "{name}: the connector's words reach it: {stdout} {stderr}"
+                    "{name}: the connector's words reach it, {words:?}: {stdout} {stderr}"
                 );
             }
             for (place, text) in said.places() {

@@ -16,6 +16,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::id::IdError;
 use codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, MALFORMED_FRAME,
     PROTOCOL_VERSION, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE,
@@ -45,9 +46,39 @@ pub const SCHEMA_CONFLICT: &str = "schema_conflict";
 /// pipeline created.
 pub const TABLE_OWNED: &str = "table_owned";
 
-/// The code of the error a commit fails with where a table it publishes into lacks a column its
-/// rows were written with: the commit publishes nothing.
+/// The code of the `Config` error naming a schema, a database's namespace of tables, that the
+/// connector was told to read or write in and its system does not hold.
+pub const SCHEMA_MISSING: &str = "schema_missing";
+
+/// The code of the `Config` error naming a table the connector was told to read or write that
+/// its system does not hold.
+pub const TABLE_MISSING: &str = "table_missing";
+
+/// The code of the error naming a column a table lacks: a `Config` error where the connector
+/// was told of it, as the column a source reads in order of, and a `Data` error where rows were
+/// written with it and the table a commit publishes them into lacks it.
 pub const COLUMN_MISSING: &str = "column_missing";
+
+/// The code of the `Auth` error for what the connector's credentials may not do that it was
+/// asked to, as reading a table, writing into a schema or making a table in it.
+pub const PERMISSION_DENIED: &str = "permission_denied";
+
+/// The code of the `Config` error refusing what a source would read as a stream, as a table,
+/// whose name no [`StreamName`](crate::StreamName) takes: an empty or a too long one, or one
+/// holding a character that acts on a terminal or reorders or hides the text around it.
+///
+/// A source refuses it, rather than leave it out or name its stream otherwise: left out, what
+/// it was told or found to read would go unread unseen, and a name made up could be another
+/// stream's. [`ConnectorError::stream_name_invalid`] makes the refusal, and its hint says how
+/// to rename it or leave it out. What would never be a stream, as a hidden file is to a files
+/// source, is no stream whatever its name, and is not refused.
+pub const STREAM_NAME_INVALID: &str = "stream_name_invalid";
+
+/// The code of the `Config` error refusing what a source would read as a partition, as a file
+/// of a stream's directory, whose name no [`PartitionId`](crate::PartitionId) takes, as
+/// [`STREAM_NAME_INVALID`] refuses a stream's: [`ConnectorError::partition_id_invalid`] makes
+/// the refusal.
+pub const PARTITION_ID_INVALID: &str = "partition_id_invalid";
 
 /// The code of the `Fenced` error a commit fails with where it expects another commit landed
 /// than the last that did, as a copy a later commit overtook does: it publishes nothing.
@@ -90,7 +121,12 @@ const PUBLISHED_CODES: &[&str] = &[
     DEADLINE_EXCEEDED,
     SCHEMA_CONFLICT,
     TABLE_OWNED,
+    SCHEMA_MISSING,
+    TABLE_MISSING,
     COLUMN_MISSING,
+    PERMISSION_DENIED,
+    STREAM_NAME_INVALID,
+    PARTITION_ID_INVALID,
     COMMIT_STALE,
     VALUE_OUT_OF_RANGE,
     VALUE_UNREPRESENTABLE,
@@ -142,13 +178,81 @@ pub enum ConnectorErrorKind {
 /// A numeric limit that a value exceeded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LimitExceeded {
-    /// The limit's name: a [`nurt_wire::Limit`]'s, or one the connector names its own limit by.
+    /// The limit's name: a [`Limit`](crate::limits::Limit)'s, or one the connector names its own
+    /// limit by.
     pub name: &'static str,
     /// The largest allowed value.
     pub limit: u64,
     /// The value seen.
     pub actual: u64,
 }
+
+impl LimitExceeded {
+    /// The limit `name`, of `limit`, that a size or a count of `actual` exceeded, each in
+    /// whichever [`Unsigned`] its caller holds it: one no `u64` holds is `u64::MAX`, so it reads
+    /// as beyond any limit.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, LimitExceeded};
+    ///
+    /// let (limit, held): (usize, usize) = (64, 100);
+    /// let error = ConnectorError::exceeds(LimitExceeded::new("row bytes", limit, held));
+    /// assert_eq!(error.to_string(), "row bytes is 100, over the limit of 64");
+    /// ```
+    ///
+    /// No size or count is negative, nor a flag, so neither compiles:
+    ///
+    /// ```compile_fail
+    /// let _ = nurt_connector::LimitExceeded::new("row bytes", 64_u64, -1_i64);
+    /// ```
+    ///
+    /// ```compile_fail
+    /// let _ = nurt_connector::LimitExceeded::new("row bytes", 64_u64, true);
+    /// ```
+    pub fn new(name: &'static str, limit: impl Unsigned, actual: impl Unsigned) -> Self {
+        Self {
+            name,
+            limit: limit.saturated(),
+            actual: actual.saturated(),
+        }
+    }
+}
+
+/// An unsigned integer a size or a count is held in, as [`LimitExceeded::new`] takes one: `u8`
+/// to `u128` and `usize`, and no other, since no size or count is negative or a flag.
+pub trait Unsigned: sealed::Saturating {}
+
+mod sealed {
+    /// What [`Unsigned`](super::Unsigned) is sealed by: an integer the crate saturates.
+    pub trait Saturating: Copy {
+        /// The value as a `u64`, `u64::MAX` where it is larger than any `u64`.
+        fn saturated(self) -> u64;
+    }
+
+    /// What [`ContextExt`](super::ContextExt) is sealed by: a connector's own result.
+    pub trait OwnResult {}
+
+    impl<T> OwnResult for super::Result<T> {}
+}
+
+/// Makes each integer given `Unsigned`: a `lossless` one as `u64::from` converts it, a `wide`
+/// one saturating where `u64` holds less.
+macro_rules! unsigned {
+    ($convert:ident: $($integer:ty),*) => {$(
+        impl sealed::Saturating for $integer {
+            fn saturated(self) -> u64 {
+                unsigned!(@$convert self)
+            }
+        }
+
+        impl Unsigned for $integer {}
+    )*};
+    (@lossless $value:ident) => { u64::from($value) };
+    (@wide $value:ident) => { u64::try_from($value).unwrap_or(u64::MAX) };
+}
+
+unsigned!(lossless: u8, u16, u32, u64);
+unsigned!(wide: u128, usize);
 
 impl From<nurt_wire::Refusal> for LimitExceeded {
     fn from(refusal: nurt_wire::Refusal) -> Self {
@@ -166,7 +270,8 @@ impl From<nurt_wire::Refusal> for ConnectorError {
     }
 }
 
-/// A connector failure: a kind, a one-line message, an optional machine code and the cause.
+/// A connector failure: a kind, a one-line message, an optional machine code, an optional hint
+/// at how to mend it, and the cause.
 ///
 /// # Refusing a value
 ///
@@ -185,18 +290,38 @@ impl From<nurt_wire::Refusal> for ConnectorError {
 ///    another, or not at all.
 ///
 /// Its message names the column, and a row by its key, each quoted with
-/// [`text::quoted`](crate::text::quoted). A type a destination never stores it leaves out of
+/// [`in_quotes`](crate::in_quotes). A type a destination never stores it leaves out of
 /// its [`Capabilities::types`](crate::Capabilities::types): the engine lowers a column of one
 /// before a table or a batch holds it, and a schema change asking for one anyway is refused
 /// as [`Unsupported`](ConnectorErrorKind::Unsupported), not with these codes.
+///
+/// # Refusing what it was told to read or write
+///
+/// A connector that cannot find, reach or name what its configuration names, or what a stream
+/// needs of its system, codes the error with the SDK's names for it, which a host keeps as they
+/// are:
+///
+/// - [`SCHEMA_MISSING`], [`TABLE_MISSING`] and [`COLUMN_MISSING`]: a schema, a table or a
+///   column its system does not hold, a [`Config`](ConnectorErrorKind::Config) error;
+/// - [`PERMISSION_DENIED`]: what its credentials may not do, an
+///   [`Auth`](ConnectorErrorKind::Auth) error;
+/// - [`STREAM_NAME_INVALID`]: what a source would read as a stream whose name no
+///   [`StreamName`](crate::StreamName) takes, which
+///   [`stream_name_invalid`](Self::stream_name_invalid) refuses, and [`PARTITION_ID_INVALID`]
+///   what it would read as a partition whose name no [`PartitionId`](crate::PartitionId) takes,
+///   which [`partition_id_invalid`](Self::partition_id_invalid) refuses;
+/// - [`LIMIT_EXCEEDED`]: a configured value beyond a limit, which
+///   [`config_exceeds`](Self::config_exceeds) makes.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct ConnectorError {
     kind: ConnectorErrorKind,
-    message: String,
+    // The texts are boxed, so a `Result` of one stays within clippy's `result_large_err`.
+    message: Box<str>,
     code: Option<Arc<str>>,
     retry_after: Option<Duration>,
     limit: Option<LimitExceeded>,
+    hint: Option<Box<str>>,
     #[source]
     source: Option<Box<dyn StdError + Send + Sync>>,
 }
@@ -206,10 +331,11 @@ impl ConnectorError {
     pub fn new(kind: ConnectorErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
-            message: message.into(),
+            message: message.into().into_boxed_str(),
             code: None,
             retry_after: None,
             limit: None,
+            hint: None,
             source: None,
         }
     }
@@ -219,9 +345,24 @@ impl ConnectorError {
         Self::new(ConnectorErrorKind::Config, message)
     }
 
+    /// A [`ConnectorErrorKind::Auth`] error.
+    pub fn auth(message: impl Into<String>) -> Self {
+        Self::new(ConnectorErrorKind::Auth, message)
+    }
+
+    /// A [`ConnectorErrorKind::Transient`] error.
+    pub fn transient(message: impl Into<String>) -> Self {
+        Self::new(ConnectorErrorKind::Transient, message)
+    }
+
     /// A [`ConnectorErrorKind::Data`] error.
     pub fn data(message: impl Into<String>) -> Self {
         Self::new(ConnectorErrorKind::Data, message)
+    }
+
+    /// A [`ConnectorErrorKind::Unsupported`] error.
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::new(ConnectorErrorKind::Unsupported, message)
     }
 
     /// A [`ConnectorErrorKind::Internal`] error.
@@ -284,36 +425,115 @@ impl ConnectorError {
         }
     }
 
+    /// The [`ConnectorErrorKind::Config`] error coded [`STREAM_NAME_INVALID`] refusing what
+    /// `subject` names, whose name no [`StreamName`](crate::StreamName) takes, which `refused`
+    /// says why of as its cause: the SDK's one refusal of such a name, so every source refuses
+    /// one alike, naming what bore it.
+    ///
+    /// The SDK's own words quote no part of the name: `subject` names it, quoted with
+    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's. A source may say
+    /// with [`with_hint`](Self::with_hint) how to rename it or leave it out.
+    ///
+    /// ```
+    /// use nurt_connector::STREAM_NAME_INVALID;
+    /// use nurt_connector::prelude::*;
+    ///
+    /// let (schema, table) = ("public", "left\u{202e}right");
+    /// let hint = "rename it, or revoke the role's SELECT on it";
+    /// let error = StreamName::with_namespace(schema, table)
+    ///     .map_err(|refused| {
+    ///         let subject = format!("table {}.{}", in_quotes(schema), in_quotes(table));
+    ///         ConnectorError::stream_name_invalid(subject, refused).with_hint(hint)
+    ///     })
+    ///     .unwrap_err();
+    /// assert_eq!((error.code(), error.hint()), (Some(STREAM_NAME_INVALID), Some(hint)));
+    /// let said = r#"table "public"."left\u{202e}right": no stream takes its name"#;
+    /// assert_eq!(error.to_string(), said);
+    /// ```
+    pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
+        Self::config("no stream takes its name")
+            .with_code(STREAM_NAME_INVALID)
+            .with_source(refused)
+            .context(subject)
+    }
+
+    /// The [`ConnectorErrorKind::Config`] error coded [`PARTITION_ID_INVALID`] refusing what
+    /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, which `refused`
+    /// says why of as its cause, as [`stream_name_invalid`](Self::stream_name_invalid) refuses a
+    /// stream's.
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    /// use nurt_connector::{PARTITION_ID_INVALID, PartitionId};
+    ///
+    /// let file = "orders\u{202e}.jsonl";
+    /// let error = PartitionId::parse(file)
+    ///     .map_err(|refused| {
+    ///         ConnectorError::partition_id_invalid(format!("file {}", in_quotes(file)), refused)
+    ///     })
+    ///     .unwrap_err();
+    /// assert_eq!(error.code(), Some(PARTITION_ID_INVALID));
+    /// ```
+    pub fn partition_id_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
+        Self::config("no partition takes its name")
+            .with_code(PARTITION_ID_INVALID)
+            .with_source(refused)
+            .context(subject)
+    }
+
     /// The [`ConnectorErrorKind::Config`] error coded [`TABLE_OWNED`] a destination answers when a
     /// pipeline refers to `table`, which the pipeline `owner` created.
     pub fn table_owned(table: &str, owner: &str) -> Self {
         Self::config(format!("table {table} belongs to pipeline {owner}")).with_code(TABLE_OWNED)
     }
 
-    /// Attaches a stable machine code, such as `pg.permission_denied`.
+    /// Attaches a stable machine code: the SDK's where one means the failure, as
+    /// [`PERMISSION_DENIED`], else the connector's own, such as `pg.lock_timeout`.
     #[must_use]
     pub fn with_code(mut self, code: impl Into<Arc<str>>) -> Self {
         self.code = Some(code.into());
         self
     }
 
-    /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
-    /// limit, wait and causes: a connector names where an error arose without making another.
+    /// Says how its user may mend the failure, as `list fewer schemas`, apart from the message
+    /// and the subject [`context`](Self::context) names.
+    ///
+    /// A host keeps it as it keeps the message, scrubbed, shown and bounded, and an error report
+    /// gives it beside the message as the connector's own words, never as its host's advice.
     ///
     /// ```
-    /// use nurt_connector::limits::QUOTED_BYTES;
-    /// use nurt_connector::text::quoted;
-    /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded};
+    /// use nurt_connector::{ConnectorError, LimitExceeded};
     ///
-    /// let limit = LimitExceeded { name: "row bytes", limit: 64, actual: 100 };
-    /// let column = quoted("note", QUOTED_BYTES);
+    /// let limit = LimitExceeded::new("schemas", 64_u64, 65_u64);
+    /// let error = ConnectorError::config_exceeds(limit).with_hint("list fewer schemas");
+    /// assert_eq!(error.hint(), Some("list fewer schemas"));
+    /// assert_eq!(error.to_string(), "schemas is 65, over the limit of 64");
+    /// ```
+    ///
+    /// A hint of nothing but whitespace is no hint, and leaves the error with none.
+    #[must_use]
+    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
+        let hint = hint.into();
+        self.hint = (!hint.trim().is_empty()).then(|| hint.into_boxed_str());
+        self
+    }
+
+    /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
+    /// limit, wait, hint and causes: a connector names where an error arose without making
+    /// another.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, LIMIT_EXCEEDED, LimitExceeded, in_quotes};
+    ///
+    /// let limit = LimitExceeded::new("row bytes", 64_u64, 100_u64);
+    /// let column = in_quotes("note");
     /// let error = ConnectorError::exceeds(limit).context(format_args!("column {column}"));
     /// assert_eq!(error.to_string(), r#"column "note": row bytes is 100, over the limit of 64"#);
     /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
     /// ```
     #[must_use]
     pub fn context(mut self, subject: impl fmt::Display) -> Self {
-        self.message = format!("{subject}: {}", self.message);
+        self.message = format!("{subject}: {}", self.message).into_boxed_str();
         self
     }
 
@@ -341,8 +561,9 @@ impl ConnectorError {
     }
 
     /// This error as a host keeps one a connector raised, in process or over the wire: its
-    /// kind, wait and limit, its message and each of its causes passed through `scrubbed` and
-    /// then [shown](crate::text::shown) within their limits, and its code whole or not at all:
+    /// kind, wait and limit, its message, its hint and each of its causes passed through
+    /// `scrubbed` and then [shown](crate::text::shown) within their limits, and its code whole
+    /// or not at all:
     /// one the protocol publishes as it is, and another `scrubbed` would change as
     /// [`INVALID_CODE`].
     ///
@@ -361,10 +582,14 @@ impl ConnectorError {
         });
         Self {
             kind: self.kind,
-            message: text(self.message.clone()),
+            message: text(self.message.to_string()).into_boxed_str(),
             code,
             retry_after: self.retry_after,
             limit: self.limit,
+            hint: self
+                .hint
+                .as_deref()
+                .map(|hint| text(hint.to_owned()).into_boxed_str()),
             source: None,
         }
         .with_causes(causes)
@@ -413,6 +638,11 @@ impl ConnectorError {
     /// The limit a value exceeded, for [`ConnectorError::exceeds`] errors.
     pub fn limit(&self) -> Option<LimitExceeded> {
         self.limit
+    }
+
+    /// How its user may mend the failure, where the connector said.
+    pub fn hint(&self) -> Option<&str> {
+        self.hint.as_deref()
     }
 
     /// Whether retrying the operation may succeed.
@@ -531,13 +761,49 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 /// let error = failed.at("table orders").unwrap_err();
 /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
 /// ```
-pub trait ContextExt<T> {
+///
+/// It is sealed: a connector's own result, `Result<T, ConnectorError>`, has it, and nothing else
+/// may.
+///
+/// ```compile_fail
+/// use nurt_connector::ContextExt;
+///
+/// struct Mine;
+///
+/// impl ContextExt<()> for Mine {
+///     fn at(self, _: impl std::fmt::Display) -> nurt_connector::Result<()> {
+///         Ok(())
+///     }
+///
+///     fn at_with<S: std::fmt::Display>(self, _: impl FnOnce() -> S) -> nurt_connector::Result<()> {
+///         Ok(())
+///     }
+/// }
+/// ```
+pub trait ContextExt<T>: sealed::OwnResult {
     /// The result, its error named `subject` as [`ConnectorError::context`] names it.
     fn at(self, subject: impl fmt::Display) -> Result<T>;
+
+    /// The result, its error named by the subject `subject` makes, which it calls only where
+    /// the result failed: a path that succeeds over and over formats no subject.
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    ///
+    /// let table = "orders";
+    /// let failed: Result<()> = Err(ConnectorError::data("refused"));
+    /// let error = failed.at_with(|| format!("table {}", in_quotes(table))).unwrap_err();
+    /// assert_eq!(error.to_string(), r#"table "orders": refused"#);
+    /// ```
+    fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T>;
 }
 
 impl<T> ContextExt<T> for Result<T> {
     fn at(self, subject: impl fmt::Display) -> Result<T> {
         self.map_err(|error| error.context(subject))
+    }
+
+    fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T> {
+        self.map_err(|error| error.context(subject()))
     }
 }

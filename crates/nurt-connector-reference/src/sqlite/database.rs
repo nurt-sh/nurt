@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nurt_connector::sqlgen::{Column, SqlDialect, SqlValue, Sqlite, Statement};
-use nurt_connector::{ConnectorError, ConnectorErrorKind, Result};
+use nurt_connector::{ConnectorError, ConnectorErrorKind, PERMISSION_DENIED, Result};
 use parking_lot::Mutex;
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
@@ -234,8 +234,9 @@ pub(super) fn borrowed(value: &SqlValue) -> ToSqlOutput<'_> {
 }
 
 /// Classifies a SQLite error from `what`: contention is transient, and so is a full disk, coded
-/// `disk_full`, which may have room again; an unusable file is a configuration error, a refused
-/// value is a data error, and anything else a bug.
+/// `disk_full`, which may have room again; an unusable file is a configuration error, and one its
+/// user lacks a permission for an `Auth` error coded `permission_denied`; a refused value is a
+/// data error, and anything else a bug.
 pub(super) fn failed(what: &'static str) -> impl Fn(rusqlite::Error) -> ConnectorError {
     move |error| {
         let code = error.sqlite_error_code();
@@ -243,12 +244,10 @@ pub(super) fn failed(what: &'static str) -> impl Fn(rusqlite::Error) -> Connecto
             Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::DiskFull) => {
                 ConnectorErrorKind::Transient
             }
-            Some(
-                ErrorCode::CannotOpen
-                | ErrorCode::ReadOnly
-                | ErrorCode::PermissionDenied
-                | ErrorCode::NotADatabase,
-            ) => ConnectorErrorKind::Config,
+            Some(ErrorCode::CannotOpen | ErrorCode::ReadOnly | ErrorCode::NotADatabase) => {
+                ConnectorErrorKind::Config
+            }
+            Some(ErrorCode::PermissionDenied) => ConnectorErrorKind::Auth,
             Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch | ErrorCode::TooBig) => {
                 ConnectorErrorKind::Data
             }
@@ -266,6 +265,7 @@ pub(super) fn failed(what: &'static str) -> impl Fn(rusqlite::Error) -> Connecto
         let failed = ConnectorError::new(kind, message).with_source(source);
         match code {
             Some(ErrorCode::DiskFull) => failed.with_code("disk_full"),
+            Some(ErrorCode::PermissionDenied) => failed.with_code(PERMISSION_DENIED),
             _ => failed,
         }
     }

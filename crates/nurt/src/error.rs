@@ -33,6 +33,7 @@ struct Built {
     origin: Origin,
     code: Option<Code>,
     connector_code: Option<String>,
+    connector_hint: Option<String>,
     stream: Option<String>,
     message: String,
     retryable: bool,
@@ -58,6 +59,7 @@ impl Error {
             origin,
             code: Some(code),
             connector_code: None,
+            connector_hint: None,
             stream: None,
             message,
             retryable: false,
@@ -144,6 +146,7 @@ impl Error {
             origin,
             code: Some(Code::new(error.code())),
             connector_code,
+            connector_hint: answer.and_then(|source| hinted(source)),
             stream: None,
             message: format!("placing the {}: {error}", noun(role)),
             retryable,
@@ -182,6 +185,7 @@ impl Error {
             connector_code: error
                 .code()
                 .map(|code| text::shown(code, MAX_ERROR_CODE_BYTES)),
+            connector_hint: hinted(&error),
             stream: None,
             message,
             retryable: error.is_retryable(),
@@ -210,6 +214,7 @@ impl Error {
             origin: Origin::Engine,
             code: Some(nurt_engine::codes::DEADLINE_EXCEEDED),
             connector_code: None,
+            connector_hint: None,
             stream: None,
             message: format!("{context} took longer than the wait of {wait:?}"),
             retryable: true,
@@ -266,6 +271,15 @@ impl Error {
         }
     }
 
+    /// How its user may mend the failure, as a connector's error said, shown and bounded: the
+    /// connector's words, never the facade's advice.
+    pub fn connector_hint(&self) -> Option<&str> {
+        match &*self.0 {
+            Inner::Engine(error, _) => error.connector_hint(),
+            Inner::Built(built) => built.connector_hint.as_deref(),
+        }
+    }
+
     /// The stream the failure belongs to, where it belongs to one.
     pub fn stream(&self) -> Option<&str> {
         match &*self.0 {
@@ -296,12 +310,18 @@ impl Error {
                 stream: built.stream.as_deref().map(shown),
                 code: built.code,
                 connector_code: built.connector_code.clone(),
+                connector_hint: built.connector_hint.clone(),
                 message: shown(&built.message),
                 causes: causes(StdError::source(self)),
                 retryable: built.retryable,
             },
         }
     }
+}
+
+/// The hint `error`, a connector's, gives, shown and bounded as a connector's text is.
+fn hinted(error: &ConnectorError) -> Option<String> {
+    error.hint().map(shown)
 }
 
 /// Who failed, and the kind of a failure of theirs no other kind describes, for `role`.

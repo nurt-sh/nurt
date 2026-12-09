@@ -4,6 +4,8 @@
 use std::fmt::{self, Write as _};
 use std::mem;
 
+use crate::limits::QUOTED_BYTES;
+
 #[cfg(test)]
 mod tests;
 
@@ -25,18 +27,34 @@ pub fn shown(text: impl fmt::Display, bytes: usize) -> String {
     Showing::new(Form::Shown, bytes).show(text)
 }
 
+/// `text` in double quotes as a reader may be shown it, naming that text and no other, within
+/// [`QUOTED_BYTES`]: what a message gives a value it names, as a column or the key of a row it
+/// refuses, where it has no budget of its own.
+///
+/// It is [`quoted_within`] that budget. A connector names it
+/// [`in_quotes`](crate::in_quotes), in the prelude.
+///
+/// ```
+/// use nurt_connector::text::quoted;
+///
+/// assert_eq!(quoted("orders"), r#""orders""#);
+/// assert_eq!(quoted("a\"b\u{202e}"), r#""a\"b\u{202e}""#);
+/// ```
+pub fn quoted(text: impl fmt::Display) -> String {
+    quoted_within(text, QUOTED_BYTES)
+}
+
 /// `text` in double quotes as a reader may be shown it, naming that text and no other, in
 /// `bytes` of UTF-8 at most where they hold the opening quote and [`QUOTED_CUT`].
 ///
 /// It is shown as [`shown`] shows it, but that each of these is written as an escape that names
 /// it: a `"`, a `\` and a `…`; every space of a run after the first, `\u{20}`; and a mark that
 /// would join the opening quote or an escape rather than a character of the text. So a message
-/// naming a value, as the key of a row it refuses, names that value alone, within
-/// [`QUOTED_BYTES`](crate::limits::QUOTED_BYTES) where it has no budget of its own. A text that
-/// does not fit is cut within its quotes and ends in [`QUOTED_CUT`]. Showing a quoted text
-/// changes nothing, and a host scrubs a secret from it, whole or cut, as from the text itself;
-/// not from a quoted text written again by `{:?}` or JSON, whose escapes are escaped again.
-pub fn quoted(text: impl fmt::Display, bytes: usize) -> String {
+/// naming a value names that value alone. A text that does not fit is cut within its quotes and
+/// ends in [`QUOTED_CUT`]. Showing a quoted text changes nothing, and a host scrubs a secret
+/// from it, whole or cut, as from the text itself; not from a quoted text written again by
+/// `{:?}` or JSON, whose escapes are escaped again.
+pub fn quoted_within(text: impl fmt::Display, bytes: usize) -> String {
     Showing::new(Form::Quoted, bytes).show(text)
 }
 

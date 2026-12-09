@@ -1,5 +1,5 @@
 use nurt_connector::ConnectorErrorKind;
-use nurt_connector::limits::MAX_ERROR_CODE_BYTES;
+use nurt_connector::limits::{MAX_ERROR_CODE_BYTES, QUOTED_BYTES};
 use proptest::prelude::*;
 use pyo3::types::{PyAnyMethods as _, PyTypeMethods as _};
 
@@ -276,6 +276,32 @@ fn a_type_s_name_is_its_code_in_snake_case() {
     ] {
         assert_eq!(coded(name), code, "{name}");
     }
+}
+
+#[test]
+fn a_value_python_quotes_is_named_as_the_rust_sdk_names_it() {
+    embedded::with(|py| {
+        let in_quotes = py
+            .import("nurt.connector")
+            .unwrap()
+            .getattr("in_quotes")
+            .unwrap();
+        let quote = |text: &str| {
+            in_quotes
+                .call1((text,))
+                .unwrap()
+                .extract::<String>()
+                .unwrap()
+        };
+        assert_eq!(quote("orders"), r#""orders""#);
+        // What would end the quotes, start an escape or deceive a reader is named by an escape.
+        assert_eq!(quote("a\"b\\c\u{202e}"), r#""a\"b\\c\u{202e}""#);
+        let cut = quote(&"x".repeat(1000));
+        assert!(
+            cut.len() <= QUOTED_BYTES && cut.ends_with("\u{2026}\""),
+            "{cut}"
+        );
+    });
 }
 
 proptest! {

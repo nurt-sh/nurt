@@ -379,9 +379,12 @@ or `False` where `None` is, fails the call, naming the method.
 - **Errors.** `ConnectorError` and its kinds, such as `Transient` and `RateLimited(retry_after=)`,
   say what kind of failure the connector met. `InvalidConfig`, `Unauthorized` and `InvalidData`
   are Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its
-  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, among them.
-  `error.context(subject)` names where a failure arose, keeping its class, code and wait, as
-  Rust's `ConnectorError::context` does.
+  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, and of what a connector
+  cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
+  them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
+  `with_hint` does, and `error.context(subject)` names where it arose, keeping its class, code,
+  hint and wait, as Rust's `ConnectorError::context` does. `in_quotes(name)` names a column, a
+  table or a row's key in a message as Rust's `in_quotes` does.
 - **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
   launcher ending in `raise SystemExit(nurt.connector.serve(Tickets))` serves it as a connector
   binary. `serve(Tickets, Warehouse)` serves a source class and a destination class in one
@@ -595,9 +598,10 @@ An `Outcome` holds a `Report` and the `Error` that ended the run, if one did. A 
 with serde: the status, the latest 128 attempts, rows, bytes, commits, the most the run reserved of
 its memory budget, and a report per stream. Its row and byte totals come from the destination's
 commit receipts. An `Error` has a kind and names who failed (`Origin`). `Error::code` gives the
-failure's code (from `nurt::codes`, the host's or the engine's), and `Error::connector_code` the
-code a connector's error carried, such as `retention_lost`. `Error::report` gives the error as
-data that serializes, every text shown and bounded.
+failure's code (from `nurt::codes`, the host's or the engine's), `Error::connector_code` the
+code a connector's error carried, such as `retention_lost`, and `Error::connector_hint` the hint
+it gave at how to mend the failure, its words and never the engine's. `Error::report` gives the
+error as data that serializes, every text shown and bounded.
 
 A run's metrics go through the `metrics` crate to whichever recorder the embedder installs:
 counters and histograms from its events (rows and bytes committed, commit time and phases, retries,
@@ -833,16 +837,26 @@ A connector's error has a kind. While the retry policy allows, the engine starts
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
 its deadline. Any other kind ends the run, except `retention_lost` under `RetentionLoss::Reset`,
 where the read goes on from the earliest data kept.
-`error.context(format_args!("column {}", quoted(name, QUOTED_BYTES)))` names where an error arose
-and keeps its kind, code, limit, wait and causes, as `.at(subject)` does on a connector's own
-`Result` (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt`
-would make a new error with it as the cause; and `ConnectorError::exceeds` refuses a value beyond
-a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a source reads that its
-column's Arrow type does not hold, is a `Data` error coded with the SDK's names for refused
-values, which every connector shares, the first that fits winning: `LIMIT_EXCEEDED`,
-`TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or `VALUE_UNREPRESENTABLE`, each
-defined on `ConnectorError`. A message naming a column, or a row by its key, quotes it with
-`nurt_connector::text::quoted`.
+`error.context(format_args!("column {}", in_quotes(name)))` names where an error arose and keeps its
+kind, code, limit, wait, hint and causes, as `.at(subject)` does on a connector's own `Result`
+(`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt` would make a
+new error with it as the cause; `.at_with(|| subject)` makes the subject only where the result
+failed; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
+which the host and the error report carry as the connector's words; and `ConnectorError::exceeds`
+refuses a value beyond a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a
+source reads that its column's Arrow type does not hold, is a `Data` error coded with the SDK's
+names for refused values, which every connector shares, the first that fits winning:
+`LIMIT_EXCEEDED`, `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or
+`VALUE_UNREPRESENTABLE`, each defined on `ConnectorError`. A schema, a table or a column the
+connector was told of that its system does not hold is a `Config` error coded `SCHEMA_MISSING`,
+`TABLE_MISSING` or `COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
+`PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no `StreamName`
+takes it refuses with `ConnectorError::stream_name_invalid`, coded `STREAM_NAME_INVALID`, rather
+than leave it out or name it otherwise; what would never be a stream, as a hidden file is to the
+files source, is not refused. A partition whose name no `PartitionId` takes it refuses alike, with
+`ConnectorError::partition_id_invalid`, coded `PARTITION_ID_INVALID`. A message naming a column, or
+a row by its key, quotes it with `in_quotes`, in the prelude, and within a budget of its own with
+`text::quoted_within`.
 
 A connector binary's `main` calls `nurt_connector::serve` and nothing else. Spawned by a host, the
 binary serves the socket the host passed it (`--nurt-fd`); run on its own, it listens for hosts

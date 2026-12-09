@@ -155,7 +155,13 @@ fn a_check_fails_where_the_private_directory_takes_no_file() {
     mode(0o700);
     if !writable {
         let error = refused.expect_err("a read-only directory takes no write");
-        assert_eq!(error.kind(), ConnectorErrorKind::Config);
+        assert_eq!(
+            (error.kind(), error.code()),
+            (
+                ConnectorErrorKind::Auth,
+                Some(nurt_connector::PERMISSION_DENIED)
+            )
+        );
     }
     checked(&nurt).expect("the check passes once it is writable");
 }

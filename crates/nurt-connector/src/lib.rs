@@ -185,9 +185,10 @@ pub use destination::{
 pub use emitter::Emitter;
 pub use error::{
     COLUMN_MISSING, COMMIT_STALE, CURSOR_UNISSUED, ConnectorError, ConnectorErrorKind, ContextExt,
-    DEADLINE_EXCEEDED, HostRefusal, LIMIT_EXCEEDED, LimitExceeded, RETENTION_LOST, Result,
-    ResultExt, SCHEMA_CONFLICT, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE,
-    VALUE_UNREPRESENTABLE,
+    DEADLINE_EXCEEDED, HostRefusal, LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID,
+    PERMISSION_DENIED, RETENTION_LOST, Result, ResultExt, SCHEMA_CONFLICT, SCHEMA_MISSING,
+    STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, Unsigned,
+    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 pub use exclusion::Exclusion;
 pub use factory::{RoleFactory, Serve};
@@ -226,6 +227,20 @@ pub use state::{
     Fills, Identity, NameConflict, NameMap, PartitionState, PipelineState, Sequences, StateChange,
     StateEntry, StateError, StateKey, StateRecord, StreamState, TableState,
 };
+/// `text` in double quotes as a reader may be shown it, naming that text and no other, within
+/// [`QUOTED_BYTES`](limits::QUOTED_BYTES): how a connector's message names a column, a table or
+/// the key of a row it refuses.
+///
+/// It is [`text::quoted`], in the prelude, under a name neither a connector's own `text` module
+/// nor the `quoted` it may quote SQL with hides.
+///
+/// ```
+/// use nurt_connector::in_quotes;
+///
+/// let column = "note\u{202e}";
+/// assert_eq!(format!("column {}", in_quotes(column)), r#"column "note\u{202e}""#);
+/// ```
+pub use text::quoted as in_quotes;
 pub use types::{
     DecimalType, Field, Fields, LOGICAL_TYPE_KEY, LogicalType, MAX_DECIMAL_PRECISION, TimeUnit,
     TypeError, TypeKind, UnsupportedType,
@@ -239,7 +254,7 @@ pub mod prelude {
         LogicalType, OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt,
         Result, ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState,
         Streams, TableChange, TableRef, TableSchema, TableWriter, WriteStats, destination_factory,
-        source_factory,
+        in_quotes, source_factory,
     };
     #[cfg(feature = "certify")]
     pub use crate::{PublishedRows, ReadBack, readable_destination_factory};

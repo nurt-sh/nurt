@@ -1,14 +1,29 @@
-//! Limits the connector SDK keeps beside the protocol's own in `nurt_wire::limits`: what a
-//! catalog, a plan, a destination's reserved names, a served source's acknowledgeable positions,
-//! a connector's errors and its configuration's schema may hold, how short a destination's
-//! identifiers may be, how many connections a listening connector holds, and what a message
-//! gives a value it quotes.
+//! The limits a connector meets: the protocol's, and those the connector SDK keeps beside them.
+//!
+//! The protocol's own, defined by `nurt_wire::limits`, are named here as constants a connector
+//! compares against and bounds its configuration's schema by, as
+//! `#[schemars(range(max = BATCH_ROWS))]`: what a push, a schema, a cursor, a catalog, state and a
+//! configuration may hold where a host lowers none, and the least a host may lower each to. The
+//! limits one connection agreed, which a host may have lowered, are its
+//! [`Limits`](crate::Limits).
+//!
+//! The SDK's own bound what a catalog, a plan, a destination's reserved names, a served source's
+//! acknowledgeable positions, a connector's errors and its configuration's schema may hold, how
+//! short a destination's identifiers may be, how many connections a listening connector holds,
+//! and what a message gives a value it quotes.
 
 mod listen;
 #[cfg(test)]
 mod tests;
 
 pub use listen::{ListenLimits, TooFewDescriptors, UnfairSessions};
+pub use nurt_wire::Limit;
+pub use nurt_wire::limits::{
+    BATCH_ROWS, BATCH_VALUES, CATALOG_BYTES, CONFIG_BYTES, CONTROL_MESSAGE_BYTES,
+    CONTROL_STRING_BYTES, CURSOR_BYTES, DICTIONARY_FRAMES, FRAME_BYTES, JSON_PUSH_BYTES,
+    MIN_BATCH_ROWS, MIN_BATCH_VALUES, MIN_CURSOR_BYTES, MIN_DICTIONARY_BYTES, MIN_FRAME_BYTES,
+    NESTING_DEPTH, SCHEMA_BYTES, SCHEMA_COLUMNS, STAGED_FRAMES, STATE_BYTES,
+};
 
 /// Streams: bounds one catalog.
 pub const MAX_CATALOG_STREAMS: usize = 65_536;
@@ -34,7 +49,7 @@ pub const MAX_TABLE_PATH_KEY_BYTES: usize = 256;
 
 /// Bytes: bounds one segment of a table path.
 ///
-/// It makes room for [`NESTING_DEPTH`](nurt_wire::limits::NESTING_DEPTH) keys of up to
+/// It makes room for [`NESTING_DEPTH`] keys of up to
 /// [`MAX_TABLE_PATH_KEY_BYTES`] bytes each, every `.` and `\` within a key escaped by `\`, the
 /// keys joined by `.`.
 #[expect(
@@ -42,7 +57,7 @@ pub const MAX_TABLE_PATH_KEY_BYTES: usize = 256;
     reason = "the nesting limit is a few dozen levels"
 )]
 pub const MAX_TABLE_PATH_SEGMENT_BYTES: usize = {
-    let keys = nurt_wire::limits::NESTING_DEPTH as usize;
+    let keys = NESTING_DEPTH as usize;
     keys * 2 * MAX_TABLE_PATH_KEY_BYTES + keys - 1
 };
 
@@ -60,7 +75,7 @@ pub const MIN_IDENTIFIER_LEN: u16 = 16;
 /// and a partition about fifty, so a host costs the connector some twenty megabytes at most.
 pub const MAX_ACKNOWLEDGEABLE: usize = 1 << 18;
 
-/// Bytes: bounds the message, and each cause, of a connector's error as a host keeps it.
+/// Bytes: bounds the message, the hint and each cause of a connector's error as a host keeps it.
 pub const MAX_ERROR_TEXT_BYTES: usize = 4096;
 
 /// Bytes: bounds the machine code of a connector's error as a host keeps it.
@@ -69,15 +84,19 @@ pub const MAX_ERROR_CODE_BYTES: usize = 128;
 /// Causes: bounds the chain of causes of a connector's error a host keeps.
 pub const MAX_ERROR_CAUSES: usize = 8;
 
-/// Bytes: what a message gives one value it quotes with [`text::quoted`](crate::text::quoted),
-/// as each field of the key of a row it refuses, where it has no budget of its own; a message
-/// quoting a few such stays far within [`MAX_ERROR_TEXT_BYTES`].
+/// Bytes: what a message gives one value it quotes with [`in_quotes`](crate::in_quotes),
+/// as each field of the key of a row it refuses; a message quoting a few such stays far within
+/// [`MAX_ERROR_TEXT_BYTES`].
 pub const QUOTED_BYTES: usize = 128;
 
 /// Bytes: bounds each cause of an error a served connector sends its host, so the
 /// [`MAX_ERROR_CAUSES`] it sends take no more than the control string limit beside its message,
 /// and a failed call's trailers fit the host's header limit.
 pub const SENT_CAUSE_BYTES: u64 = 8 * 1024;
+
+/// Bytes: bounds the hint of an error a served connector sends its host, which a failed call's
+/// trailers carry beside its message and causes within the host's header limit.
+pub const SENT_HINT_BYTES: u64 = 8 * 1024;
 
 /// Bytes: bounds the JSON schema of a connector's configuration, as its handshake answers it.
 pub const MAX_CONFIG_SCHEMA_BYTES: usize = 1024 * 1024;

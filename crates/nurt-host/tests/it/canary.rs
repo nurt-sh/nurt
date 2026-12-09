@@ -225,6 +225,9 @@ async fn said_by_a_spawned_connector(local: Local, logged: &Logged) {
         .await
         .expect_err("its check says what it was told");
     clean("the check's error", &texts(&error), true);
+    // Its hint said it too, and arrived, scrubbed, which its error's `Debug` above holds.
+    let hint = error.hint().expect("its hint crosses");
+    clean("the check's hint", hint, true);
     // What it wrote as it connected: a line to its standard output, and lines to its error.
     let lines = logged.until("deepest").await;
     clean("the log", &lines, true);

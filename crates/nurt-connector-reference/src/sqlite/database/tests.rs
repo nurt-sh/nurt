@@ -201,11 +201,19 @@ fn sqlite_errors_are_classified_by_what_a_retry_would_change() {
     for setup in [
         ffi::SQLITE_CANTOPEN,
         ffi::SQLITE_READONLY,
-        ffi::SQLITE_PERM,
         ffi::SQLITE_NOTADB,
     ] {
         assert_eq!(kind(code(setup)), ConnectorErrorKind::Config, "{setup}");
     }
+    // A permission the connector lacks is the SDK's to name, as every connector names it.
+    let denied = failed("running")(code(ffi::SQLITE_PERM));
+    assert_eq!(
+        (denied.kind(), denied.code()),
+        (
+            ConnectorErrorKind::Auth,
+            Some(nurt_connector::PERMISSION_DENIED)
+        )
+    );
     for data in [
         ffi::SQLITE_CONSTRAINT,
         ffi::SQLITE_MISMATCH,

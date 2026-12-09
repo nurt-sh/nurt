@@ -2,7 +2,7 @@
 
 use nurt_connector::{
     Checkpointing, ConnectorError, Cursor, Partition, PartitionId, PartitionPlan, ReadMode, Result,
-    ResultExt as _, StreamName, StreamSpec, TableSchema,
+    StreamName, StreamSpec, TableSchema, in_quotes,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -45,17 +45,22 @@ pub(super) struct DeclaredSpec {
 }
 
 impl DeclaredSpec {
-    /// The spec, its name checked as the Rust SDK checks one.
+    /// The spec, its name checked as the Rust SDK checks one, and one no stream takes refused
+    /// as a Rust source refuses it.
     pub(super) fn spec(self) -> Result<StreamSpec> {
         let name = match &self.namespace {
             Some(namespace) => StreamName::with_namespace(namespace, &self.name),
             None => StreamName::new(&self.name),
         };
-        let shown = match &self.namespace {
-            Some(namespace) => format!("{namespace}.{}", self.name),
-            None => self.name.clone(),
-        };
-        let name = name.config(format!("stream name {shown:?}"))?;
+        let name = name.map_err(|refused| {
+            let subject = match &self.namespace {
+                Some(namespace) => {
+                    format!("stream {}.{}", in_quotes(namespace), in_quotes(&self.name))
+                }
+                None => format!("stream {}", in_quotes(&self.name)),
+            };
+            ConnectorError::stream_name_invalid(subject, refused)
+        })?;
         let mut spec = StreamSpec::new(name)
             .with_read_modes(self.read_modes)
             .with_checkpointing(self.checkpointing)
@@ -116,7 +121,10 @@ pub(super) fn plan_of(
     Ok(plan)
 }
 
-/// The partition `key` names, as a Python plan names it.
+/// The partition `key` names, as a Python plan names it; one no partition takes refused as a
+/// Rust source refuses it.
 fn partition(key: &str) -> Result<PartitionId> {
-    PartitionId::parse(key).config(format!("partition {key:?}"))
+    PartitionId::parse(key).map_err(|refused| {
+        ConnectorError::partition_id_invalid(format!("partition {}", in_quotes(key)), refused)
+    })
 }

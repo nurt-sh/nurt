@@ -2,10 +2,12 @@ use std::error::Error as _;
 use std::time::Duration;
 
 use super::{
-    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE, LIMIT_EXCEEDED,
-    LimitExceeded, RETENTION_LOST, ResultExt, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
-    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+    COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
+    LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST,
+    ResultExt, SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE,
+    TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
+use crate::StreamName;
 
 #[test]
 fn only_transient_and_rate_limited_errors_are_retryable() {
@@ -54,6 +56,43 @@ fn every_classifier_sets_its_kind() {
     for (result, kind) in cases {
         assert_eq!(result.unwrap_err().kind(), kind);
     }
+}
+
+#[test]
+fn each_kind_a_connector_raises_has_a_constructor_as_it_has_a_classifier() {
+    let cases = [
+        (ConnectorError::config("c"), ConnectorErrorKind::Config),
+        (ConnectorError::auth("c"), ConnectorErrorKind::Auth),
+        (
+            ConnectorError::transient("c"),
+            ConnectorErrorKind::Transient,
+        ),
+        (ConnectorError::data("c"), ConnectorErrorKind::Data),
+        (
+            ConnectorError::unsupported("c"),
+            ConnectorErrorKind::Unsupported,
+        ),
+        (ConnectorError::internal("c"), ConnectorErrorKind::Internal),
+    ];
+    for (error, kind) in cases {
+        assert_eq!((error.kind(), error.code()), (kind, None));
+        assert_eq!(error.to_string(), "c");
+    }
+}
+
+#[test]
+fn a_limit_exceeded_takes_counts_of_any_width_saturating_one_no_u64_holds() {
+    let limit = LimitExceeded::new("row bytes", 64_usize, 100_u32);
+    let literal = LimitExceeded {
+        name: "row bytes",
+        limit: 64,
+        actual: 100,
+    };
+    assert_eq!(limit, literal);
+    let wide = LimitExceeded::new("row bytes", u64::MAX, u128::MAX);
+    assert_eq!((wide.limit, wide.actual), (u64::MAX, u64::MAX));
+    let narrow = LimitExceeded::new("row bytes", u8::MAX, u16::MAX);
+    assert_eq!((narrow.limit, narrow.actual), (255, 65_535));
 }
 
 #[test]
@@ -150,6 +189,57 @@ fn at_on_a_connector_s_own_result_names_its_subject_and_keeps_what_classifies_it
 }
 
 #[test]
+fn at_with_makes_its_subject_only_where_the_result_failed() {
+    let made = std::cell::Cell::new(0);
+    let subject = || {
+        made.set(made.get() + 1);
+        "table orders"
+    };
+    let passed: super::Result<u8> = Ok(7);
+    assert_eq!(passed.at_with(subject).unwrap(), 7);
+    assert_eq!(made.get(), 0);
+    let limit = LimitExceeded::new("row bytes", 64_u64, 100_u64);
+    let failed: super::Result<()> = Err(ConnectorError::exceeds(limit));
+    let named = failed.at_with(subject).unwrap_err();
+    assert_eq!(made.get(), 1);
+    assert_eq!(
+        (named.kind(), named.code(), named.limit()),
+        (ConnectorErrorKind::Data, Some(LIMIT_EXCEEDED), Some(limit))
+    );
+    let said = ConnectorError::exceeds(limit).to_string();
+    assert_eq!(named.to_string(), format!("table orders: {said}"));
+}
+
+#[test]
+fn a_hint_says_how_to_mend_a_failure_apart_from_its_message_and_subject() {
+    let limit = LimitExceeded::new("schemas", 64_u64, 65_u64);
+    let error = ConnectorError::config_exceeds(limit).with_hint("list fewer schemas");
+    assert_eq!(error.hint(), Some("list fewer schemas"));
+    let said = error.to_string();
+    assert!(!said.contains("fewer"), "{said}");
+    let failed: super::Result<()> = Err(error);
+    let named = failed.at("the configuration's schemas").unwrap_err();
+    assert_eq!(named.hint(), Some("list fewer schemas"));
+    assert_eq!(
+        (named.to_string(), named.limit()),
+        (format!("the configuration's schemas: {said}"), Some(limit))
+    );
+    assert_eq!(ConnectorError::config("refused").hint(), None);
+}
+
+#[test]
+fn an_empty_hint_is_no_hint_and_takes_the_place_of_one_given_before() {
+    for empty in ["", " ", " \t\n "] {
+        let error = ConnectorError::config("refused").with_hint(empty);
+        assert_eq!(error.hint(), None, "{empty:?}");
+        let replaced = ConnectorError::config("refused")
+            .with_hint("list fewer schemas")
+            .with_hint(empty);
+        assert_eq!(replaced.hint(), None, "{empty:?}");
+    }
+}
+
+#[test]
 fn a_connector_s_own_result_names_its_subject_beside_anyhows_context() {
     // A connector that reports with anyhow too has its `Context` in scope, which every `Result`
     // whose error is a std error has.
@@ -169,7 +259,7 @@ fn contexts_name_their_subjects_outermost_first() {
         actual: 100,
     });
     let said = error.to_string();
-    let column = crate::text::quoted("b", crate::limits::QUOTED_BYTES);
+    let column = crate::text::quoted("b");
     let named = error
         .context(format_args!("column {column}"))
         .context("stream orders");
@@ -194,6 +284,76 @@ fn the_codes_of_refused_values_are_the_engine_s_and_a_host_keeps_them_whole() {
         let raised = ConnectorError::data("refused").with_code(code);
         assert_eq!(raised.received(&scrubbed).code(), Some(code));
     }
+}
+
+#[test]
+fn the_codes_of_what_a_connector_cannot_find_or_reach_are_shared_and_a_host_keeps_them_whole() {
+    let codes = [
+        (SCHEMA_MISSING, "schema_missing", ConnectorErrorKind::Config),
+        (TABLE_MISSING, "table_missing", ConnectorErrorKind::Config),
+        (COLUMN_MISSING, "column_missing", ConnectorErrorKind::Config),
+        (
+            PERMISSION_DENIED,
+            "permission_denied",
+            ConnectorErrorKind::Auth,
+        ),
+    ];
+    // A scrubber that would change each, as one a value occurs in would.
+    let scrubbed = |text: String| text.replace('_', "***");
+    for (code, text, kind) in codes {
+        assert_eq!(code, text);
+        let raised = ConnectorError::new(kind, "refused").with_code(code);
+        let received = raised.received(&scrubbed);
+        assert_eq!((received.kind(), received.code()), (kind, Some(code)));
+    }
+}
+
+#[test]
+fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_name_raw() {
+    let long = "x".repeat(300);
+    let refusals = [
+        StreamName::with_namespace("public", "left\u{202e}right").unwrap_err(),
+        StreamName::with_namespace("", "orders").unwrap_err(),
+        StreamName::new(&long).unwrap_err(),
+    ];
+    for refused in refusals {
+        let reason = refused.to_string();
+        let error = ConnectorError::stream_name_invalid("table 7", refused);
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
+        );
+        assert_eq!(error.to_string(), "table 7: no stream takes its name");
+        assert_eq!(causes(&error), [reason]);
+        let texts = [error.to_string()].into_iter().chain(causes(&error));
+        for text in texts {
+            assert!(
+                !text.contains('\u{202e}') && !text.contains(&long),
+                "{text}"
+            );
+        }
+        let received = error.received(&|text| text.replace('_', "***"));
+        assert_eq!(received.code(), Some(STREAM_NAME_INVALID));
+    }
+    assert_eq!(STREAM_NAME_INVALID, "stream_name_invalid");
+}
+
+#[test]
+fn a_name_no_partition_takes_is_refused_alike_naming_what_bore_it() {
+    for name in ["left\u{202e}right", ""] {
+        let refused = crate::PartitionId::parse(name).unwrap_err();
+        let reason = refused.to_string();
+        let error = ConnectorError::partition_id_invalid("file 7", refused);
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ConnectorErrorKind::Config, Some(PARTITION_ID_INVALID))
+        );
+        assert_eq!(error.to_string(), "file 7: no partition takes its name");
+        assert_eq!(causes(&error), [reason]);
+        let received = error.received(&|text| text.replace('_', "***"));
+        assert_eq!(received.code(), Some(PARTITION_ID_INVALID));
+    }
+    assert_eq!(PARTITION_ID_INVALID, "partition_id_invalid");
 }
 
 #[test]
@@ -267,11 +427,12 @@ fn an_error_a_host_received_keeps_what_classifies_it() {
         limit: 1,
         actual: 2,
     };
-    let raised = ConnectorError::exceeds(limit);
+    let raised = ConnectorError::exceeds(limit).with_hint("ask for fewer rows");
     let received = raised.received(&|text| text);
     assert_eq!(received.kind(), ConnectorErrorKind::Data);
     assert_eq!(received.code(), Some("limit_exceeded"));
     assert_eq!(received.limit(), Some(limit));
+    assert_eq!(received.hint(), Some("ask for fewer rows"));
     assert_eq!(received.to_string(), raised.to_string());
     let wait = Some(Duration::from_secs(7));
     let received = ConnectorError::rate_limited("slow down", wait).received(&|text| text);
@@ -281,17 +442,20 @@ fn an_error_a_host_received_keeps_what_classifies_it() {
 }
 
 #[test]
-fn an_error_a_host_received_shows_its_message_code_and_causes_and_obeys_none() {
+fn an_error_a_host_received_shows_its_message_code_hint_and_causes_and_obeys_none() {
     let hostile = "\u{1b}[2J\r INFO forged\n\u{202e}\u{200b}\u{9b}";
     let raised = ConnectorError::internal(hostile)
         .with_code(hostile)
+        .with_hint(hostile)
         .with_source(*chain(3, hostile).expect("a chain"));
     let received = raised.received(&|text| text);
-    let texts: Vec<String> = [received.to_string(), received.code().unwrap().to_owned()]
-        .into_iter()
-        .chain(causes(&received))
-        .collect();
-    assert_eq!(texts.len(), 5);
+    let said = [
+        received.to_string(),
+        received.code().unwrap().to_owned(),
+        received.hint().unwrap().to_owned(),
+    ];
+    let texts: Vec<String> = said.into_iter().chain(causes(&received)).collect();
+    assert_eq!(texts.len(), 6);
     for text in texts {
         assert!(
             text.is_ascii() && !text.chars().any(char::is_control),
@@ -306,12 +470,15 @@ fn an_error_a_host_received_is_bounded_in_text_and_in_causes() {
     use crate::limits::{MAX_ERROR_CAUSES, MAX_ERROR_CODE_BYTES, MAX_ERROR_TEXT_BYTES};
     let long = "x".repeat(MAX_ERROR_TEXT_BYTES * 4);
     for depth in [0, 1, MAX_ERROR_CAUSES, MAX_ERROR_CAUSES + 1, 1000] {
-        let mut raised = ConnectorError::internal(&long).with_code(long.as_str());
+        let mut raised = ConnectorError::internal(&long)
+            .with_code(long.as_str())
+            .with_hint(&long);
         if let Some(source) = chain(depth, &long) {
             raised = raised.with_source(*source);
         }
         let received = raised.received(&|text| text);
         assert_eq!(received.to_string().len(), MAX_ERROR_TEXT_BYTES);
+        assert_eq!(received.hint().unwrap().len(), MAX_ERROR_TEXT_BYTES);
         assert_eq!(received.code().unwrap().len(), MAX_ERROR_CODE_BYTES);
         let causes = causes(&received);
         assert_eq!(causes.len(), depth.min(MAX_ERROR_CAUSES), "{depth}");
@@ -324,17 +491,22 @@ fn an_error_a_host_received_is_bounded_in_text_and_in_causes() {
 }
 
 #[test]
-fn what_a_host_scrubs_is_gone_from_the_message_the_code_and_every_cause_before_any_is_cut() {
+fn what_a_host_scrubs_is_gone_from_every_text_of_an_error_before_any_is_cut() {
     use crate::limits::MAX_ERROR_TEXT_BYTES;
-    // The secret straddles the point where the text is cut.
-    let said = format!("{}hunter2", "x".repeat(MAX_ERROR_TEXT_BYTES - 3));
+    // One secret is kept whole, and the other straddles the point where the text is cut.
+    let said = format!("hunter2 {}hunter2", "x".repeat(MAX_ERROR_TEXT_BYTES - 11));
     let raised = ConnectorError::config(&said)
         .with_code("hunter2")
+        .with_hint(&said)
         .with_source(*chain(2, &said).expect("a chain"));
     let received = raised.received(&|text| text.replace("hunter2", "***"));
-    let texts = [received.to_string(), received.code().unwrap().to_owned()];
+    let texts = [received.to_string(), received.hint().unwrap().to_owned()];
     for text in texts.into_iter().chain(causes(&received)) {
         assert!(!text.contains("hun"), "{text}");
+        assert!(
+            text.contains("*** x"),
+            "the secret kept whole is masked: {text}"
+        );
     }
     assert_eq!(received.code(), Some(INVALID_CODE));
 }

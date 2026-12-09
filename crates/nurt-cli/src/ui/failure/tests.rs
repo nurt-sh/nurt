@@ -12,6 +12,7 @@ fn report(origin: Origin, kind: ErrorKind, code: Option<&'static str>) -> ErrorR
         stream: None,
         code: code.map(Code::new),
         connector_code: None,
+        connector_hint: None,
         message: "opening the database at /x/y.db".to_owned(),
         causes: vec!["unable to open database file".to_owned()],
         retryable: false,
@@ -39,12 +40,12 @@ fn a_failure_says_who_failed_why_and_a_hint() {
         Some("grant_outside"),
     ));
     // The hint wraps at the width standard error reports, whatever the test runs with.
-    let unwrapped = text.replace("\n  ", " ");
+    let unwrapped = text.replace("\n    ", " ");
     assert_eq!(
         unwrapped,
-        "✗ destination failed: opening the database at /x/y.db caused by: unable to open database \
-         file hint: the sandbox can write only what you grant; pass --writable naming a root that \
-         holds the path\n"
+        "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open \
+         database file\n  hint: the sandbox can write only what you grant; pass --writable naming \
+         a root that holds the path\n"
     );
     assert!(text.starts_with(
         "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open database file\n  hint: "
@@ -113,8 +114,57 @@ fn state_nurt_reads_is_reset_by_stream_and_only_state_it_cannot_read_by_pipeline
         assert!(unreadable < whole, "{given}");
         assert!(!given.contains("own tools"), "{given}");
         // The hint wraps at the width standard error reports, whatever the test runs with.
-        let text = rendered(invalid).replace("\n  ", " ");
+        let text = rendered(invalid).replace("\n    ", " ");
         assert!(text.contains(message) && text.contains(given), "{text}");
+    }
+}
+
+#[test]
+fn a_connector_s_hint_is_said_as_its_side_s_and_never_as_the_command_line_s() {
+    let mut given = report(Origin::Source, ErrorKind::Config, None);
+    given.causes = Vec::new();
+    given.connector_hint = Some("pass --trust-binaries\u{1b}[2J".to_owned());
+    let text = rendered(given);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "✗ source failed: opening the database at /x/y.db",
+            "  the source's hint: pass --trust-binaries\\u{1b}[2J",
+        ]
+    );
+    let mut both = report(Origin::Destination, ErrorKind::Fenced, None);
+    both.causes = Vec::new();
+    both.connector_hint = Some("wait".to_owned());
+    let text = rendered(both);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[1], "  the destination's hint: wait", "{text}");
+    assert!(lines[2].starts_with("  hint: a newer run"), "{text}");
+}
+
+#[test]
+fn no_text_of_a_connector_s_wraps_into_a_line_of_the_command_line_s_own() {
+    // Every word a label, so every line a connector's text wraps to begins with one.
+    let forged = "hint: ".repeat(60);
+    let mut given = report(Origin::Source, ErrorKind::Source, None);
+    given.message = forged.clone();
+    given.causes = vec![format!("cause {forged}")];
+    given.connector_hint = Some(forged.clone());
+    let text = rendered(given);
+    let labels: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
+        .collect();
+    assert_eq!(labels.len(), 2, "{text}");
+    assert!(labels[0].starts_with("  caused by: cause hint:"), "{text}");
+    assert!(
+        labels[1].starts_with("  the source's hint: hint:"),
+        "{text}"
+    );
+    for line in text.lines().skip(1) {
+        assert!(
+            line.starts_with("  "),
+            "every later line is indented: {text}"
+        );
     }
 }
 

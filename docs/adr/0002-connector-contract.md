@@ -24,15 +24,17 @@ without boxing tricks that leak into author code.
   engine asked to stop, and fails any other read with it, as the engine does, so a source that
   says it was stopped unasked leaves its partition unfinished rather than done.
 - A `ConnectorError` keeps what classifies it apart from its one-line message: its kind, code,
-  limit, wait and causes. `context` names a subject before the message, `table orders: …`, and
-  keeps all of them, so a connector says where an error arose without making another error
-  that would drop them; `ContextExt::at`, in the prelude, does so on a connector's own
-  result, named apart from the `context` that anyhow, eyre and snafu give every result so the
-  two never meet. `ResultExt` classifies a foreign error, which becomes the cause of a new one, so on a
-  connector's own error it would drop what classifies it. A value beyond a limit is `exceeds`,
-  of kind `Data`, and a configured value beyond one `config_exceeds`, of kind `Config`: each
-  coded `limit_exceeded` (`LIMIT_EXCEEDED`) and carrying the limit it passed, which that code
-  always does.
+  limit, wait, hint and causes. Its hint, `with_hint`, says how its user may mend it, as `list
+  fewer schemas`, apart from the message and its subject: a host keeps it as connector text, as
+  it keeps the message, and a report gives it as the connector's words. `context` names a
+  subject before the message, `table orders: …`, and keeps all of them, so a connector says
+  where an error arose without making another error that would drop them; `ContextExt::at`, in
+  the prelude, does so on a connector's own result, named apart from the `context` that anyhow,
+  eyre and snafu give every result so the two never meet. `ResultExt` classifies a foreign
+  error, which becomes the cause of a new one, so on a connector's own error it would drop what
+  classifies it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value
+  beyond one `config_exceeds`, of kind `Config`: each coded `limit_exceeded` (`LIMIT_EXCEEDED`)
+  and carrying the limit it passed, which that code always does.
 - A value, a row or a column a destination does not store, or a source reads that its column's
   Arrow type does not hold, is a `Data` error coded from the SDK's names for refused values,
   which every connector shares and a host keeps as they are. Each is defined by the refusal,
@@ -51,7 +53,20 @@ without boxing tricks that leak into author code.
   A type a destination never stores it leaves out of its capabilities' `types`, and the engine
   lowers a column of it before a table or a batch holds it; a schema change asking for one
   anyway is `Unsupported`. A message naming a column, or a row by its key, quotes it with
-  `text::quoted` (ADR 0043).
+  `in_quotes`, in the prelude (ADR 0043).
+- What a connector was told to reach and cannot is coded with the SDK's names for it too, each
+  defined by what it means rather than by where a connector first met it, so every database
+  connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`
+  errors for a schema, a table or a column its system does not hold, and `permission_denied`,
+  an `Auth` error for what its credentials may not do. `column_missing` is a `Data` error
+  where a commit's table lacks a column its rows were written with. What a source would read
+  as a stream, as a table, whose name no `StreamName` takes is refused by every source alike,
+  as the `Config` error `stream_name_invalid` that `ConnectorError::stream_name_invalid` makes,
+  the reason its cause: left out, it would go unread unseen, and a name made up for it could
+  be another stream's. What would never be a stream, as a hidden file is to the files source,
+  is no stream whatever its name, and is not refused. What a source would read as a partition
+  whose name no `PartitionId` takes it refuses alike, as the `Config` error
+  `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a

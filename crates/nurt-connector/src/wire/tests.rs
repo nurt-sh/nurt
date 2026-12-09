@@ -384,6 +384,7 @@ type Carried = (
     Option<String>,
     Option<Duration>,
     Option<LimitExceeded>,
+    Option<String>,
     Vec<String>,
 );
 
@@ -395,6 +396,7 @@ fn carried(error: &ConnectorError) -> Carried {
         error.code().map(ToOwned::to_owned),
         error.retry_after(),
         error.limit(),
+        error.hint().map(ToOwned::to_owned),
         causes(error),
     )
 }
@@ -479,12 +481,13 @@ proptest! {
     }
 
     #[test]
-    fn errors_cross_the_wire_with_their_kind_code_retry_limit_and_causes(
+    fn errors_cross_the_wire_with_their_kind_code_retry_limit_hint_and_causes(
         kind in error_kind(),
         message in ".{0,20}",
         code in proptest::option::of("[a-z_.]{1,12}".prop_filter("a host's code", |code| !super::HOST_CODES.contains(&code.as_str()))),
         retry_after in proptest::option::of((any::<u32>(), 0..1_000_000_000_u32)),
         limit in proptest::option::of((proptest::sample::select(vec!["batch rows", "cursor bytes", "frame bytes"]), any::<u64>(), any::<u64>())),
+        hint in proptest::option::of(".{0,20}"),
         causes in proptest::collection::vec(".{0,20}", 0..12),
     ) {
         let error = ConnectorError::new(kind, message)
@@ -493,6 +496,9 @@ proptest! {
         let mut error = caused(error, &causes);
         if let Some(code) = code {
             error = error.with_code(code);
+        }
+        if let Some(hint) = hint {
+            error = error.with_hint(hint);
         }
         let back = crossed_error(&error)?;
         // Its text arrives as a host shows it.
@@ -813,6 +819,7 @@ fn an_error_naming_no_limit_this_end_knows_is_decoded_without_one() {
                 actual: 2,
             }),
             causes: Vec::new(),
+            hint: None,
         };
         let decoded = ConnectorError::from_wire(error, &|text| text).unwrap();
         assert_eq!(decoded.kind(), ConnectorErrorKind::Internal);
@@ -918,9 +925,12 @@ fn a_status_carries_an_error_s_first_causes_each_cut_within_its_trailers_bound()
     use nurt_wire::prost::Message as _;
     let long = "é".repeat(40_000);
     let chain: Vec<String> = (0..12).map(|depth| format!("{depth} {long}")).collect();
-    let error = caused(ConnectorError::data(long.clone()), &chain);
+    let error = caused(ConnectorError::data(long.clone()), &chain).with_hint(long.clone());
     let status = super::status(&error);
     let sent = v1::Error::decode(status.details()).expect("an error");
+    let hint = usize::try_from(crate::limits::SENT_HINT_BYTES).expect("fits");
+    let sent_hint = sent.hint.as_deref().expect("a hint");
+    assert!(sent_hint.len() <= hint && sent_hint.ends_with(crate::text::CUT));
     let limit = usize::try_from(crate::limits::SENT_CAUSE_BYTES).expect("fits");
     assert_eq!(sent.causes.len(), crate::limits::MAX_ERROR_CAUSES);
     for (depth, cause) in sent.causes.iter().enumerate() {
@@ -959,6 +969,26 @@ fn a_cause_as_long_as_its_limit_is_sent_whole_and_a_byte_more_marked_cut() {
         cut[0].ends_with(crate::text::CUT),
         "{}",
         &cut[0][limit - 16..]
+    );
+}
+
+#[test]
+fn a_hint_as_long_as_its_limit_is_sent_whole_and_a_byte_more_marked_cut() {
+    let limit = usize::try_from(crate::limits::SENT_HINT_BYTES).expect("fits");
+    let hinted = |hint: String| ConnectorError::config("refused").with_hint(hint);
+    let fits = "x".repeat(limit);
+    assert_eq!(
+        v1::Error::from(&hinted(fits.clone())).hint.as_deref(),
+        Some(fits.as_str())
+    );
+    let cut = v1::Error::from(&hinted(format!("{fits}x")))
+        .hint
+        .expect("a hint");
+    assert_eq!(cut.len(), limit);
+    assert!(cut.ends_with(crate::text::CUT), "{}", &cut[limit - 16..]);
+    assert_eq!(
+        v1::Error::from(&ConnectorError::config("refused")).hint,
+        None
     );
 }
 
@@ -1062,6 +1092,7 @@ fn a_connectors_error_text_is_shown_and_bounded_where_the_wire_delivers_it() {
         retry_after: None,
         limit: None,
         causes: Vec::new(),
+        hint: None,
     };
     let decoded = ConnectorError::from_wire(sent.clone(), &|text| text).expect("it decodes");
     let details = sent.encode_to_vec().into();
@@ -1362,6 +1393,7 @@ fn a_connector_error_code_outside_the_grammar_or_the_host_s_is_replaced() {
             retry_after: None,
             limit: None,
             causes: Vec::new(),
+            hint: None,
         };
         let error = ConnectorError::from_wire(sent, &|text| text).expect("it decodes");
         error.code().map(str::to_owned)
@@ -1401,6 +1433,7 @@ fn an_error_from_the_wire_is_scrubbed_as_it_was_said_and_only_then_shown() {
         retry_after: None,
         limit: None,
         causes: Vec::new(),
+        hint: None,
     };
     let decoded = ConnectorError::from_wire(sent.clone(), &scrubbed).expect("it decodes");
     assert_eq!(decoded.to_string(), r#"it said "***" \u{1b}[2J"#);

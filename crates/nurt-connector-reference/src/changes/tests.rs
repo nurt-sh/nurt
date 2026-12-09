@@ -211,6 +211,32 @@ async fn a_stream_without_snapshot_partitions_or_rows_per_batch_is_refused() {
     }
 }
 
+#[tokio::test]
+async fn a_stream_named_as_no_stream_is_refused_as_every_source_refuses_one() {
+    let config = serde_json::json!({
+        "seed": 3,
+        "streams": [{ "name": "left\u{202e}right", "keys": 1, "changes": 1 }],
+    });
+    let refused = source_factory::<ChangesSource>()
+        .connect(config, ConnectContext::new())
+        .await
+        .err()
+        .expect("a name no stream takes");
+    assert_eq!(
+        (refused.kind(), refused.code()),
+        (
+            ConnectorErrorKind::Config,
+            Some(nurt_connector::STREAM_NAME_INVALID)
+        )
+    );
+    assert!(
+        refused
+            .to_string()
+            .starts_with(r#"stream "left\u{202e}right": "#),
+        "{refused}"
+    );
+}
+
 #[test]
 fn changes_touch_the_snapshot_s_keys_and_half_as_many_again() {
     let stream = ChangedStream {

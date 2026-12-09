@@ -85,9 +85,11 @@ nurt's own tests are, reaches those handlers moments after its last call.
   cause. A connector says what kind of failure it met by raising `nurt.connector.ConnectorError`
   or one of its kinds (`Transient`, `RateLimited` with its `retry_after`, `InvalidConfig`,
   `Unauthorized`, `InvalidData`, `Unsupported`), whose message is said as written, with no
-  traceback, coded with the Rust SDK's codes where they fit, the codes of refused values among
-  them; `context(subject)` names where it arose, of its class and code, as Rust's `context`
-  does. `TimeoutError` and `ConnectionError` are transient, and any other exception is
+  traceback, coded with the Rust SDK's codes where they fit, the codes of refused values and of
+  what a connector cannot reach among them, and with its `hint=` at how to mend it, apart from
+  the message, as Rust's `with_hint`; `context(subject)` names where it arose, of its class,
+  code and hint, as Rust's `context` does, and `in_quotes` names a value in its message as
+  Rust's does. `TimeoutError` and `ConnectionError` are transient, and any other exception is
   internal.
 - **The SDK is the Rust SDK.** A Python connector class, which `@source` or `@destination` makes, is
   wrapped as an `nurt-connector` source or destination described at run time, so barriers,

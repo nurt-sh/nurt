@@ -153,7 +153,11 @@ landed key must hold across a database's transactions and a file system's operat
   change lands first, so none is lost, and the 8 versions before the latest stay on disk.
 - **The files source discovers streams from names.** `<stream>.jsonl` (or `.ndjson`) or
   `<stream>.arrow` is a stream of one partition and a directory is a stream of its files; a
-  partition is read only if it is listed, never by joining its id to a path. A JSON lines file's
+  partition is read only if it is listed, never by joining its id to a path. An entry that
+  would be a stream, a file of a format or a directory holding one, is refused where no stream
+  takes its name (`stream_name_invalid`), and a file that would be a partition where no
+  partition takes its name (`partition_id_invalid`), rather than left unread; a hidden entry, a
+  link, a file of no format and a directory holding none are no streams, and are skipped. A JSON lines file's
   records are pushed as JSON, as they are written, `batch_rows` records a push, for the engine to
   type; an Arrow file's batches are pushed as written. Its streams are read in full: every push
   but a file's last is followed by a checkpoint, and the last is not, so the partition ends done

@@ -15,10 +15,12 @@ fn an_error_is_kept_without_the_secrets_its_connector_was_sent_in_any_of_its_tex
     redactions.add("hunter2");
     let raised = ConnectorError::new(ConnectorErrorKind::Transient, "connecting with hunter2")
         .with_code("pg.hunter2")
+        .with_hint("rotate hunter2\r\u{1b}[2J")
         .with_source(Driver);
     let kept = received(&raised, &redactions);
     assert_eq!(kept.kind(), ConnectorErrorKind::Transient);
     assert_eq!(kept.to_string(), "connecting with ***");
+    assert_eq!(kept.hint(), Some(r"rotate ***\r\u{1b}[2J"));
     // A code is withheld whole: scrubbed, it would name another.
     assert_eq!(kept.code(), Some(nurt_connector::wire::INVALID_CODE));
     let cause = kept

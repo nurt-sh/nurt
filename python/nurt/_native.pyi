@@ -12,9 +12,14 @@ __all__ = [
     "HOST_CODES",
     "LIMIT_EXCEEDED",
     "OP_COLUMN",
+    "PARTITION_ID_INVALID",
+    "PERMISSION_DENIED",
     "RETENTION_LOST",
     "SCHEMA_CONFLICT",
+    "SCHEMA_MISSING",
     "SEQ_COLUMN",
+    "STREAM_NAME_INVALID",
+    "TABLE_MISSING",
     "TABLE_OWNED",
     "TEXT_UNSTORABLE",
     "TYPE_UNSTORABLE",
@@ -44,6 +49,7 @@ __all__ = [
     "clauses",
     "folded",
     "holds",
+    "in_quotes",
     "merge_children_sparse",
     "merge_sparse",
     "minimal_capabilities",
@@ -70,6 +76,11 @@ TYPE_UNSTORABLE: str
 TEXT_UNSTORABLE: str
 VALUE_OUT_OF_RANGE: str
 VALUE_UNREPRESENTABLE: str
+SCHEMA_MISSING: str
+TABLE_MISSING: str
+PERMISSION_DENIED: str
+STREAM_NAME_INVALID: str
+PARTITION_ID_INVALID: str
 OP_COLUMN: str
 SEQ_COLUMN: str
 UNCHANGED_COLUMN: str
@@ -288,6 +299,7 @@ def certify_transform(
 ) -> str: ...
 def minimal_capabilities() -> str: ...
 def answer(epoch: int, landed: str | None, key: str, after: str | None) -> str: ...
+def in_quotes(text: str) -> str: ...
 def unreadable_capabilities(answered: str) -> str | None: ...
 
 @final

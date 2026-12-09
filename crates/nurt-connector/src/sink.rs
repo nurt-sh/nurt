@@ -217,9 +217,22 @@ impl PartitionSink {
         &mut self.projection
     }
 
-    /// The sink, what is sent to it kept within `limits`.
-    #[cfg(test)]
-    pub(crate) fn within(mut self, limits: Limits) -> Self {
+    /// The sink, what is sent to it kept within `limits`: a connector's test lowers the limits
+    /// its read meets, as a host that agreed lower ones would, without an
+    /// [`Admission`] of its own.
+    ///
+    /// ```
+    /// use std::num::NonZeroUsize;
+    ///
+    /// use nurt_connector::{Limits, partition_channel};
+    ///
+    /// let (sink, _feed) = partition_channel(NonZeroUsize::MIN);
+    /// let lowered = Limits { batch_rows: 1024, ..Limits::default() };
+    /// assert_eq!(sink.within(lowered).limits(), lowered);
+    /// ```
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn within(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
     }

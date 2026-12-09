@@ -1,6 +1,7 @@
 //! What the command line prints: machine output on standard output, human output on standard
 //! error, connector text shown as the host shows it, and a closed pipe ending quietly.
 
+use std::fmt::Write as _;
 use std::io::{IsTerminal as _, Write as _};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -130,7 +131,7 @@ impl Failure {
         Self {
             exit,
             code: None,
-            message: with_causes(&error.to_string(), &report),
+            message: one_line(&error.to_string(), &report),
             report: Some(report),
             file_not_found: false,
         }
@@ -149,14 +150,23 @@ impl Failure {
     }
 }
 
-/// `message`, with what `report` gives as its causes after it, each once.
-pub(crate) fn with_causes(message: &str, report: &nurt::ErrorReport) -> String {
+/// `message` as one line: what `report` gives as its causes after it, each once, and then the
+/// hint its connector gave, named as its side's.
+pub(crate) fn one_line(message: &str, report: &nurt::ErrorReport) -> String {
     let mut text = message.to_owned();
     for cause in &report.causes {
         if !text.contains(cause) {
             text.push_str(": ");
             text.push_str(cause);
         }
+    }
+    if let Some(hint) = &report.connector_hint {
+        write!(
+            text,
+            "; {}: {hint}",
+            ui::connector_hint_label(report.origin)
+        )
+        .ok();
     }
     text
 }
@@ -365,3 +375,6 @@ pub(crate) fn logging(level: &str, ui: &Ui) -> Option<nurt::telemetry::Telemetry
         .ok();
     None
 }
+
+#[cfg(test)]
+mod tests;

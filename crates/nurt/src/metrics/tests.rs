@@ -49,6 +49,7 @@ fn retrying(scope: Scope) -> EventKind {
             stream: None,
             code: None,
             connector_code: None,
+            connector_hint: None,
             message: "failed".to_owned(),
             causes: Vec::new(),
             retryable: true,

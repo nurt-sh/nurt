@@ -446,11 +446,11 @@ impl<D: SqlDialect> SqlPlanner<D> {
     pub(super) fn bounded(&self, plan: Vec<Statement>) -> Result<Vec<Statement>> {
         let limit = self.dialect.max_params();
         match plan.iter().map(|statement| statement.params.len()).max() {
-            Some(actual) if actual > limit => Err(ConnectorError::exceeds(LimitExceeded {
-                name: "statement parameters",
-                limit: u64::try_from(limit).unwrap_or(u64::MAX),
-                actual: u64::try_from(actual).unwrap_or(u64::MAX),
-            })),
+            Some(actual) if actual > limit => Err(ConnectorError::exceeds(LimitExceeded::new(
+                "statement parameters",
+                limit,
+                actual,
+            ))),
             _ => Ok(plan),
         }
     }

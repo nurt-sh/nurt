@@ -4,7 +4,8 @@ use arrow_array::cast::AsArray;
 use arrow_array::types::Int64Type;
 use nurt_connector::{
     ConnectContext, ConnectorError, ConnectorErrorKind, Cursor, Partition, PartitionId, Push,
-    ReadRequest, Source, SourceEvent, StreamName, partition_channel, source_factory,
+    ReadRequest, STREAM_NAME_INVALID, Source, SourceEvent, StreamName, partition_channel,
+    source_factory,
 };
 use nurt_wire::limits::BATCH_ROWS;
 use serde_json::json;
@@ -118,6 +119,22 @@ async fn a_stream_of_more_partitions_or_rows_a_batch_than_a_source_holds_is_refu
         };
         assert_eq!(limit.name, name, "{refused}");
     }
+}
+
+#[tokio::test]
+async fn a_stream_named_as_no_stream_is_refused_as_every_source_refuses_one() {
+    let stream = json!({ "name": "left\u{202e}right", "rows": 1 });
+    let refused = connect(stream).await.err().expect("a name no stream takes");
+    assert_eq!(
+        (refused.kind(), refused.code()),
+        (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
+    );
+    assert!(
+        refused
+            .to_string()
+            .starts_with(r#"stream "left\u{202e}right": "#),
+        "{refused}"
+    );
 }
 
 #[tokio::test]

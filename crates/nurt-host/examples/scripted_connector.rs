@@ -101,12 +101,13 @@ impl std::fmt::Display for Driver {
 impl std::error::Error for Driver {}
 
 /// An error that says `said` in every form a connector may: as JSON and as `Debug` writes it,
-/// in its message and in its cause.
+/// in its message, its hint and its cause.
 fn saying(said: &serde_json::Value) -> ConnectorError {
     ConnectorError::new(
         ConnectorErrorKind::Transient,
         format!("it said {said} and {said:?}"),
     )
+    .with_hint(format!("say {said} and {said:?} again"))
     .with_source(Driver(format!("{said:#}")))
 }
 

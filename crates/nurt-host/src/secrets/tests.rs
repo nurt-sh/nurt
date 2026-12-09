@@ -501,7 +501,7 @@ proptest! {
         }
     }
 
-    /// A secret said as it is, or as JSON, `{:?}` or `text::quoted` writes it, within any text is
+    /// A secret said as it is, or as JSON, `{:?}` or `text::quoted_within` writes it, within any text is
     /// found in that text, whether or not the text was shown before it is scrubbed.
     #[test]
     fn a_secret_said_in_any_form_is_found_shown_or_not(
@@ -513,7 +513,7 @@ proptest! {
         after in "[a \"*]{0,3}",
         show in any::<bool>(),
     ) {
-        use nurt_connector::text::{quoted, shown};
+        use nurt_connector::text::{quoted_within, shown};
         let json = serde_json::to_string(&secret).expect("a text serializes");
         let debug = format!("{secret:?}");
         let json = &json[1..json.len() - 1];
@@ -524,7 +524,7 @@ proptest! {
             0 => format!("{before}{secret}{after}"),
             1 => format!("{before}{json}{after}"),
             2 => format!("{before}{debug}{after}"),
-            _ => quoted(format!("{before}{secret}{after}"), usize::MAX),
+            _ => quoted_within(format!("{before}{secret}{after}"), usize::MAX),
         };
         let said = text.clone();
         let text = if show { shown(&text, usize::MAX) } else { text };
@@ -1057,7 +1057,7 @@ const ESCAPED: [&str; 5] = [
 #[test]
 fn a_secret_said_escaped_is_scrubbed_whether_or_not_it_was_shown_first() {
     use nurt_connector::limits::MAX_ERROR_TEXT_BYTES;
-    use nurt_connector::text::{quoted, shown};
+    use nurt_connector::text::{quoted_within, shown};
     for secret in ESCAPED {
         let redactions = Redactions::new();
         redactions.add(secret);
@@ -1070,7 +1070,7 @@ fn a_secret_said_escaped_is_scrubbed_whether_or_not_it_was_shown_first() {
             pretty,
             debug,
             format!("{secret:?}"),
-            quoted(secret, MAX_ERROR_TEXT_BYTES),
+            quoted_within(secret, MAX_ERROR_TEXT_BYTES),
         ] {
             let said = format!("it said {said} and stopped");
             for text in [said.clone(), shown(&said, MAX_ERROR_TEXT_BYTES)] {
@@ -1089,7 +1089,7 @@ fn a_secret_said_escaped_is_scrubbed_whether_or_not_it_was_shown_first() {
 #[test]
 fn a_secret_a_connector_quotes_is_scrubbed_whatever_it_holds() {
     use nurt_connector::limits::MAX_ERROR_TEXT_BYTES;
-    use nurt_connector::text::{quoted, shown};
+    use nurt_connector::text::{quoted_within, shown};
     // A run of spaces, a quote, a backslash, a NUL and a space no reader sees, each escaped.
     let held = [
         "pass  w0rd99",
@@ -1100,7 +1100,10 @@ fn a_secret_a_connector_quotes_is_scrubbed_whatever_it_holds() {
     for secret in ESCAPED.into_iter().chain(held) {
         let redactions = Redactions::new();
         redactions.add(secret);
-        let said = format!("row {} is refused", quoted(secret, MAX_ERROR_TEXT_BYTES));
+        let said = format!(
+            "row {} is refused",
+            quoted_within(secret, MAX_ERROR_TEXT_BYTES)
+        );
         assert!(redactions.holds(&said), "{said}");
         for text in [said.clone(), shown(&said, MAX_ERROR_TEXT_BYTES)] {
             let scrubbed = redactions.scrubbed(text.clone());
@@ -1116,13 +1119,13 @@ fn a_secret_a_connector_quotes_is_scrubbed_whatever_it_holds() {
 
 #[test]
 fn a_secret_quoted_within_a_longer_value_is_found_whatever_is_before_it() {
-    use nurt_connector::text::quoted;
+    use nurt_connector::text::quoted_within;
     // Its first space is escaped after a space, and its first mark after the opening quote.
     for secret in [" t0ken-hunter2", "\u{301}t0ken-hunter2", "  t0ken-hunter2"] {
         let redactions = Redactions::new();
         redactions.add(secret);
         for before in ["", "x", " ", "  ", "\"", "\n"] {
-            let said = quoted(format!("{before}{secret} and more"), usize::MAX);
+            let said = quoted_within(format!("{before}{secret} and more"), usize::MAX);
             assert!(
                 redactions.holds(&said),
                 "{secret:?} after {before:?}: {said}"
@@ -1133,13 +1136,13 @@ fn a_secret_quoted_within_a_longer_value_is_found_whatever_is_before_it() {
 
 #[test]
 fn the_part_of_a_secret_left_where_a_quoted_value_was_cut_is_scrubbed_too() {
-    use nurt_connector::text::{QUOTED_CUT, quoted};
+    use nurt_connector::text::{QUOTED_CUT, quoted_within};
     for secret in ["t0ken-0123456789abcdefghijklmnop", "pä55wörd"] {
         let redactions = Redactions::new();
         redactions.add(secret);
         // Cut at every point within the value, as a budget a message gives it cuts it.
         for kept in 1..secret.len() - 3 {
-            let value = quoted(secret, 1 + kept + QUOTED_CUT.len());
+            let value = quoted_within(secret, 1 + kept + QUOTED_CUT.len());
             assert!(value.ends_with(QUOTED_CUT), "{value}");
             let scrubbed = redactions.scrubbed(format!("key {value} is refused"));
             let expected = format!("key \"***{QUOTED_CUT} is refused");

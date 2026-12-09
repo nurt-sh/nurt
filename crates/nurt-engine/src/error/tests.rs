@@ -155,6 +155,7 @@ fn only_a_rate_limit_keeps_the_wait_it_asks_for() {
             }),
             limit: None,
             causes: Vec::new(),
+            hint: None,
         };
         let error = ConnectorError::from_wire(wire, &|text| text).unwrap();
         Error::connector(Side::Source, "reading", error).retry_after()
@@ -177,19 +178,18 @@ fn a_rate_limit_keeps_its_wait() {
 }
 
 #[test]
-fn reports_carry_the_kind_stream_code_and_causes() {
+fn reports_carry_the_kind_stream_code_hint_and_causes() {
     let stream = StreamName::new("orders").unwrap();
-    let error = Error::connector(
-        Side::Source,
-        "reading stream orders",
-        connector(ConnectorErrorKind::Data),
-    )
-    .with_stream(&stream);
+    let raised = connector(ConnectorErrorKind::Data).with_hint("read fewer columns");
+    let error =
+        Error::connector(Side::Source, "reading stream orders", raised).with_stream(&stream);
     let report = error.report();
     assert_eq!(report.kind, ErrorKind::Source);
     assert_eq!(report.stream.as_deref(), Some("orders"));
     assert_eq!(report.code, None);
     assert_eq!(report.connector_code.as_deref(), Some("x.code"));
+    assert_eq!(error.connector_hint(), Some("read fewer columns"));
+    assert_eq!(report.connector_hint.as_deref(), Some("read fewer columns"));
     assert_eq!(report.message, "reading stream orders");
     assert_eq!(report.causes, ["the connector failed"]);
     assert!(!report.retryable);
@@ -216,6 +216,8 @@ fn engine_errors_have_their_kinds_and_no_cause() {
         assert_eq!(error.stream(), None);
         assert_eq!(error.code(), None);
         assert_eq!(error.connector_code(), None);
+        assert_eq!(error.connector_hint(), None);
+        assert_eq!(error.report().connector_hint, None);
     }
     let coded = Error::config("c").with_code(codes::CONFIG_INVALID);
     assert_eq!(coded.code(), Some(codes::CONFIG_INVALID));
@@ -259,13 +261,18 @@ fn a_report_shows_a_connectors_words_and_obeys_none_of_them() {
         source: None,
     };
     let failed: Result<(), Driver> = Err(driver);
-    let raised = failed.transient(hostile).unwrap_err().with_code(hostile);
+    let raised = failed
+        .transient(hostile)
+        .unwrap_err()
+        .with_code(hostile)
+        .with_hint(hostile);
     let error = Error::connector(Side::Destination, hostile, raised);
     let report = error.report();
     let json = serde_json::to_string(&report).expect("a report serializes");
     let texts = [
         &report.message,
         report.connector_code.as_ref().expect("a code"),
+        report.connector_hint.as_ref().expect("a hint"),
         &json,
     ]
     .into_iter()
@@ -359,6 +366,7 @@ fn a_report_serializes_as_an_embedder_reads_it() {
     };
     let refused = ConnectorError::data("the batch was refused")
         .with_code("pg.unique_violation")
+        .with_hint("remove the duplicate row from the source")
         .with_source(driver);
     let destination =
         Error::connector(Side::Destination, "writing a batch", refused).with_stream(&stream);

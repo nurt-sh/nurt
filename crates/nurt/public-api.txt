@@ -813,6 +813,7 @@ pub struct nurt::Error(_)
 impl nurt::Error
 pub fn nurt::Error::code(&self) -> core::option::Option<nurt_engine::error::codes::Code>
 pub fn nurt::Error::connector_code(&self) -> core::option::Option<&str>
+pub fn nurt::Error::connector_hint(&self) -> core::option::Option<&str>
 pub fn nurt::Error::is_retryable(&self) -> bool
 pub fn nurt::Error::kind(&self) -> nurt_engine::error::ErrorKind
 pub fn nurt::Error::origin(&self) -> nurt_engine::error::Origin

@@ -258,6 +258,7 @@ impl SourceConnector for Denied {
         Err(
             ConnectorError::new(ConnectorErrorKind::Auth, "the token was refused")
                 .with_code("test.denied")
+                .with_hint("renew the token")
                 .with_source(Refused("the token".to_owned())),
         )
     }
@@ -673,6 +674,7 @@ impl Echo {
         let message = format!("it said {said} and {said:?}");
         ConnectorError::new(ConnectorErrorKind::Transient, message)
             .with_code(said.to_string())
+            .with_hint(format!("say {said} again"))
             .with_source(Refused(format!("{said:#}")))
     }
 }

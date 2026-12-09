@@ -162,7 +162,7 @@ async fn a_role_the_connector_does_not_serve_is_refused() {
 }
 
 #[tokio::test]
-async fn a_connectors_error_crosses_the_wire_with_its_kind_code_message_and_causes() {
+async fn a_connectors_error_crosses_the_wire_with_its_kind_code_message_hint_and_causes() {
     let io = served(Served::new().with_source(source_factory::<Denied>()));
     // What the host sent the connector is scrubbed from its causes as from its message.
     let redactions = Redactions::new();
@@ -182,6 +182,7 @@ async fn a_connectors_error_crosses_the_wire_with_its_kind_code_message_and_caus
         (ConnectorErrorKind::Auth, Some("test.denied"))
     );
     assert_eq!(error.to_string(), "the *** was refused");
+    assert_eq!(error.hint(), Some("renew the ***"));
     let cause = std::error::Error::source(&error).map(ToString::to_string);
     assert_eq!(cause.as_deref(), Some("the driver refused the ***"));
 }

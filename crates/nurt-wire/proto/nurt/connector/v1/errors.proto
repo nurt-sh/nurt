@@ -53,4 +53,6 @@ message Error {
   optional LimitExceeded limit = 5;
   // Its causes as text, the outermost first.
   repeated string causes = 6;
+  // How its user may mend it, if the connector says: its own words, apart from the message.
+  optional string hint = 7;
 }
