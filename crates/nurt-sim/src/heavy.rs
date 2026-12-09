@@ -1,10 +1,12 @@
 //! Heavy values: in a world of them, a long string on two consecutive records of every
 //! thirty-two a stream pushing Arrow sends, each longer than half the engine's frame, so a push
-//! holding both passes the frame and the engine cuts it into pieces; the destination keeps a
-//! short form of each, which the model expects.
+//! holding both passes the frame and the engine cuts it into pieces, each a push of its own; the
+//! destination keeps a short form of each, which the model expects.
 
 #[cfg(test)]
 mod tests;
+
+use std::ops::Range;
 
 use crate::rng::SplitMix64;
 use crate::workload::Row;
@@ -18,6 +20,30 @@ const EVERY: i64 = 32;
 /// Whether `row` carries a heavy value: two consecutive rows of every [`EVERY`].
 pub(crate) fn carried(row: &Row) -> bool {
     row.offset.rem_euclid(EVERY) < 2
+}
+
+/// The offsets of the pieces the engine cuts a batch of `rows`, consecutive rows, into.
+///
+/// Each is the longest run of rows a frame admits: one heavy value at most, two passing the
+/// frame, and every other row up to the next heavy value, the rest of a batch weighing far less
+/// than the eighth of a frame one heavy value leaves. A batch of one heavy value or none is one
+/// piece.
+pub(crate) fn pieces(rows: &[Row]) -> Vec<Range<usize>> {
+    let offset = |row: &Row| usize::try_from(row.offset).unwrap_or(usize::MAX);
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return Vec::new();
+    };
+    let mut pieces = Vec::new();
+    let (mut start, mut carrying) = (offset(first), false);
+    for row in rows.iter().filter(|row| carried(row)) {
+        if carrying {
+            pieces.push(start..offset(row));
+            start = offset(row);
+        }
+        carrying = true;
+    }
+    pieces.push(start..offset(last).saturating_add(1));
+    pieces
 }
 
 /// Bytes of each heavy value of a world whose engine's frame is `frame` bytes, drawn from `rng`:

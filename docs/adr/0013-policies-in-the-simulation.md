@@ -30,8 +30,12 @@ partitions, and odd schema sequences, and predict the refusals they cause.
     is discarded with the rest of a push whose join the column does not hold.
 
   The model follows the same batches, since a read resumes only at checkpoints, which fall between
-  batches. The engine shreds a checkpoint's worth of pushes or more together and joins their
-  types, so the model follows the span of pushes it may gather with each one (ADR 0014).
+  batches. A batch beyond a frame reaches the engine as pieces, each the longest run of rows a
+  frame admits and a push of its own, so the model follows a batch holding two heavy values
+  (ADR 0039) as the two pieces it is cut into, before the second: a piece's integers are exact or
+  not by its own rows (ADR 0026). The engine shreds a checkpoint's worth of pushes or more
+  together and joins their types, so the model follows the span of pushes it may gather with each
+  one (ADR 0014).
 - **Where each value sits.** A value whose type fits its column's fixed type must sit in the own
   column, written as exactly that type. A column's type is fixed when it is hinted, when it is
   declared and every batch fits it, or when its every batch arrived as one type. A value a hint

@@ -1,4 +1,6 @@
-use super::{bytes, carried, condense, condensed, expected, value};
+use std::ops::Range;
+
+use super::{bytes, carried, condense, condensed, expected, pieces, value};
 use crate::rng::SplitMix64;
 use crate::workload::Row;
 
@@ -59,4 +61,20 @@ fn two_heavy_values_pass_the_frame_each_world_draws_and_one_keeps_an_eighth_of_i
 fn two_consecutive_rows_of_every_thirty_two_carry_a_heavy_value() {
     let carrying: Vec<i64> = (0..96).filter(|offset| carried(&row(0, *offset))).collect();
     assert_eq!(carrying, [0, 1, 32, 33, 64, 65]);
+}
+
+#[test]
+fn a_batch_of_two_heavy_values_is_cut_before_the_second_and_any_other_is_one_piece() {
+    let cut = |offsets: Range<i64>| {
+        let rows: Vec<Row> = offsets.map(|offset| row(offset, offset)).collect();
+        pieces(&rows)
+    };
+    assert_eq!(cut(30..36), [30..33, 33..36]);
+    assert_eq!(cut(0..2), [0..1, 1..2]);
+    assert_eq!(cut(32..34), [32..33, 33..34]);
+    let whole = |offsets: Range<usize>| vec![offsets];
+    assert_eq!(cut(33..40), whole(33..40), "one heavy value");
+    assert_eq!(cut(2..8), whole(2..8), "none");
+    assert_eq!(cut(31..32), whole(31..32));
+    assert!(cut(0..0).is_empty());
 }

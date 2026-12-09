@@ -67,9 +67,10 @@ Some JSON values are judged exactly only by value, not by type:
   is built by the exact parse, which renders each number as its text was written, never through
   a 64-bit float. Row identity hashes JSON numbers by their exact value (ADR 0040).
 - **The simulation models values.**
-  - An arrival of 64-bit integers is exact where a float holds each of them, over the batch and
-    over the batches the engine may gather with it, for JSON and Arrow alike. Exact integers join
-    floats as floats, as the shredder joins them, and a column of floats takes them.
+  - An arrival of 64-bit integers is exact where a float holds each of them, over the push and
+    over the pushes the engine may gather with it, for JSON and Arrow alike: a push is a batch, or
+    a piece of one the engine cut beyond its frame (ADR 0013). Exact integers join floats as
+    floats, as the shredder joins them, and a column of floats takes them.
   - Each column's own column is followed through every order of a phase's batches: floats
     meeting one of 64-bit integers take a variant, whatever integers it holds.
   - Draws of 64-bit integers mix values within 2⁵³, beyond it and at its edges; JSON pushes carry

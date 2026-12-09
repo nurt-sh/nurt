@@ -1,5 +1,5 @@
 //! A stream's rows: drawn for each phase, read from where a phase's read starts, and cut into the
-//! batches and checkpoint groups a read sends.
+//! batches and checkpoint groups a read sends and the pushes the engine takes of them.
 
 use std::ops::Range;
 
@@ -37,6 +37,21 @@ impl SimStream {
         (self.start(partition, phase)..end)
             .step_by(size)
             .map(|start| start..(start + size).min(end))
+            .collect()
+    }
+
+    /// The offsets of the rows each push the engine takes of `partition` in `phase` holds, in
+    /// order: each batch, or where the stream carries heavy values, each piece the engine cuts
+    /// the batch into, which it takes as a push of its own.
+    pub(crate) fn pushes(&self, partition: usize, phase: usize) -> Vec<Range<usize>> {
+        let batches = self.batches(partition, phase);
+        if !self.heavy {
+            return batches;
+        }
+        let rows = self.rows(partition, phase);
+        batches
+            .into_iter()
+            .flat_map(|batch| crate::heavy::pieces(&rows[batch]))
             .collect()
     }
 

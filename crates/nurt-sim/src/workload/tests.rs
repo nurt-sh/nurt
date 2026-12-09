@@ -360,6 +360,60 @@ fn a_read_resumes_where_the_last_phases_ended_in_batches_of_the_streams_size() {
 }
 
 #[test]
+fn the_engine_takes_a_batch_as_a_push_and_one_of_two_heavy_values_in_two() {
+    let features = Features {
+        heavy: true,
+        ..Features::ALL
+    };
+    let streams =
+        (0..300).flat_map(|seed| Workload::generate(&mut SplitMix64::new(seed), features).streams);
+    let (mut light, mut cut) = (0, 0);
+    for stream in streams {
+        for (partition, phase) in
+            (0..stream.partitions.len()).flat_map(|at| (0..PHASES).map(move |phase| (at, phase)))
+        {
+            let (batches, pushes) = (
+                stream.batches(partition, phase),
+                stream.pushes(partition, phase),
+            );
+            if !stream.heavy {
+                assert_eq!(pushes, batches, "{} p{partition}", stream.name);
+                light += 1;
+                continue;
+            }
+            let rows = stream.rows(partition, phase);
+            let joined: Vec<usize> = pushes.iter().flat_map(Clone::clone).collect();
+            let all: Vec<usize> = batches.iter().flat_map(Clone::clone).collect();
+            assert_eq!(
+                joined, all,
+                "{} p{partition}: every row once, in order",
+                stream.name
+            );
+            for push in &pushes {
+                let carrying = rows[push.clone()]
+                    .iter()
+                    .filter(|row| crate::heavy::carried(row));
+                assert!(
+                    carrying.count() <= 1,
+                    "{} p{partition}: {push:?}",
+                    stream.name
+                );
+                assert!(
+                    batches
+                        .iter()
+                        .any(|batch| batch.start <= push.start && push.end <= batch.end)
+                );
+            }
+            cut += pushes.len() - batches.len();
+        }
+    }
+    assert!(
+        light > 0 && cut > 0,
+        "{light} partitions of light streams, {cut} batches cut"
+    );
+}
+
+#[test]
 fn an_incremental_read_leaving_rows_after_its_last_checkpoint_lands_them_next_phase_once() {
     let tailed: Vec<SimStream> = streams()
         .into_iter()

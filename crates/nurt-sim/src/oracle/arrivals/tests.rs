@@ -1,7 +1,7 @@
 use nurt_connector::{Field, Fields, LogicalType};
 use nurt_testkit::drawn::Scalar;
 
-use super::{Arrival, pushed, shredded};
+use super::{Arrival, pushed, shredded, typed};
 use crate::rng::SplitMix64;
 use crate::swarm::Features;
 use crate::workload::{Reshaping, Row, SimStream, Workload};
@@ -115,6 +115,48 @@ fn a_push_may_arrive_as_wide_as_the_pushes_the_engine_may_shred_with_it() {
     assert!(
         mixed > 0,
         "some pushes differ in type from those around them"
+    );
+}
+
+#[test]
+fn a_piece_of_a_cut_batch_arrives_as_its_own_integers_do() {
+    let features = Features {
+        heavy: true,
+        ..Features::ALL
+    };
+    let streams =
+        (0..300).flat_map(|seed| Workload::generate(&mut SplitMix64::new(seed), features).streams);
+    let int64 = Arrival::Typed(LogicalType::Int64);
+    let mut narrower = 0;
+    for stream in streams.filter(|stream| stream.heavy) {
+        let places = (0..stream.partitions.len()).flat_map(|partition| {
+            (0..crate::workload::PHASES).map(move |phase| (partition, phase))
+        });
+        for (partition, phase) in places {
+            let rows = stream.rows(partition, phase);
+            for batch in stream.batches(partition, phase) {
+                let batch = &rows[batch];
+                for (column, drift) in stream.drift.iter().enumerate() {
+                    let Some(shape) = &drift.shapes[partition][phase] else {
+                        continue;
+                    };
+                    let whole = typed(&stream, &shape.logical, batch, column);
+                    for row in batch {
+                        let piece = super::arrival(&stream, row, column).unwrap();
+                        if piece != whole {
+                            // A piece differs from its batch only in whether its integers are exact.
+                            let exact = (Arrival::ExactInt, int64.clone());
+                            assert_eq!((piece, whole.clone()), exact, "{}", stream.name);
+                            narrower += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        narrower > 0,
+        "some piece's integers are exact where its batch's are not"
     );
 }
 

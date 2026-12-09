@@ -9,7 +9,7 @@ use nurt_sim::{
 /// only the path, and its defect may come back unseen. Seeds 743, 3232 and 43421 draw heavy
 /// values, which none of their streams carries, so they run as they did before them; seeds 302
 /// and 728591 carry them in some streams, and 728591 still fails with its defect brought back.
-const FOUND: [(u64, Reach); 20] = [
+const FOUND: [(u64, Reach); 25] = [
     // Over the network: a host whose handshake a partition cut short held its connection, and
     // its connector's stop, forever.
     (743, Reach::LinkCut),
@@ -61,6 +61,14 @@ const FOUND: [(u64, Reach); 20] = [
     (43_421, Reach::Refused),
     (51_355, Reach::Refused),
     (68_626, Reach::Refused),
+    // A batch of two heavy values went in pieces, whose integers the engine judges apart and the
+    // model judged together: a piece a float holds exactly took a column of floats, or kept rows
+    // a policy discards (ADR 0013).
+    (315_192, Reach::Cut),
+    (359_949, Reach::Cut),
+    (586_477, Reach::Cut),
+    (796_415, Reach::Cut),
+    (986_508, Reach::Cut),
 ];
 
 #[test]

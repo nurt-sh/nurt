@@ -3,7 +3,8 @@
 //! inferred from every value it holds, those of rows its filter then drops among them.
 //!
 //! Whether a column's integers are exact is judged over the rows the filter keeps, which alone
-//! reach the table.
+//! reach the table, of the push the engine takes: a batch, or a piece of one it cut beyond its
+//! frame, which it judges alone.
 
 #[cfg(test)]
 mod tests;
@@ -109,21 +110,21 @@ impl Arrival {
     }
 }
 
-/// The type drift column `column` arrives as in the batch holding `row`, or `None` where the
-/// batch lacks the column.
+/// The type drift column `column` arrives as in the push holding `row`, its batch or the piece of
+/// it the engine cut, or `None` where the batch lacks the column.
 pub(super) fn arrival(stream: &SimStream, row: &Row, column: usize) -> Option<Arrival> {
     let partition = usize::try_from(row.partition).unwrap_or(0);
     let shape = stream.drift[column].shapes[partition][row.delivered].as_ref()?;
     let offset = usize::try_from(row.offset).unwrap_or(0);
     let rows = stream.rows(partition, row.delivered);
-    let batch = stream
-        .batches(partition, row.delivered)
+    let push = stream
+        .pushes(partition, row.delivered)
         .into_iter()
-        .find(|batch| batch.contains(&offset))?;
+        .find(|push| push.contains(&offset))?;
     if !stream.json {
-        return Some(typed(stream, &shape.logical, &rows[batch], column));
+        return Some(typed(stream, &shape.logical, &rows[push], column));
     }
-    shredded(stream, &rows[batch], column)
+    shredded(stream, &rows[push], column)
 }
 
 /// The arrival of an Arrow column of `logical` holding `rows`' values of drift column `column`:
