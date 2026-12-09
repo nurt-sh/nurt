@@ -1,8 +1,9 @@
 //! Cuts the IPC stream Arrow's writer writes into the frames of its messages.
 //!
-//! Each message's header and body are copied once into an allocation sized to them before its
-//! body is written, where Arrow's own encoder grows the body as it writes each buffer, to up to
-//! twice its length.
+//! Each message's header and body are copied into an allocation sized to them before its body is
+//! written. A batch's body is written there once, buffer by buffer, where Arrow's own encoder
+//! grows a body as it writes each buffer, to up to twice its length; a dictionary's is copied
+//! there out of the body Arrow builds for it, which grows so.
 
 #[cfg(test)]
 mod tests;

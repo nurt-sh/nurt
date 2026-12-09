@@ -196,7 +196,8 @@ impl Encoder {
     /// The dictionaries `batch` needs that differ from those sent, and its own frame.
     ///
     /// Arrow's writer writes them into a stream that cuts each message out as a frame whose header
-    /// and body lie in one allocation of exactly their length, never grown.
+    /// and body lie in one allocation of exactly their length: the batch's body is written there
+    /// once, and a dictionary's copied there out of the body Arrow builds for it.
     fn encoded(&mut self, batch: &RecordBatch) -> Result<(Vec<IpcFrame>, IpcFrame), WireError> {
         let Some(writer) = self.writer.as_mut() else {
             return Err(WireError::malformed(Frame::Batch, Problem::NoSchema));

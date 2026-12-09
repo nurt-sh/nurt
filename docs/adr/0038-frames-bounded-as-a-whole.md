@@ -142,10 +142,12 @@ connector, a served connector reading from a host, and certification's read-back
     - One row beyond a limit, or a dictionary beyond one, is refused from its weight, before
       anything is rebuilt or encoded.
   - **Each piece then costs one rebuilding and one encoding**, of at most a frame, and the
-    batch is never encoded or rebuilt whole to learn its size. The encoding copies the piece
+    batch is never encoded or rebuilt whole to learn its size. The piece's message is written
     once, as Arrow's writer writes it, into an allocation sized to its frame's header and body
     before the body is written, where Arrow's own encoder grows the body as it writes each
-    buffer, to up to twice its length: a frame keeps alive its bytes, and no room beside them.
+    buffer, to up to twice its length. A dictionary's message is copied into such an
+    allocation out of the body Arrow builds for it, which grows so as it is built. Either way a
+    frame keeps alive its bytes, and no room beside them.
     Tests count the columns, rows,
     runs and keys weighing looks at, and the pieces rebuilt and encoded, for plain columns, for
     views, list views and dense unions, and for many keys or rows naming one long value.

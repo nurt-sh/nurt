@@ -647,8 +647,9 @@ admitted, and what a remote connector's calls hold in transport.
   tail, so the allowance rests on those four seeds and the nightly is what tests it further.
   Played processes share it, though it rests on no seed of theirs: no sweep has taken their tail
   either. In process the allowance is the next whole mebibyte above a mebibyte more than the most
-  seeds 0 to 99 999 hold. It rests on 12.5 MB, measured at `19c125975`, and is restated by that
-  rule once a nightly's million seeds have been measured at this code. A failing seed
+  a seed holds in process over the nightly's sweep. It rests on 12.5 MB, the most seeds 0 to
+  99 999 held at `19c125975`, and is restated by that rule once a nightly's million seeds have
+  been measured at this code. A failing seed
   names its phase; replayed with `NURT_SIM_TRACE` set, it names the change of the charge after which
   its thread held too much, and the code that made it. The world is one of fat values: a wide object
   of JSON on every eighth record of a stream pushing JSON, a sixteenth of the least push, and spaces
