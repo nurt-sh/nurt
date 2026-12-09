@@ -3,7 +3,7 @@ use super::{
     CONTROL_STRING_BYTES, CURSOR_BYTES, FRAME_BYTES, JSON_PUSH_BYTES, Limit, MAX_ACKNOWLEDGEABLE,
     MAX_ERROR_CAUSES, MAX_RESERVED_BYTES, MAX_RESERVED_PREFIXES, MAX_RESERVED_WORDS,
     MIN_BATCH_ROWS, MIN_IDENTIFIER_LEN, NESTING_DEPTH, SCHEMA_BYTES, SCHEMA_COLUMNS,
-    SENT_CAUSE_BYTES, STATE_BYTES,
+    SENT_CAUSE_BYTES, SENT_HINT_BYTES, STATE_BYTES,
 };
 use crate::Limits;
 
@@ -16,6 +16,11 @@ fn the_acknowledgeable_positions_have_their_specified_value() {
 fn the_causes_an_error_sends_take_a_control_string_together_and_no_more() {
     let causes = u64::try_from(MAX_ERROR_CAUSES).expect("fits");
     assert_eq!(SENT_CAUSE_BYTES * causes, CONTROL_STRING_BYTES);
+}
+
+#[test]
+fn the_hint_an_error_sends_takes_an_eighth_of_a_control_string_as_each_cause_does() {
+    assert_eq!(SENT_HINT_BYTES * 8, CONTROL_STRING_BYTES);
 }
 
 /// The words of the comment above the line of the catalog's protocol file that is
