@@ -301,6 +301,11 @@ fn a_dictionary_goes_once_ahead_of_the_batches_cut_from_its_batch() {
         crate::codec::tests::frames::problem(unsent),
         crate::error::Problem::NoSchema
     );
+    // So is a batch encoded whole, whose writer would take the unsent dictionary as sent.
+    assert_eq!(
+        crate::codec::tests::frames::problem(encoder.batch(&both)),
+        crate::error::Problem::NoSchema
+    );
     encoder.schema(&both.schema()).unwrap();
     let frames = stepped(&mut encoder, &both, &Limits::default()).unwrap();
     assert_eq!(frames.len(), 1 + 1);
