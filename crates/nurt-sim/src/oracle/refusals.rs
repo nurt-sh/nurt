@@ -15,7 +15,7 @@ use nurt_engine::{Code, Nested, OnUnsupported, SchemaPolicy, codes};
 use nurt_testkit::canon::storage;
 use nurt_testkit::lattice;
 
-use super::arrivals::{Arrival, arrival, widest};
+use super::arrivals::{Arrival, arrival, batched, widest};
 use super::expected;
 use crate::destination::committed_next;
 use crate::reached::Reach;
@@ -226,11 +226,14 @@ impl<'a> Column<'a> {
     }
 
     /// Whether some push of the column by `phase` may be shredded with another of another type.
+    ///
+    /// A cut batch's pieces count as one: they differ only in whether their integers are exact,
+    /// and the inexact one is in every flush holding it, so no gathering of them avoids it.
     fn gathered(&self, phase: usize) -> bool {
         (0..=phase).any(|at| {
             (0..self.stream.partitions.len()).any(|partition| {
                 kept(self.stream, partition, at).any(|row| {
-                    arrival(self.stream, row, self.index) != widest(self.stream, row, self.index)
+                    batched(self.stream, row, self.index) != widest(self.stream, row, self.index)
                 })
             })
         })

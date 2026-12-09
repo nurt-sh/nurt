@@ -9,6 +9,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::ops::Range;
+
 use nurt_connector::{DecimalType, LogicalType};
 use nurt_testkit::drawn::Scalar;
 use nurt_testkit::held::held;
@@ -114,17 +116,38 @@ impl Arrival {
 /// it the engine cut, or `None` where the batch lacks the column.
 pub(super) fn arrival(stream: &SimStream, row: &Row, column: usize) -> Option<Arrival> {
     let partition = usize::try_from(row.partition).unwrap_or(0);
+    within(stream, row, column, stream.pushes(partition, row.delivered))
+}
+
+/// The type drift column `column` arrives as over the whole batch holding `row`, whatever pieces
+/// the engine cut it in, or `None` where the batch lacks the column.
+pub(super) fn batched(stream: &SimStream, row: &Row, column: usize) -> Option<Arrival> {
+    let partition = usize::try_from(row.partition).unwrap_or(0);
+    within(
+        stream,
+        row,
+        column,
+        stream.batches(partition, row.delivered),
+    )
+}
+
+/// The type drift column `column` arrives as in whichever of `runs`, runs of the rows of `row`'s
+/// partition and phase, holds `row`, or `None` where its batch lacks the column.
+fn within(
+    stream: &SimStream,
+    row: &Row,
+    column: usize,
+    runs: Vec<Range<usize>>,
+) -> Option<Arrival> {
+    let partition = usize::try_from(row.partition).unwrap_or(0);
     let shape = stream.drift[column].shapes[partition][row.delivered].as_ref()?;
     let offset = usize::try_from(row.offset).unwrap_or(0);
     let rows = stream.rows(partition, row.delivered);
-    let push = stream
-        .pushes(partition, row.delivered)
-        .into_iter()
-        .find(|push| push.contains(&offset))?;
+    let run = runs.into_iter().find(|run| run.contains(&offset))?;
     if !stream.json {
-        return Some(typed(stream, &shape.logical, &rows[push], column));
+        return Some(typed(stream, &shape.logical, &rows[run], column));
     }
-    shredded(stream, &rows[push], column)
+    shredded(stream, &rows[run], column)
 }
 
 /// The arrival of an Arrow column of `logical` holding `rows`' values of drift column `column`:
