@@ -36,6 +36,12 @@ decisions and their reasons are in `docs/adr/`. Read those before changing code.
   `mutants-diff`'s packages. A missed mutant fails the run, and so does one whose tests time out,
   or a baseline that fails; the run's summary lists the mutants missed, and each shard uploads
   its `mutants.out`. A second run on the same branch replaces the one in flight.
+- `gh workflow run nightly.yml --ref <branch> -f only=sims` runs one part of the nightly on a
+  branch: `sims` (the simulation's shards, replay, stress run, rate check and coverage),
+  `mutants` (the full mutation pass; `-f night=<0-3>` picks its quarter) or `fuzz`; `all`, the
+  default, runs every part. A run holds at most 12 of the organization's 20 runners, so pull
+  requests keep 8, but runs of different branches go on at once, each with its own 12: start a
+  branch's run where it ends before the night of 03:17 UTC starts (ADR 0048).
 - Test mutants on an otherwise idle machine: a test that times out counts its mutant as caught, so
   load hides survivors. Mutation builds carry no debug info and optimise dependencies, and four
   jobs' build directories (about 2 GB each) fit a 16 GB `/tmp`; use fewer jobs when memory is

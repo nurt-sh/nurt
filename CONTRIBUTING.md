@@ -21,7 +21,10 @@ this standard, and points here where a rule is already stated.
   pull-request gate does not repeat; CI runs the rest of that gate. The `mutants` workflow tests
   a branch's mutants in CI on demand, `gh workflow run mutants.yml --ref main -f ref=<branch>`,
   against the tests of every package that links each changed crate; a missed mutant fails it,
-  and its summary lists each one.
+  and its summary lists each one. The nightly workflow runs on a branch by hand, whole or one
+  part, `gh workflow run nightly.yml --ref <branch> -f only=sims` (`all`, `sims`, `mutants` or
+  `fuzz`); a run holds at most 12 of the organization's 20 runners, so pull requests keep 8
+  ([ADR 0048](docs/adr/0048-supply-chain-and-ci.md)).
 - A change that makes a case of `just instructions` take more than 2% more instructions or
   allocations than `main`, or that adds, removes or renames one, names each such case in an
   `Instructions-Accepted: <case>` trailer, with the reason in the commit body; the

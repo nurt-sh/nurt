@@ -228,9 +228,17 @@ This record decides what holds each statement, and says where a check ends.
     that the last shards of a night to start are short ones.
   - The limit is a run's. Runs of different branches go on at once, and two of them want 24
     runners between them, which takes every runner the organization has until one ends.
+  - A run by hand may run one part of the night alone (`only`): `sims`, the simulation's jobs
+    (`sim-archive`, `sim`, `sim-rate`, `sim-replay`, `stress` and `sim-coverage`); `mutants`,
+    the mutation pass; or `fuzz`, every target at once. `all`, the default, runs every part, as
+    a scheduled run does, which has no inputs. A part alone holds at most 12 runners too.
+  - The `report` job, which runs for a scheduled night alone, counts a skipped job as passing: a
+    job is skipped only where its part is left out, or where the simulation's archive it takes
+    was not built, which is red.
   - Rejected: the simulation's shards and the mutation pass's side by side, each with a fixed
     share of the 12. The night's runner-hours over 12 bound how long a night takes either way,
-    and in turn the simulation's results come first.
+    and in turn the simulation's results come first, and a run of the simulation alone has
+    eleven runners for its shards rather than a share.
 
 ## Rulings
 

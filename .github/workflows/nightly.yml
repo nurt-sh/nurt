@@ -9,6 +9,11 @@ on:
         description: The night of the mutation pass's four to run, 0 to 3; the run's own where empty
         required: false
         default: ""
+      only:
+        description: The part of the night to run alone, or all of it, as the schedule runs
+        type: choice
+        options: [all, sims, mutants, fuzz]
+        default: all
 
 # Every job's token can read the repository and nothing else, and no step has it in its
 # environment, but the report's: its token reads nothing of the repository, may read the run's
@@ -34,11 +39,13 @@ env:
 # The organization runs at most 20 jobs at once across its repositories. A run of this workflow
 # holds at most 12 of them, so pull requests keep 8 while it runs (ADR 0048): the simulation's
 # shards and then the mutation pass's run eleven at a time, and every other job runs beside them
-# one at a time, each after the one above it in this file, whatever its result.
+# one at a time, each after the one above it in this file, whatever its result. A run by hand
+# may run one part of the night alone (`only`); a scheduled run has no inputs and runs them all.
 jobs:
   # An advisory published since the last change reaches no pull request: every lockfile is checked
   # each night.
   advisories:
+    if: ${{ (inputs.only || 'all') == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -59,7 +66,7 @@ jobs:
   # the replay, the stress run and the rate check take.
   sim-archive:
     needs: advisories
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && ((inputs.only || 'all') == 'all' || inputs.only == 'sims') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -231,7 +238,7 @@ jobs:
   # soak's limit holds its twenty minutes and the bounds on its last round and its stop.
   soak:
     needs: stress
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (inputs.only || 'all') == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -254,7 +261,7 @@ jobs:
   # Each bench workload's resident peak against its budget's bound.
   resident:
     needs: soak
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (inputs.only || 'all') == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -276,7 +283,7 @@ jobs:
   # range's two ends.
   python-matrix:
     needs: resident
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (inputs.only || 'all') == 'all' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -321,7 +328,7 @@ jobs:
   # A thousand seeds under coverage, side by side on the runner's four cores.
   sim-coverage:
     needs: python-matrix
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && ((inputs.only || 'all') == 'all' || inputs.only == 'sims') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -339,15 +346,15 @@ jobs:
       - run: just sim-coverage 1000
 
   # The targets that plan SQL build DataFusion too, about eight minutes more than the others
-  # before their twenty of fuzzing.
+  # before their twenty of fuzzing. A run of the fuzzing alone runs every target at once.
   fuzz:
     needs: sim-coverage
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && ((inputs.only || 'all') == 'all' || inputs.only == 'fuzz') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: ${{ inputs.only == 'fuzz' && 10 || 1 }}
       matrix:
         target: [state_record, shred, wire_messages, ipc_frame, scan, wire_plane, normalize, sql_plan, transform_apply, document]
     steps:
@@ -367,7 +374,7 @@ jobs:
   # Every Kani proof of every crate that holds any.
   kani:
     needs: fuzz
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (inputs.only || 'all') == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -388,7 +395,7 @@ jobs:
   # temporal properties by TLC over every state it reaches.
   quint-verify:
     needs: kani
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (inputs.only || 'all') == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -426,7 +433,7 @@ jobs:
   # longest listed first, so that the last shards to start are short ones.
   mutants:
     needs: sim
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && ((inputs.only || 'all') == 'all' || inputs.only == 'mutants') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
@@ -519,7 +526,8 @@ jobs:
   # another quarter of the mutants: the pull request that fixes the red night closes the issue by
   # naming it. The job's token alone may write issues and read the run's jobs, and it runs nothing
   # of the repository's: the runner image's GitHub CLI.
-  # `needs` lists every job of the workflow.
+  # `needs` lists every job of the workflow. A skipped job is not red: a job is skipped only where
+  # its part is left out, or where the simulation's archive it takes was not built, which is red.
   report:
     needs: [advisories, sim-archive, sim-rate, sim-replay, sim, stress, soak, resident, python-matrix, sim-coverage, fuzz, kani, quint-verify, mutants]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
@@ -531,7 +539,7 @@ jobs:
     steps:
       - run: |
           red=""
-          for result in $RESULTS; do [[ $result == success ]] || red=1; done
+          for result in $RESULTS; do [[ $result == success || $result == skipped ]] || red=1; done
           [[ -n $red ]] || exit 0
           newest=$(gh run list --workflow nightly.yml --event schedule --limit 1 --json number \
             --jq '.[0].number')
