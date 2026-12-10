@@ -31,9 +31,9 @@ code is in [`nurt-sim`](../../crates/nurt-sim).
   builds; the test job runs the dev profile.
 - **On CI.** Each pull request runs a hundred thousand seeds as forty shards of 2 500, each
   shard's seeds side by side on its runner's four vCPUs. The nightly runs a million seeds as
-  eighty shards of 12 500, a thousand seeds under coverage, a thousand seeds of both oracles
-  twice, and the rate check (`just sim-rate`): the exactly-once sweep over seeds 0 to 999, the
-  reference set, failing below a floor of 2 seeds a second.
+  eighty shards of 12 500, eleven at a time, a thousand seeds under coverage, a thousand seeds of
+  both oracles twice, and the rate check (`just sim-rate`): the exactly-once sweep over seeds 0
+  to 999, the reference set, failing below a floor of 2 seeds a second.
 
 ## What the simulation is held to
 

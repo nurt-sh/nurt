@@ -31,6 +31,10 @@ env:
   # mise installs a tool only as mise.lock holds it: its version, download and checksum.
   MISE_LOCKED: "1"
 
+# The organization runs at most 20 jobs at once across its repositories. A run of this workflow
+# holds at most 12 of them, so pull requests keep 8 while it runs (ADR 0048): the simulation's
+# shards and then the mutation pass's run eleven at a time, and every other job runs beside them
+# one at a time, each after the one above it in this file, whatever its result.
 jobs:
   # An advisory published since the last change reaches no pull request: every lockfile is checked
   # each night.
@@ -54,6 +58,8 @@ jobs:
   # The simulation's integration tests, built once in its profile into the archive the shards,
   # the replay, the stress run and the rate check take.
   sim-archive:
+    needs: advisories
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -82,6 +88,7 @@ jobs:
   # floor docs/perf/sim.md records: a slower simulation shows here, never in a pull request.
   sim-rate:
     needs: sim-archive
+    if: ${{ !cancelled() && needs.sim-archive.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -114,7 +121,8 @@ jobs:
   # seed whose two runs differ in what any of its phases' runs reported or failed with, or in
   # their simulated time (but over the network), no longer replays.
   sim-replay:
-    needs: sim-archive
+    needs: [sim-archive, sim-rate]
+    if: ${{ !cancelled() && needs.sim-archive.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -143,15 +151,17 @@ jobs:
           if-no-files-found: warn
           overwrite: true
 
-  # A million seeds, in eighty shards of 12 500 that run as runners free up, each shard's seeds
-  # side by side on its runner's four cores: a runner checks 6 to 12 seeds a second, so a shard
-  # takes 25 to 50 minutes.
+  # A million seeds, in eighty shards of 12 500 that run eleven at a time, each shard's seeds side
+  # by side on its runner's four cores: a runner checks 6 to 12 seeds a second, so a shard takes
+  # 25 to 50 minutes.
   sim:
     needs: sim-archive
+    if: ${{ !cancelled() && needs.sim-archive.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     strategy:
       fail-fast: false
+      max-parallel: 11
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
           23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
@@ -184,7 +194,8 @@ jobs:
           overwrite: true
 
   stress:
-    needs: sim-archive
+    needs: [sim-archive, sim-replay]
+    if: ${{ !cancelled() && needs.sim-archive.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -219,6 +230,8 @@ jobs:
   # a limit of its own, so a slow build fails as itself rather than cutting the soak short; the
   # soak's limit holds its twenty minutes and the bounds on its last round and its stop.
   soak:
+    needs: stress
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -240,6 +253,8 @@ jobs:
 
   # Each bench workload's resident peak against its budget's bound.
   resident:
+    needs: soak
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -260,8 +275,11 @@ jobs:
   # 3.11 to 3.15 in turn, and free-threaded 3.14 on its own wheel; pull requests test the abi3
   # range's two ends.
   python-matrix:
+    needs: resident
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         os: [ubuntu-24.04, macos-15]
         wheel: [abi3, free-threaded]
@@ -302,6 +320,8 @@ jobs:
 
   # A thousand seeds under coverage, side by side on the runner's four cores.
   sim-coverage:
+    needs: python-matrix
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -321,10 +341,13 @@ jobs:
   # The targets that plan SQL build DataFusion too, about eight minutes more than the others
   # before their twenty of fuzzing.
   fuzz:
+    needs: sim-coverage
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         target: [state_record, shred, wire_messages, ipc_frame, scan, wire_plane, normalize, sql_plan, transform_apply, document]
     steps:
@@ -343,6 +366,8 @@ jobs:
 
   # Every Kani proof of every crate that holds any.
   kani:
+    needs: fuzz
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -362,6 +387,8 @@ jobs:
   # Every spec's invariants by Apalache over every run of up to ten steps, and its invariants and
   # temporal properties by TLC over every state it reaches.
   quint-verify:
+    needs: kani
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -394,14 +421,33 @@ jobs:
   # its number modulo four, which a re-run of any of its jobs keeps whenever it starts; `night`
   # runs another. A mutant no test catches runs every linking package's tests, and a shard cut off
   # at its limit reports none of its mutants: the limit is half again the longest shard, which
-  # grows with each package that joins the pass and links the crate.
+  # grows with each package that joins the pass and links the crate. The shards run eleven at a
+  # time once the simulation's have ended, whatever their result, the crates whose shards take
+  # longest listed first, so that the last shards to start are short ones.
   mutants:
+    needs: sim
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
+      max-parallel: 11
       matrix:
         include:
+          - { crate: nurt-connector, part: 0, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 1, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 2, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 3, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 4, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 5, of: 28, every: 4 }
+          - { crate: nurt-connector, part: 6, of: 28, every: 4 }
+          - { crate: nurt-wire, part: 0, of: 8, every: 4 }
+          - { crate: nurt-wire, part: 1, of: 8, every: 4 }
+          - { crate: nurt-cli, part: 0, of: 2, every: 1 }
+          - { crate: nurt-cli, part: 1, of: 2, every: 1 }
+          - { crate: nurt-sql, part: 0, of: 1, every: 1 }
+          - { crate: nurt-host, part: 0, of: 4, every: 4 }
+          - { crate: nurt-python, part: 0, of: 1, every: 1 }
           - { crate: nurt-engine, part: 0, of: 72, every: 4 }
           - { crate: nurt-engine, part: 1, of: 72, every: 4 }
           - { crate: nurt-engine, part: 2, of: 72, every: 4 }
@@ -420,30 +466,16 @@ jobs:
           - { crate: nurt-engine, part: 15, of: 72, every: 4 }
           - { crate: nurt-engine, part: 16, of: 72, every: 4 }
           - { crate: nurt-engine, part: 17, of: 72, every: 4 }
-          - { crate: nurt-connector, part: 0, of: 28, every: 4 }
-          - { crate: nurt-connector, part: 1, of: 28, every: 4 }
-          - { crate: nurt-connector, part: 2, of: 28, every: 4 }
-          - { crate: nurt-connector, part: 3, of: 28, every: 4 }
-          - { crate: nurt-connector, part: 4, of: 28, every: 4 }
-          - { crate: nurt-connector, part: 5, of: 28, every: 4 }
-          - { crate: nurt-connector, part: 6, of: 28, every: 4 }
           - { crate: nurt-connector-reference, part: 0, of: 20, every: 4 }
           - { crate: nurt-connector-reference, part: 1, of: 20, every: 4 }
           - { crate: nurt-connector-reference, part: 2, of: 20, every: 4 }
           - { crate: nurt-connector-reference, part: 3, of: 20, every: 4 }
           - { crate: nurt-connector-reference, part: 4, of: 20, every: 4 }
-          - { crate: nurt-wire, part: 0, of: 8, every: 4 }
-          - { crate: nurt-wire, part: 1, of: 8, every: 4 }
-          - { crate: nurt-host, part: 0, of: 4, every: 4 }
           - { crate: nurt-certify, part: 0, of: 2, every: 1 }
           - { crate: nurt-certify, part: 1, of: 2, every: 1 }
-          - { crate: nurt-adopt, part: 0, of: 1, every: 1 }
-          - { crate: nurt-python, part: 0, of: 1, every: 1 }
-          - { crate: nurt-sql, part: 0, of: 1, every: 1 }
           - { crate: nurt, part: 0, of: 2, every: 1 }
           - { crate: nurt, part: 1, of: 2, every: 1 }
-          - { crate: nurt-cli, part: 0, of: 2, every: 1 }
-          - { crate: nurt-cli, part: 1, of: 2, every: 1 }
+          - { crate: nurt-adopt, part: 0, of: 1, every: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

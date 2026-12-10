@@ -35,7 +35,8 @@ same check on a CI runner.
   a quarter a night and the small crates run whole every night, so a missed mutant is found
   within four nights. A night's quarter is its run's number modulo four, so a failed shard run
   again, on whatever day, tests the mutants it failed on, and any four runs in a row that run
-  their own quarter test every quarter. A mutant it finds is fixed the next day, and one a crate's
+  their own quarter test every quarter. The pass's shards run eleven at a time once the night's
+  simulation has ended (ADR 0048). A mutant it finds is fixed the next day, and one a crate's
   `catching` packages missed adds the package that caught it.
 - A red scheduled night, the newest, opens the issue that tracks red nights, labelled `nightly`,
   or comments on it where it is open, naming the run and its failed jobs. An older night, or a
