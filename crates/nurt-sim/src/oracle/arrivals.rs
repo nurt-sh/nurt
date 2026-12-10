@@ -3,10 +3,13 @@
 //! inferred from every value it holds, those of rows its filter then drops among them.
 //!
 //! Whether a column's integers are exact is judged over the rows the filter keeps, which alone
-//! reach the table.
+//! reach the table, of the push the engine takes: a batch, or a piece of one it cut beyond its
+//! frame, which it judges alone.
 
 #[cfg(test)]
 mod tests;
+
+use std::ops::Range;
 
 use nurt_connector::{DecimalType, LogicalType};
 use nurt_testkit::drawn::Scalar;
@@ -109,21 +112,42 @@ impl Arrival {
     }
 }
 
-/// The type drift column `column` arrives as in the batch holding `row`, or `None` where the
-/// batch lacks the column.
+/// The type drift column `column` arrives as in the push holding `row`, its batch or the piece of
+/// it the engine cut, or `None` where the batch lacks the column.
 pub(super) fn arrival(stream: &SimStream, row: &Row, column: usize) -> Option<Arrival> {
+    let partition = usize::try_from(row.partition).unwrap_or(0);
+    within(stream, row, column, stream.pushes(partition, row.delivered))
+}
+
+/// The type drift column `column` arrives as over the whole batch holding `row`, whatever pieces
+/// the engine cut it in, or `None` where the batch lacks the column.
+pub(super) fn batched(stream: &SimStream, row: &Row, column: usize) -> Option<Arrival> {
+    let partition = usize::try_from(row.partition).unwrap_or(0);
+    within(
+        stream,
+        row,
+        column,
+        stream.batches(partition, row.delivered),
+    )
+}
+
+/// The type drift column `column` arrives as in whichever of `runs`, runs of the rows of `row`'s
+/// partition and phase, holds `row`, or `None` where its batch lacks the column.
+fn within(
+    stream: &SimStream,
+    row: &Row,
+    column: usize,
+    runs: Vec<Range<usize>>,
+) -> Option<Arrival> {
     let partition = usize::try_from(row.partition).unwrap_or(0);
     let shape = stream.drift[column].shapes[partition][row.delivered].as_ref()?;
     let offset = usize::try_from(row.offset).unwrap_or(0);
     let rows = stream.rows(partition, row.delivered);
-    let batch = stream
-        .batches(partition, row.delivered)
-        .into_iter()
-        .find(|batch| batch.contains(&offset))?;
+    let run = runs.into_iter().find(|run| run.contains(&offset))?;
     if !stream.json {
-        return Some(typed(stream, &shape.logical, &rows[batch], column));
+        return Some(typed(stream, &shape.logical, &rows[run], column));
     }
-    shredded(stream, &rows[batch], column)
+    shredded(stream, &rows[run], column)
 }
 
 /// The arrival of an Arrow column of `logical` holding `rows`' values of drift column `column`:

@@ -6,13 +6,13 @@ type Flag = fn(&Features) -> bool;
 
 #[test]
 fn every_feature_is_drawn_on_and_off_and_now_and_then_all_at_once() {
-    // Every feature at once is about one seed in 38 836: 1/8, by 1/4 for each of the network,
-    // forgetting, streaming and resetting, 3/4 each for no fat values, no excluded columns and no
-    // transforms, and 1/2 for each of a hostile host, churn and broken connectors.
+    // Every feature at once is about one seed in 51 781: 1/8, by 1/4 for each of the network,
+    // forgetting, streaming and resetting, 3/4 each for no fat values, no heavy values, no excluded
+    // columns and no transforms, and 1/2 for each of a hostile host, churn and broken connectors.
     let drawn: Vec<Features> = (0..256_000)
         .map(|seed| Features::draw(&mut SplitMix64::new(seed)))
         .collect();
-    let flags: [(&str, Flag); 24] = [
+    let flags: [(&str, Flag); 25] = [
         ("drift", |features| features.drift),
         ("encodings", |features| features.encodings),
         ("json", |features| features.json),
@@ -33,6 +33,7 @@ fn every_feature_is_drawn_on_and_off_and_now_and_then_all_at_once() {
         ("churn", |features| features.churn),
         ("reset", |features| features.reset),
         ("fat", |features| features.fat),
+        ("heavy", |features| features.heavy),
         ("hostile", |features| features.hostile),
         ("framing", |features| features.framing),
         ("exclude", |features| features.exclude),
@@ -109,6 +110,30 @@ fn fat_values_change_nothing_else_a_workload_draws() {
         forgetting,
         "some seed has fat values and sources that forget"
     );
+}
+
+#[test]
+fn heavy_values_change_nothing_else_a_workload_draws() {
+    let mut any = false;
+    for seed in 0..1000 {
+        let mut rng = SplitMix64::new(seed);
+        let features = Features::draw(&mut rng);
+        let lean = Features {
+            heavy: false,
+            ..features
+        };
+        let mut heavy = crate::workload::Workload::generate(&mut rng.clone(), features);
+        let plain = crate::workload::Workload::generate(&mut rng, lean);
+        any |= heavy.streams.iter().any(|stream| stream.heavy);
+        for stream in &mut heavy.streams {
+            stream.heavy = false;
+        }
+        heavy.features = lean;
+        // Drawn floats include NaN, which is not equal to itself, so the workloads are compared
+        // by what they print.
+        assert_eq!(format!("{heavy:?}"), format!("{plain:?}"), "seed {seed}");
+    }
+    assert!(any, "some stream has heavy values");
 }
 
 #[test]
@@ -245,7 +270,14 @@ fn transforms_change_nothing_else_a_workload_draws() {
                 lean.fat
             };
             assert_eq!(stream.fat, fat, "seed {seed}");
+            // A stream that reshapes its rows carries no heavy values.
+            assert_eq!(
+                stream.heavy,
+                lean.heavy && !stream.reshapes(),
+                "seed {seed}"
+            );
             stream.fat = lean.fat;
+            stream.heavy = lean.heavy;
             stream.reshaping = crate::workload::Reshaping::default();
         }
         reshaped.features = lean;

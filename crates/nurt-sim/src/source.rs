@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use plans::PlannedRead;
 pub(crate) use plans::{Findings, Plans};
 pub(crate) use push::json_push;
-use push::{batch, json_rows};
-use serving::{Marks, Serving, at, ended};
+use push::json_rows;
+use serving::{Marks, Serving, at, ended, stopped};
 
 use crate::oracle::aside;
 use crate::owners::Live;
@@ -93,7 +93,7 @@ impl SourceConnector for SimSource {
 }
 
 /// The schema a simulated stream declares: its base columns, the key of a merge stream, the
-/// drift columns it declares, and the columns its plan excludes.
+/// drift columns it declares, its fat or heavy values' column, and the columns its plan excludes.
 ///
 /// Other drift columns are left out, so they are schema changes the pipeline's policy handles.
 #[expect(
@@ -121,6 +121,9 @@ pub fn schema(stream: &SimStream) -> TableSchema {
     }
     if stream.fat > 0 {
         columns.push(Field::new(crate::fat::COLUMN, LogicalType::Json, true));
+    }
+    if stream.heavy {
+        columns.push(Field::new(crate::heavy::COLUMN, LogicalType::Utf8, true));
     }
     for Excluded { name, shape } in &stream.excluded.columns {
         columns.push(Field::new(name.as_str(), shape.logical.clone(), true));
@@ -221,6 +224,31 @@ impl ReadStream<SimSource> for SimStreamReader {
         cursor: SimCursor,
         out: &mut Emitter<SimCursor>,
     ) -> Result<()> {
+        let read = self.read_rows(source, partition, cursor, out).await;
+        stopped(self.stream(source), read, out)
+    }
+
+    async fn committed(
+        &self,
+        source: &SimSource,
+        cursors: &[(PartitionId, SimCursor)],
+    ) -> Result<()> {
+        let heard = committed(self.stream(source), &source.world, cursors);
+        // Heard, and then its answer may never come.
+        source.world.hang(FaultPoint::Acknowledge).await;
+        heard
+    }
+}
+
+impl SimStreamReader {
+    /// Reads `partition` from `cursor`, as [`ReadStream::read`] does.
+    async fn read_rows(
+        &self,
+        source: &SimSource,
+        partition: &Partition,
+        cursor: SimCursor,
+        out: &mut Emitter<SimCursor>,
+    ) -> Result<()> {
         let world = &source.world;
         // Counted among its world's reads until it ends or is dropped.
         let _read = Live::of(&[&world.owners.reads]);
@@ -280,19 +308,6 @@ impl ReadStream<SimSource> for SimStreamReader {
         Ok(())
     }
 
-    async fn committed(
-        &self,
-        source: &SimSource,
-        cursors: &[(PartitionId, SimCursor)],
-    ) -> Result<()> {
-        let heard = committed(self.stream(source), &source.world, cursors);
-        // Heard, and then its answer may never come.
-        source.world.hang(FaultPoint::Acknowledge).await;
-        heard
-    }
-}
-
-impl SimStreamReader {
     /// Sends the checkpoint at row `next` of the partition `reading` reads, which the source
     /// remembers it sent and its connection that the engine took.
     async fn checkpoint(
@@ -360,15 +375,7 @@ impl SimStreamReader {
                 });
                 out.json(push).await?;
             } else {
-                let ballast = world.pressure().ballast;
-                // The ballast's allocation is held until the batch is pushed, so the engine
-                // charges it whole.
-                let ((batch, _allocation), _held) = aside(|| {
-                    let (batch, allocation) = batch(stream, rows, ballast);
-                    let held = world.pushes.hold(batch.get_array_memory_size());
-                    ((batch, allocation), held)
-                });
-                out.batch(batch).await?;
+                self.push(source, out, rows).await?;
             }
             serving.reading.pushed();
             *next = end;

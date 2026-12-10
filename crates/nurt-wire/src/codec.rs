@@ -17,16 +17,19 @@ mod split;
 #[cfg(test)]
 mod tests;
 mod weigh;
+mod written;
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
 use arrow_array::RecordBatch;
-use arrow_ipc::writer::{DictionaryTracker, IpcDataGenerator, IpcWriteContext, IpcWriteOptions};
+use arrow_ipc::writer::{DictionaryTracker, IpcDataGenerator, IpcWriteOptions, StreamWriter};
 use arrow_schema::{DataType, Schema};
 use bytes::Bytes;
 
 use self::measure::Columns;
+use self::written::Written;
 use crate::aligned::{Aligned, Frozen};
 use crate::error::{Frame, Problem, WireError};
 use crate::limits::{MESSAGE_ROOM, count};
@@ -99,12 +102,12 @@ impl IpcFrame {
 }
 
 /// Encodes one sender's batches: a schema, then batches in it.
-#[derive(Debug)]
+#[derive(Default)]
 pub struct Encoder {
-    generator: IpcDataGenerator,
-    tracker: DictionaryTracker,
+    /// How its messages are written: Arrow's defaults, but in tests of other senders.
     options: IpcWriteOptions,
-    context: IpcWriteContext,
+    /// The writer of the schema last encoded, whose stream is cut into frames as it is written.
+    writer: Option<StreamWriter<Written>>,
     /// The columns of the schema last encoded, as its receiver converts it.
     columns: Option<Columns>,
     /// The dictionaries its receiver holds since that schema, by id: what each takes there.
@@ -114,18 +117,13 @@ pub struct Encoder {
     encodes: usize,
 }
 
-impl Default for Encoder {
-    fn default() -> Self {
-        Self {
-            generator: IpcDataGenerator {},
-            tracker: DictionaryTracker::new(false),
-            options: IpcWriteOptions::default(),
-            context: IpcWriteContext::default(),
-            columns: None,
-            held: HashMap::new(),
-            #[cfg(test)]
-            encodes: 0,
-        }
+impl fmt::Debug for Encoder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Encoder")
+            .field("options", &self.options)
+            .field("columns", &self.columns)
+            .field("held", &self.held)
+            .finish_non_exhaustive()
     }
 }
 
@@ -137,7 +135,13 @@ impl Encoder {
     ///
     /// [`WireError::Malformed`] when the schema holds a dictionary of dictionaries, which no
     /// schema message describes: nothing is to be sent for it, and the epoch before it is over.
+    ///
+    /// # Panics
+    ///
+    /// Panics where Arrow's stream writer writes no message for the schema as it is made, which
+    /// it always writes.
     pub fn schema(&mut self, schema: &Schema) -> Result<Bytes, WireError> {
+        self.writer = None;
         self.columns = None;
         self.held.clear();
         if schema
@@ -150,23 +154,30 @@ impl Encoder {
                 Problem::DictionaryOfDictionaries,
             ));
         }
-        self.tracker = DictionaryTracker::new(false);
-        let encoded = self.generator.schema_to_bytes_with_dictionary_tracker(
-            schema,
-            &mut self.tracker,
-            &self.options,
-        );
+        let options = self.options.clone();
+        let writer = StreamWriter::try_new_with_options(Written::default(), schema, options);
+        let mut writer = writer.map_err(|source| WireError::Arrow {
+            frame: Frame::Schema,
+            encoding: true,
+            source,
+        })?;
+        let encoded = writer
+            .get_mut()
+            .last()
+            .expect("a stream writer writes its schema's message as it is made")
+            .header;
         // Read back as its receiver reads it, verified exactly as deep as the schema nests.
         let depth = usize::try_from(nesting(schema)).unwrap_or(usize::MAX);
         let tables = depth.saturating_add(SCHEMA_TABLES);
-        let message = measure::verified(Frame::Schema, &encoded.ipc_message, tables)?;
+        let message = measure::verified(Frame::Schema, &encoded, tables)?;
         let read = message
             .header_as_schema()
             .ok_or_else(|| measure::unexpected(Frame::Schema, &message))?;
         self.columns = Some(Columns::new(Arc::new(arrow_ipc::convert::fb_to_schema(
             read,
         ))));
-        Ok(Bytes::from(encoded.ipc_message))
+        self.writer = Some(writer);
+        Ok(encoded)
     }
 
     /// The frames of `batch`, which must be in the schema last encoded: the dictionaries it needs
@@ -183,32 +194,31 @@ impl Encoder {
     }
 
     /// The dictionaries `batch` needs that differ from those sent, and its own frame.
+    ///
+    /// Arrow's writer writes them into a stream that cuts each message out as a frame whose header
+    /// and body lie in one allocation of exactly their length: the batch's body is written there
+    /// once, and a dictionary's copied there out of the body Arrow builds for it.
     fn encoded(&mut self, batch: &RecordBatch) -> Result<(Vec<IpcFrame>, IpcFrame), WireError> {
-        if self.columns.is_none() {
+        let Some(writer) = self.writer.as_mut() else {
             return Err(WireError::malformed(Frame::Batch, Problem::NoSchema));
-        }
+        };
         #[cfg(test)]
         {
             self.encodes += 1;
         }
-        let (dictionaries, encoded) = self
-            .generator
-            .encode(batch, &mut self.tracker, &self.options, &mut self.context)
-            .map_err(|source| WireError::Arrow {
+        if let Err(source) = writer.write(batch) {
+            writer.get_mut().forget();
+            return Err(WireError::Arrow {
                 frame: Frame::Batch,
                 encoding: true,
                 source,
-            })?;
-        let frame = |encoded: arrow_ipc::writer::EncodedData| {
-            IpcFrame::new(
-                Bytes::from(encoded.ipc_message),
-                Bytes::from(encoded.arrow_data),
-            )
-        };
-        Ok((
-            dictionaries.into_iter().map(frame).collect(),
-            frame(encoded),
-        ))
+            });
+        }
+        let mut frames = writer.get_mut().take();
+        let batch = frames
+            .pop()
+            .expect("a stream writer writes a batch's message after its dictionaries'");
+        Ok((frames, batch))
     }
 }
 

@@ -6,8 +6,10 @@ use nurt_sim::{
 /// Seeds on which the simulation once found a defect, each held to the path it found it on.
 ///
 /// A seed fails if its defect comes back, unless its comment says otherwise: such a seed keeps
-/// only the path, and its defect may come back unseen.
-const FOUND: [(u64, Reach); 19] = [
+/// only the path, and its defect may come back unseen. Seeds 743, 3232 and 43421 draw heavy
+/// values, which none of their streams carries, so they run as they did before them; seeds 302
+/// and 728591 carry them in some streams, and 728591 still fails with its defect brought back.
+const FOUND: [(u64, Reach); 25] = [
     // Over the network: a host whose handshake a partition cut short held its connection, and
     // its connector's stop, forever.
     (743, Reach::LinkCut),
@@ -46,6 +48,9 @@ const FOUND: [(u64, Reach); 19] = [
     // these seeds.
     (577_320, Reach::Crashed),
     (777_590, Reach::Replanned),
+    // In process: a push of one heavy value, cut beside its ballast, was held three times as its
+    // piece was read back, Arrow's writer having grown the piece's frame to twice its bytes.
+    (61_647, Reach::Cut),
     // Over the network: a heartbeat drawn to wait 102 ms for its echoes lost a source whose reads'
     // transport frames, queued ahead of the echoes, took longer than that to cross the link, so a
     // run with nothing new took two attempts. The defect may not fail this seed.
@@ -56,6 +61,14 @@ const FOUND: [(u64, Reach); 19] = [
     (43_421, Reach::Refused),
     (51_355, Reach::Refused),
     (68_626, Reach::Refused),
+    // A batch of two heavy values went in pieces, whose integers the engine judges apart and the
+    // model judged together: a piece a float holds exactly took a column of floats, or kept rows
+    // a policy discards (ADR 0013).
+    (315_192, Reach::Cut),
+    (359_949, Reach::Cut),
+    (586_477, Reach::Cut),
+    (796_415, Reach::Cut),
+    (986_508, Reach::Cut),
 ];
 
 #[test]
@@ -173,6 +186,27 @@ fn a_seed_whose_reports_fail_owes_their_cursors_and_passes() {
     }
 }
 
+/// The seed of [`a_seed_whose_pushes_pass_the_frame_goes_in_pieces_and_refuses_a_torn_push_and_passes`].
+const TORN: u64 = 775;
+
+/// A seed whose source pushes heavy values beyond the engine's frame, which go in pieces, and
+/// gives one such push up part way through its pieces, whose batch pushed again is refused, so
+/// neither path drops out of the simulation unseen.
+///
+/// It was confirmed to fail with the rule that refuses a call after a torn batch undone, its
+/// rows held once more than the model expects; a seed kept in its stead must be confirmed so.
+#[test]
+fn a_seed_whose_pushes_pass_the_frame_goes_in_pieces_and_refuses_a_torn_push_and_passes() {
+    let checked = check_exactly_once(Seed::new(TORN));
+    for path in [Reach::Cut, Reach::Torn] {
+        assert!(
+            checked.reached.has(path),
+            "seed {TORN} no longer reaches {path:?}: keep a seed that does, and that fails with \
+             the rule undone"
+        );
+    }
+}
+
 /// The seed of [`a_seed_whose_commits_are_sent_again_and_whose_late_tries_are_refused_passes`].
 const RETRIED: u64 = 558;
 
@@ -259,6 +293,8 @@ const SERVED_AGAIN: u64 = 14;
 
 /// A seed whose run read rows from a source that forgets and did not land them: the source was
 /// told nothing of them, so it serves them again to the next run, which lands them once.
+///
+/// It draws heavy values, which none of its streams carries, so it runs as it did before them.
 #[test]
 fn a_seed_whose_rows_only_the_source_held_passes() {
     let checked = check_exactly_once(Seed::new(SERVED_AGAIN));
@@ -280,7 +316,7 @@ fn a_seed_whose_rows_only_the_source_held_passes() {
 /// hold.
 #[test]
 fn attempts_are_measured_in_process_over_the_network_and_in_played_processes() {
-    for (seed, network, process) in [(0, false, false), (508, true, false), (1, false, true)] {
+    for (seed, network, process) in [(0, false, false), (8, true, false), (1, false, true)] {
         let features = Features::draw(&mut SplitMix64::new(seed));
         assert_eq!((features.network, features.process), (network, process));
         let recorded = check_exactly_once(Seed::new(seed)).recorded();

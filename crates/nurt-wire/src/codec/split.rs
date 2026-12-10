@@ -180,7 +180,9 @@ impl Encoder {
         }
         let framed = self.framed(cut);
         if framed.is_err() {
-            // The dictionaries queued for the frame were not sent, so the schema epoch is over.
+            // The dictionaries queued for the frame were not sent, so the schema epoch is over,
+            // the writer that took them as sent with it.
+            self.writer = None;
             self.columns = None;
             cut.done = true;
         }

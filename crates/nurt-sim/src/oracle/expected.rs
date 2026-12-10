@@ -6,6 +6,7 @@ pub(super) mod levels;
 mod sent;
 #[cfg(test)]
 mod tests;
+mod wide;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -74,8 +75,8 @@ pub(super) fn tables(stream: &SimStream, rows: &[Row], delivered: &[Row]) -> Tab
 }
 
 /// Records the values of `row`'s base columns in `pending`: its position, under the name its
-/// transforms give it, value and key, the constant column they add, as they mask it, and the
-/// offset doubled.
+/// transforms give it, value and key, the constant column they add, as they mask it, the offset
+/// doubled, and its fat or heavy value.
 fn base(stream: &SimStream, row: &Row, pending: &mut Pending) {
     let int = |value: i64| Sent::Typed(Scalar::Int(value), LogicalType::Int64);
     let utf8 = |value: &str| Sent::Typed(Scalar::Utf8(value.to_owned()), LogicalType::Utf8);
@@ -99,10 +100,7 @@ fn base(stream: &SimStream, row: &Row, pending: &mut Pending) {
     if let Some(tag) = &row.tag {
         pending.column(&["tag".into()], utf8(tag));
     }
-    if stream.fat > 0 && crate::fat::carried(row) && stream.lands(crate::fat::COLUMN) {
-        let wide = Sent::Json(crate::fat::expected(row, stream.fat));
-        pending.column(&[crate::fat::COLUMN.into()], wide);
-    }
+    wide::values(stream, row, pending);
 }
 
 /// Records the values of `row`'s drift columns that land and its policies keep in `pending`;

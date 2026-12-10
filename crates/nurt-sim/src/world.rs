@@ -5,6 +5,7 @@ pub(crate) mod ends;
 mod hangs;
 mod landings;
 mod named;
+mod patience;
 mod pressure;
 mod pushes;
 mod reports;
@@ -28,7 +29,7 @@ use crate::owners::Owners;
 use crate::reached::{Reach, Reached};
 use crate::rng::SplitMix64;
 use crate::source::Plans;
-use crate::swarm::Features;
+use crate::swarm::{Features, HEAVY};
 use crate::workload::Workload;
 use capabilities::capabilities;
 use ends::Ends;
@@ -36,6 +37,7 @@ use hangs::Hangs;
 pub(crate) use landings::Disruption;
 use landings::Landings;
 pub(crate) use named::{Named, Naming};
+use patience::Patience;
 pub(crate) use pressure::Pressure;
 pub(crate) use pushes::Largest;
 use pushes::Pushes;
@@ -109,6 +111,9 @@ pub struct World {
     hangs: Mutex<Hangs>,
     /// Which tries of commits answered transiently are left running, drawn apart from `rng`.
     delays: Mutex<SplitMix64>,
+    /// How long the source waits for a push beyond a frame before it gives it up, drawn apart
+    /// from `rng`.
+    patience: Mutex<Patience>,
     /// Which call of the connectors a disruption lands at, drawn apart from `rng`.
     landings: Mutex<Landings>,
     /// The point whose next call a test has fail, faults on or off.
@@ -226,6 +231,7 @@ impl World {
             faulty: AtomicBool::new(false),
             hangs: Mutex::new(Hangs::new(rng.clone().next_u64() ^ HANGS)),
             delays: Mutex::new(SplitMix64::new(rng.clone().next_u64() ^ DELAYS)),
+            patience: Mutex::new(Patience::new(rng.clone().next_u64() ^ HEAVY)),
             landings: Mutex::new(Landings::new(rng.clone().next_u64() ^ LANDINGS)),
             failing: Mutex::new(None),
             rng: Mutex::new(SplitMix64::new(rng.next_u64())),
@@ -297,6 +303,7 @@ impl World {
             faulty: AtomicBool::new(false),
             hangs: Mutex::new(Hangs::new(rng.clone().next_u64() ^ HANGS)),
             delays: Mutex::new(SplitMix64::new(rng.clone().next_u64() ^ DELAYS)),
+            patience: Mutex::new(Patience::new(rng.clone().next_u64() ^ HEAVY)),
             landings: Mutex::new(Landings::new(rng.clone().next_u64() ^ LANDINGS)),
             failing: Mutex::new(None),
             rng: Mutex::new(SplitMix64::new(rng.next_u64())),
@@ -510,6 +517,13 @@ impl World {
         u8::try_from(drawn)
             .ok()
             .and_then(|drawn| drawn.checked_sub(1))
+    }
+
+    /// How long the source waits for a push beyond a frame before it gives the push up: for as
+    /// long as it takes but now and then while faults are on, as [`Patience`] draws it.
+    pub(crate) fn patience(&self) -> Option<Duration> {
+        let faulty = self.faulty.load(Ordering::SeqCst);
+        self.patience.lock().drawn(faulty)
     }
 
     /// Sleeps a short random while, sometimes, when faults are on.

@@ -477,20 +477,22 @@ budget before it is held, or bounded by a limit with a typed refusal.
     whatever the frame: a batch a source built is held to what its data takes, whatever room
     its builders reserved, and the budget charges what is then held, with no jump where a batch
     nears the frame. Buffers it shares, with its source or another batch, are not its to give
-    back and count whole. Spare capacity is measured only where a batch keeps alive more than
-    64 KiB beyond what its rows weigh, which bounds it, and only in the columns and buffers the
-    batch alone holds, so a batch built to its size, or one whose columns or buffers its source
-    keeps, as a replaying source's, is not made again for nothing; one whose spare capacity is
-    immaterial is untouched, and giving back reallocates each buffer and checks the batch made
-    again.
+    back and count whole. Spare capacity is measured only in a batch holding more than 64 KiB,
+    as one holding no more has none that is material, and only in the columns and buffers the
+    batch alone holds, so one whose columns or buffers its source keeps, as a replaying source's,
+    is not made again for nothing; one whose spare capacity is immaterial, as a batch built to its
+    size, is untouched, and giving back reallocates each buffer and checks the batch made again.
+    What a batch's rows weigh bounds none of it, since rows naming one value weigh it each time.
   - A batch whose weight is within a frame, and whose allocations, its schema and dictionaries
     among them, are within the frame limit, is held whole, as it is. Any other is cut in
     process as a served read's batch is cut on the wire (ADR 0038), not refused: `Cut` gives the
-    longest run of rows a frame holds, the encoder writes it as a frame and the decoder reads
-    it back into an allocation of its own, so each piece holds its own rows and nothing of the
-    buffers they were cut from, a buffer the source shares among them. The encoder is in the
-    path because the narrower behind `Cut` rebuilds only the layouts Arrow's writer would send
-    whole, and leaves every other a slice of its batch: it is the encoding that copies them.
+    longest run of rows a frame holds, the encoder writes it as a frame, its header and body
+    copied once into an allocation sized to them before the body is written, and the decoder
+    reads it back into an allocation of its own, so each piece holds its own rows and nothing of
+    the buffers they were
+    cut from, a buffer the source shares among them. The encoder is in the path because the
+    narrower behind `Cut` rebuilds only the layouts Arrow's writer would send whole, and leaves
+    every other a slice of its batch: it is the encoding that copies them.
     Each piece is given the batch's own schema, and is cut to the frame less what every piece
     keeps alive beside its rows: the schema, and a copy of the values of each dictionary field,
     since the wire gives every field a dictionary of its own however many share their values,
@@ -509,8 +511,9 @@ budget before it is held, or bounded by a limit with a typed refusal.
     refused. `frame_bytes` is what a source sizes its batches to, not a refusal it must stay
     clear of.
   - The pieces of a batch go one after another, the next cut only once the last was taken,
-    so the source's task holds the batch and one piece beyond it. Nothing else the read sends
-    goes between them. A call dropped, or refused, after some of its pieces went leaves the
+    so the source's task holds the batch and one piece beyond it, twice as the piece is read
+    back: its frame and the copy, each within a frame. Nothing else the read sends goes
+    between them. A call dropped, or refused, after some of its pieces went leaves the
     read unable to send anything more: every later call of its `Emitter` fails, `Internal`, or
     `Stopped` once the engine asked it to stop, since what followed would follow rows that
     never went, and so does the read's end, which would otherwise finish a bounded partition
@@ -636,21 +639,26 @@ admitted, and what a remote connector's calls hold in transport.
   whichever is more. The allowance is what the world holds beside the engine and keeps uncounted,
   the runtime, its maps and builders' spare room, apart by where the connectors run: 13 MiB in
   process and 11 MiB over the network or in played processes. Beyond their charge, seeds 0 to
-  99 999 hold at most 12.5 MB in process and 4.3 MB over the network, the network's beyond what
-  its reads hold. Over the network the allowance is the next whole mebibyte above five quarters
-  of the most a seed holds among the four network seeds, not
-  hostile, that hold the most the nightly has measured, replayed under these faults: 8.9 MB on seed
-  732369, twice the most of seeds 0 to 99 999. No sweep of the nightly's million has measured the
-  network's tail, so the allowance rests on those four seeds and the nightly is what tests it
-  further. Played processes share it without a measure of their own: no sweep has taken their tail
+  99 999 hold at most 10.3 MB in process, 2.8 MB over the network and 5.2 MB in played processes
+  at `2558fa38e`, those apart beyond what their reads hold. Over the network the allowance is the
+  next whole mebibyte above five quarters of the most a seed holds among the four network seeds,
+  not hostile, that hold the most the nightly has measured, replayed under these faults: 8.9 MB
+  on seed 732369 at `19c125975`. No sweep of the nightly's million has measured the network's
+  tail, so the allowance rests on those four seeds and the nightly is what tests it further.
+  Played processes share it, though it rests on no seed of theirs: no sweep has taken their tail
   either. In process the allowance is the next whole mebibyte above a mebibyte more than the most
-  seeds 0 to 99 999 hold. A failing seed
+  a seed holds in process over the nightly's sweep. It rests on 12.5 MB, the most seeds 0 to
+  99 999 held at `19c125975`, and is restated by that rule once a nightly's million seeds have
+  been measured at this code. A failing seed
   names its phase; replayed with `NURT_SIM_TRACE` set, it names the change of the charge after which
   its thread held too much, and the code that made it. The world is one of fat values: a wide object
   of JSON on every eighth record of a stream pushing JSON, a sixteenth of the least push, and spaces
   beside some pushes up to their limit; on every fourth record the least budget refuses the batches.
-  The world keeps its rows apart from the batches they were written in, and the short form of each
-  fat value. Not measured: seeds that change rows, seeds under stress, whose compute runs on Rayon's
+  In a quarter of the seeds it is one of heavy values too, as above, and a push of them the engine
+  cuts in process holds its piece twice as it is read back, less the room the push gave back
+  while its source's hold still counts it, within the allowance. The world keeps its rows apart
+  from the batches they were written in, and the short form of each fat or heavy value. Not
+  measured: seeds that change rows, seeds under stress, whose compute runs on Rayon's
   threads, hostile seeds over the network, whose hostile host's heap shares the seed's thread, and
   the runs with nothing new that check the reports a source hears.
 - **What the check sees.** Every seed of 0 to 99 999 holds to it: what a charge covers is freed
@@ -700,8 +708,14 @@ admitted, and what a remote connector's calls hold in transport.
   partition and twice that, and gives a run one slot more than the unbounded partitions it
   follows. Its in-process sources press on them: in three worlds of four, pushes keeping alive a
   fifth to nine tenths of a frame, and in every world cursors of half to all a cursor may be, as
-  half of its reads end on rows, which seal no cursor at their end. Over the 2,500 seeds 60,000
-  to 62,499, pushes wait for lowering's room in 814 and cursors wait for a commit in 290.
+  half of its reads end on rows, which seal no cursor at their end. In a quarter of its worlds,
+  two consecutive records of every thirty-two that a stream pushing Arrow whole sends carry a
+  string of more than half a frame, built in twice the room it takes, which is given back: a push
+  holding both is cut, in process and on the wire, and so is one holding one where the buffer its
+  source shares with it takes it past a frame. Where faults are on, the source waits on one push
+  of both in four for no time or up to a tenth of a second, and gives up one not done by then and
+  pushes it again, which is refused where a piece went. Over the 2,500 seeds 60,000 to 62,499,
+  pushes wait for lowering's room in 898 and cursors wait for a commit in 319.
   The exactly-once sweep holds the shares that keep the budget pressed, pushes waiting in a fifth
   of its seeds at least and cursors in a tenth, as a one-sided binomial test: a count fails only
   where a true share of that least would give that count or fewer under once in a thousand. At 200

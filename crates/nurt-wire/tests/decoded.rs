@@ -1,9 +1,12 @@
 //! What a message decodes to is no more than its scan counts, measured on the heap, for the
 //! shapes of message a hostile peer may send and the shapes a connector sends of its data; what
-//! the data plane holds decoding a batch; and what a schema holds against its count.
+//! the data plane holds decoding a batch; what a schema holds against its count; and what a
+//! batch's frame and a piece cut in process hold.
 
 #![forbid(unsafe_code)]
 
+#[path = "decoded/encoded.rs"]
+mod encoded;
 #[path = "decoded/plane.rs"]
 mod plane;
 #[path = "decoded/schemas.rs"]

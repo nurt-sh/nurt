@@ -1,12 +1,16 @@
 use std::collections::BTreeSet;
 
-use nurt_connector::{Capabilities, DecimalType, LogicalType, SchemaChanges, TypeKind};
+use nurt_connector::{
+    Capabilities, Checkpointing, DecimalType, LogicalType, SchemaChanges, TypeKind,
+};
 use nurt_engine::{Code, Nested, SchemaPolicy, codes};
 
 use super::keys::{key_outcome, key_step};
-use super::{Arrival, Outcome, Rules, Step, orders, outcome, predict, prunes};
+use super::{Arrival, Column, Outcome, Rules, Step, orders, outcome, predict, prunes};
+use crate::oracle::arrivals::{arrival, widest};
 use crate::rng::SplitMix64;
-use crate::workload::{PHASES, Relaxed};
+use crate::swarm::Features;
+use crate::workload::{PHASES, Relaxed, SimStream, Workload};
 use crate::world::{Registered, World};
 
 /// A destination storing every scalar type natively that widens only `widenings`.
@@ -349,4 +353,83 @@ fn a_key_refusal_is_never_required_of_a_stream_whose_rows_go_before_their_batch_
         "{prediction:?}"
     );
     assert!(!prediction.must.contains(&stream), "{prediction:?}");
+}
+
+/// A stream of heavy values pushed as Arrow and checkpointing every batch, with a drift column of
+/// 64-bit integers that a float holds in a batch's first piece alone, frozen as floats: the
+/// stream, the column and the first phase whose arrivals a column of floats does not hold.
+fn frozen_floats_exact_in_a_first_piece() -> (SimStream, usize, usize) {
+    let features = Features {
+        heavy: true,
+        ..Features::ALL
+    };
+    for seed in 0..2_000 {
+        let workload = Workload::generate(&mut SplitMix64::new(seed), features);
+        for mut stream in workload.streams {
+            let natural = stream.checkpointing == Checkpointing::Natural;
+            if !stream.heavy || stream.json || !natural || stream.checkpoint_every != 1 {
+                continue;
+            }
+            for column in 0..stream.drift.len() {
+                let unheld = (0..PHASES).find(|phase| unheld_by_floats(&stream, column, *phase));
+                let Some(phase) = unheld else {
+                    continue;
+                };
+                if exact_in_a_first_piece(&stream, column, phase) {
+                    let drift = &mut stream.drift[column];
+                    drift.settings.policy = Some(SchemaPolicy::Freeze);
+                    drift.declared = Some(LogicalType::Float64);
+                    drift.hint = None;
+                    return (stream, column, phase);
+                }
+            }
+        }
+    }
+    panic!("no column of 64-bit integers exact in a cut batch's first piece alone");
+}
+
+/// Whether some push of drift column `column` read in `phase`, or a span gathering it, arrives
+/// as a type a column of floats does not hold.
+fn unheld_by_floats(stream: &SimStream, column: usize, phase: usize) -> bool {
+    (0..stream.partitions.len()).any(|partition| {
+        stream.read(partition, phase).iter().any(|row| {
+            [arrival(stream, row, column), widest(stream, row, column)]
+                .iter()
+                .flatten()
+                .any(|arrival| arrival.fits(&LogicalType::Float64) != Some(true))
+        })
+    })
+}
+
+/// Whether a row read in `phase` lies in a batch's first piece, whose integers of drift column
+/// `column` are exact where its batch's are not.
+fn exact_in_a_first_piece(stream: &SimStream, column: usize, phase: usize) -> bool {
+    (0..stream.partitions.len()).any(|partition| {
+        stream.read(partition, phase).iter().any(|row| {
+            let offset = usize::try_from(row.offset).unwrap();
+            let batches = stream.batches(partition, row.delivered);
+            let pushes = stream.pushes(partition, row.delivered);
+            let first = pushes.iter().any(|push| {
+                push.contains(&offset) && batches.iter().any(|batch| batch.start == push.start)
+            });
+            first
+                && arrival(stream, row, column) == Some(Arrival::ExactInt)
+                && widest(stream, row, column) == Some(typed(LogicalType::Int64))
+        })
+    })
+}
+
+#[test]
+fn a_cut_batch_s_pieces_surely_meet_the_refusal_its_inexact_piece_meets() {
+    // The pieces of one batch differ only in whether their integers are exact, and the inexact one
+    // is in every flush holding it: no gathering of them avoids its refusal.
+    let (stream, column, phase) = frozen_floats_exact_in_a_first_piece();
+    let capabilities = capabilities(&[]);
+    let column = Column::new(&stream, column, Relaxed::default(), &capabilities);
+    assert_eq!(
+        column.outcome(phase),
+        Outcome::must(codes::SCHEMA_FROZEN),
+        "{}",
+        stream.name
+    );
 }

@@ -3,8 +3,9 @@
 use crate::rng::SplitMix64;
 
 /// How hard a source presses on the engine's memory budget: the bytes each Arrow batch it pushes
-/// keeps alive beside its rows, the bytes each cursor carries beside its offset, and the spaces a
-/// JSON push carries beside its records in a world of fat values.
+/// keeps alive beside its rows, the bytes each cursor carries beside its offset, the spaces a
+/// JSON push carries beside its records in a world of fat values, and the bytes of each heavy
+/// value in a world of them.
 ///
 /// Each is drawn against the limits the engine admits within, so a push or a cursor is never
 /// refused, and several of them fill their share of the budget: pushes then wait for room as
@@ -18,6 +19,8 @@ pub(crate) struct Pressure {
     /// Bytes: the spaces a JSON push carries beside its records where it holds a spaced row,
     /// in a world of fat values.
     pub(crate) spaces: usize,
+    /// Bytes: each heavy value a record carries, in a world of heavy values.
+    pub(crate) heavy: usize,
 }
 
 impl Pressure {
@@ -58,6 +61,7 @@ impl Pressure {
                 rng,
             ),
             spaces: 0,
+            heavy: 0,
         }
     }
 }

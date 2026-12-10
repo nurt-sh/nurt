@@ -18,12 +18,13 @@ all_features = true
 # group has a living member, and that bubblewrap launches nothing, on other platforms.
 #
 # A mutant that returns what the function already returns is the code as it is: a dialect reserves
-# no table name, a sandbox names no program that confines a connector, and a secret resolver reads
-# from no directory, unless they say otherwise; one that names an empty path for a sandbox is the
-# code as it is too, as the guard on roots passes over a path that is not absolute. The dialect a
-# SQL transform's text is read in forwards each rule of sqlparser's generic dialect, every one of
-# which but the identifiers' characters answers true: a mutant that answers true there is the rule
-# as it is. Its own answer to a query read with its table first, false, is no forward.
+# no table name, and has no statement emptying, locking alone or identifying a table, nor a query of
+# the indexes a column leads, a sandbox names no program that confines a connector, and a secret
+# resolver reads from no directory, unless they say otherwise; one that names an empty path for a
+# sandbox is the code as it is too, as the guard on roots passes over a path that is not absolute.
+# The dialect a SQL transform's text is read in forwards each rule of sqlparser's generic dialect,
+# every one of which but the identifiers' characters answers true: a mutant that answers true there
+# is the rule as it is. Its own answer to a query read with its table first, false, is no forward.
 # So is one that joins open flags, or the options of a wait for a child, each a bit of its own
 # (read-only is none, on Linux and macOS alike), with `^` for `|`; and one that takes every widen a
 # destination refuses for a column not yet kept from widening: the resolver widens no column kept
@@ -31,7 +32,8 @@ all_features = true
 # change. A JSON lines reader's `Debug` names the type and nothing else, since its decoder has none,
 # and so does that of the function a host is told each spawned connector's process id through and
 # the one that plays a simulated one's; a file writer's names its path only for a failing test's
-# message, and a resolver of the environment's secrets its scope only for a person to read: what
+# message, and a resolver of the environment's secrets its scope only for a person to read, as an
+# encoder does its options, columns and dictionaries beside the writer Arrow gives no `Debug`: what
 # they write is no behaviour a test can hold.
 # The engine's inline test env has one core, which a mutant answering one also has. A mutant that
 # judges a plain column of 64-bit integers through the rows it names reads what the plain arm reads,
@@ -56,6 +58,10 @@ all_features = true
 # A rendering's text takes a string by its worst case when that fits and by its escaped length
 # when not, and the escaped length never exceeds the worst case, so a mutant that sends a string
 # of exactly the worst case's room the long way finds it has the room.
+#
+# A batch's spare capacity is part of what it holds, so one holding no more than 64 KiB has none
+# that is material: a mutant that measures the spare capacity of a batch holding exactly 64 KiB
+# finds none to give back, as the guard that skips it does.
 #
 # A mutant that joins a hex digit to the value before it with `^` for `|` is the code as it is: the
 # value is shifted left four bits first, so its low four bits are clear and both give one result. So
@@ -82,8 +88,11 @@ exclude_re = [
   "crates/nurt-connector-reference/src/sqlite/session/writer\\.rs:.*replace && with \\|\\| in ready$",
   "crates/nurt-connector/src/cost/expanded/named\\.rs:.*replace < with <= in Meter<'_>::keyed$",
   "crates/nurt-connector/src/cost/held\\.rs:.*replace > with >= in Allocations::buffer$",
+  "crates/nurt-connector/src/emitter/admit\\.rs:.*replace > with >= in admit$",
   "crates/nurt-connector/src/sqlgen/tables\\.rs:.*replace \\| with \\^ in base32$",
   "crates/nurt-connector/src/sqlgen\\.rs:.*replace SqlDialect::reserves_table -> bool with false",
+  "crates/nurt-connector/src/sqlgen\\.rs:.*replace SqlDialect::(empty_table|lock_alone|identify) -> Option<String> with None$",
+  "crates/nurt-connector/src/sqlgen\\.rs:.*replace SqlDialect::indexes_and_tables_led_by -> Option<Statement> with None$",
   "crates/nurt-engine/src/env/inline\\.rs:.*replace <impl Env for InlineEnv>::cores -> NonZeroUsize with 1\\.try_into\\(\\)\\.unwrap\\(\\)",
   "crates/nurt-engine/src/shred/render\\.rs:.*replace > with >= in Rendering::string$",
   "crates/nurt-engine/src/normalize/identity\\.rs:.*replace match guard short < 0x80 with false in length_of$",
@@ -103,6 +112,7 @@ exclude_re = [
   "crates/nurt-host/src/secrets/resolve\\.rs:.*replace SecretResolver::directories -> Vec<PathBuf> with vec!\\[\\]$",
   "crates/nurt-sql/src/dialect\\.rs:.*replace <impl Dialect for Guarded>::(supports|support|allow)_([^f]\\w*|filter_during_aggregation) -> bool with true$",
   "crates/nurt-sql/src/provider\\.rs:.*replace <impl ContextProvider for Provider>::(udf_names|higher_order_function_names|udaf_names|udwf_names) -> Vec<String> with ",
+  "crates/nurt-wire/src/codec\\.rs:.*replace <impl fmt::Debug for Encoder>::fmt -> fmt::Result with Ok\\(Default::default\\(\\)\\)",
   "crates/nurt/src/lower\\.rs:.*replace \\| with \\^ in digest_of$",
   "crates/nurt/src/lower/transforms\\.rs:.*replace sql_refused -> Result<Step, Error> with ",
 ]

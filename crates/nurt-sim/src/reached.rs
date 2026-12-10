@@ -81,11 +81,16 @@ pub enum Reach {
     /// was left part way, with rows of it landed, which the incremental read took on and ended,
     /// and its phase was checked exactly.
     MergedThenIncremental,
+    /// A push of two heavy values, beyond a frame by their weight, went in pieces.
+    Cut,
+    /// A push beyond a frame was given up part way through its pieces, and the batch pushed again
+    /// was refused, as nothing may follow the pieces that went.
+    Torn,
 }
 
 impl Reach {
     /// Every path, in the order a timing line names them.
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 31] = [
         Self::ConnectorStopped,
         Self::LinkCut,
         Self::Crashed,
@@ -115,6 +120,8 @@ impl Reach {
         Self::ReplacedThenIncremental,
         Self::AppendedThenIncremental,
         Self::MergedThenIncremental,
+        Self::Cut,
+        Self::Torn,
     ];
 
     fn bit(self) -> u32 {

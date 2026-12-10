@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use arrow_array::builder::{BinaryViewBuilder, Int64Builder, ListBuilder};
+use arrow_array::builder::{BinaryViewBuilder, Int64Builder, ListBuilder, StringBuilder};
 use arrow_array::types::{Int8Type, Int16Type, Int32Type, Int64Type};
 use arrow_array::{
     ArrayRef, DictionaryArray, Int8Array, Int32Array, Int64Array, ListArray, ListViewArray,
@@ -251,13 +251,37 @@ fn a_batch_that_is_cut_as_it_is_sent_is_held_to_its_rows_and_schema_alone() {
 
 #[test]
 fn a_batch_whose_spare_capacity_is_immaterial_is_answered_as_it_is() {
-    // A builder sized for a thousand rows, given a hundred: some kilobytes it keeps.
-    let mut ids = Int64Builder::with_capacity(1_000);
-    ids.append_slice(&[7; 100]);
-    let given = batch(Arc::new(ids.finish()));
-    let held = Allocations::of(&given).bytes();
-    let admitted = whole(given);
-    assert_eq!(Allocations::of(&admitted).bytes(), held);
+    // Builders sized for more rows than they are given: some kilobytes spare beside a few, and
+    // 80 KB beside 720 KB, past 64 KiB but within a quarter of the rest.
+    for (capacity, rows) in [(1_000, 100), (100_000, 90_000)] {
+        let mut ids = Int64Builder::with_capacity(capacity);
+        ids.append_slice(&vec![7; rows]);
+        let given = batch(Arc::new(ids.finish()));
+        let held = Allocations::of(&given).bytes();
+        let admitted = whole(given);
+        assert_eq!(
+            Allocations::of(&admitted).bytes(),
+            held,
+            "{rows} of {capacity}"
+        );
+    }
+}
+
+#[test]
+fn spare_capacity_is_material_only_beyond_64_kib_and_beyond_a_quarter_of_the_rest() {
+    const KIB: u64 = 1 << 10;
+    const MIB: u64 = 1 << 20;
+    // Spare bytes, of what a batch holds, at each threshold and a byte past it: beside little
+    // else, 64 KiB; beside 4 MiB, a quarter of it.
+    let cases = [
+        (64 * KIB, 64 * KIB, false),
+        (64 * KIB + 1, 64 * KIB + 1, true),
+        (MIB, 5 * MIB, false),
+        (MIB + 1, 5 * MIB + 1, true),
+    ];
+    for (spare, held, material) in cases {
+        assert_eq!(super::material(spare, held), material, "{spare} of {held}");
+    }
 }
 
 #[test]
@@ -291,6 +315,29 @@ fn a_batch_within_the_frame_gives_back_material_spare_capacity() {
     assert_eq!(admitted, grown());
     let kept = Allocations::of(&admitted).bytes();
     assert!(kept * 10 < held, "{kept} of {held}");
+}
+
+#[test]
+fn a_batch_whose_rows_weigh_more_than_it_holds_gives_back_material_spare_capacity() {
+    // Eight rows naming one mebibyte, built in four times the room it takes: a frame of them
+    // holds eight, the batch four.
+    let viewed = || {
+        let mut long = StringBuilder::with_capacity(1, 4 << 20);
+        long.append_value("x".repeat(1 << 20));
+        let views = ListViewArray::new(
+            item(DataType::Utf8),
+            ScalarBuffer::from(vec![0_i32; 8]),
+            ScalarBuffer::from(vec![1_i32; 8]),
+            Arc::new(long.finish()),
+            None,
+        );
+        batch(Arc::new(views))
+    };
+    let held = Allocations::of(&viewed()).bytes();
+    let admitted = whole(viewed());
+    assert_eq!(admitted, viewed());
+    let kept = Allocations::of(&admitted).bytes();
+    assert!(kept * 3 < held, "{kept} of {held}");
 }
 
 #[test]

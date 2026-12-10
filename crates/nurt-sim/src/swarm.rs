@@ -21,6 +21,10 @@ pub(crate) const RESET: u64 = 0x0072_6573_6574;
 /// What fat values' draw mixes into the seed's generator: "fat" in ASCII.
 const FAT: u64 = 0x0066_6174;
 
+/// What heavy values' draw mixes into the seed's generator, and each world's draw of their bytes
+/// into its own: "heavy" in ASCII.
+pub(crate) const HEAVY: u64 = 0x0068_6561_7679;
+
 /// What the hostile host's draw mixes into the seed's generator, and its attacks' into each
 /// attempt's: "hostile" in ASCII.
 pub(crate) const HOSTILE: u64 = 0x0068_6f73_7469_6c65;
@@ -112,6 +116,10 @@ pub struct Features {
     /// Streams pushing JSON whose every eighth record carries a wide object of JSON, declared
     /// as JSON, so most of what a run holds is data.
     pub fat: bool,
+    /// Streams pushing Arrow whose two consecutive records of every thirty-two carry a string of
+    /// more than half the engine's frame, built with twice the room it takes, so a push holding
+    /// both passes the frame and is cut into pieces, and its spare room is given back.
+    pub heavy: bool,
     /// Where the connectors are on the network, a hostile host beside the runs that attacks their
     /// serving, and connectors that now and then start again under a version named after a secret
     /// they were told.
@@ -153,6 +161,7 @@ impl Features {
         churn: true,
         reset: true,
         fat: false,
+        heavy: false,
         hostile: true,
         framing: true,
         exclude: false,
@@ -161,17 +170,17 @@ impl Features {
 
     /// The features one seed exercises: every feature one time in eight, else each on or off by
     /// a coin, drift more often than not, the network, sources that forget, streaming, resetting,
-    /// fat values, excluded columns and transforms one time in four each, churn one time in two
-    /// of the streaming seeds, process placement one time in four of the seeds the network
-    /// leaves, a hostile host one time in two, and broken connectors one time in two of the
-    /// hostile seeds.
+    /// fat values, heavy values, excluded columns and transforms one time in four each, churn one
+    /// time in two of the streaming seeds, process placement one time in four of the seeds the
+    /// network leaves, a hostile host one time in two, and broken connectors one time in two of
+    /// the hostile seeds.
     ///
     /// The network, process placement, sources that forget, streaming, churn, resetting, fat
-    /// values, excluded columns, transforms, a hostile host and broken connectors are drawn apart
-    /// from the rest, from the value the next draw takes but without taking it, so a seed's
-    /// workload is the same over either transport, its sources forgetting or not, streamed or not,
-    /// churned or not, reset or not, and with fat values, excluded columns or transforms or
-    /// without but for those.
+    /// values, heavy values, excluded columns, transforms, a hostile host and broken connectors
+    /// are drawn apart from the rest, from the value the next draw takes but without taking it, so
+    /// a seed's workload is the same over either transport, its sources forgetting or not,
+    /// streamed or not, churned or not, reset or not, and with fat values, heavy values, excluded
+    /// columns or transforms or without but for those.
     pub fn draw(rng: &mut SplitMix64) -> Self {
         let next = rng.clone().next_u64();
         let network = SplitMix64::new(next ^ NETWORK).chance(250);
@@ -180,6 +189,7 @@ impl Features {
         let churn = streaming && SplitMix64::new(next ^ CHURN).chance(500);
         let reset = SplitMix64::new(next ^ RESET).chance(250);
         let fat = SplitMix64::new(next ^ FAT).chance(250);
+        let heavy = SplitMix64::new(next ^ HEAVY).chance(250);
         let hostile = SplitMix64::new(next ^ HOSTILE).chance(500);
         let framing = hostile && SplitMix64::new(next ^ FRAMING).chance(500);
         let process = !network && SplitMix64::new(next ^ PROCESS).chance(250);
@@ -194,6 +204,7 @@ impl Features {
                 churn,
                 reset,
                 fat,
+                heavy,
                 hostile,
                 framing,
                 exclude,
@@ -223,6 +234,7 @@ impl Features {
             churn,
             reset,
             fat,
+            heavy,
             hostile,
             framing,
             exclude,

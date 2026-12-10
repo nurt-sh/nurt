@@ -23,7 +23,9 @@ pub(super) use trace::{Rise, Tracing};
 /// charged for it: the runtime's, the world's copies of what it stores and builders' spare room;
 /// ADR 0039 says how it was found.
 ///
-/// Fat values do not raise it: the data they add is smaller than this fixed overhead.
+/// Fat values do not raise it: the data they add is smaller than this fixed overhead. Heavy
+/// values do not either: a push of them the engine cuts holds its piece twice as it is read back,
+/// less the room the push gave back while its source's hold still counts it.
 const IN_PROCESS: u64 = 13 << 20;
 
 /// Bytes: as [`IN_PROCESS`], where the connectors are served apart from the engine, on the

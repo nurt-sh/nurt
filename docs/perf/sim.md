@@ -5,13 +5,12 @@ Every figure names the commit it was measured at.
 
 ## Abstract
 
-The nightly's rate check runs the exactly-once sweep over seeds 0 to 999 at 7.05 seeds a second
-on a four-vCPU runner, at `bbf19fcfa`, against a floor of 2. A pull request's forty shards of
-2 500 seeds each took 5.3 to 9.4 minutes of their 15 at `48f716480`, and the nightly's eighty
-shards of 12 500 took 25.2 to 45.5 minutes of their 70 at `bbf19fcfa`. The simulation's code at
-`bbf19fcfa` is `48f716480`'s: the commits between them change the SQL planner, the reference
-SQLite destination and test helpers, none of which the simulation runs. No figure here was taken
-on a laptop's cores; [Limits and open questions](#limits-and-open-questions) says what is open.
+The nightly's rate check runs the exactly-once sweep over seeds 0 to 999 at 9.73 seeds a second
+on a four-vCPU runner, at `2558fa38e`, against a floor of 2. A pull request's forty shards of
+2 500 seeds each took 5.6 to 10.3 minutes of their 15 at `2558fa38e`, and the nightly's eighty
+shards of 12 500 took 25.2 to 45.5 minutes of their 70 at `bbf19fcfa`, whose simulation draws
+no heavy values. No figure here was taken on a laptop's cores;
+[Limits and open questions](#limits-and-open-questions) says what is open.
 
 ## The system under test
 
@@ -56,43 +55,48 @@ bounded in sum:
 ## Method
 
 - **Runners.** GitHub's ubuntu-24.04 runners, four vCPUs; macos-15 for the macOS test job.
-- **Job times** from the jobs API, from a job's start to its end: CI's run 47622474631 on
-  `48f716480`, 2026-12-06, and the nightly's run 47517233551 on `bbf19fcfa`, 2026-12-05.
-- **Test times** from nextest's `PASS` lines in the job logs: each sweep's test runs its seeds side
-  by side and passes once, so its seeds over its time are its rate.
+- **Job times** from the jobs API, from a job's start to its end: CI's run 48066393720 on
+  `2558fa38e`, 2026-12-08; the nightly's run 48066506579 on `2558fa38e`, 2026-12-08, for its
+  coverage, replay and rate check; and the nightly's run 47517233551 on `bbf19fcfa`, 2026-12-05,
+  for its shards. `2558fa38e` is a commit of a branch outside main.
+- **Sweep times** from the last line of each sweep's `sim-timings` file, which each shard uploads,
+  and the rate check's from its `sim-rate-timings`: each sweep runs its seeds side by side, so its
+  seeds over its time are its rate.
 
 ## Results
 
 | Measure | Value | Commit |
 |---|---|---|
-| Reference set, the nightly's rate check | 7.05 seeds/s, 1 000 seeds in 141.8 s, against a floor of 2 | `bbf19fcfa` |
-| Pull-request shards | 40 of 2 500 seeds, 5.3–9.4 min of 15 each | `48f716480` |
-| Exactly-once sweep, a pull request's shard | 11.36 seeds/s median, 6.98–13.02 over 40 shards (2 500 seeds in 192.1–358.1 s) | `48f716480` |
-| Change sweep, a pull request's shard | 27.81 seeds/s median, 17.33–30.70 over 40 shards (2 500 seeds in 81.4–144.3 s) | `48f716480` |
-| Transforming streams' sweep, a pull request's shard | 20.8–45.5 s over 40 shards | `48f716480` |
+| Reference set, the nightly's rate check | 9.73 seeds/s, 1 000 seeds in 102.8 s, against a floor of 2 | `2558fa38e` |
+| Pull-request shards | 40 of 2 500 seeds, 5.6–10.3 min of 15 each | `2558fa38e` |
+| Exactly-once sweep, a pull request's shard | 9.91 seeds/s median, 6.19–11.80 over 40 shards (2 500 seeds in 211.9–403.6 s) | `2558fa38e` |
+| Change sweep, a pull request's shard | 28.22 seeds/s median, 17.35–32.82 over 40 shards (2 500 seeds in 76.2–144.1 s) | `2558fa38e` |
+| Transforming streams' sweep, a pull request's shard | 19.7–42.3 s over 40 shards | `2558fa38e` |
 | Nightly shards | 80 of 12 500 seeds, 25.2–45.5 min of 70 each | `bbf19fcfa` |
-| Coverage run, nightly | 25.2 min of 60 | `bbf19fcfa` |
-| Replay of both oracles, 1 000 seeds, nightly | 5.1 min of 30 | `bbf19fcfa` |
-| Rate check job, nightly | 3.2 min of 30 | `bbf19fcfa` |
-| Test job, ubuntu-24.04 | 25.7 min of 60 | `48f716480` |
-| Test job, macos-15 | 25.0 min of 60 | `48f716480` |
+| Coverage run, nightly | 25.5 min of 60 | `2558fa38e` |
+| Replay of both oracles, 1 000 seeds, nightly | 4.9 min of 30 | `2558fa38e` |
+| Rate check job, nightly | 2.6 min of 30 | `2558fa38e` |
+| Test job, ubuntu-24.04 | 31.0 min of 60 | `2558fa38e` |
+| Test job, macos-15 | 32.4 min of 60 | `2558fa38e` |
 
-- **The longest pull-request shard** took 9.4 minutes, within its 12.
-- **The reference rate** is 3.5 times the floor.
-- **Shards vary by a factor of two.** The forty shards' exactly-once rates span 6.98 to 13.02
+- **The longest pull-request shard** took 10.3 minutes, within its 12.
+- **The reference rate** is 4.9 times the floor.
+- **Shards vary by a factor of two.** The forty shards' exactly-once rates span 6.19 to 11.80
   seeds a second on runners of one kind: what a shard's seeds draw decides how long they run, and
   the runners' speed varies.
 
 ## Where the time goes
 
-A pull request's shard spends most of its time in the exactly-once sweep: 220 s at the median of
-the forty, against 90 s for the change sweep and 30 s for the seeds whose streams transform. No
+A pull request's shard spends most of its time in the exactly-once sweep: 252 s at the median of
+the forty, against 89 s for the change sweep and 25 s for the seeds whose streams transform. No
 profile of a seed has been taken.
 
 ## Limits and open questions
 
 - **No figure from a laptop.** The reference set has not been timed on four performance cores at
-  `48f716480`; every figure here is a CI runner's, whose machine other tenants share.
+  `2558fa38e`; every figure here is a CI runner's, whose machine other tenants share.
+- **The nightly's shards** are timed at `bbf19fcfa`, whose simulation draws no heavy values; no
+  nightly's shards have been timed at a commit whose simulation does.
 - **One run of each.** Each figure is of one CI run and one nightly run; job times move from one
   run to the next with the runners.
 - **No profile.** Where a seed's time goes, between the engine's work, the simulated network and
@@ -113,5 +117,5 @@ just sim "" 2500 0
 ```
 
 Each sweep's seeds a second is the last line of `target/sim-timings/<sweep>.jsonl`. CI's figures
-come from the jobs API (`gh api repos/nurt-sh/nurt/actions/runs/<run>/jobs`) and from the jobs'
-logs (`gh run view <run> --job <job> --log`).
+come from the jobs API (`gh api repos/nurt-sh/nurt/actions/runs/<run>/jobs`) and from the runs'
+artifacts (`gh run download <run> --pattern 'sim-*timings*'`).
