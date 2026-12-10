@@ -94,7 +94,10 @@ class ConnectorError(Exception):
 
     `hint` says how its user may mend it, as `list fewer schemas`, apart from the message, as Rust's
     `with_hint`: the host keeps it as it keeps the message, and the error report gives it as
-    `connector_hint`, the connector's words. It is text; one of nothing but whitespace is none.
+    `connector_hint`, the connector's words. It is text; one of nothing but whitespace is none. A
+    hint that gives a statement to run names what its user may see as its system's syntax quotes a
+    name, and leaves what must never be shown, as a role's name, as a placeholder in angle
+    brackets: `GRANT USAGE ON SCHEMA "sales" TO <role>`.
     """
 
     kind: ClassVar[str] = "internal"
@@ -170,7 +173,12 @@ class InvalidConfig(ConnectorError):
 
 
 class Unauthorized(ConnectorError):
-    """Credentials are missing, wrong, or lack a permission, `ConnectorErrorKind::Auth`."""
+    """Credentials are missing, wrong, or lack a permission, `ConnectorErrorKind::Auth`.
+
+    It is mended by what the credentials are granted, not by the configuration: a policy that shows
+    them less than the whole of what they read, as row-level security binding a role does, is such
+    a lack, coded `PERMISSION_DENIED`, as in Rust.
+    """
 
     kind = "auth"
 

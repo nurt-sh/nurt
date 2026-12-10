@@ -105,6 +105,20 @@ pub trait ReadStream<S: SourceConnector>: Send + Sync + 'static {
     /// Where a phase's partitions start comes from `state` alone, never from what the source
     /// was told, which trails what landed after a crash before the telling: a start from there
     /// would land rows twice.
+    ///
+    /// `state` is what the stream's commits recorded: its phase, and each partition's cursor or
+    /// that a read finished it. A stream read in full is read in cycles, each a full read of the
+    /// partitions its plan names. A new cycle is planned from empty state
+    /// ([`StreamState::default`]), whatever the cycle before it left, which its first commit
+    /// deletes; a cycle left part way, by an attempt that failed or a run that stopped, is
+    /// planned from the state it left, so the next attempt or run resumes it. A stream read
+    /// otherwise is always planned from the state its commits left.
+    ///
+    /// A cycle completes once a read of each partition it planned has ended, whether that read
+    /// finished it or ended at a checkpoint. A partition left at a cursor is read no more in
+    /// that cycle, nor by the next, which starts from empty state, but its cursor stays in state
+    /// until the next cycle's first commit deletes it, so a read of the stream that is not full
+    /// resumes from it meanwhile.
     fn plan(
         &self,
         source: &S,

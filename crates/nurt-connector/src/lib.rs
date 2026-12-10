@@ -247,6 +247,14 @@ pub use types::{
 };
 
 /// Everything a connector author needs, in one import.
+///
+/// It is how a connector reaches the methods the SDK gives types that are not its own, which a
+/// trait in scope alone gives: [`ContextExt`]'s `at` and `at_with` on a connector's own result,
+/// [`ResultExt`]'s classifiers on a foreign one, and [`Unsigned`]'s `saturating_into` on a count.
+/// `Result` and the integers are std's, so no inherent method can stand in for them.
+/// [`ConnectorError::context`] is the error's own, and needs no import. A module that names its
+/// imports, rather than glob this one, imports each trait whose methods it calls, as
+/// `use nurt_connector::ContextExt as _;`.
 pub mod prelude {
     pub use crate::{
         Capabilities, Catalog, Checkpointing, CommitMeta, ConnectContext, ConnectorError,

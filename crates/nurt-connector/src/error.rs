@@ -161,7 +161,11 @@ pub(crate) fn published(code: &str) -> bool {
 pub enum ConnectorErrorKind {
     /// The configuration is invalid or refers to something that does not exist.
     Config,
-    /// Credentials are missing, wrong or lack a permission.
+    /// Credentials are missing or wrong, or lack a permission what the connector was asked
+    /// needs: a failure mended by what its credentials are granted, not by its configuration.
+    ///
+    /// A policy that shows its credentials less than the whole of what they read, as row-level
+    /// security binding a database role does, is such a lack, coded [`PERMISSION_DENIED`].
     Auth,
     /// A failure that may succeed on retry.
     Transient,
@@ -474,6 +478,22 @@ impl ConnectorError {
     /// assert_eq!(error.to_string(), "schemas is 65, over the limit of 64");
     /// ```
     ///
+    /// A hint that gives a statement to run writes it as its system reads it, naming what its
+    /// user may see as that system's own syntax quotes a name, never with
+    /// [`in_quotes`](crate::in_quotes), which quotes a name in a message. What must never be
+    /// shown, as a role's name, which is a part of the credentials, it leaves as a placeholder in
+    /// angle brackets:
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, PERMISSION_DENIED};
+    ///
+    /// let hint = r#"GRANT USAGE ON SCHEMA "sales" TO <role>"#;
+    /// let error = ConnectorError::auth(r#"schema "sales": the role lacks USAGE on it"#)
+    ///     .with_code(PERMISSION_DENIED)
+    ///     .with_hint(hint);
+    /// assert_eq!(error.hint(), Some(hint));
+    /// ```
+    ///
     /// It takes an [`Option`] of a hint as readily, so a hint only some failures have is given
     /// in one call. A hint of `None`, or of nothing but whitespace, is no hint, and the error
     /// keeps the hint it has, if any, as one a [`context`](Self::context) kept:
@@ -746,6 +766,9 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 /// let error = failed.at("table orders").unwrap_err();
 /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
 /// ```
+///
+/// It is in the [prelude](crate::prelude), the way a connector reaches `at` and `at_with`: a
+/// module that names its imports instead brings it in as `use nurt_connector::ContextExt as _;`.
 ///
 /// It is sealed: a connector's own result, `Result<T, ConnectorError>`, has it, and nothing else
 /// may.
