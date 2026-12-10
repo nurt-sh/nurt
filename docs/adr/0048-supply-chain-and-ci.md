@@ -8,7 +8,7 @@ ADR 0037 makes the engine and the host the trusted computing base. What builds t
 that base: a contributor's change, a dependency's update, a tool's release and a workflow's
 action each bring code that runs with a maintainer's access, or decides whether a change merges.
 
-The repository makes four statements about them, each weaker than it reads unless something
+The repository makes five statements about them, each weaker than it reads unless something
 holds it:
 
 - `unsafe` code is in one audited place. An audited module inside a crate that holds other code
@@ -24,6 +24,9 @@ holds it:
 - CI's tokens are read-only, but the nightly report's, which writes issues and runs nothing of
   the repository. In the environment of every build script the lint runs, a token reaches
   whatever it can read.
+- Pull requests are checked as they are pushed. The organization runs at most 20 jobs at once,
+  across its repositories, and a night given every runner it can take holds all 20 for hours,
+  while pull requests of both repositories wait for one.
 
 This record decides what holds each statement, and says where a check ends.
 
@@ -178,8 +181,10 @@ This record decides what holds each statement, and says where a check ends.
   - The token can read the repository and nothing else, in every workflow, but in the nightly's
     `report` job and the release's `publish` job. `report` reads nothing of the repository: its
     token may read the run's jobs and write issues, with which the runner image's GitHub CLI,
-    unlocked, opens or comments on the issue that tracks red nights, as ADR 0003 says. Nights do
-    not overlap: a run waits for the one in flight, in the workflow's concurrency group.
+    unlocked, opens or comments on the issue that tracks red nights, as ADR 0003 says. Nights of
+    one branch do not overlap: a run waits for the one in flight on its branch, in the
+    workflow's concurrency group, and replaces any that was waiting. Nights of different
+    branches run at once.
   - The release's `publish` job reads nothing of the repository either: it may mint identity
     tokens, with which it attests the files it publishes and publishes them to PyPI by trusted
     publishing, and write the attestations, and nothing else. It runs on a tag alone, in the
@@ -212,6 +217,28 @@ This record decides what holds each statement, and says where a check ends.
     shards, each of which uploads its `mutants.out`.
   - Workflows run on `pull_request`, `push`, a schedule and by hand. None references a secret,
     and none runs a fork's code with more than a read-only token.
+- **A night holds at most 12 of the organization's 20 runners.**
+  - A run of the nightly workflow holds at most 12 jobs at once, so pull requests keep 8 while it
+    runs. The simulation's shards run eleven at a time, and the mutation pass's shards eleven at
+    a time once the simulation's have ended, whatever their result. Every other job runs beside
+    them one at a time, each after the job above it in the workflow, whatever its result; the
+    fuzz targets and the wheel's legs run one at a time too. The jobs that take the simulation's
+    archive wait for it to be built, and run only where it was.
+  - The mutation pass's shards are listed with the crates whose shards take longest first, so
+    that the last shards of a night to start are short ones.
+  - The limit is a run's. Runs of different branches go on at once, and two of them want 24
+    runners between them, which takes every runner the organization has until one ends.
+  - A run by hand may run one part of the night alone (`only`): `sims`, the simulation's jobs
+    (`sim-archive`, `sim`, `sim-rate`, `sim-replay`, `stress` and `sim-coverage`); `mutants`,
+    the mutation pass; or `fuzz`, every target at once. `all`, the default, runs every part, as
+    a scheduled run does, which has no inputs. A part alone holds at most 12 runners too.
+  - The `report` job, which runs for a scheduled night alone, counts a skipped job as passing: a
+    job is skipped only where its part is left out, or where the simulation's archive it takes
+    was not built, which is red.
+  - Rejected: the simulation's shards and the mutation pass's side by side, each with a fixed
+    share of the 12. The night's runner-hours over 12 bound how long a night takes either way,
+    and in turn the simulation's results come first, and a run of the simulation alone has
+    eleven runners for its shards rather than a share.
 
 ## Rulings
 
@@ -256,6 +283,10 @@ This record decides what holds each statement, and says where a check ends.
 - The repository's ruleset must require the `pins` and `instructions` checks beside `lint`.
 - Every clean build, each build directory of cargo-mutants included, compiles AWS-LC's C.
 - The nightly advisory job builds xtask, about two minutes.
+- A night's jobs took 128 runner-hours in nights 48241624509 and 48353623702, at `34d6720d2` and
+  `bd217fb8a`: at 12 runners a night takes at least 10.7 hours, and those nights' jobs, run
+  under these limits, take about 11.7. A night that starts at its 03:17 UTC schedule ends at
+  about 15:00 UTC.
 - Each job logs the installer's warning that it has no token.
 - Restricting which actions the repository may run is a repository setting, outside the tree,
   and left to the owner. So are what gates publishing: PyPI's trusted publisher, the `pypi`
