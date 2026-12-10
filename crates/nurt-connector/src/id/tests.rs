@@ -1,6 +1,11 @@
 use proptest::prelude::*;
 
 use super::{ConnectorId, Epoch, IdError, PartitionId, PipelineId, StreamName, TablePath};
+use crate::LimitExceeded;
+use crate::limits::{
+    MAX_CONNECTOR_ID_BYTES, MAX_PARTITION_ID_BYTES, MAX_PIPELINE_ID_BYTES, MAX_STREAM_NAME_BYTES,
+    MAX_TABLE_PATH_SEGMENT_BYTES,
+};
 
 #[test]
 fn text_ids_accept_values_at_their_length_limit() {
@@ -9,6 +14,64 @@ fn text_ids_accept_values_at_their_length_limit() {
         PipelineId::parse(longest.clone()).unwrap().as_str(),
         longest
     );
+}
+
+/// Each identifier's refusal of `text`, by the kind its refusal names.
+type Parse = fn(&str) -> Result<(), IdError>;
+
+#[test]
+fn every_identifier_is_held_to_its_limit_and_one_past_it_is_refused_naming_the_limit() {
+    let parsers: [(&str, usize, Parse); 6] = [
+        ("pipeline id", MAX_PIPELINE_ID_BYTES, |text| {
+            PipelineId::parse(text).map(drop)
+        }),
+        ("connector id", MAX_CONNECTOR_ID_BYTES, |text| {
+            ConnectorId::parse(text).map(drop)
+        }),
+        ("partition id", MAX_PARTITION_ID_BYTES, |text| {
+            PartitionId::parse(text).map(drop)
+        }),
+        ("stream name", MAX_STREAM_NAME_BYTES, |text| {
+            StreamName::with_namespace("public", text).map(drop)
+        }),
+        ("stream namespace", MAX_STREAM_NAME_BYTES, |text| {
+            StreamName::with_namespace(text, "orders").map(drop)
+        }),
+        ("table path segment", MAX_TABLE_PATH_SEGMENT_BYTES, |text| {
+            TablePath::new(["orders", text]).map(drop)
+        }),
+    ];
+    for (kind, most, parse) in parsers {
+        assert_eq!(parse(&"x".repeat(most)), Ok(()), "{kind}");
+        let refused = parse(&"x".repeat(most + 1)).unwrap_err();
+        let name = format!("{kind} bytes");
+        let IdError::TooLong { kind: said, limit } = refused else {
+            panic!("{kind}: {refused:?}");
+        };
+        assert_eq!(
+            (said, limit.name, limit.limit, limit.actual),
+            (
+                kind,
+                name.as_str(),
+                u64::try_from(most).unwrap(),
+                u64::try_from(most + 1).unwrap()
+            )
+        );
+        assert_eq!(
+            refused.limit(),
+            Some(limit),
+            "{kind}: a refusal for length says its limit"
+        );
+    }
+    assert_eq!((MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES), (256, 256));
+    assert_eq!((MAX_PIPELINE_ID_BYTES, MAX_CONNECTOR_ID_BYTES), (128, 128));
+    let other = [
+        PartitionId::parse("").unwrap_err(),
+        PartitionId::parse("a\nb").unwrap_err(),
+    ];
+    for refused in other {
+        assert_eq!(refused.limit(), None, "{refused:?}");
+    }
 }
 
 #[test]
@@ -48,8 +111,7 @@ fn text_ids_reject_what_their_alphabets_exclude() {
             PipelineId::parse("x".repeat(129)).unwrap_err(),
             IdError::TooLong {
                 kind: "pipeline id",
-                max: 128,
-                actual: 129,
+                limit: LimitExceeded::new("pipeline id bytes", 128_u64, 129_u64),
             },
         ),
         (
@@ -147,7 +209,7 @@ fn a_table_path_segment_holds_its_deepest_keys_of_the_most_bytes_each_escaped_an
     let keys = usize::try_from(nurt_wire::limits::NESTING_DEPTH).unwrap();
     let key = "\\.".repeat(crate::limits::MAX_TABLE_PATH_KEY_BYTES);
     let longest = vec![key; keys].join(".");
-    assert_eq!(longest.len(), crate::limits::MAX_TABLE_PATH_SEGMENT_BYTES);
+    assert_eq!(longest.len(), MAX_TABLE_PATH_SEGMENT_BYTES);
     assert!(TablePath::new(["orders", longest.as_str()]).is_ok());
     let longer = format!("{longest}k");
     assert!(TablePath::new(["orders", longer.as_str()]).is_err());

@@ -7,10 +7,10 @@
 //! limits one connection agreed, which a host may have lowered, are its
 //! [`Limits`](crate::Limits).
 //!
-//! The SDK's own bound what a catalog, a plan, a destination's reserved names, a served source's
-//! acknowledgeable positions, a connector's errors and its configuration's schema may hold, how
-//! short a destination's identifiers may be, how many connections a listening connector holds,
-//! and what a message gives a value it quotes.
+//! The SDK's own bound what an identifier, a catalog, a plan, a destination's reserved names, a
+//! served source's acknowledgeable positions, a connector's errors and its configuration's schema
+//! may hold, how short a destination's identifiers may be, how many connections a listening
+//! connector holds, and what a message gives a value it quotes.
 
 mod listen;
 #[cfg(test)]
@@ -60,6 +60,23 @@ pub const MAX_TABLE_PATH_SEGMENT_BYTES: usize = {
     let keys = NESTING_DEPTH as usize;
     keys * 2 * MAX_TABLE_PATH_KEY_BYTES + keys - 1
 };
+
+/// Bytes: bounds a [`PartitionId`](crate::PartitionId).
+///
+/// A source that builds its partitions' ids from what it reads, as a range's bounds, keeps each
+/// within it; one past it is refused, and
+/// [`partition_id_invalid`](crate::ConnectorError::partition_id_invalid) refusing it carries this
+/// limit.
+pub const MAX_PARTITION_ID_BYTES: usize = 256;
+
+/// Bytes: bounds a [`StreamName`](crate::StreamName)'s name, and its namespace apart.
+pub const MAX_STREAM_NAME_BYTES: usize = 256;
+
+/// Bytes: bounds a [`PipelineId`](crate::PipelineId).
+pub const MAX_PIPELINE_ID_BYTES: usize = 128;
+
+/// Bytes: bounds a [`ConnectorId`](crate::ConnectorId).
+pub const MAX_CONNECTOR_ID_BYTES: usize = 128;
 
 /// Bytes: the least identifier length a destination may declare, which holds an identifier's
 /// hash, the `_` before it, and a character of its name.

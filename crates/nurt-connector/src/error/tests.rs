@@ -8,6 +8,7 @@ use super::{
     TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 use crate::StreamName;
+use crate::limits::{MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES};
 
 #[test]
 fn only_transient_and_rate_limited_errors_are_retryable() {
@@ -336,6 +337,43 @@ fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_na
         assert_eq!(received.code(), Some(STREAM_NAME_INVALID));
     }
     assert_eq!(STREAM_NAME_INVALID, "stream_name_invalid");
+}
+
+#[test]
+fn a_name_refused_for_its_length_carries_the_limit_it_passed_and_none_other_does() {
+    let long = "x".repeat(300);
+    let refused = crate::PartitionId::parse(&long).unwrap_err();
+    let error = ConnectorError::partition_id_invalid("file 7", refused);
+    let limit = LimitExceeded::new("partition id bytes", MAX_PARTITION_ID_BYTES, 300_usize);
+    assert_eq!(
+        (error.code(), error.limit()),
+        (Some(PARTITION_ID_INVALID), Some(limit))
+    );
+    let named = error.context("stream orders");
+    assert_eq!(named.limit(), Some(limit), "a subject keeps the limit");
+    let refused = StreamName::with_namespace(&long, "orders").unwrap_err();
+    let error = ConnectorError::stream_name_invalid("table 7", refused);
+    let limit = LimitExceeded::new("stream namespace bytes", MAX_STREAM_NAME_BYTES, 300_usize);
+    assert_eq!(
+        (error.code(), error.limit()),
+        (Some(STREAM_NAME_INVALID), Some(limit))
+    );
+    let refused = StreamName::new(&long).unwrap_err();
+    let limit = LimitExceeded::new("stream name bytes", MAX_STREAM_NAME_BYTES, 300_usize);
+    let error = ConnectorError::stream_name_invalid("table 7", refused);
+    assert_eq!(error.limit(), Some(limit));
+    for refused in [
+        crate::PartitionId::parse("left\u{202e}right").unwrap_err(),
+        crate::PartitionId::parse("").unwrap_err(),
+    ] {
+        let error = ConnectorError::partition_id_invalid("file 7", refused);
+        assert_eq!(error.limit(), None, "{error}");
+    }
+    let refused = StreamName::new("left\u{202e}right").unwrap_err();
+    assert_eq!(
+        ConnectorError::stream_name_invalid("table 7", refused).limit(),
+        None
+    );
 }
 
 #[test]

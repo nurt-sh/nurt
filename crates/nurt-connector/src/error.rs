@@ -432,7 +432,9 @@ impl ConnectorError {
     ///
     /// The SDK's own words quote no part of the name: `subject` names it, quoted with
     /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's. A source may say
-    /// with [`with_hint`](Self::with_hint) how to rename it or leave it out.
+    /// with [`with_hint`](Self::with_hint) how to rename it or leave it out. A name or a namespace
+    /// past [`MAX_STREAM_NAME_BYTES`](crate::limits::MAX_STREAM_NAME_BYTES) carries that
+    /// [`limit`](Self::limit).
     ///
     /// ```
     /// use nurt_connector::STREAM_NAME_INVALID;
@@ -451,16 +453,15 @@ impl ConnectorError {
     /// assert_eq!(error.to_string(), said);
     /// ```
     pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
-        Self::config("no stream takes its name")
-            .with_code(STREAM_NAME_INVALID)
-            .with_source(refused)
+        Self::name_refused("no stream takes its name", STREAM_NAME_INVALID, refused)
             .context(subject)
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`PARTITION_ID_INVALID`] refusing what
     /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, which `refused`
     /// says why of as its cause, as [`stream_name_invalid`](Self::stream_name_invalid) refuses a
-    /// stream's.
+    /// stream's: a name past [`MAX_PARTITION_ID_BYTES`](crate::limits::MAX_PARTITION_ID_BYTES)
+    /// carries that [`limit`](Self::limit).
     ///
     /// ```
     /// use nurt_connector::prelude::*;
@@ -475,10 +476,17 @@ impl ConnectorError {
     /// assert_eq!(error.code(), Some(PARTITION_ID_INVALID));
     /// ```
     pub fn partition_id_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
-        Self::config("no partition takes its name")
-            .with_code(PARTITION_ID_INVALID)
-            .with_source(refused)
+        Self::name_refused("no partition takes its name", PARTITION_ID_INVALID, refused)
             .context(subject)
+    }
+
+    /// The `Config` error coded `code` refusing a name no identifier takes, saying `message`,
+    /// `refused` its cause and, where it is too long, its limit.
+    fn name_refused(message: &str, code: &'static str, refused: IdError) -> Self {
+        Self {
+            limit: refused.limit(),
+            ..Self::config(message).with_code(code).with_source(refused)
+        }
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`TABLE_OWNED`] a destination answers when a
@@ -635,7 +643,14 @@ impl ConnectorError {
         self.retry_after
     }
 
-    /// The limit a value exceeded, for [`ConnectorError::exceeds`] errors.
+    /// The limit a size or a count passed: an [`exceeds`](Self::exceeds) or a
+    /// [`config_exceeds`](Self::config_exceeds) error's, and a name's that
+    /// [`stream_name_invalid`](Self::stream_name_invalid) or
+    /// [`partition_id_invalid`](Self::partition_id_invalid) refuses for its length.
+    ///
+    /// A host keeps it only under a name the protocol gives a limit
+    /// ([`Limit`](crate::limits::Limit)): a served connector's error of a limit its SDK or the
+    /// connector names, as `partition id bytes`, reaches its host without one.
     pub fn limit(&self) -> Option<LimitExceeded> {
         self.limit
     }
