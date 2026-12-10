@@ -214,21 +214,46 @@ impl LimitExceeded {
     pub fn new(name: &'static str, limit: impl Unsigned, actual: impl Unsigned) -> Self {
         Self {
             name,
-            limit: limit.saturated(),
-            actual: actual.saturated(),
+            limit: limit.saturating_into(),
+            actual: actual.saturating_into(),
         }
     }
 }
 
 /// An unsigned integer a size or a count is held in, as [`LimitExceeded::new`] takes one: `u8`
 /// to `u128` and `usize`, and no other, since no size or count is negative or a flag.
-pub trait Unsigned: sealed::Saturating {}
+///
+/// It is sealed: these integers have it, and nothing else may.
+pub trait Unsigned: sealed::Saturating {
+    /// The count as `U`, or `U`'s largest where `U` holds less: one converted so reads as beyond
+    /// whatever limit `U` holds, never as a smaller count.
+    ///
+    /// It is in the prelude, so a connector's arithmetic on counts of other widths converts in
+    /// one call:
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    ///
+    /// let columns: usize = 12;
+    /// let counted: u64 = columns.saturating_into();
+    /// assert_eq!(counted, 12);
+    /// assert_eq!(u128::MAX.saturating_into::<u64>(), u64::MAX);
+    /// assert_eq!(u64::MAX.saturating_into::<usize>(), usize::MAX);
+    /// ```
+    #[must_use]
+    fn saturating_into<U: Unsigned>(self) -> U {
+        U::from_widest(self.widest())
+    }
+}
 
 mod sealed {
     /// What [`Unsigned`](super::Unsigned) is sealed by: an integer the crate saturates.
     pub trait Saturating: Copy {
-        /// The value as a `u64`, `u64::MAX` where it is larger than any `u64`.
-        fn saturated(self) -> u64;
+        /// The value as a `u128`, which holds every one.
+        fn widest(self) -> u128;
+
+        /// `value` as this integer, its largest where it holds less.
+        fn from_widest(value: u128) -> Self;
     }
 
     /// What [`ContextExt`](super::ContextExt) is sealed by: a connector's own result.
@@ -237,24 +262,25 @@ mod sealed {
     impl<T> OwnResult for super::Result<T> {}
 }
 
-/// Makes each integer given `Unsigned`: a `lossless` one as `u64::from` converts it, a `wide`
-/// one saturating where `u64` holds less.
+/// Makes each integer given `Unsigned`, saturating where it holds less than a `u128`.
 macro_rules! unsigned {
-    ($convert:ident: $($integer:ty),*) => {$(
+    ($($integer:ty),*) => {$(
         impl sealed::Saturating for $integer {
-            fn saturated(self) -> u64 {
-                unsigned!(@$convert self)
+            fn widest(self) -> u128 {
+                // A `usize` of more than 128 bits is no platform's.
+                u128::try_from(self).unwrap_or(u128::MAX)
+            }
+
+            fn from_widest(value: u128) -> Self {
+                Self::try_from(value).unwrap_or(Self::MAX)
             }
         }
 
         impl Unsigned for $integer {}
     )*};
-    (@lossless $value:ident) => { u64::from($value) };
-    (@wide $value:ident) => { u64::try_from($value).unwrap_or(u64::MAX) };
 }
 
-unsigned!(lossless: u8, u16, u32, u64);
-unsigned!(wide: u128, usize);
+unsigned!(u8, u16, u32, u64, u128, usize);
 
 impl From<nurt_wire::Refusal> for LimitExceeded {
     fn from(refusal: nurt_wire::Refusal) -> Self {

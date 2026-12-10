@@ -1,6 +1,8 @@
 use std::error::Error as _;
 use std::time::Duration;
 
+use proptest::prelude::*;
+
 use super::{
     COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
     LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST,
@@ -8,6 +10,7 @@ use super::{
     TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 use crate::StreamName;
+use crate::Unsigned as _;
 use crate::limits::{MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES};
 
 #[test]
@@ -746,5 +749,33 @@ fn codes_beneath(directory: &std::path::Path, codes: &mut Vec<String>) {
                 codes.push(text.trim_end_matches("\";").to_owned());
             }
         }
+    }
+}
+
+#[test]
+fn a_count_converts_to_each_unsigned_width_saturating_where_it_holds_less() {
+    let columns: usize = 12;
+    assert_eq!(columns.saturating_into::<u64>(), 12_u64);
+    assert_eq!(columns.saturating_into::<u128>(), 12_u128);
+    assert_eq!(u64::MAX.saturating_into::<u32>(), u32::MAX);
+    assert_eq!(256_u16.saturating_into::<u8>(), u8::MAX);
+    assert_eq!(255_u16.saturating_into::<u8>(), 255_u8);
+    assert_eq!(u128::MAX.saturating_into::<usize>(), usize::MAX);
+    assert_eq!(0_u128.saturating_into::<u8>(), 0_u8);
+}
+
+proptest! {
+    #[test]
+    fn a_count_is_kept_where_its_width_holds_it_and_is_the_largest_where_it_does_not(
+        value: u128,
+    ) {
+        let wide: u64 = value.saturating_into();
+        prop_assert_eq!(u128::from(wide), value.min(u128::from(u64::MAX)));
+        let narrow: u8 = value.saturating_into();
+        prop_assert_eq!(u128::from(narrow), value.min(u128::from(u8::MAX)));
+        let size: usize = value.saturating_into();
+        let largest = u128::try_from(usize::MAX).unwrap();
+        prop_assert_eq!(u128::try_from(size).unwrap(), value.min(largest));
+        prop_assert_eq!(wide.saturating_into::<u128>(), u128::from(wide));
     }
 }

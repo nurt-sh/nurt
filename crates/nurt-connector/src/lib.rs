@@ -253,8 +253,8 @@ pub mod prelude {
         ConnectorErrorKind, ContextExt, Cursor, DestinationConnector, Emitter, Headroom,
         LogicalType, OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt,
         Result, ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState,
-        Streams, TableChange, TableRef, TableSchema, TableWriter, WriteStats, destination_factory,
-        in_quotes, source_factory,
+        Streams, TableChange, TableRef, TableSchema, TableWriter, Unsigned, WriteStats,
+        destination_factory, in_quotes, source_factory,
     };
     #[cfg(feature = "certify")]
     pub use crate::{PublishedRows, ReadBack, readable_destination_factory};
