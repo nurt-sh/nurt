@@ -110,15 +110,17 @@ pub trait ReadStream<S: SourceConnector>: Send + Sync + 'static {
     /// that a read finished it. A stream read in full is read in cycles, each a full read of the
     /// partitions its plan names. A new cycle is planned from empty state
     /// ([`StreamState::default`]), whatever the cycle before it left, which its first commit
-    /// deletes; a cycle left part way, by an attempt that failed or a run that stopped, is
-    /// planned from the state it left, so the next attempt or run resumes it. A stream read
-    /// otherwise is always planned from the state its commits left.
+    /// deletes. A cycle an attempt that failed or a run that stopped left part way is planned
+    /// from the state it left, where the read fills the place the cycle filled, the stream's
+    /// table or a generation to swap in, and is a new cycle otherwise: a partition a read
+    /// finished is not read again, and one at a cursor is read from it. A stream read otherwise
+    /// is always planned from the state its commits left.
     ///
     /// A cycle completes once a read of each partition it planned has ended, whether that read
-    /// finished it or ended at a checkpoint. A partition left at a cursor is read no more in
-    /// that cycle, nor by the next, which starts from empty state, but its cursor stays in state
-    /// until the next cycle's first commit deletes it, so a read of the stream that is not full
-    /// resumes from it meanwhile.
+    /// finished it or ended at a checkpoint, and none was stopped. Its cursors stay in state: the
+    /// next cycle, planned from empty state, reads each partition from its beginning and deletes
+    /// them with its first commit, and a read of the stream that is not full resumes from them
+    /// meanwhile.
     fn plan(
         &self,
         source: &S,

@@ -66,7 +66,8 @@ pub struct Checkpointed<C> {
 /// # Panics
 ///
 /// Where the read does not end within 30 seconds, as one that follows its partition does not
-/// until it is asked to stop: the test fails rather than hang.
+/// until it is asked to stop: the test fails rather than hang. On tokio's paused clock the 30
+/// seconds pass at once while the read waits on what that clock does not, as a database server.
 pub async fn drain(
     source: &dyn Source,
     request: ReadRequest,

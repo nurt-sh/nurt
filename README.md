@@ -383,7 +383,8 @@ or `False` where `None` is, fails the call, naming the method.
   cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
   them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
   `with_hint` does, and `error.context(subject)` names where it arose, keeping its class, code,
-  hint and wait, as Rust's `ConnectorError::context` does. `in_quotes(name)` names a column, a
+  hint and wait, as Rust's `ConnectorError::context` does; `error.with_kind(Transient)` makes it
+  another kind, keeping the same, as Rust's `with_kind` does. `in_quotes(name)` names a column, a
   table or a row's key in a message as Rust's `in_quotes` does.
 - **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
   launcher ending in `raise SystemExit(nurt.connector.serve(Tickets))` serves it as a connector
@@ -831,7 +832,8 @@ last checkpoint, so the next reads again what followed, and an incremental read 
 and no checkpoint after any fails `checkpoint_missing`
 ([ADR 0024](docs/adr/0024-hardening-data-correctness.md)). A partition the source declares with
 `Partition::new(id)` ends: a read that ends on rows finishes it, and one that ends on a
-checkpoint leaves it there.
+checkpoint leaves it there. `check_cursor` says whether a checkpoint at a cursor would go,
+refused as `checkpoint` refuses one too long, so a read passes one over without measuring it.
 
 A connector's error has a kind. While the retry policy allows, the engine starts a new attempt
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
@@ -842,8 +844,10 @@ kind, code, limit, wait, hint and causes, as `.at(subject)` does on a connector'
 (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt` would make a
 new error with it as the cause; `.at_with(|| subject)` makes the subject only where the result
 failed; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
-which the host and the error report carry as the connector's words; and `ConnectorError::exceeds`
-refuses a value beyond a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a
+which the host and the error report carry as the connector's words, and takes an `Option` of one
+as readily; `with_kind` gives an error another kind and keeps the rest, where writing it into a
+new error's message would keep its words alone; and `ConnectorError::exceeds` refuses a value
+beyond a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a
 source reads that its column's Arrow type does not hold, is a `Data` error coded with the SDK's
 names for refused values, which every connector shares, the first that fits winning:
 `LIMIT_EXCEEDED`, `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` or
@@ -851,10 +855,12 @@ names for refused values, which every connector shares, the first that fits winn
 connector was told of that its system does not hold is a `Config` error coded `SCHEMA_MISSING`,
 `TABLE_MISSING` or `COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
 `PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no `StreamName`
-takes it refuses with `ConnectorError::stream_name_invalid`, coded `STREAM_NAME_INVALID`, rather
-than leave it out or name it otherwise; what would never be a stream, as a hidden file is to the
-files source, is not refused. A partition whose name no `PartitionId` takes it refuses alike, with
-`ConnectorError::partition_id_invalid`, coded `PARTITION_ID_INVALID`. A message naming a column, or
+takes it refuses with `ConnectorError::stream_name_invalid`, coded `STREAM_NAME_INVALID`, its
+message saying why, rather than leave it out or name it otherwise; what would never be a stream,
+as a hidden file is to the files source, is not refused. A partition whose name no `PartitionId`
+takes it refuses alike, with `ConnectorError::partition_id_invalid`, coded `PARTITION_ID_INVALID`;
+each identifier's limit is a constant of `nurt_connector::limits`, as `MAX_PARTITION_ID_BYTES`,
+and the refusal of a name past it carries it. A message naming a column, or
 a row by its key, quotes it with `in_quotes`, in the prelude, and within a budget of its own with
 `text::quoted_within`.
 
@@ -896,6 +902,9 @@ In process, certification runs a role's source or destination clauses. Through
 passes every clause that applies but `K-SOURCE`. Its three rows load before a kill reaches it, so
 the report is incomplete and the command exits 1. `testing::certify_destination::<C>(config,
 &probe)` certifies a destination the same way, reading what it published through `probe`.
+`testing::drain(source, request, channel)` runs one read to its end in a connector's own test,
+through a sink as the test made it, and keeps what it sent, its checkpoints' cursors decoded
+where they came among its pushes.
 
 `nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested

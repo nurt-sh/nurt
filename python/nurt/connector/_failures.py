@@ -132,7 +132,8 @@ class ConnectorError(Exception):
 
         It keeps them as Rust's `ConnectorError::with_kind` does, so a failure classified where it
         was met is made another kind where more is known, never written into a new one's message:
-        `raise error.context("a statement kept prepared").with_kind(Transient) from error`.
+        `raise error.context("a statement kept prepared").with_kind(Transient) from error`. A code
+        it was given stays; one it was not given follows its new class's name, as `code` says.
         """
         made = kind.__new__(kind, *self.args)
         made.__dict__.update(self.__dict__)
