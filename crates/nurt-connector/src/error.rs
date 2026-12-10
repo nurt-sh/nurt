@@ -161,8 +161,8 @@ pub(crate) fn published(code: &str) -> bool {
 pub enum ConnectorErrorKind {
     /// The configuration is invalid or refers to something that does not exist.
     Config,
-    /// Credentials are missing or wrong, or lack a permission what the connector was asked
-    /// needs: a failure mended by what its credentials are granted, not by its configuration.
+    /// Credentials are missing or wrong, or lack a permission the connector needs for what it
+    /// was asked: a failure mended by what its credentials are granted, not by its configuration.
     ///
     /// A policy that shows its credentials less than the whole of what they read, as row-level
     /// security binding a database role does, is such a lack, coded [`PERMISSION_DENIED`].
@@ -390,8 +390,9 @@ impl ConnectorError {
     /// The [`ConnectorErrorKind::Config`] error coded [`PARTITION_ID_INVALID`] refusing what
     /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, its message
     /// saying why as `refused` does, which stays its cause, as
-    /// [`stream_name_invalid`](Self::stream_name_invalid) refuses a stream's: a name past [`MAX_PARTITION_ID_BYTES`](crate::limits::MAX_PARTITION_ID_BYTES)
-    /// carries that [`limit`](Self::limit).
+    /// [`stream_name_invalid`](Self::stream_name_invalid) refuses a stream's: a name past
+    /// [`MAX_PARTITION_ID_BYTES`](crate::limits::MAX_PARTITION_ID_BYTES) carries that
+    /// [`limit`](Self::limit).
     ///
     /// ```
     /// use nurt_connector::prelude::*;
