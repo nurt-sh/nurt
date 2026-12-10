@@ -426,13 +426,14 @@ impl ConnectorError {
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`STREAM_NAME_INVALID`] refusing what
-    /// `subject` names, whose name no [`StreamName`](crate::StreamName) takes, which `refused`
-    /// says why of as its cause: the SDK's one refusal of such a name, so every source refuses
-    /// one alike, naming what bore it.
+    /// `subject` names, whose name no [`StreamName`](crate::StreamName) takes, its message saying
+    /// why as `refused` does, which stays its cause: the SDK's one refusal of such a name, so
+    /// every source refuses one alike, naming what bore it.
     ///
-    /// The SDK's own words quote no part of the name: `subject` names it, quoted with
-    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's. A source may say
-    /// with [`with_hint`](Self::with_hint) how to rename it or leave it out. A name or a namespace
+    /// The SDK's own words quote no more of the name than the character that made it no
+    /// stream's, as [`in_quotes`](crate::in_quotes) quotes it: `subject` names it, quoted with
+    /// `in_quotes`, which escapes that character. A source may say with
+    /// [`with_hint`](Self::with_hint) how to rename it or leave it out. A name or a namespace
     /// past [`MAX_STREAM_NAME_BYTES`](crate::limits::MAX_STREAM_NAME_BYTES) carries that
     /// [`limit`](Self::limit).
     ///
@@ -449,7 +450,10 @@ impl ConnectorError {
     ///     })
     ///     .unwrap_err();
     /// assert_eq!((error.code(), error.hint()), (Some(STREAM_NAME_INVALID), Some(hint)));
-    /// let said = r#"table "public"."left\u{202e}right": no stream takes its name"#;
+    /// let said = concat!(
+    ///     r#"table "public"."left\u{202e}right": no stream takes its name: "#,
+    ///     r#"stream name contains "\u{202e}", which is not allowed"#,
+    /// );
     /// assert_eq!(error.to_string(), said);
     /// ```
     pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
@@ -458,9 +462,9 @@ impl ConnectorError {
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`PARTITION_ID_INVALID`] refusing what
-    /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, which `refused`
-    /// says why of as its cause, as [`stream_name_invalid`](Self::stream_name_invalid) refuses a
-    /// stream's: a name past [`MAX_PARTITION_ID_BYTES`](crate::limits::MAX_PARTITION_ID_BYTES)
+    /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, its message
+    /// saying why as `refused` does, which stays its cause, as
+    /// [`stream_name_invalid`](Self::stream_name_invalid) refuses a stream's: a name past [`MAX_PARTITION_ID_BYTES`](crate::limits::MAX_PARTITION_ID_BYTES)
     /// carries that [`limit`](Self::limit).
     ///
     /// ```
@@ -480,12 +484,16 @@ impl ConnectorError {
             .context(subject)
     }
 
-    /// The `Config` error coded `code` refusing a name no identifier takes, saying `message`,
-    /// `refused` its cause and, where it is too long, its limit.
+    /// The `Config` error coded `code` refusing a name no identifier takes, saying `message` and
+    /// then why, as `refused` does, which stays its cause; where it is too long, its limit.
+    ///
+    /// The message ends in the cause's own words, which a report shows once.
     fn name_refused(message: &str, code: &'static str, refused: IdError) -> Self {
         Self {
             limit: refused.limit(),
-            ..Self::config(message).with_code(code).with_source(refused)
+            ..Self::config(format!("{message}: {refused}"))
+                .with_code(code)
+                .with_source(refused)
         }
     }
 

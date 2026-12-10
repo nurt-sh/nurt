@@ -62,6 +62,7 @@ without boxing tricks that leak into author code.
   where a commit's table lacks a column its rows were written with. What a source would read
   as a stream, as a table, whose name no `StreamName` takes is refused by every source alike,
   as the `Config` error `stream_name_invalid` that `ConnectorError::stream_name_invalid` makes,
+  its message saying why, the character that made it no stream's quoted with `in_quotes`, and
   the reason its cause: left out, it would go unread unseen, and a name made up for it could
   be another stream's. What would never be a stream, as a hidden file is to the files source,
   is no stream whatever its name, and is not refused. What a source would read as a partition

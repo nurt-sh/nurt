@@ -157,6 +157,22 @@ fn identifiers_refuse_characters_that_hide_or_reorder_what_is_around_them() {
 }
 
 #[test]
+fn a_refusal_quotes_the_character_it_refuses_as_the_sdk_quotes_a_name() {
+    for character in [
+        '"', ' ', '\u{202e}', '\u{200b}', '\u{a0}', '\u{2028}', '\u{1b}',
+    ] {
+        let said = PipelineId::parse(format!("a{character}"))
+            .unwrap_err()
+            .to_string();
+        let quoted = crate::in_quotes(character);
+        assert!(said.contains(&quoted), "{quoted} in {said}");
+        if crate::text::deceives(character) {
+            assert!(!said.contains(character), "{character:?} raw in {said:?}");
+        }
+    }
+}
+
+#[test]
 fn ids_deserialize_only_when_valid() {
     let valid: PipelineId = serde_json::from_str("\"orders\"").unwrap();
     assert_eq!(valid.as_str(), "orders");

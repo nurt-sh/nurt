@@ -31,8 +31,9 @@ pub enum IdError {
         /// The limit of its bytes it passed, named for its kind, as `partition id bytes`.
         limit: LimitExceeded,
     },
-    /// The value contains a character the identifier does not allow.
-    #[error("{kind} contains {character:?}, which is not allowed")]
+    /// The value contains a character the identifier does not allow, which its message quotes
+    /// as [`in_quotes`](crate::in_quotes) quotes a name.
+    #[error("{kind} contains {}, which is not allowed", crate::text::quoted(.character))]
     InvalidChar {
         /// The identifier being built.
         kind: &'static str,

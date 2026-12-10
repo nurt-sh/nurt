@@ -309,14 +309,28 @@ fn the_codes_of_what_a_connector_cannot_find_or_reach_are_shared_and_a_host_keep
     }
 }
 
+/// Characters no name takes that hide or reorder what is around them, or act on a terminal.
+const HIDDEN: [char; 7] = [
+    '\u{202e}',
+    '\u{200b}',
+    '\u{feff}',
+    '\u{2028}',
+    '\u{e0041}',
+    '\u{a0}',
+    '\u{1b}',
+];
+
 #[test]
-fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_name_raw() {
+fn a_name_no_stream_takes_is_refused_alike_saying_why_and_never_the_name_raw() {
     let long = "x".repeat(300);
-    let refusals = [
-        StreamName::with_namespace("public", "left\u{202e}right").unwrap_err(),
+    let mut refusals = vec![
         StreamName::with_namespace("", "orders").unwrap_err(),
         StreamName::new(&long).unwrap_err(),
     ];
+    for hidden in HIDDEN {
+        refusals
+            .push(StreamName::with_namespace("public", format!("left{hidden}right")).unwrap_err());
+    }
     for refused in refusals {
         let reason = refused.to_string();
         let error = ConnectorError::stream_name_invalid("table 7", refused);
@@ -324,19 +338,31 @@ fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_na
             (error.kind(), error.code()),
             (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
         );
-        assert_eq!(error.to_string(), "table 7: no stream takes its name");
-        assert_eq!(causes(&error), [reason]);
-        let texts = [error.to_string()].into_iter().chain(causes(&error));
+        let said = error.to_string();
+        assert!(
+            said.starts_with("table 7: ") && said.ends_with(&format!(": {reason}")),
+            "the message names its subject and says why: {said}"
+        );
+        assert_eq!(causes(&error), [reason], "the reason stays its cause");
+        let texts = [said].into_iter().chain(causes(&error));
         for text in texts {
-            assert!(
-                !text.contains('\u{202e}') && !text.contains(&long),
-                "{text}"
-            );
+            assert!(!text.contains(HIDDEN) && !text.contains(&long), "{text}");
         }
         let received = error.received(&|text| text.replace('_', "***"));
         assert_eq!(received.code(), Some(STREAM_NAME_INVALID));
     }
     assert_eq!(STREAM_NAME_INVALID, "stream_name_invalid");
+}
+
+#[test]
+fn a_refused_name_s_character_is_quoted_as_the_sdk_quotes_a_name() {
+    for hidden in HIDDEN {
+        let refused = crate::PartitionId::parse(format!("a{hidden}")).unwrap_err();
+        let said = ConnectorError::partition_id_invalid("file 7", refused).to_string();
+        let quoted = crate::in_quotes(hidden);
+        assert!(said.contains(&quoted), "{quoted} in {said}");
+        assert!(!said.contains(hidden), "{hidden:?} raw in {said}");
+    }
 }
 
 #[test]
@@ -386,7 +412,11 @@ fn a_name_no_partition_takes_is_refused_alike_naming_what_bore_it() {
             (error.kind(), error.code()),
             (ConnectorErrorKind::Config, Some(PARTITION_ID_INVALID))
         );
-        assert_eq!(error.to_string(), "file 7: no partition takes its name");
+        let said = error.to_string();
+        assert!(
+            said.starts_with("file 7: ") && said.ends_with(&format!(": {reason}")),
+            "the message names its subject and says why: {said}"
+        );
         assert_eq!(causes(&error), [reason]);
         let received = error.received(&|text| text.replace('_', "***"));
         assert_eq!(received.code(), Some(PARTITION_ID_INVALID));
