@@ -243,14 +243,48 @@ impl<C: Serialize> Emitter<C> {
     ///
     /// A read that finishes its partition sends none after its last push, so the partition is
     /// recorded done ([`ReadStream::read`](crate::ReadStream::read)).
+    ///
+    /// A cursor too long, or one that does not encode, is refused before anything is sent, as
+    /// [`check_cursor`](Self::check_cursor) says, and the read may go on.
     pub async fn checkpoint(&mut self, cursor: &C) -> Result<()> {
         self.untorn()?;
-        let cursor = Cursor::encode(self.cursor_version, cursor)?;
-        self.sink.limits().admit_cursor(cursor.bytes().len())?;
+        let cursor = self.encoded(cursor)?;
         let answers = self.sink.pending_barrier();
         self.sink
             .send(SourceEvent::Checkpoint { cursor, answers })
             .await
+    }
+
+    /// Checks that a checkpoint at `cursor` is one [`checkpoint`](Self::checkpoint) sends,
+    /// sending nothing: refused as it refuses it, a cursor longer than the read's
+    /// [`limits`](Self::limits)' `cursor_bytes`, or than the protocol's
+    /// [`CURSOR_BYTES`](crate::limits::CURSOR_BYTES), as `Data` coded
+    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED) carrying that limit and its encoded length, and
+    /// one that does not encode as `Internal`.
+    ///
+    /// A source that passes over a checkpoint whose cursor is too long, or refuses one before
+    /// the rows it would follow are pushed, asks here rather than measure the SDK's encoding:
+    ///
+    /// ```
+    /// use nurt_connector::{Emitter, Result};
+    ///
+    /// /// Checkpoints at `value` where a checkpoint holds it, and passes over one that does not.
+    /// async fn checkpointed(out: &mut Emitter<String>, value: &String) -> Result<()> {
+    ///     if out.check_cursor(value).is_ok() {
+    ///         out.checkpoint(value).await?;
+    ///     }
+    ///     Ok(())
+    /// }
+    /// ```
+    pub fn check_cursor(&self, cursor: &C) -> Result<()> {
+        self.encoded(cursor).map(drop)
+    }
+
+    /// `cursor` encoded as a checkpoint sends it, within the read's limits and the protocol's.
+    fn encoded(&self, cursor: &C) -> Result<Cursor> {
+        let cursor = Cursor::encode(self.cursor_version, cursor)?;
+        self.sink.limits().admit_cursor(cursor.bytes().len())?;
+        Ok(cursor)
     }
 
     /// Whether the engine is waiting for a checkpoint at the next safe point.
