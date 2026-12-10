@@ -112,12 +112,10 @@ impl ConnectorError {
         let mut decoded = Self::new(kind(error.kind), error.message)
             .with_retry_after(error.retry_after.map(std_duration).transpose()?)
             .with_limit(limit)
+            .with_hint(error.hint)
             .with_causes(error.causes);
         if let Some(code) = error.code {
             decoded = decoded.with_code(admitted(code));
-        }
-        if let Some(hint) = error.hint {
-            decoded = decoded.with_hint(hint);
         }
         // Text a connector chose: scrubbed, then shown and bounded, where it is received.
         Ok(decoded.received(scrubbed))

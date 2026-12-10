@@ -229,15 +229,44 @@ fn a_hint_says_how_to_mend_a_failure_apart_from_its_message_and_subject() {
 }
 
 #[test]
-fn an_empty_hint_is_no_hint_and_takes_the_place_of_one_given_before() {
+fn an_empty_hint_is_no_hint_and_keeps_one_given_before() {
     for empty in ["", " ", " \t\n "] {
         let error = ConnectorError::config("refused").with_hint(empty);
         assert_eq!(error.hint(), None, "{empty:?}");
-        let replaced = ConnectorError::config("refused")
+        let kept = ConnectorError::config("refused")
             .with_hint("list fewer schemas")
             .with_hint(empty);
-        assert_eq!(replaced.hint(), None, "{empty:?}");
+        assert_eq!(kept.hint(), Some("list fewer schemas"), "{empty:?}");
     }
+}
+
+#[test]
+fn an_optional_hint_is_given_in_one_call_and_none_keeps_one_given_before() {
+    let grant = "grant the role CONNECT on the database";
+    let given: Option<&str> = Some(grant);
+    assert_eq!(
+        ConnectorError::auth("refused").with_hint(given).hint(),
+        Some(grant)
+    );
+    let owned: Option<String> = Some(format!("{grant} again"));
+    let error = ConnectorError::auth("refused").with_hint(owned.clone());
+    assert_eq!(error.hint(), owned.as_deref());
+    let none: Option<String> = None;
+    let error = ConnectorError::auth("refused").with_hint(none.clone());
+    assert_eq!(error.hint(), None);
+    let kept = ConnectorError::auth("refused")
+        .with_hint("list fewer schemas")
+        .with_hint(none);
+    assert_eq!(kept.hint(), Some("list fewer schemas"));
+    let replaced = ConnectorError::auth("refused")
+        .with_hint("list fewer schemas")
+        .with_hint(given);
+    assert_eq!(replaced.hint(), Some(grant));
+    let blank: Option<&str> = Some(" ");
+    let kept = ConnectorError::auth("refused")
+        .with_hint(grant)
+        .with_hint(blank);
+    assert_eq!(kept.hint(), Some(grant));
 }
 
 #[test]

@@ -8,6 +8,7 @@
     )
 )]
 pub(crate) mod codes;
+mod hint;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +22,7 @@ use codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, MALFORMED_FRAME,
     PROTOCOL_VERSION, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE,
 };
+pub use hint::IntoHint;
 
 /// A connector result.
 pub type Result<T, E = ConnectorError> = std::result::Result<T, E>;
@@ -526,11 +528,24 @@ impl ConnectorError {
     /// assert_eq!(error.to_string(), "schemas is 65, over the limit of 64");
     /// ```
     ///
-    /// A hint of nothing but whitespace is no hint, and leaves the error with none.
+    /// It takes an [`Option`] of a hint as readily, so a hint only some failures have is given
+    /// in one call. A hint of `None`, or of nothing but whitespace, is no hint, and the error
+    /// keeps the hint it has, if any, as one a [`context`](Self::context) kept:
+    ///
+    /// ```
+    /// use nurt_connector::ConnectorError;
+    ///
+    /// let held: Option<&str> = None;
+    /// let error = ConnectorError::transient("a lock was held").with_hint(held);
+    /// assert_eq!(error.hint(), None);
+    /// let error = error.with_hint("connect again").with_hint(held);
+    /// assert_eq!(error.hint(), Some("connect again"));
+    /// ```
     #[must_use]
-    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        let hint = hint.into();
-        self.hint = (!hint.trim().is_empty()).then(|| hint.into_boxed_str());
+    pub fn with_hint(mut self, hint: impl IntoHint) -> Self {
+        if let Some(hint) = hint::text(hint) {
+            self.hint = Some(hint);
+        }
         self
     }
 

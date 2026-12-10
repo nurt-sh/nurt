@@ -170,15 +170,14 @@ impl Failure {
     /// its input. Any other exception's message says its type, with its traceback its cause.
     pub(crate) fn connector_error(&self) -> ConnectorError {
         if self.declared {
-            let mut error = if self.kind == ConnectorErrorKind::RateLimited {
+            let error = if self.kind == ConnectorErrorKind::RateLimited {
                 ConnectorError::rate_limited(self.message.clone(), self.retry_after)
             } else {
                 ConnectorError::new(self.kind, self.message.clone())
             };
-            if let Some(hint) = &self.hint {
-                error = error.with_hint(hint.clone());
-            }
-            return error.with_code(self.code.clone());
+            return error
+                .with_hint(self.hint.as_deref())
+                .with_code(self.code.clone());
         }
         let message = format!("{}: {}", self.type_name, self.message);
         ConnectorError::new(self.kind, message)

@@ -26,7 +26,9 @@ without boxing tricks that leak into author code.
 - A `ConnectorError` keeps what classifies it apart from its one-line message: its kind, code,
   limit, wait, hint and causes. Its hint, `with_hint`, says how its user may mend it, as `list
   fewer schemas`, apart from the message and its subject: a host keeps it as connector text, as
-  it keeps the message, and a report gives it as the connector's words. `context` names a
+  it keeps the message, and a report gives it as the connector's words. It takes an `Option` of
+  a hint as readily, and no hint, `None` or nothing but whitespace, leaves the error the hint it
+  has, so a hint only some failures have is one call and never drops one. `context` names a
   subject before the message, `table orders: …`, and keeps all of them, so a connector says
   where an error arose without making another error that would drop them; `ContextExt::at`, in
   the prelude, does so on a connector's own result, named apart from the `context` that anyhow,
