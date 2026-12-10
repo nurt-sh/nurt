@@ -178,8 +178,10 @@ This record decides what holds each statement, and says where a check ends.
   - The token can read the repository and nothing else, in every workflow, but in the nightly's
     `report` job and the release's `publish` job. `report` reads nothing of the repository: its
     token may read the run's jobs and write issues, with which the runner image's GitHub CLI,
-    unlocked, opens or comments on the issue that tracks red nights, as ADR 0003 says. Nights do
-    not overlap: a run waits for the one in flight, in the workflow's concurrency group.
+    unlocked, opens or comments on the issue that tracks red nights, as ADR 0003 says. Nights of
+    one branch do not overlap: a run waits for the one in flight on its branch, in the
+    workflow's concurrency group, and replaces any that was waiting. Nights of different
+    branches run at once.
   - The release's `publish` job reads nothing of the repository either: it may mint identity
     tokens, with which it attests the files it publishes and publishes them to PyPI by trusted
     publishing, and write the attestations, and nothing else. It runs on a tag alone, in the

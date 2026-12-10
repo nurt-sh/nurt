@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
-# One night at a time: a run that starts while another is in flight waits for it to end.
+# One night at a time on each branch: a run that starts while another of its branch is in flight
+# waits for it to end, and replaces any run of its branch that was waiting. Runs of different
+# branches go on at once, their jobs queued for the same runners.
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 env:
