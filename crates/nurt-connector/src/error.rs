@@ -513,6 +513,32 @@ impl ConnectorError {
         self
     }
 
+    /// The error as one of `kind`, keeping its message, code, limit, wait, hint and causes: how a
+    /// connector says what a failure it classified is where it meets it, as a refusal its
+    /// server answers to a statement that retrying mends.
+    ///
+    /// An error formatted into another's message would keep its words and drop the rest; this
+    /// keeps them all. [`context`](Self::context) names where it arose, and
+    /// [`with_code`](Self::with_code) gives it its new kind's code.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, ConnectorErrorKind};
+    ///
+    /// let refused = ConnectorError::internal("0A000: cached plan must not change result type")
+    ///     .with_hint("connect again");
+    /// let stale = refused
+    ///     .context("a statement kept prepared on its connection")
+    ///     .with_kind(ConnectorErrorKind::Transient)
+    ///     .with_code("pg.statement_stale");
+    /// assert!(stale.is_retryable());
+    /// assert_eq!(stale.hint(), Some("connect again"));
+    /// ```
+    #[must_use]
+    pub fn with_kind(mut self, kind: ConnectorErrorKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
     /// Says how its user may mend the failure, as `list fewer schemas`, apart from the message
     /// and the subject [`context`](Self::context) names.
     ///
@@ -732,8 +758,9 @@ struct Cause {
 /// Classifies a foreign error at the call site, keeping it as the cause.
 ///
 /// Each makes a new error of its kind whose message is `message`. On a result whose error is a
-/// [`ConnectorError`] already, that error becomes only the cause, without its kind, code or
-/// limit: name its subject with [`ContextExt::at`] instead.
+/// [`ConnectorError`] already, that error becomes only the cause, without its kind, code, limit
+/// or hint: name its subject with [`ContextExt::at`] instead, and give it another kind with
+/// [`ConnectorError::with_kind`].
 pub trait ResultExt<T> {
     /// Classifies the error as [`ConnectorErrorKind::Config`].
     fn config(self, message: impl Into<String>) -> Result<T>;

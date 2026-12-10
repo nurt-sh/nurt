@@ -32,9 +32,12 @@ without boxing tricks that leak into author code.
   subject before the message, `table orders: …`, and keeps all of them, so a connector says
   where an error arose without making another error that would drop them; `ContextExt::at`, in
   the prelude, does so on a connector's own result, named apart from the `context` that anyhow,
-  eyre and snafu give every result so the two never meet. `ResultExt` classifies a foreign
-  error, which becomes the cause of a new one, so on a connector's own error it would drop what
-  classifies it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value
+  eyre and snafu give every result so the two never meet. `with_kind` gives a connector's own
+  error another kind and keeps the rest, as `with_code` gives it another code, so an error
+  classified where it was met, as a server's refusal, is re-kinded where the connector knows
+  more, never formatted into a new one's message, which would keep its words alone. `ResultExt`
+  classifies a foreign error, which becomes the cause of a new one, so on a connector's own
+  error it would drop what classifies it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value
   beyond one `config_exceeds`, of kind `Config`: each coded `limit_exceeded` (`LIMIT_EXCEEDED`)
   and carrying the limit it passed, which that code always does.
 - A value, a row or a column a destination does not store, or a source reads that its column's

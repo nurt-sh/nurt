@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Self, TypeVar, cast
 
 from nurt import _native
 
@@ -80,6 +80,10 @@ _CODE = re.compile(r"[a-z0-9_.-]+")
 """What a code may hold, as the protocol admits it: lower-case letters, digits, `_`, `.`, `-`."""
 
 
+_Kind = TypeVar("_Kind", bound="ConnectorError")
+"""A class of failure, as `ConnectorError.with_kind` makes one."""
+
+
 class ConnectorError(Exception):
     """A connector's failure of a declared kind, and the machine code the host keeps beside it.
 
@@ -120,6 +124,17 @@ class ConnectorError(Exception):
         named.args = (f"{subject}: {self}",)
         return named
 
+    def with_kind(self, kind: type[_Kind]) -> _Kind:
+        """This failure as one of `kind`, a class of these, with its message, code, hint and wait.
+
+        It keeps them as Rust's `ConnectorError::with_kind` does, so a failure classified where it
+        was met is made another kind where more is known, never written into a new one's message:
+        `raise error.context("a statement kept prepared").with_kind(Transient) from error`.
+        """
+        made = kind.__new__(kind, *self.args)
+        made.__dict__.update(self.__dict__)
+        return made
+
 
 class Transient(ConnectorError):
     """A failure a retry may mend, `ConnectorErrorKind::Transient`: the engine tries again later."""
@@ -134,6 +149,7 @@ class RateLimited(ConnectorError):
     """
 
     kind = "rate_limited"
+    retry_after: float | None = None
 
     def __init__(
         self,

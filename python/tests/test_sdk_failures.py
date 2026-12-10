@@ -153,6 +153,20 @@ def test_context_names_the_subject_and_keeps_the_class_the_code_the_wait_and_the
     assert (type(refused), refused.code) == (InvalidData, LIMIT_EXCEEDED)
 
 
+def test_with_kind_makes_a_failure_of_another_kind_keeping_its_words_code_wait_and_hint() -> None:
+    refused = InvalidData("0A000: cached plan must not change result type", hint="connect again")
+    refused.code = "pg.value_refused"
+    stale = refused.context("a statement kept prepared").with_kind(Transient)
+    assert type(stale) is Transient
+    assert str(stale) == "a statement kept prepared: 0A000: cached plan must not change result type"
+    assert (stale.code, stale.hint) == ("pg.value_refused", "connect again")
+    assert type(refused) is InvalidData
+    limited = refused.with_kind(RateLimited)
+    assert (type(limited), limited.retry_after) == (RateLimited, None)
+    waited = RateLimited("slow down", retry_after=2.5).with_kind(InvalidConfig)
+    assert (type(waited), str(waited)) == (InvalidConfig, "slow down")
+
+
 def test_the_codes_of_refused_values_are_the_rust_sdk_s() -> None:
     codes = (
         LIMIT_EXCEEDED,

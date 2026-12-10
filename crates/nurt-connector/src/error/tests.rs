@@ -517,6 +517,65 @@ fn causes(error: &ConnectorError) -> Vec<String> {
     causes
 }
 
+/// A server's refusal as a connector classifies it: coded, hinted, past a limit, with a wait and
+/// a cause.
+fn classified() -> ConnectorError {
+    let limit = LimitExceeded::new("row bytes", 64_u64, 100_u64);
+    let mut error = ConnectorError::exceeds(limit)
+        .with_code("pg.value_refused")
+        .with_hint("grant the role USAGE on the type")
+        .with_source(std::io::Error::other("the server's own words"))
+        .context("inserting");
+    error.retry_after = Some(Duration::from_secs(3));
+    error
+}
+
+#[test]
+fn a_re_kinded_error_keeps_its_message_hint_limit_wait_and_causes() {
+    use ConnectorErrorKind as K;
+    let failed = classified();
+    let said = failed.to_string();
+    // A widen the server refuses, a conflict of the schema's: named, re-kinded and re-coded.
+    let conflict = classified()
+        .context(format_args!(
+            "table {}: column {} does not widen in place",
+            "t", "c"
+        ))
+        .with_kind(K::Data)
+        .with_code(super::SCHEMA_CONFLICT);
+    // A statement kept prepared that no longer fits: a retry prepares it again.
+    let stale = classified()
+        .context("a statement kept prepared on its connection")
+        .with_kind(K::Transient)
+        .with_code("pg.statement_stale");
+    let cases = [
+        (
+            conflict,
+            K::Data,
+            super::SCHEMA_CONFLICT,
+            "table t: column c does not widen in place",
+        ),
+        (
+            stale,
+            K::Transient,
+            "pg.statement_stale",
+            "a statement kept prepared on its connection",
+        ),
+    ];
+    for (error, kind, code, subject) in cases {
+        assert_eq!((error.kind(), error.code()), (kind, Some(code)));
+        assert_eq!(error.is_retryable(), kind == K::Transient, "{kind:?}");
+        assert_eq!(error.to_string(), format!("{subject}: {said}"));
+        assert_eq!(
+            (error.hint(), error.limit(), error.retry_after()),
+            (failed.hint(), failed.limit(), failed.retry_after())
+        );
+        assert_eq!(causes(&error), causes(&failed));
+    }
+    let same = classified().with_kind(K::Data);
+    assert_eq!((same.kind(), same.code()), (K::Data, failed.code()));
+}
+
 #[test]
 fn an_error_a_host_received_keeps_what_classifies_it() {
     let limit = LimitExceeded {
