@@ -244,6 +244,35 @@ fn an_empty_hint_is_no_hint_and_keeps_one_given_before() {
 }
 
 #[test]
+fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
+    use std::borrow::Cow;
+    let text = "list fewer schemas";
+    let owned = text.to_owned();
+    let hinted = |error: ConnectorError| error.hint().map(str::to_owned);
+    let refused = || ConnectorError::config("refused");
+    let given = [
+        hinted(refused().with_hint(text)),
+        hinted(refused().with_hint(owned.clone())),
+        hinted(refused().with_hint(&owned)),
+        hinted(refused().with_hint(Box::<str>::from(text))),
+        hinted(refused().with_hint(Cow::Borrowed(text))),
+        hinted(refused().with_hint(Cow::<str>::Owned(owned.clone()))),
+        hinted(refused().with_hint(Some(&owned))),
+        hinted(refused().with_hint(Some(Box::<str>::from(text)))),
+        hinted(refused().with_hint(Some(Cow::Borrowed(text)))),
+    ];
+    for hint in given {
+        assert_eq!(hint.as_deref(), Some(text));
+    }
+    let none: [Option<String>; 3] = [
+        hinted(refused().with_hint(None::<&String>)),
+        hinted(refused().with_hint(Box::<str>::from(" "))),
+        hinted(refused().with_hint(Cow::Borrowed("\t"))),
+    ];
+    assert_eq!(none, [None, None, None]);
+}
+
+#[test]
 fn an_optional_hint_is_given_in_one_call_and_none_keeps_one_given_before() {
     let grant = "grant the role CONNECT on the database";
     let given: Option<&str> = Some(grant);
