@@ -102,6 +102,21 @@ fn unsupported_plans_are_configuration_errors() {
 }
 
 #[test]
+fn a_refusal_of_streams_shown_alike_names_each_by_its_parts() {
+    let streams = [
+        StreamPlan::new(StreamName::new("public.a.b").unwrap()),
+        StreamPlan::new(StreamName::with_namespace("public", "a.b").unwrap()),
+    ];
+    let error = PipelinePlan::new(pipeline(), streams).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "stream \"a.b\" of namespace \"public\" is shown as another selected stream, \
+         \"public.a.b\" of no namespace, is: public.a.b; a run's report, its status and a reset \
+         name a stream as it is shown"
+    );
+}
+
+#[test]
 fn streams_shown_alike_are_refused_in_one_plan() {
     let shown_alike = [
         [
