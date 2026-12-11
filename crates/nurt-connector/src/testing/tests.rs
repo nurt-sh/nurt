@@ -19,8 +19,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    BARRIER_SLACK, Clause, ClauseResult, DESTINATION_CLAUSES, Observed, Outcome, Probe, Report,
-    SOURCE_CLAUSES, Unprobed, Verdict, Wired, certify_destination,
+    BARRIER_SLACK, Clause, ClauseResult, DESTINATION_CLAUSES, Observed, Outcome, Probe, Reason,
+    Report, SOURCE_CLAUSES, Unprobed, Verdict, Wired, certify_destination,
     certify_destination_factory_observed, certify_source, certify_source_factory_observed,
 };
 use crate::capabilities::{
@@ -434,6 +434,44 @@ fn a_report_passes_only_when_every_clause_that_applies_was_seen_to_be_met() {
         let unseen = outcomes.iter().filter(|outcome| ***outcome == unobserved);
         assert_eq!(report.unobserved().count(), unseen.count());
     }
+}
+
+#[test]
+fn a_report_lists_the_clauses_an_outcome_matches_and_those_noted_in_clause_order() {
+    let result = |id, outcome, note: Option<&str>| ClauseResult {
+        clause: Clause {
+            id,
+            statement: "a statement",
+            unless: "",
+        },
+        outcome,
+        note: note.map(Reason::from),
+    };
+    let report = Report {
+        connector: "test.ids".to_owned(),
+        results: vec![
+            result("S-CHECK", Outcome::Passed, None),
+            result(
+                "S-BARRIER",
+                Outcome::Inapplicable("undeclared".into()),
+                None,
+            ),
+            result("S-STOP", Outcome::Passed, Some("on stopped reads")),
+            result("S-RESUME", Outcome::Unobserved("unseen".into()), None),
+            result("K-SOURCE", Outcome::Passed, Some("killed: a kill ended it")),
+        ],
+    };
+    let passed = |outcome: &Outcome| *outcome == Outcome::Passed;
+    assert_eq!(report.ids(passed), ["S-CHECK", "S-STOP", "K-SOURCE"]);
+    let not_passed = report.ids(|outcome| !passed(outcome));
+    assert_eq!(not_passed, ["S-BARRIER", "S-RESUME"]);
+    assert!(report.ids(|_| false).is_empty());
+    assert_eq!(report.noted(), ["S-STOP", "K-SOURCE"]);
+    let unnoted = Report {
+        results: vec![result("S-CHECK", Outcome::Passed, None)],
+        ..report
+    };
+    assert!(unnoted.noted().is_empty());
 }
 
 #[test]
@@ -2458,12 +2496,7 @@ async fn a_destination_leaving_no_name_unreserved_leaves_every_clause_naming_one
         config["store"] = json!(store);
         let report = certify_destination::<Vault>(config, &VaultProbe(vault(&store))).await;
         assert!(failed(&report).is_empty(), "{report}");
-        let observed: Vec<&str> = report
-            .results
-            .iter()
-            .filter(|result| !matches!(result.outcome, Outcome::Unobserved(_)))
-            .map(|result| result.clause.id)
-            .collect();
+        let observed = report.ids(|outcome| !matches!(outcome, Outcome::Unobserved(_)));
         assert_eq!(observed, ["D-CHECK", "D-STATE"], "{report}");
     }
 }
@@ -2634,10 +2667,8 @@ async fn a_probe_that_drops_no_column_passes_d_tables_on_what_it_reads_with_a_no
             certify_destination::<Vault>(config, &probe).await
         };
         report.assert_passed();
-        let noted = report.results.iter().filter(|result| result.note.is_some());
-        let noted: Vec<&str> = noted.map(|result| result.clause.id).collect();
         let expected: &[&str] = if drops { &[] } else { &["D-TABLES"] };
-        assert_eq!(noted, expected, "{report}");
+        assert_eq!(report.noted(), expected, "{report}");
     }
     // A column was dropped for each write mode the vault declares, in turn.
     let drops = vault("noted_true_correct").lock().drops.clone();
@@ -2754,12 +2785,7 @@ async fn change_clauses_check_only_what_a_destination_declares_it_does() {
         }
         let report = certify_destination::<Vault>(config, &VaultProbe(vault(&name))).await;
         report.assert_passed();
-        let actual: Vec<&str> = report
-            .results
-            .iter()
-            .filter(|result| matches!(result.outcome, Outcome::Inapplicable(_)))
-            .map(|result| result.clause.id)
-            .collect();
+        let actual = report.ids(|outcome| matches!(outcome, Outcome::Inapplicable(_)));
         assert_eq!(actual, inapplicable, "{name}: {report}");
     }
 }

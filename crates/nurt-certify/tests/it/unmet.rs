@@ -144,11 +144,7 @@ fn a_certification_that_was_cut_keeps_what_it_found_and_says_where_it_was_cut() 
         let report = unfinished(&target, Role::Source, &observed, "the bound passed");
         assert_eq!(report.connector, "io.test.cut");
         // Every clause of the role, in order: those found, the clause that was cut, and the rest.
-        let ids: Vec<&str> = report
-            .results
-            .iter()
-            .map(|result| result.clause.id)
-            .collect();
+        let ids = report.ids(|_| true);
         let every: Vec<&str> = clauses
             .map(|clause| clause.id)
             .chain(["K-SOURCE"])

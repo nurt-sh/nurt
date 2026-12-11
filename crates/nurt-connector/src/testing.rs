@@ -233,6 +233,20 @@ impl Report {
         result.note.as_ref().map(Reason::as_str)
     }
 
+    /// The ids of the clauses whose outcome `matches` holds of, in clause order: those that did
+    /// not pass are `report.ids(|outcome| *outcome != Outcome::Passed)`.
+    pub fn ids(&self, matches: impl Fn(&Outcome) -> bool) -> Vec<&'static str> {
+        let results = self.results.iter();
+        let found = results.filter(|result| matches(&result.outcome));
+        found.map(|result| result.clause.id).collect()
+    }
+
+    /// The ids of the clauses noted, in clause order, each with its [note](Self::note).
+    pub fn noted(&self) -> Vec<&'static str> {
+        let noted = self.results.iter().filter(|result| result.note.is_some());
+        noted.map(|result| result.clause.id).collect()
+    }
+
     /// Panics with the whole report unless it [passed](Self::passed).
     ///
     /// # Panics

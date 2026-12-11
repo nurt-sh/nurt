@@ -112,20 +112,8 @@ async fn a_destination_whose_published_data_cannot_be_read_is_certified_incomple
     let unread = [
         "D-CHECK", "D-EPOCH", "D-COMMIT", "D-STATE", "D-OWNED", "D-DROP", "D-CLEAR",
     ];
-    for id in unread {
-        assert_eq!(report.outcome(id), Some(&Outcome::Passed), "{report}");
-    }
-    let unseen =
-        |outcome: &Outcome| matches!(outcome, Outcome::Unobserved(_) | Outcome::Inapplicable(_));
-    let unseen = report
-        .results
-        .iter()
-        .filter(|result| unseen(&result.outcome));
-    assert_eq!(
-        unseen.count(),
-        report.results.len() - unread.len(),
-        "{report}"
-    );
+    let passed = report.ids(|outcome| *outcome == Outcome::Passed);
+    assert_eq!(passed, unread, "{report}");
     assert!(report.unobserved().count() >= 10, "{report}");
 }
 
