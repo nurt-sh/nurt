@@ -27,7 +27,7 @@ const EVENTS: NonZeroUsize = NonZeroUsize::new(16).expect("sixteen is not zero")
 ///
 /// ```no_run
 /// # async fn example(source: &dyn nurt_connector::Source) {
-/// use nurt_connector::testing::Drain;
+/// use nurt_connector::testing::{Drain, PartitionEnd};
 /// use nurt_connector::{Partition, ReadRequest, StreamName};
 ///
 /// let stream = StreamName::new("orders").expect("a stream name");
@@ -35,7 +35,7 @@ const EVENTS: NonZeroUsize = NonZeroUsize::new(16).expect("sixteen is not zero")
 /// let drained = Drain::new(request).run(source).await;
 /// assert!(drained.ended.is_ok());
 /// let emitted = drained.emitted::<u64>(1);
-/// assert!(emitted.ends_at_checkpoint(), "an incremental read lands its last rows");
+/// assert_eq!(emitted.end(), PartitionEnd::AtCheckpoint, "an incremental read lands its last rows");
 /// # }
 /// ```
 #[derive(Debug)]
@@ -130,6 +130,24 @@ pub struct Emitted<C> {
     pub pushes: Vec<Push>,
     /// Each checkpoint, in order.
     pub checkpoints: Vec<Checkpointed<C>>,
+}
+
+/// How a read leaves its partition, as the engine records it once the read ends
+/// ([`ReadStream::read`](crate::ReadStream::read)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartitionEnd {
+    /// It pushed rows after its last checkpoint, or rows and no checkpoint at all: the engine
+    /// records the partition done and reads it no more. A read of a partition that never ends
+    /// that is not full is the exception: those rows are not sealed, the next read reads them
+    /// again from its last checkpoint, and one that sent no checkpoint at all fails
+    /// `checkpoint_missing`.
+    Finished,
+    /// It sent a checkpoint and pushed nothing after it: the partition is left at that cursor,
+    /// and the next plan that names it reads it from there.
+    AtCheckpoint,
+    /// It pushed nothing and sent no checkpoint: the partition is left where the read started,
+    /// at the cursor it was given or at its beginning.
+    Unmoved,
 }
 
 /// A checkpoint a read sent: its cursor, decoded, and how many of the read's pushes came before
@@ -232,14 +250,12 @@ impl<C> Emitted<C> {
         })
     }
 
-    /// Whether the read ended at a checkpoint, pushing nothing after its last, or pushing
-    /// nothing at all: it leaves its partition at that cursor, or where it started, to be read
-    /// from there again, rather than finished ([`ReadStream::read`](crate::ReadStream::read)).
-    pub fn ends_at_checkpoint(&self) -> bool {
-        self.checkpoints
-            .last()
-            .map_or(self.pushes.is_empty(), |last| {
-                last.after == self.pushes.len()
-            })
+    /// How the read leaves its partition, as the engine records it once the read ends.
+    pub fn end(&self) -> PartitionEnd {
+        match self.checkpoints.last() {
+            Some(last) if last.after == self.pushes.len() => PartitionEnd::AtCheckpoint,
+            None if self.pushes.is_empty() => PartitionEnd::Unmoved,
+            Some(_) | None => PartitionEnd::Finished,
+        }
     }
 }

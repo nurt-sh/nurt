@@ -42,7 +42,7 @@ pub use destination::{
     DESTINATION_CLAUSES, Probe, Unprobed, certify_destination, certify_destination_factory,
     certify_destination_factory_observed, read_back_integers,
 };
-pub use drained::{Checkpointed, Drain, Drained, Emitted};
+pub use drained::{Checkpointed, Drain, Drained, Emitted, PartitionEnd};
 pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, REASON_BYTES, RENDERED_BYTES};
 use limits::{CALL_TIMEOUT, CLAUSE_TIMEOUT};
 pub use reason::Reason;

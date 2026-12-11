@@ -8,7 +8,7 @@ use nurt_wire::Limits;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{Checkpointed, Drain, Drained};
+use super::{Checkpointed, Drain, Drained, PartitionEnd};
 use crate::catalog::StreamSpec;
 use crate::cursor::Cursor;
 use crate::emitter::Emitter;
@@ -165,8 +165,10 @@ async fn a_drained_read_keeps_its_pushes_and_its_checkpoints_decoded_where_they_
         cursor: Next { next },
     };
     assert_eq!(emitted.checkpoints, [at(1, 2), at(2, 3)]);
-    assert!(
-        !emitted.ends_at_checkpoint(),
+    let end = emitted.end();
+    assert_eq!(
+        end,
+        PartitionEnd::Finished,
         "a push follows the last checkpoint"
     );
     let replans = drained
@@ -226,28 +228,48 @@ async fn a_read_that_ended_well_is_not_refused() {
 }
 
 #[tokio::test]
-async fn a_read_ending_at_a_checkpoint_says_so_and_one_of_nothing_does_too() {
+async fn a_read_s_end_is_the_engine_s_finished_at_a_checkpoint_or_unmoved() {
     let source = numbers(serde_json::json!({ "end": 2 })).await;
-    let drained = Drain::new(from(Some(2))).run(&*source).await;
-    let emitted = drained.emitted::<Next>(1);
-    assert!(emitted.pushes.is_empty() && emitted.ends_at_checkpoint());
-    let mut events = drained.events;
+    let nothing = Drain::new(from(Some(2))).run(&*source).await;
+    assert_eq!(nothing.emitted::<Next>(1).end(), PartitionEnd::Unmoved);
+    let unsealed = Drain::new(from(Some(1))).run(&*source).await;
+    let emitted = unsealed.emitted::<Next>(1);
+    assert!(emitted.checkpoints.is_empty() && emitted.pushes.len() == 1);
+    assert_eq!(
+        emitted.end(),
+        PartitionEnd::Finished,
+        "pushes and no checkpoint"
+    );
+    let mut events = unsealed.events;
     let cursor = Cursor::encode(1, &Next { next: 2 }).unwrap();
     events.push(SourceEvent::Checkpoint {
-        cursor,
+        cursor: cursor.clone(),
         answers: None,
     });
-    let drained = Drained {
+    let sealed = Drained {
         ended: Ok(()),
         events,
     };
-    let emitted = drained.emitted::<Next>(1);
+    let emitted = sealed.emitted::<Next>(1);
     let at = Checkpointed {
-        after: 0,
+        after: 1,
         cursor: Next { next: 2 },
     };
     assert_eq!(emitted.checkpoints, [at]);
-    assert!(emitted.ends_at_checkpoint());
+    assert_eq!(emitted.end(), PartitionEnd::AtCheckpoint);
+    let checkpointed = Drained {
+        ended: Ok(()),
+        events: vec![SourceEvent::Checkpoint {
+            cursor,
+            answers: None,
+        }],
+    };
+    let emitted = checkpointed.emitted::<Next>(1);
+    assert_eq!(
+        emitted.end(),
+        PartitionEnd::AtCheckpoint,
+        "a checkpoint and no push"
+    );
 }
 
 #[tokio::test]
