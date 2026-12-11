@@ -137,10 +137,11 @@ pub struct Emitted<C> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartitionEnd {
     /// It pushed rows after its last checkpoint, or rows and no checkpoint at all: the engine
-    /// records the partition done and reads it no more. A read of a partition that never ends
-    /// that is not full is the exception: those rows are not sealed, the next read reads them
-    /// again from its last checkpoint, and one that sent no checkpoint at all fails
-    /// `checkpoint_missing`.
+    /// records the partition done and reads it no more.
+    ///
+    /// A read of a partition that never ends that is not full is the exception: those rows are
+    /// not sealed, the next read reads them again from its last checkpoint, and one that sent no
+    /// checkpoint at all fails `checkpoint_missing`.
     Finished,
     /// It sent a checkpoint and pushed nothing after it: the partition is left at that cursor,
     /// and the next plan that names it reads it from there.
