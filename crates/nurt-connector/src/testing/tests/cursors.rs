@@ -37,6 +37,11 @@ struct MarksConfig {
     /// its first phase again, as a snapshot whose ends carry where its changes start does.
     #[serde(default)]
     follows: bool,
+    /// How, planned from where its partitions ended, it begins a phase of the same partitions,
+    /// each started where it ended: `anew`, at cursors of the same bytes it encodes again, or
+    /// `cloned`, at the very cursors the state records.
+    #[serde(default)]
+    restarts: Option<String>,
 }
 
 struct Marks(MarksConfig);
@@ -87,6 +92,22 @@ impl ReadStream<Marks> for Marked {
     }
 
     async fn plan(&self, source: &Marks, state: &StreamState) -> Result<PartitionPlan> {
+        if let Some(restarts) = &source.0.restarts
+            && !state.partitions.is_empty()
+        {
+            let mut plan = PartitionPlan::new(self.partitions(source, state).await?).phase(1);
+            for (id, end) in &state.partitions {
+                let PartitionState::Cursor(end) = end else {
+                    continue;
+                };
+                let start = match restarts.as_str() {
+                    "cloned" => end.clone(),
+                    _ => Cursor::new(end.version(), end.bytes())?,
+                };
+                plan.starts.insert(id.clone(), start);
+            }
+            return Ok(plan);
+        }
         let mut ends = state.partitions.values();
         let ended = !state.partitions.is_empty()
             && ends.all(|end| matches!(end, PartitionState::Cursor(_)));
@@ -287,4 +308,27 @@ async fn s_stop_reads_each_phase_of_a_change_stream_to_follow_a_partition_that_n
     assert_eq!(report.failures().count(), 0, "{report}");
     assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
     assert_eq!(report.note("S-STOP"), None, "{report}");
+}
+
+#[tokio::test]
+async fn a_phase_s_starts_are_charged_unless_they_are_the_cursors_its_partitions_ended_at() {
+    // Each of 8 partitions ends at a cursor of 4 KiB, which a clause of 64 KiB keeps, and the
+    // phase planned from them starts each where it ended: at the very cursors kept, nothing more
+    // is held; at cursors of the same bytes encoded again, as much again, which is beyond it.
+    let held = 64 << 10;
+    for (restarts, kept) in [("cloned", true), ("anew", false)] {
+        let config = json!({ "partitions": 8, "cursor_bytes": 4 << 10, "restarts": restarts });
+        let options = SourceOptions::default().with_clause_memory(held);
+        let report = certify_source_with::<Marks>(config, options).await;
+        assert_eq!(report.failures().count(), 0, "{report}");
+        let outcome = report.outcome("S-PARTITION");
+        if kept {
+            assert_eq!(outcome, Some(&Outcome::Passed), "{restarts}: {report}");
+        } else {
+            let Some(Outcome::Unobserved(reason)) = outcome else {
+                panic!("{restarts}: {report}");
+            };
+            assert!(reason.contains("65536 bytes"), "{reason}");
+        }
+    }
 }
