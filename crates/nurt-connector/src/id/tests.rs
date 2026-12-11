@@ -272,6 +272,26 @@ fn a_table_path_in_any_other_form_is_refused() {
 }
 
 #[test]
+fn a_value_of_another_kind_is_refused_as_no_table_path() {
+    for (value, said) in [
+        ("7", "invalid type: integer `7`"),
+        (r#""items""#, r#"invalid type: string "items""#),
+        ("true", "invalid type: boolean `true`"),
+    ] {
+        let refused = serde_json::from_str::<TablePath>(value).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{said}, expected a table path: its segments, or its namespace and segments at \
+                 line 1 column {}",
+                value.len()
+            ),
+            "{value}"
+        );
+    }
+}
+
+#[test]
 fn a_stream_s_table_path_is_its_namespace_and_name() {
     let namespaced = TablePath::of(&StreamName::with_namespace("shop", "items").unwrap());
     assert_eq!(namespaced.namespace(), Some("shop"));
