@@ -269,14 +269,13 @@ impl Tally {
         if let Some(violation) = self.uncompared {
             return Err(violation);
         }
-        let (mut missing, mut extra) = (0, 0);
-        for times in self.counts.values() {
-            if *times > 0 {
-                missing += times.unsigned_abs();
-            } else {
-                extra += times.unsigned_abs();
-            }
-        }
+        // A row the read of the whole stream sent more times than the reads planned again is
+        // missing from them, and one it sent fewer times extra; a row both sent alike is neither.
+        let rows = |sign: fn(isize) -> bool| -> usize {
+            let times = self.counts.values().filter(|times| sign(**times));
+            times.map(|times| times.unsigned_abs()).sum()
+        };
+        let (missing, extra) = (rows(isize::is_positive), rows(isize::is_negative));
         Ok((missing + extra > 0).then_some((missing, extra)))
     }
 }
