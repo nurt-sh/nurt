@@ -342,7 +342,7 @@ fn stage(
     Ok(stats)
 }
 
-/// How the manifest keys a table path: its segments as a JSON array.
+/// How the manifest keys a table path: its JSON, as [`TablePath`] serializes it.
 fn path_key(path: &TablePath) -> String {
     serde_json::to_string(path).expect("table paths serialize")
 }
