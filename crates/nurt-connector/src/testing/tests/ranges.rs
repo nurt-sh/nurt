@@ -33,25 +33,35 @@ const PAGE_ROWS: u64 = 20;
 /// Bytes of each row's text.
 const TEXT_BYTES: usize = 352;
 
-/// Rows a read pushes at a time, with a checkpoint after each push but a range's last.
-const BATCH_ROWS: u64 = 1000;
-
-#[derive(Deserialize, JsonSchema)]
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(default)]
 struct RangesConfig {
     /// The bytes of a table's pages the source reads a range of, at most: the table is one page
     /// larger, so it is read in two ranges of half its pages each.
     range_bytes: u64,
+    /// The rows each range reads, in place of those `range_bytes` makes.
+    rows: Option<u64>,
+    /// Whether each row's text is empty, rather than of 352 bytes.
+    narrow: bool,
+    /// Rows a read pushes at a time, with a checkpoint after each push but a range's last: 1,000
+    /// unless given.
+    batch_rows: Option<u64>,
     /// Whether the first range's read sends no checkpoint, as a read of a range too small to
     /// does.
-    #[serde(default)]
     first_unsplit: bool,
+    /// How a plan from where the ranges stood breaks: `fails`, or `forgets` the first range.
+    replanned: String,
 }
 
 /// A source of one table, `events`, split by its size into two ranges.
 struct Ranges {
     /// The rows each range reads.
     rows: u64,
+    /// The bytes of each row's text.
+    text_bytes: usize,
+    batch_rows: u64,
     first_unsplit: bool,
+    replanned: String,
 }
 
 impl SourceConnector for Ranges {
@@ -62,8 +72,11 @@ impl SourceConnector for Ranges {
     async fn connect(config: RangesConfig, _context: &ConnectContext) -> Result<Self> {
         let pages = config.range_bytes / PAGE_BYTES + 1;
         Ok(Self {
-            rows: pages.div_ceil(2) * PAGE_ROWS,
+            rows: config.rows.unwrap_or(pages.div_ceil(2) * PAGE_ROWS),
+            text_bytes: if config.narrow { 0 } else { TEXT_BYTES },
+            batch_rows: config.batch_rows.unwrap_or(1000),
             first_unsplit: config.first_unsplit,
+            replanned: config.replanned,
         })
     }
 
@@ -86,9 +99,15 @@ impl ReadStream<Ranges> for Events {
             .with_checkpointing(Checkpointing::Natural)
     }
 
-    async fn partitions(&self, _source: &Ranges, _state: &StreamState) -> Result<Vec<Partition>> {
+    async fn partitions(&self, source: &Ranges, state: &StreamState) -> Result<Vec<Partition>> {
         let range = |id: &str| Partition::new(PartitionId::parse(id).expect("a valid id"));
-        Ok(vec![range("0"), range("1")])
+        match source.replanned.as_str() {
+            "fails" if !state.partitions.is_empty() => {
+                Err(ConnectorError::data("no plan from where the ranges stood"))
+            }
+            "forgets" if !state.partitions.is_empty() => Ok(vec![range("1")]),
+            _ => Ok(vec![range("0"), range("1")]),
+        }
     }
 
     async fn read(
@@ -106,8 +125,9 @@ impl ReadStream<Ranges> for Events {
         let split = first > 0 || !source.first_unsplit;
         let mut next = cursor;
         while next < source.rows {
-            let rows = BATCH_ROWS.min(source.rows - next);
-            out.batch(rows_from(first + next, rows)).await?;
+            let rows = source.batch_rows.min(source.rows - next);
+            out.batch(rows_from(first + next, rows, source.text_bytes))
+                .await?;
             next += rows;
             if next < source.rows && split {
                 out.checkpoint(&next).await?;
@@ -117,16 +137,19 @@ impl ReadStream<Ranges> for Events {
     }
 }
 
-/// `rows` rows of the table from the row `first`, each its key and a text that begins with it.
-fn rows_from(first: u64, rows: u64) -> RecordBatch {
+/// `rows` rows of the table from the row `first`, each its key and a text of `text_bytes` that
+/// begins with it, where it holds any.
+fn rows_from(first: u64, rows: u64, text_bytes: usize) -> RecordBatch {
     let ids = first..first + rows;
     let count = usize::try_from(rows).expect("a batch's rows fit");
-    let mut texts = StringBuilder::with_capacity(count, count * TEXT_BYTES);
-    let mut text = String::with_capacity(TEXT_BYTES);
+    let mut texts = StringBuilder::with_capacity(count, count * text_bytes);
+    let mut text = String::with_capacity(text_bytes);
     for id in ids.clone() {
         text.clear();
-        write!(text, "{id:020}").expect("a string takes what is written to it");
-        text.extend(std::iter::repeat_n('x', TEXT_BYTES - text.len()));
+        if text_bytes > 0 {
+            write!(text, "{id:020}").expect("a string takes what is written to it");
+            text.extend(std::iter::repeat_n('x', text_bytes - text.len()));
+        }
         texts.append_value(&text);
     }
     let keys = Int64Array::from_iter_values(ids.map(|id| i64::try_from(id).expect("a key")));
@@ -189,4 +212,52 @@ async fn a_table_just_over_256_mib_is_certified_once_each_clause_holds_four_time
     let report = certify_source_with::<Ranges>(config, options).await;
     report.assert_passed();
     assert_eq!(report.ids(|outcome| *outcome == Outcome::Passed).len(), 6);
+}
+
+#[tokio::test]
+async fn a_plan_from_where_ranges_stood_that_fails_fails_s_partition_whatever_does_not_render() {
+    // Ranges of 0.94 MiB each, and 1.8 MiB of text: more than a comparison of 1.5 MiB holds.
+    let options = SourceOptions::default().with_clause_memory(3 << 19);
+    let config = json!({ "range_bytes": 2 << 20, "replanned": "fails" });
+    let report = certify_source_with::<Ranges>(config, options).await;
+    let partition = report.outcome("S-PARTITION");
+    assert!(matches!(partition, Some(Outcome::Failed(_))), "{report}");
+    // Planned again as it should be, its rows are more text than the comparison holds.
+    let report = certify_source_with::<Ranges>(json!({ "range_bytes": 2 << 20 }), options).await;
+    let Some(Outcome::Unobserved(reason)) = report.outcome("S-PARTITION") else {
+        panic!("{report}");
+    };
+    assert!(reason.contains("render as more than"), "{reason}");
+}
+
+#[tokio::test]
+async fn a_comparison_holds_no_more_rows_apart_than_a_clause_holds_whatever_their_text() {
+    // Two ranges of 1,000 rows of no text, read 100 at a time: 64 KiB holds each range's read,
+    // and the 23 KB their 1,800 rows apart render as, but not 1,800 rows, beyond its 1,024.
+    let options = SourceOptions::default().with_clause_memory(64 << 10);
+    let config = json!({ "rows": 1000, "narrow": true, "batch_rows": 100 });
+    let report = certify_source_with::<Ranges>(config, options).await;
+    let Some(Outcome::Unobserved(reason)) = report.outcome("S-PARTITION") else {
+        panic!("{report}");
+    };
+    assert!(reason.contains("1024 rows"), "{reason}");
+    // A clause that holds the rows compares them.
+    let options = options.with_clause_memory(128 << 10);
+    let config = json!({ "rows": 1000, "narrow": true, "batch_rows": 100 });
+    let report = certify_source_with::<Ranges>(config, options).await;
+    assert_eq!(
+        report.outcome("S-PARTITION"),
+        Some(&Outcome::Passed),
+        "{report}"
+    );
+}
+
+#[tokio::test]
+async fn a_plan_from_where_ranges_stood_that_forgets_a_range_read_unsplit_fails_s_partition() {
+    let config = json!({ "range_bytes": 1 << 20, "first_unsplit": true, "replanned": "forgets" });
+    let report = certify_source::<Ranges>(config).await;
+    let Some(Outcome::Failed(reason)) = report.outcome("S-PARTITION") else {
+        panic!("{report}");
+    };
+    assert!(reason.contains("1300 rows fewer"), "{reason}");
 }

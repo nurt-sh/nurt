@@ -57,6 +57,11 @@ impl Budget {
         self.options.scaled(RENDERED_BYTES)
     }
 
+    /// Rows the clause holds at once, in proportion to its bytes: [`HELD_ROWS`] for the default.
+    pub(in crate::testing) fn rows(&self) -> usize {
+        self.options.scaled(HELD_ROWS)
+    }
+
     /// What a clause left unobserved by what it holds tells its certifier: certify with less
     /// data, or let it hold more.
     pub(in crate::testing) fn more(&self) -> String {
@@ -144,6 +149,11 @@ impl<'a> Held<'a> {
         let charge = self.budget.push(push).await?;
         self.add(charge);
         Ok(())
+    }
+
+    /// Charges a cursor a clause keeps beyond the read that sent it, once that read is dropped.
+    pub(in crate::testing) fn keep(&mut self, cursor: &Cursor) -> Result<(), Violation> {
+        self.cursor(cursor)
     }
 
     /// Charges a checkpoint's cursor held.

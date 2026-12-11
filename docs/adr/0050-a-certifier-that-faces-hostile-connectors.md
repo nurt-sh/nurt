@@ -73,7 +73,9 @@ falls short four ways:
     many partitions it plans. `S-PARTITION` renders each read as it is read and drops it,
     keeping the text of the rows its two reads have not read alike so far: the whole stream's,
     about, once the first plan's partitions are read, so a stream's rendered rows must fit what
-    a clause holds too.
+    a clause holds too, as text and as rows, each row kept about 72 bytes beside its text. Rows
+    it cannot compare leave it unobserved only once every read and plan has run, so a read or a
+    plan that fails fails it first.
   - A certifier chooses what a source clause holds, its clause memory. In process every source
     entry point takes `SourceOptions`, as every destination entry point takes its probe; over the
     wire `Target::clause_memory` and `nurt certify --clause-memory` choose it, as the kill
