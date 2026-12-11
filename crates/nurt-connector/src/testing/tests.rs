@@ -1,5 +1,6 @@
 mod acks;
 mod changes;
+mod cursors;
 mod floods;
 mod history;
 mod ranges;

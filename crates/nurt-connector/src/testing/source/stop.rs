@@ -6,7 +6,7 @@ use std::num::NonZeroUsize;
 
 use tokio_util::sync::CancellationToken;
 
-use super::recording::{Budget, record};
+use super::recording::{Budget, Held, record};
 use super::{START_WINDOW, STOP_WINDOW, placed, plan};
 use crate::catalog::{Catalog, StreamSpec};
 use crate::cursor::Cursor;
@@ -71,7 +71,8 @@ async fn stops_are_prompt(
                 .await?
                 .map_err(|error| Violation::from(format!("{what}: {error}")))?;
         }
-        for (partition, start) in unbounded(source, stream, budget).await? {
+        let (unbounded, _starts) = unbounded(source, stream, budget).await?;
+        for (partition, start) in unbounded {
             stops_following(source, stream, &partition, start).await?;
             stopped = Stopped::Followed;
         }
@@ -79,16 +80,19 @@ async fn stops_are_prompt(
     Ok(stopped)
 }
 
-/// The unbounded partitions of `stream`, with where their phase starts them: those of its first
-/// phase that has any, reached as the engine reaches a phase, each partition of the ones before
-/// read to its end and the stream planned again from where they ended.
-async fn unbounded(
+/// The unbounded partitions of `stream`, with where their phase starts them, the cursors among
+/// them charged to `budget` as what is returned beside them: those of its first phase that has
+/// any, reached as the engine reaches a phase, each partition of the ones before read to its end
+/// and the stream planned again from where they ended.
+async fn unbounded<'a>(
     source: &dyn Source,
     stream: &StreamSpec,
-    budget: &Budget,
-) -> Result<Vec<(Partition, Option<Cursor>)>, Violation> {
+    budget: &'a Budget,
+) -> Result<(Vec<(Partition, Option<Cursor>)>, Held<'a>), Violation> {
     let name = stream.name();
     let mut state = StreamState::default();
+    // Where the partitions of the phase read last ended, which plans the next.
+    let mut ends = Held::new(budget);
     for walked in 0..PHASES {
         let planned = bounded_call("plan", source.plan(name, &state)).await?;
         let phase = planned.phase.or(state.phase);
@@ -102,14 +106,17 @@ async fn unbounded(
             .cloned()
             .collect();
         if !unbounded.is_empty() {
-            return Ok(unbounded);
+            return Ok((unbounded, ends));
         }
-        let mut ended = BTreeMap::new();
+        let (mut ended, mut kept) = (BTreeMap::new(), Held::new(budget));
         for (partition, start) in placed {
             let read = record(source, (stream, &partition), start, budget).await?;
             let end = match (read.checkpoints.last(), read.tail.is_empty()) {
                 (_, false) => Some(PartitionState::Done),
-                (Some(last), true) => Some(PartitionState::Cursor(last.clone())),
+                (Some(last), true) => {
+                    kept.cursor(last)?;
+                    Some(PartitionState::Cursor(last.clone()))
+                }
                 (None, true) => None,
             };
             if let Some(end) = end {
@@ -121,8 +128,9 @@ async fn unbounded(
             partitions: ended,
             ..StreamState::default()
         };
+        ends = kept;
     }
-    Ok(Vec::new())
+    Ok((Vec::new(), ends))
 }
 
 /// How many phases of a stream the clause reads to reach its unbounded partitions.

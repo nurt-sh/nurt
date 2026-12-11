@@ -19,7 +19,7 @@ mod watch;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::recording::Budget;
+use super::recording::{Budget, Held};
 use crate::catalog::{Catalog, ReadMode, StreamSpec};
 use crate::cursor::Cursor;
 use crate::id::PartitionId;
@@ -167,17 +167,22 @@ impl<'a> Probed<'a> {
     async fn walk(&mut self) -> Result<Last, Violation> {
         let mut state = StreamState::default();
         let mut last = Last::Nothing;
+        // Where the partitions of the phase read last ended, which plans the next.
+        let mut ends = Held::new(self.budget);
         for walked in 0..PHASES {
             let planned = self.plan(&state).await?;
             let phase = planned.phase.or(state.phase);
             if walked > 0 && phase == state.phase {
                 break;
             }
-            let mut ended = BTreeMap::new();
+            let (mut ended, mut kept) = (BTreeMap::new(), Held::new(self.budget));
             let mut told = Vec::new();
             for (partition, start) in super::placed(&planned, &state) {
                 let probe = self.probe(&partition, start).await?;
                 if let Some(end) = probe.end {
+                    if let PartitionState::Cursor(cursor) = &end {
+                        kept.cursor(cursor)?;
+                    }
                     ended.insert(partition.id().clone(), end);
                 }
                 if let Some(keeps) = probe.keeps {
@@ -193,7 +198,9 @@ impl<'a> Probed<'a> {
                 partitions: ended,
                 ..StreamState::default()
             };
+            ends = kept;
         }
+        drop(ends);
         Ok(last)
     }
 

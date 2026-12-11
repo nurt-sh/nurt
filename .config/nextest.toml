@@ -26,6 +26,12 @@ threads-required = "num-test-threads"
 filter = "package(nurt-engine) & binary(it) & test(=shredding::records_of_optional_fields_load_about_as_fast_as_records_of_all_of_them)"
 slow-timeout = { period = "60s", terminate-after = 4 }
 
+# Certifying a table just over 256 MiB, read in two ranges of 128 MiB, reads, compares and renders
+# about two gigabytes: fifteen seconds here, and longer under coverage's instrumentation.
+[[profile.default.overrides]]
+filter = "package(nurt-connector) & test(/^testing::tests::ranges::/)"
+slow-timeout = { period = "60s", terminate-after = 4 }
+
 # The failpoint sweep and the kill matrix run a pipeline in processes of their own, a hundred
 # times and more a test: two minutes each here, several on a shared runner.
 [[profile.default.overrides]]

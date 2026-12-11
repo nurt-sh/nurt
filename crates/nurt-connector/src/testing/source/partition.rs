@@ -17,7 +17,7 @@ use std::collections::btree_map::Entry;
 
 use super::json::Records;
 use super::placed;
-use super::recording::{Budget, HOLD_MORE, Recording, record};
+use super::recording::{Budget, HOLD_MORE, Held, Recording, record};
 use crate::catalog::{Catalog, StreamSpec};
 use crate::id::PartitionId;
 use crate::sink::Push;
@@ -74,8 +74,10 @@ async fn covered(
     }
     let mut rendering = Rendering::new(budget.rendered());
     let mut tally = Tally::default();
+    // Where the partitions stood, held until the clause ends.
+    let mut kept = Held::new(budget);
     let counting = (&mut tally, &mut rendering);
-    let stood = read_whole(source, (stream, &first), budget, counting).await?;
+    let stood = read_whole(source, (stream, &first), (budget, &mut kept), counting).await?;
     if stood.is_empty() {
         return Ok(Covered::Uncheckpointed);
     }
@@ -101,15 +103,15 @@ async fn covered(
 }
 
 /// Reads each partition of `first`, `stream`'s first plan, to its end, counting its rows into
-/// `tally` within `rendering`: where its partitions stood after their first checkpoints, none
-/// where none checkpoints.
+/// `tally` within `rendering`: where its partitions stood after their first checkpoints, each
+/// cursor charged to `kept`, none where none checkpoints.
 ///
 /// Nothing is rendered of a stream until one of its partitions checkpoints, as a stream none of
 /// whose do is not checked: those read before it are read whole again then, one at a time.
 async fn read_whole(
     source: &dyn Source,
     (stream, first): (&StreamSpec, &PartitionPlan),
-    budget: &Budget,
+    (budget, kept): (&Budget, &mut Held<'_>),
     (tally, rendering): (&mut Tally, &mut Rendering),
 ) -> Result<BTreeMap<PartitionId, PartitionState>, Violation> {
     let mut stood = BTreeMap::new();
@@ -117,6 +119,7 @@ async fn read_whole(
     for (partition, cursor) in placed(first, &StreamState::default()) {
         let recording = record(source, (stream, &partition), cursor.clone(), budget).await?;
         if let Some(cursor) = recording.checkpoints.first() {
+            kept.cursor(cursor)?;
             let state = PartitionState::Cursor(cursor.clone());
             stood.insert(partition.id().clone(), state);
         }

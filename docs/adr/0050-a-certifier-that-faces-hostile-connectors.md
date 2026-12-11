@@ -66,10 +66,11 @@ falls short four ways:
     `cost::push_charge`, as the engine admits a push, plus a fixed cost per event. Beyond it the
     read is stopped and the clause unobserved: a large table breaks no clause. A read's charge is
     given back as the recording that holds it is dropped, which is only once the clause has
-    compared it, since a clause compares what it borrows of a recording. So a clause holds one
-    partition's read and one read resumed from it, or planned again: a source whose largest
-    partition is about half of what a clause holds is certified, however many partitions it
-    plans. `S-PARTITION` renders each read as it is read and drops it, keeping the text of the
+    compared it, since a clause compares what it borrows of a recording. A cursor a clause keeps
+    beyond its read, of where a partition stood or ended to plan from, is charged as it is kept.
+    So a clause holds one partition's read and one read resumed from it, or planned again: a
+    source whose largest partition is about half of what a clause holds is certified, however
+    many partitions it plans. `S-PARTITION` renders each read as it is read and drops it, keeping the text of the
     rows its two reads have not read alike so far.
   - A certifier chooses what a source clause holds: `certify_source_holding` in process, as a
     destination's certification takes its probe, and `Target::holding` and `nurt certify
