@@ -106,15 +106,21 @@ pub trait ReadStream<S: SourceConnector>: Send + Sync + 'static {
     /// was told, which trails what landed after a crash before the telling: a start from there
     /// would land rows twice.
     ///
-    /// `state` is what the stream's commits recorded: its phase, and each partition's cursor or
-    /// that a read finished it. A stream read in full is read in cycles, each a full read of the
-    /// partitions its plan names. A new cycle is planned from empty state
-    /// ([`StreamState::default`]), whatever the cycle before it left, which its first commit
-    /// deletes. A cycle an attempt that failed or a run that stopped left part way is planned
-    /// from the state it left, where the read fills the place the cycle filled, the stream's
-    /// table or a generation to swap in, and is a new cycle otherwise: a partition a read
-    /// finished is not read again, and one at a cursor is read from it. A stream read otherwise
-    /// is always planned from the state its commits left.
+    /// `state` is the stream's committed state, or empty at a new cycle: its phase, and each
+    /// partition's cursor or that a read finished it.
+    ///
+    /// A stream read in full is read in cycles, each a full read of the partitions its plan
+    /// names. A new cycle is planned from empty state ([`StreamState::default`]), whatever the
+    /// cycle before it left, which its first commit deletes. A cycle an attempt that failed or a
+    /// run that stopped left part way is planned from the state it left, where the read fills the
+    /// place the cycle filled, the stream's table or a generation to swap in: a partition a read
+    /// finished is not read again, and one at a cursor is read from it. Where the read fills
+    /// another place, it is a new cycle. A run that completed its full read of a stream does not
+    /// plan the stream again, in any of its attempts.
+    ///
+    /// A stream read otherwise, incrementally or as changes, is planned from its committed state,
+    /// but for one case: while a full read part way fills a generation not yet swapped in, such
+    /// a read is refused, not planned.
     ///
     /// A cycle completes once a read of each partition it planned has ended, whether that read
     /// finished it or ended at a checkpoint, and none was stopped. Its cursors stay in state: the
