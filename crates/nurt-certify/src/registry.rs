@@ -140,8 +140,8 @@ a connector the host did not start, and no process was seen to stop.
 
 `S-STOP` stops a read of each partition a stream plans, then a read following each unbounded \
 partition as it waits for data, reaching it through the stream's phases as the engine does, \
-four at most; a phase that planning again from every partition of it done shows to be the last \
-is not read. Where no unbounded partition is reached, its pass says beside `pass`, and as `note` \
+four at most; a phase of a stream not read as changes that planning again from every partition \
+of it done shows to be the last is not read. Where no unbounded partition is reached, its pass says beside `pass`, and as `note` \
 in JSON, `unfollowed`: no following read was asked to stop.
 
 `D-TABLES` drops a column of a table outside the pipeline, for each write mode a destination \

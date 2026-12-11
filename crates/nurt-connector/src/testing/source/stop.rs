@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::recording::{Budget, Held, record};
 use super::{START_WINDOW, STOP_WINDOW, placed, plan, starts};
-use crate::catalog::{Catalog, StreamSpec};
+use crate::catalog::{Catalog, ReadMode, StreamSpec};
 use crate::cursor::Cursor;
 use crate::sink::partition_channel;
 use crate::source::{Partition, ReadRequest, Source};
@@ -89,8 +89,11 @@ async fn stops_are_prompt(
 /// reached as the engine reaches a phase, each partition of the ones before read to its end and
 /// the stream planned again from where they ended.
 ///
-/// A phase that is the stream's last, as planning again from every partition of it done shows, is
-/// not read: no phase follows it to reach.
+/// A phase of a stream not read as changes that is its last, as planning again from every
+/// partition of it done shows, is not read: no phase follows it to reach. A change stream's phase
+/// is read whatever that plan names, as the engine reaches its next: a source may end each of its
+/// partitions at a cursor, as a snapshot whose ends carry where its changes start does, and so
+/// plan only from those the phase that follows, the phase most worth following.
 async fn unbounded<'a>(
     source: &dyn Source,
     stream: &StreamSpec,
@@ -115,7 +118,7 @@ async fn unbounded<'a>(
             let unbounded: Vec<_> = unbounded.collect();
             return Ok((unbounded, phase_starts));
         }
-        if last(source, stream, &placed, phase).await {
+        if !stream.supports(ReadMode::Cdc) && last(source, stream, &placed, phase).await {
             break;
         }
         let (mut ended, mut kept) = (BTreeMap::new(), Held::new(budget));

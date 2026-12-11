@@ -16,7 +16,7 @@ use crate::error::Result;
 use crate::id::{PartitionId, StreamName};
 use crate::source::{Partition, PartitionPlan, ReadStream, SourceConnector, Streams};
 use crate::spec::ConnectContext;
-use crate::state::StreamState;
+use crate::state::{PartitionState, StreamState};
 
 #[derive(Deserialize, JsonSchema)]
 struct MarksConfig {
@@ -32,6 +32,11 @@ struct MarksConfig {
     /// `cursor_bytes`, as a phase of a change stream starts its partitions.
     #[serde(default)]
     starts: bool,
+    /// Whether it is a change stream that, planned from where its partitions ended at their
+    /// cursors, begins a phase of a partition that never ends, and planned from them done plans
+    /// its first phase again, as a snapshot whose ends carry where its changes start does.
+    #[serde(default)]
+    follows: bool,
 }
 
 struct Marks(MarksConfig);
@@ -50,18 +55,28 @@ impl SourceConnector for Marks {
     }
 
     fn streams(&self) -> Streams<Self> {
-        Streams::new().with(Marked)
+        Streams::new().with(Marked {
+            changes: self.0.follows,
+        })
     }
 }
 
-struct Marked;
+struct Marked {
+    /// Whether it is read as a change stream.
+    changes: bool,
+}
 
 impl ReadStream<Marks> for Marked {
     type Cursor = String;
 
     fn spec(&self) -> StreamSpec {
-        StreamSpec::new(StreamName::new("marks").expect("a valid stream name"))
-            .with_checkpointing(Checkpointing::Natural)
+        let spec = StreamSpec::new(StreamName::new("marks").expect("a valid stream name"))
+            .with_checkpointing(Checkpointing::Natural);
+        if self.changes {
+            spec.with_read_modes([ReadMode::Cdc])
+        } else {
+            spec
+        }
     }
 
     async fn partitions(&self, source: &Marks, _state: &StreamState) -> Result<Vec<Partition>> {
@@ -72,6 +87,13 @@ impl ReadStream<Marks> for Marked {
     }
 
     async fn plan(&self, source: &Marks, state: &StreamState) -> Result<PartitionPlan> {
+        let mut ends = state.partitions.values();
+        let ended = !state.partitions.is_empty()
+            && ends.all(|end| matches!(end, PartitionState::Cursor(_)));
+        if source.0.follows && ended {
+            let id = PartitionId::parse("changes").expect("a valid id");
+            return Ok(PartitionPlan::new(vec![Partition::new(id).unbounded()]).phase(1));
+        }
         if source.0.phased && (state.phase.is_some() || !state.partitions.is_empty()) {
             return Ok(PartitionPlan::new(Vec::new()).phase(1));
         }
@@ -90,12 +112,12 @@ impl ReadStream<Marks> for Marked {
     async fn read(
         &self,
         source: &Marks,
-        _partition: &Partition,
+        partition: &Partition,
         cursor: String,
         out: &mut Emitter<String>,
     ) -> Result<()> {
-        // A read from where it ended has nothing left to send.
-        if cursor.is_empty() || cursor.starts_with('s') {
+        // A read from where it ended has nothing left to send, nor has a change partition.
+        if (cursor.is_empty() || cursor.starts_with('s')) && !partition.is_unbounded() {
             let ids: ArrayRef = Arc::new(Int64Array::from(vec![1]));
             let row = RecordBatch::try_from_iter([("id", ids)]).expect("a batch");
             out.batch(row).await?;
@@ -254,4 +276,15 @@ async fn each_cursor_kept_is_charged_once_so_a_plan_of_its_most_partitions_fits_
             "{clause}: {report}"
         );
     }
+}
+
+#[tokio::test]
+async fn s_stop_reads_each_phase_of_a_change_stream_to_follow_a_partition_that_never_ends() {
+    // Planned from every partition done, the stream plans its first phase again; planned from
+    // where they ended, at their cursors, it begins a phase of a partition that never ends.
+    let config = json!({ "partitions": 2, "cursor_bytes": 16, "follows": true });
+    let report = certify_source_with::<Marks>(config, SourceOptions::default()).await;
+    assert_eq!(report.failures().count(), 0, "{report}");
+    assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
+    assert_eq!(report.note("S-STOP"), None, "{report}");
 }
