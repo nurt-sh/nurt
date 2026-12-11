@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::super::super::{Outcome, certify_source};
-use super::{keep, kept, outcome};
+use super::{forget, keep, kept, outcome};
 use crate::catalog::{Checkpointing, ReadMode, StreamSpec};
 use crate::cursor::Cursor;
 use crate::emitter::Emitter;
@@ -65,6 +65,9 @@ struct LogConfig {
     on_demand: bool,
     /// Keeps the snapshot's position in the slot too.
     snapshot_keeps: bool,
+    /// Forgets the snapshot's position once told its second checkpoint, so it stands nowhere,
+    /// though it stood at the first.
+    snapshot_forgets: bool,
     /// Reads the snapshot without checkpoints, so only its end moves the stream on.
     uncheckpointed: bool,
     /// Reads a catch-up between the snapshot and the changes, kept in the slot too.
@@ -228,7 +231,10 @@ impl ReadStream<Log> for Rows {
     async fn committed(&self, source: &Log, cursors: &[(PartitionId, u64)]) -> Result<()> {
         for (partition, cursor) in cursors {
             let stuck = partition == &changes() && source.config.stuck;
-            if source.keeps(partition) && !stuck {
+            let forgets = partition == &snapshot() && source.config.snapshot_forgets && *cursor > 1;
+            if forgets {
+                forget(&source.config.name, partition);
+            } else if source.keeps(partition) && !stuck {
                 keep(&source.config.name, partition, *cursor);
             }
         }
@@ -286,6 +292,20 @@ async fn a_change_log_whose_slot_moves_but_where_it_was_told_fails_s_ack() {
             outcome(&report)
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_log_whose_snapshot_forgets_where_it_was_told_fails_s_ack_though_changes_keep() {
+    // The snapshot stood at its first checkpoint, told it, and stands nowhere once told its
+    // second; the changes, read last, keep each checkpoint they are told.
+    let config =
+        json!({ "name": "log_snapshot_forgets", "snapshot_keeps": true, "snapshot_forgets": true });
+    let report = certify_source::<Log>(config).await;
+    let Outcome::Failed(reason) = outcome(&report) else {
+        panic!("{report}");
+    };
+    let elsewhere = "partition snapshot: told checkpoint 2 is committed, it stands elsewhere";
+    assert!(reason.contains(elsewhere), "{reason}");
 }
 
 #[tokio::test(start_paused = true)]

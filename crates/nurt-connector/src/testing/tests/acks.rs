@@ -40,6 +40,12 @@ pub(super) fn keep(name: &str, partition: &PartitionId, position: u64) {
     kept.insert((name.to_owned(), partition.clone()), position);
 }
 
+/// Keeps `partition` of `name` nowhere.
+pub(super) fn forget(name: &str, partition: &PartitionId) {
+    let mut kept = KEPT.lock();
+    kept.remove(&(name.to_owned(), partition.clone()));
+}
+
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(default)]
 #[expect(
