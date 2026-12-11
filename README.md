@@ -902,9 +902,9 @@ In process, certification runs a role's source or destination clauses. Through
 passes every clause that applies but `K-SOURCE`. Its three rows load before a kill reaches it, so
 the report is incomplete and the command exits 1. `testing::certify_destination::<C>(config,
 &probe)` certifies a destination the same way, reading what it published through `probe`.
-`testing::drain(source, request, channel)` runs one read to its end in a connector's own test,
-through a sink as the test made it, and keeps what it sent, its checkpoints' cursors decoded
-where they came among its pushes.
+`testing::Drain::new(request).run(source)` runs one read to its end in a connector's own test,
+within lowered limits where `within` says, and keeps what it emitted, its checkpoints' cursors
+decoded where they came among its pushes.
 
 `nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested

@@ -7,6 +7,11 @@ use crate::sink::{BRIDGED_EVENTS, SERVED_EVENTS};
 /// How long any single connector call may take during certification.
 pub(super) const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a read a [`Drain`](super::Drain) runs may take, unless the drain sets its own
+/// ([`Drain::with_timeout`](super::Drain::with_timeout)): one that takes longer fails its test
+/// rather than hang it.
+pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The longest one clause takes, all its calls together: one that takes longer fails, rather
 /// than hold the certification, whichever of its awaits never ends.
 pub(super) const CLAUSE_TIMEOUT: Duration = Duration::from_secs(600);

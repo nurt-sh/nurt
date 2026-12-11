@@ -3,16 +3,115 @@
 #[cfg(test)]
 mod tests;
 
+use std::num::NonZeroUsize;
+use std::time::Duration;
+
 use arrow_array::RecordBatch;
+use nurt_wire::Limits;
 use serde::de::DeserializeOwned;
 
-use super::limits::CALL_TIMEOUT;
+use super::limits::DRAIN_TIMEOUT;
 use crate::error::{ConnectorError, Result};
-use crate::sink::{PartitionFeed, PartitionSink, Push, SourceEvent};
+use crate::sink::{Push, SourceEvent, partition_channel};
 use crate::source::{ReadRequest, Source};
 
-/// What a read sent, in order, and what it came to, as [`drain`] runs one.
+/// Events a drained read's channel holds before the read waits for one to be taken.
+const EVENTS: NonZeroUsize = NonZeroUsize::new(16).expect("sixteen is not zero");
+
+/// A read to run to its end in a connector's own test, as the engine runs one in its process:
+/// [`new`](Self::new) makes it, [`within`](Self::within) lowers its limits and
+/// [`with_timeout`](Self::with_timeout) bounds its wait, and [`run`](Self::run) runs it.
+///
+/// A builder rather than a function for each knob: the common read is one call, and a test
+/// names only what it changes.
+///
+/// ```no_run
+/// # async fn example(source: &dyn nurt_connector::Source) {
+/// use nurt_connector::testing::Drain;
+/// use nurt_connector::{Partition, ReadRequest, StreamName};
+///
+/// let stream = StreamName::new("orders").expect("a stream name");
+/// let request = ReadRequest::new(stream, Partition::single(), None);
+/// let drained = Drain::new(request).run(source).await;
+/// assert!(drained.ended.is_ok());
+/// let emitted = drained.emitted::<u64>(1);
+/// assert!(emitted.ends_at_checkpoint(), "an incremental read lands its last rows");
+/// # }
+/// ```
 #[derive(Debug)]
+#[must_use]
+pub struct Drain {
+    request: ReadRequest,
+    limits: Limits,
+    timeout: Duration,
+}
+
+impl Drain {
+    /// A drain of the read `request` asks for, within the protocol's own limits and
+    /// [`DRAIN_TIMEOUT`]: each batch it pushes is projected without the request's excluded
+    /// columns, as the engine projects one.
+    pub fn new(request: ReadRequest) -> Self {
+        Self {
+            request,
+            limits: Limits::default(),
+            timeout: DRAIN_TIMEOUT,
+        }
+    }
+
+    /// This drain, its read held to `limits`, as a host that lowered them holds it
+    /// ([`PartitionSink::within`](crate::PartitionSink::within)).
+    pub fn within(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// This drain, failing its test once its read has taken longer than `timeout`, in place of
+    /// [`DRAIN_TIMEOUT`].
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// Runs the read of `source` to its end, taking each event it sends as it sends it: what it
+    /// sent, and what it came to.
+    ///
+    /// # Panics
+    ///
+    /// Where the read does not end within its timeout, as one that follows its partition does
+    /// not until it is asked to stop: the test fails rather than hang. On tokio's paused clock
+    /// the timeout passes at once while the read waits on what that clock does not, as a
+    /// database server.
+    pub async fn run(self, source: &dyn Source) -> Drained {
+        let Self {
+            request,
+            limits,
+            timeout,
+        } = self;
+        let (sink, mut feed) = partition_channel(EVENTS);
+        let sink = sink.excluding(request.exclude.clone()).within(limits);
+        let taken = async move {
+            let mut events = Vec::new();
+            while let Some(event) = feed.recv().await {
+                events.push(event);
+            }
+            events
+        };
+        let reading = async { tokio::join!(source.read(request, sink), taken) };
+        let (ended, events) = tokio::time::timeout(timeout, reading)
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "the read did not end within {timeout:?}: one that follows its partition \
+                     ends once it is asked to stop"
+                )
+            });
+        Drained { ended, events }
+    }
+}
+
+/// What a read sent, in order, and what it came to, as a [`Drain`] runs one.
+#[derive(Debug)]
+#[non_exhaustive]
 pub struct Drained {
     /// What the read came to.
     pub ended: Result<()>,
@@ -20,9 +119,13 @@ pub struct Drained {
     pub events: Vec<SourceEvent>,
 }
 
-/// What a read pushed, and each checkpoint it sent, its cursor decoded, where it came among them.
+/// What a read sent through its [`Emitter`](crate::Emitter): each push, and each checkpoint, its
+/// cursor decoded, where it came among them.
+///
+/// It is what a read emitted rather than what it pushed alone, since it holds its checkpoints
+/// too, and what the engine is told rather than what landed, which a commit decides.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Pushed<C> {
+pub struct Emitted<C> {
     /// Each push, in order.
     pub pushes: Vec<Push>,
     /// Each checkpoint, in order.
@@ -40,86 +143,34 @@ pub struct Checkpointed<C> {
     pub cursor: C,
 }
 
-/// Runs `request`, a read of `source`, to its end through `channel`, taking each event the read
-/// sends as it sends it: what it sent, and what it came to.
-///
-/// `channel` is the sink the read sends to, as the test made it, within lowered limits
-/// ([`PartitionSink::within`]) or excluding columns, and the feed it sends to, such as
-/// [`partition_channel`](crate::partition_channel) gives.
-///
-/// ```no_run
-/// # async fn example(source: &dyn nurt_connector::Source) {
-/// use std::num::NonZeroUsize;
-///
-/// use nurt_connector::testing::drain;
-/// use nurt_connector::{Partition, ReadRequest, StreamName, partition_channel};
-///
-/// let stream = StreamName::new("orders").expect("a stream name");
-/// let request = ReadRequest::new(stream, Partition::single(), None);
-/// let drained = drain(source, request, partition_channel(NonZeroUsize::MIN)).await;
-/// assert!(drained.ended.is_ok());
-/// let pushed = drained.pushed::<u64>(1);
-/// assert!(pushed.ends_at_checkpoint(), "an incremental read lands its last rows");
-/// # }
-/// ```
-///
-/// # Panics
-///
-/// Where the read does not end within 30 seconds, as one that follows its partition does not
-/// until it is asked to stop: the test fails rather than hang. On tokio's paused clock the 30
-/// seconds pass at once while the read waits on what that clock does not, as a database server.
-pub async fn drain(
-    source: &dyn Source,
-    request: ReadRequest,
-    (sink, mut feed): (PartitionSink, PartitionFeed),
-) -> Drained {
-    let taken = async move {
-        let mut events = Vec::new();
-        while let Some(event) = feed.recv().await {
-            events.push(event);
-        }
-        events
-    };
-    let reading = async { tokio::join!(source.read(request, sink), taken) };
-    let (ended, events) = tokio::time::timeout(CALL_TIMEOUT, reading)
-        .await
-        .unwrap_or_else(|_| {
-            panic!(
-                "the read did not end within {CALL_TIMEOUT:?}: one that follows its partition \
-                 ends once it is asked to stop"
-            )
-        });
-    Drained { ended, events }
-}
-
 impl Drained {
-    /// What the read pushed, and each checkpoint it sent, its cursor decoded as a `C` of format
-    /// `version`, whatever the read came to; its signals, a replan or how far it is behind, are
-    /// the [`events`](Self::events)' alone.
+    /// What the read emitted, each checkpoint's cursor decoded as a `C` of format `version`,
+    /// whatever the read came to; its signals, a replan or how far it is behind, are the
+    /// [`events`](Self::events)' alone.
     ///
     /// # Panics
     ///
     /// Where a checkpoint's cursor is of another format, or does not decode as a `C`.
     #[track_caller]
-    pub fn pushed<C: DeserializeOwned>(&self, version: u16) -> Pushed<C> {
-        let mut pushed = Pushed {
+    pub fn emitted<C: DeserializeOwned>(&self, version: u16) -> Emitted<C> {
+        let mut emitted = Emitted {
             pushes: Vec::new(),
             checkpoints: Vec::new(),
         };
         for event in &self.events {
             match event {
-                SourceEvent::Push(push) => pushed.pushes.push(push.clone()),
+                SourceEvent::Push(push) => emitted.pushes.push(push.clone()),
                 SourceEvent::Checkpoint { cursor, .. } => {
                     let cursor = cursor.decode(version).unwrap_or_else(|error| {
                         panic!("a checkpoint's cursor, decoded as format {version}: {error}")
                     });
-                    let after = pushed.pushes.len();
-                    pushed.checkpoints.push(Checkpointed { after, cursor });
+                    let after = emitted.pushes.len();
+                    emitted.checkpoints.push(Checkpointed { after, cursor });
                 }
                 SourceEvent::Replan | SourceEvent::Behind { .. } => {}
             }
         }
-        pushed
+        emitted
     }
 
     /// The error the read was refused with, having sent nothing, as a read refuses a cursor it
@@ -144,7 +195,7 @@ impl Drained {
     }
 }
 
-impl<C> Pushed<C> {
+impl<C> Emitted<C> {
     /// The batch of each Arrow and change push, in order; a JSON push holds none.
     pub fn batches(&self) -> impl Iterator<Item = &RecordBatch> {
         self.pushes.iter().filter_map(|push| match push {
