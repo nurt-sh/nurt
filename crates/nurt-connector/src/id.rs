@@ -355,6 +355,16 @@ impl TablePath {
         self.namespace.as_deref()
     }
 
+    /// The stream whose table this is, or whose table it is below: the path's namespace and its
+    /// first segment, where that is a stream's name.
+    pub fn stream(&self) -> Option<StreamName> {
+        let name = StreamName::new(self.segments.first()?).ok()?;
+        Some(StreamName {
+            namespace: self.namespace.clone(),
+            ..name
+        })
+    }
+
     /// The path's segments, the stream's name first; a namespace is not one of them.
     pub fn segments(&self) -> impl Iterator<Item = &str> {
         self.segments.iter().map(AsRef::as_ref)

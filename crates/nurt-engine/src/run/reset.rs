@@ -426,9 +426,7 @@ fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
     state
         .tables
         .keys()
-        .filter(|path| {
-            path.namespace() == stream.namespace() && path.segments().next() == Some(stream.name())
-        })
+        .filter(|path| path.stream().as_ref() == Some(stream))
         .cloned()
         .collect()
 }

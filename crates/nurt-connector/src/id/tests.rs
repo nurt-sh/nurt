@@ -330,6 +330,26 @@ fn a_child_table_s_path_keeps_its_stream_s_namespace() {
 }
 
 #[test]
+fn a_table_path_tells_the_stream_whose_table_it_is_or_is_below() {
+    for stream in [
+        StreamName::with_namespace("shop", "items").unwrap(),
+        StreamName::new("shop.items").unwrap(),
+        StreamName::new("orders").unwrap(),
+    ] {
+        let own = TablePath::of(&stream);
+        assert_eq!(own.stream().as_ref(), Some(&stream));
+        let child = own.child(["tags", "a\\.b"]).unwrap();
+        assert_eq!(
+            child.stream(),
+            Some(stream),
+            "a child table's is its stream's"
+        );
+    }
+    let unnamed = TablePath::new(["x".repeat(257)]).unwrap();
+    assert_eq!(unnamed.stream(), None, "no stream's name is that long");
+}
+
+#[test]
 fn a_table_path_shows_its_namespace_as_its_stream_does() {
     let tags = TablePath::with_namespace("shop", ["items", "tags"]).unwrap();
     assert_eq!(tags.to_string(), "shop.items/tags");

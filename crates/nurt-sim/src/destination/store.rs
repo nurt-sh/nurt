@@ -268,10 +268,14 @@ impl Store {
         Ok((published, reached))
     }
 
-    /// The stream whose table, or child table, is named `physical`.
+    /// The stream whose table, or child table, is named `physical`, by its name: the world's
+    /// streams have no namespace, so a table of a stream in one is none of theirs.
     fn stream_of(&self, physical: &str) -> Option<String> {
         let (path, _) = self.names.iter().find(|(_, named)| *named == physical)?;
-        path.segments().next().map(ToOwned::to_owned)
+        let stream = path
+            .stream()
+            .filter(|stream| stream.namespace().is_none())?;
+        Some(stream.name().to_owned())
     }
 
     /// The merges of `meta`'s segments that `pipeline` staged into their merge tables, and of
@@ -454,11 +458,7 @@ impl Store {
             if path.segments().count() > 1 {
                 continue;
             }
-            let Some(stream) = path
-                .segments()
-                .next()
-                .and_then(|name| StreamName::new(name).ok())
-            else {
+            let Some(stream) = path.stream() else {
                 continue;
             };
             let Some((_, names)) = names(&store.state, path) else {
