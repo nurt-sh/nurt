@@ -178,14 +178,30 @@ async fn a_drained_read_keeps_its_pushes_and_its_checkpoints_decoded_where_they_
 }
 
 #[tokio::test]
-async fn a_read_that_fails_keeps_what_it_sent_before_beside_its_error() {
+async fn a_read_that_fails_gives_its_error_beside_what_it_emitted_before() {
     let source = numbers(serde_json::json!({ "end": 4, "failing": 2 })).await;
     let drained = Drain::new(from(None)).run(&*source).await;
-    let error = drained.ended.as_ref().unwrap_err();
+    let (error, emitted) = drained.failed::<Next>(1);
     assert_eq!(error.kind(), ConnectorErrorKind::Transient);
-    let emitted = drained.emitted::<Next>(1);
     assert_eq!(held(emitted.batches()), [0, 1, 2]);
     assert_eq!(emitted.checkpoints.len(), 2);
+}
+
+#[tokio::test]
+#[should_panic(expected = "the read failed: the numbers' server went away")]
+async fn a_read_that_failed_fails_the_test_that_takes_what_it_emitted() {
+    let source = numbers(serde_json::json!({ "end": 4, "failing": 2 })).await;
+    Drain::new(from(None))
+        .run(&*source)
+        .await
+        .emitted::<Next>(1);
+}
+
+#[tokio::test]
+#[should_panic(expected = "the read ended well")]
+async fn a_read_that_ended_well_has_no_failure_to_give() {
+    let source = numbers(serde_json::json!({ "end": 2 })).await;
+    Drain::new(from(None)).run(&*source).await.failed::<Next>(1);
 }
 
 #[tokio::test]

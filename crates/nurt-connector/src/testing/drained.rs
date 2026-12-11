@@ -144,15 +144,43 @@ pub struct Checkpointed<C> {
 }
 
 impl Drained {
-    /// What the read emitted, each checkpoint's cursor decoded as a `C` of format `version`,
-    /// whatever the read came to; its signals, a replan or how far it is behind, are the
+    /// What the read emitted, which ended well, each checkpoint's cursor decoded as a `C` of
+    /// format `version`; its signals, a replan or how far it is behind, are the
     /// [`events`](Self::events)' alone.
+    ///
+    /// A read that failed fails the test here, which [`failed`](Self::failed) takes apart.
     ///
     /// # Panics
     ///
-    /// Where a checkpoint's cursor is of another format, or does not decode as a `C`.
+    /// Where the read failed, saying its error, or a checkpoint's cursor is of another format, or
+    /// does not decode as a `C`.
     #[track_caller]
     pub fn emitted<C: DeserializeOwned>(&self, version: u16) -> Emitted<C> {
+        if let Err(error) = &self.ended {
+            panic!("the read failed: {error}");
+        }
+        self.collected(version)
+    }
+
+    /// The error the read failed with, and what it emitted before, as
+    /// [`emitted`](Self::emitted) gives it.
+    ///
+    /// # Panics
+    ///
+    /// Where the read ended well, and as `emitted` panics.
+    #[track_caller]
+    pub fn failed<C: DeserializeOwned>(self, version: u16) -> (ConnectorError, Emitted<C>) {
+        let emitted = self.collected(version);
+        match self.ended {
+            Err(error) => (error, emitted),
+            Ok(()) => panic!("the read ended well, and failed with nothing"),
+        }
+    }
+
+    /// What the read emitted, whatever it came to, its cursors decoded as
+    /// [`emitted`](Self::emitted) decodes them.
+    #[track_caller]
+    fn collected<C: DeserializeOwned>(&self, version: u16) -> Emitted<C> {
         let mut emitted = Emitted {
             pushes: Vec::new(),
             checkpoints: Vec::new(),
