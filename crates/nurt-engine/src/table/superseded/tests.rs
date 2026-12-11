@@ -1,4 +1,5 @@
 use nurt_connector::{PipelineState, StreamName, StreamState, TablePath, TableState};
+use proptest::prelude::*;
 
 use super::{check, sole, tables};
 use crate::error::codes;
@@ -117,4 +118,58 @@ fn a_reset_of_tables_two_streams_shown_alike_may_hold_takes_both_or_neither() {
         std::slice::from_ref(&right),
     );
     sole(&right_reset, &left, std::slice::from_ref(&left)).expect("no reads of the other");
+}
+
+/// A namespace or a name: short, with dots and prefixes of each other, so paths sort close.
+fn part() -> impl Strategy<Value = String> {
+    proptest::sample::select(vec!["a", "a.b", "ab", "b", "a\\.b", "a.", ".b"])
+        .prop_map(str::to_owned)
+}
+
+proptest! {
+    /// A range over the recorded paths finds exactly the tables a scan finds: a stream's own, and
+    /// those under a shown name outside any namespace.
+    #[test]
+    fn a_range_finds_the_tables_a_scan_finds(
+        paths in proptest::collection::vec(
+            (proptest::option::of(part()), proptest::collection::vec(part(), 1..4)),
+            0..24,
+        ),
+        namespace in proptest::option::of(part()),
+        name in part(),
+        other in (proptest::option::of(part()), part()),
+    ) {
+        let paths: Vec<TablePath> = paths
+            .into_iter()
+            .map(|(namespace, segments)| match namespace {
+                Some(namespace) => TablePath::with_namespace(namespace, segments),
+                None => TablePath::new(segments),
+            }.expect("a valid path"))
+            .collect();
+        let state = state(&paths, &[], &[]);
+        let stream = match &namespace {
+            Some(namespace) => StreamName::with_namespace(namespace, &name),
+            None => StreamName::new(&name),
+        }.expect("a valid stream");
+        let ranged: Vec<&TablePath> = super::own(&state, &stream).collect();
+        let scanned: Vec<&TablePath> = state
+            .tables
+            .keys()
+            .filter(|path| path.stream().as_ref() == Some(&stream))
+            .collect();
+        prop_assert_eq!(ranged, scanned);
+        let shown = stream.to_string();
+        let ranged: Vec<&TablePath> = super::under(&state, &shown).collect();
+        let scanned: Vec<&TablePath> = state
+            .tables
+            .keys()
+            .filter(|path| path.namespace().is_none() && path.segments().next() == Some(shown.as_str()))
+            .collect();
+        prop_assert_eq!(ranged, scanned);
+        let other = match other {
+            (Some(namespace), name) => StreamName::with_namespace(namespace, name),
+            (None, name) => StreamName::new(name),
+        }.expect("a valid stream");
+        prop_assert_eq!(super::shows_as(&other, &shown), other.to_string() == shown);
+    }
 }

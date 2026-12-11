@@ -26,7 +26,10 @@ use crate::error::{Error, codes, parts};
 pub(crate) fn check(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
     let shown = stream.to_string();
     if stream.namespace().is_some() {
-        if reads(state, stream) && !own(state, stream) && under(state, &shown).next().is_some() {
+        if reads(state, stream)
+            && own(state, stream).next().is_none()
+            && under(state, &shown).next().is_some()
+        {
             return Err(Error::config(format!(
                 "stream {stream}: state records its tables under its shown name, as a build that \
                  gave a namespace no level of its own named them, and its reads stand on them; \
@@ -58,7 +61,10 @@ pub(crate) fn check(state: &PipelineState, stream: &StreamName) -> Result<(), Er
 /// where it has no namespace, is recorded nowhere or has a table of its own, or where state
 /// records a stream of no namespace of its shown name, whose tables they are.
 pub(crate) fn tables(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    if stream.namespace().is_none() || !recorded(state, stream) || own(state, stream) {
+    if stream.namespace().is_none()
+        || !recorded(state, stream)
+        || own(state, stream).next().is_some()
+    {
         return Vec::new();
     }
     let shown = stream.to_string();
@@ -116,20 +122,37 @@ fn recorded(state: &PipelineState, stream: &StreamName) -> bool {
     state.streams.contains_key(stream) || state.resets.contains(stream)
 }
 
-/// Whether state records a table of `stream`'s own: in its namespace, under its name.
-fn own(state: &PipelineState, stream: &StreamName) -> bool {
+/// The paths of `stream`'s own tables state records, its table's and its child tables': in its
+/// namespace, under its name.
+///
+/// Paths sort by namespace, then segments, so these follow its table's path one after another,
+/// and a range finds them without reading any other.
+pub(crate) fn own<'a>(
+    state: &'a PipelineState,
+    stream: &'a StreamName,
+) -> impl Iterator<Item = &'a TablePath> {
     state
         .tables
-        .keys()
-        .any(|path| path.stream().as_ref() == Some(stream))
+        .range(TablePath::of(stream)..)
+        .map(|(path, _)| path)
+        .take_while(move |path| {
+            path.namespace() == stream.namespace() && path.segments().next() == Some(stream.name())
+        })
 }
 
-/// The paths state records outside any namespace whose first segment is `shown`.
+/// The paths state records outside any namespace whose first segment is `shown`, which a range
+/// finds as [`own`] finds a stream's.
 fn under<'a>(state: &'a PipelineState, shown: &'a str) -> impl Iterator<Item = &'a TablePath> {
-    state
-        .tables
-        .keys()
-        .filter(move |path| path.namespace().is_none() && path.segments().next() == Some(shown))
+    let first = TablePath::new([shown]).ok();
+    first.into_iter().flat_map(move |first| {
+        state
+            .tables
+            .range(first..)
+            .map(|(path, _)| path)
+            .take_while(move |path| {
+                path.namespace().is_none() && path.segments().next() == Some(shown)
+            })
+    })
 }
 
 /// The namespaced streams state records, shown as `shown`, with no table of their own.
@@ -139,6 +162,19 @@ fn claimants<'a>(state: &'a PipelineState, shown: &'a str) -> impl Iterator<Item
         .keys()
         .chain(&state.resets)
         .filter(move |stream| {
-            stream.namespace().is_some() && stream.to_string() == shown && !own(state, stream)
+            stream.namespace().is_some()
+                && shows_as(stream, shown)
+                && own(state, stream).next().is_none()
         })
+}
+
+/// Whether `stream` is shown as `shown`: its namespace, a dot and its name, or its name alone.
+fn shows_as(stream: &StreamName, shown: &str) -> bool {
+    match stream.namespace() {
+        Some(namespace) => shown
+            .strip_prefix(namespace)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .is_some_and(|name| name == stream.name()),
+        None => shown == stream.name(),
+    }
 }

@@ -434,12 +434,7 @@ fn positions(state: &PipelineState, stream: &StreamName) -> Vec<StateChange> {
 /// namespace with its name the first segment, and those a build that gave a namespace no level of
 /// its own recorded for it under its shown name (see [`superseded::tables`]).
 fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    let mut family: Vec<TablePath> = state
-        .tables
-        .keys()
-        .filter(|path| path.stream().as_ref() == Some(stream))
-        .cloned()
-        .collect();
+    let mut family: Vec<TablePath> = superseded::own(state, stream).cloned().collect();
     family.extend(superseded::tables(state, stream));
     family
 }
