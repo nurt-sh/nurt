@@ -48,8 +48,9 @@ behind. The engine names a table from its path (ADR 0009) and records that name 
 
   A table under a shown name is the stream of no namespace's where state records one. A reset of
   the namespaced stream with its tables drops those under its shown name, after which it loads
-  from its beginning into a table of its own. A reset that could drop tables another recorded
-  stream shown alike may hold is refused as `stream_ambiguous`, unless it resets both.
+  from its beginning into a table of its own. A reset that would drop tables under a shown name
+  that another stream shown alike may hold, whose reads stand on them, is refused as
+  `stream_ambiguous`, unless it resets both.
 - **Rejected:**
   - The shown name as one identifier: SQL reads its `.` as a qualifier, so
     `SELECT … FROM shop.items` reads another table.

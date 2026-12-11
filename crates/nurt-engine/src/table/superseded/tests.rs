@@ -87,20 +87,34 @@ fn a_stream_of_no_namespace_never_takes_tables_an_earlier_build_recorded_for_ano
 }
 
 #[test]
+fn a_reset_of_the_plain_stream_s_tables_leaves_none_a_namespaced_stream_s_reads_stand_on() {
+    let shared = state(&shown_paths(), &[namespaced(), plain()], &[]);
+    let refused =
+        sole(&shared, &plain(), &[plain()]).expect_err("the namespaced stream reads them");
+    assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
+    assert_eq!(refused.stream(), Some(&plain()));
+    sole(&shared, &plain(), &[plain(), namespaced()]).expect("reset together");
+    // Reset before, the namespaced stream loads from its beginning, whatever the reset drops.
+    let reset = state(&shown_paths(), &[plain()], &[namespaced()]);
+    sole(&reset, &plain(), &[plain()]).expect("no reads stand on them");
+}
+
+#[test]
 fn a_reset_of_tables_two_streams_shown_alike_may_hold_takes_both_or_neither() {
     let left = StreamName::with_namespace("public", "a.b").expect("a valid stream");
     let right = StreamName::with_namespace("public.a", "b").expect("a valid stream");
     let shown = [TablePath::new(["public.a.b"]).expect("a valid path")];
     let alone = state(&shown, std::slice::from_ref(&left), &[]);
     sole(&alone, &left, std::slice::from_ref(&left)).expect("no other stream is shown as it");
-    for (reading, reset) in [
-        (vec![left.clone(), right.clone()], vec![]),
-        (vec![left.clone()], vec![right.clone()]),
-    ] {
-        let both = state(&shown, &reading, &reset);
-        let refused = sole(&both, &left, std::slice::from_ref(&left)).expect_err("either's");
-        assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
-        assert_eq!(refused.stream(), Some(&left));
-        sole(&both, &left, &[left.clone(), right.clone()]).expect("reset together");
-    }
+    let both = state(&shown, &[left.clone(), right.clone()], &[]);
+    let refused = sole(&both, &left, std::slice::from_ref(&left)).expect_err("either's");
+    assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
+    assert_eq!(refused.stream(), Some(&left));
+    sole(&both, &left, &[left.clone(), right.clone()]).expect("reset together");
+    let right_reset = state(
+        &shown,
+        std::slice::from_ref(&left),
+        std::slice::from_ref(&right),
+    );
+    sole(&right_reset, &left, std::slice::from_ref(&left)).expect("no reads of the other");
 }

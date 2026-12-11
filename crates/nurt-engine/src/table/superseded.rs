@@ -26,11 +26,7 @@ use crate::error::{Error, codes, parts};
 pub(crate) fn check(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
     let shown = stream.to_string();
     if stream.namespace().is_some() {
-        let reads = state
-            .streams
-            .get(stream)
-            .is_some_and(|read| *read != StreamState::default());
-        if reads && !own(state, stream) && under(state, &shown).next().is_some() {
+        if reads(state, stream) && !own(state, stream) && under(state, &shown).next().is_some() {
             return Err(Error::config(format!(
                 "stream {stream}: state records its tables under its shown name, as a build that \
                  gave a namespace no level of its own named them, and its reads stand on them; \
@@ -72,9 +68,9 @@ pub(crate) fn tables(state: &PipelineState, stream: &StreamName) -> Vec<TablePat
     under(state, &shown).cloned().collect()
 }
 
-/// Refuses a reset of `stream`'s tables, among the streams `resetting`, where the tables state
-/// records under its shown name may be another's too: a namespaced stream shown as it, with no
-/// table of its own, that the reset leaves.
+/// Refuses a reset of `stream`'s tables, among the streams `resetting`, that would drop tables
+/// under its shown name a namespaced stream shown as it, with no table of its own, may hold, and
+/// whose reads, left by the reset, stand on them: its next load would resume into a new table.
 ///
 /// # Errors
 ///
@@ -84,22 +80,35 @@ pub(crate) fn sole(
     stream: &StreamName,
     resetting: &[StreamName],
 ) -> Result<(), Error> {
-    if tables(state, stream).is_empty() {
+    let shown = stream.to_string();
+    let drops = match stream.namespace() {
+        Some(_) => !tables(state, stream).is_empty(),
+        None => under(state, &shown).next().is_some(),
+    };
+    if !drops {
         return Ok(());
     }
-    let shown = stream.to_string();
-    let left =
-        claimants(state, &shown).find(|other| *other != stream && !resetting.contains(other));
+    let left = claimants(state, &shown)
+        .find(|other| *other != stream && reads(state, other) && !resetting.contains(other));
     match left {
         Some(other) => Err(Error::config(format!(
             "stream {stream}: state records tables under its shown name that the stream {}, \
-             shown as it, may hold too; reset both with their tables at once",
+             shown as it, may hold too, and whose reads stand on them; reset both with their \
+             tables at once",
             parts(other)
         ))
         .with_code(codes::STREAM_AMBIGUOUS)
         .with_stream(stream)),
         None => Ok(()),
     }
+}
+
+/// Whether state records reads of `stream` a load would resume from.
+fn reads(state: &PipelineState, stream: &StreamName) -> bool {
+    state
+        .streams
+        .get(stream)
+        .is_some_and(|read| *read != StreamState::default())
 }
 
 /// Whether state records `stream`: its reads, or a reset of it.

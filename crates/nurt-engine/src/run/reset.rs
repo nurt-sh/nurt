@@ -64,6 +64,12 @@ impl Engine {
     /// `stream_not_found`, and one whose source cannot read again as `reset_unreplayable`; one
     /// reset before is not, so a reset retried is harmless.
     ///
+    /// A stream's tables are those in its namespace whose path begins with its name, and, for a
+    /// namespaced stream, those a build that gave a namespace no level of its own recorded under
+    /// its shown name, unless state records a stream of no namespace of that name. A reset with
+    /// tables that would drop tables under a shown name that another stream shown alike may hold,
+    /// whose reads stand on them, is refused as `stream_ambiguous`, unless it resets both.
+    ///
     /// A reset of no streams, of a stream the source cannot read again, or of tables the
     /// destination cannot drop is refused before the destination is opened, fencing nothing. A
     /// stream the pipeline recorded nothing of is known only once it is: that refusal has fenced

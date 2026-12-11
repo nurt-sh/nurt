@@ -25,9 +25,9 @@ generation.
     tables are those in its namespace whose path begins with its name (ADR 0056), so a reset
     never reaches the tables of another stream, however it is shown. A namespaced stream's are
     also those a build that gave a namespace no level of its own recorded under its shown name,
-    where no stream of no namespace of that name is recorded; a reset that could drop them while
-    another recorded stream shown alike may hold them is refused as `stream_ambiguous`, unless it
-    resets both.
+    where no stream of no namespace of that name is recorded. A reset that would drop tables under
+    a shown name that another stream shown alike may hold, whose reads stand on them, is refused
+    as `stream_ambiguous`, unless it resets both.
   - A stream the pipeline recorded nothing of is refused as `stream_not_found`, so a typo in a
     command that deletes never passes silently. The source's catalog decides nothing here: a stream
     the source no longer serves can be reset. A stream is recorded only by state keyed by its own
