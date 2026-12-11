@@ -127,9 +127,9 @@ impl Store {
 
     /// Whether the table of `stream` exists.
     pub(crate) fn has_table(&self, stream: &str) -> bool {
-        TablePath::new([stream])
+        StreamName::new(stream)
             .ok()
-            .and_then(|path| self.names.get(&path))
+            .and_then(|stream| self.names.get(&TablePath::of(&stream)))
             .is_some_and(|name| self.tables.contains_key(name))
     }
 
@@ -164,9 +164,9 @@ impl Store {
 
     /// The rows published to the table of `stream`.
     pub(crate) fn published(&self, stream: &str) -> Vec<Stored> {
-        TablePath::new([stream])
+        StreamName::new(stream)
             .ok()
-            .and_then(|path| self.names.get(&path))
+            .and_then(|stream| self.names.get(&TablePath::of(&stream)))
             .and_then(|name| self.tables.get(name))
             .map(|table| table.published.clone())
             .unwrap_or_default()

@@ -320,7 +320,8 @@ fn check(world: &World, stream: &ChangeStream, round: usize, seed: Seed) {
     let rows: Vec<Stored> = store.published(&stream.name);
     drop(store);
     let context = || format!("seed {seed}: round {round}: stream {}", stream.name);
-    let path = TablePath::new([stream.name.as_str()]).expect("a valid table path");
+    let name = StreamName::new(&stream.name).expect("a valid stream name");
+    let path = TablePath::of(&name);
     let left_out = stream.value != Value::Loaded;
     if let Some(published) = published_table(world, &path).filter(|_| left_out) {
         let named = published
