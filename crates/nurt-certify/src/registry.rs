@@ -181,8 +181,10 @@ const LIMITS: &str = "
 
 - Every call to a connector has a deadline, each connector clause a bound on all its work (30 s a \
 protocol clause, 600 s a source or destination clause, 300 s a kill clause unless \
-`--kill-timeout` says). A whole run \
-takes at most an hour unless `--timeout` says otherwise or `--no-timeout` lifts the bound; the \
+`--kill-timeout` says). A source clause that reads, a read of it, and `K-SOURCE` take as many \
+times as long as `--clause-memory` is 64 MiB, rounded up. A whole run \
+takes at most an hour, as many times over, unless `--timeout` says otherwise or `--no-timeout` \
+lifts the bound; the \
 clause being checked then fails, and nothing more is started.
 - A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send at once, and \
 64 MiB of the text it renders of them, and reads six times as much in all; a kill clause loads at \

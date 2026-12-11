@@ -241,8 +241,9 @@ impl Target {
     /// Lets each source clause hold `bytes` of what the source sends at once, rather than
     /// [`HELD_BYTES`](nurt_connector::testing::HELD_BYTES), 64 MiB, as
     /// [`SourceOptions::with_clause_memory`](nurt_connector::testing::SourceOptions::with_clause_memory)
-    /// says: every limit on what a source's certification holds is in proportion, `K-SOURCE`'s
-    /// load and its rendering among them.
+    /// says: every limit and time bound of a source's certification is in proportion,
+    /// `K-SOURCE`'s load, its rendering and its bound among them, unless a
+    /// [kill timeout](Self::kill_timeout) is chosen.
     ///
     /// The kill clause runs against a [kill target](Self::kill_target) with this target's clause
     /// memory.

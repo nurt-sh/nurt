@@ -120,8 +120,8 @@ def certify_source(
     a megabyte of rows, and a smaller one leaves it unobserved, which fails its test.
 
     `clause_memory` is the bytes each source clause holds at once of what the source sends,
-    64 MiB unless given, as nurt_certify's `Target::clause_memory` takes it: every limit on what
-    the certification holds is in proportion. A source whose largest partition is more than
+    64 MiB unless given, as nurt_certify's `Target::clause_memory` takes it: every limit and time
+    bound of the certification is in proportion. A source whose largest partition is more than
     about half of it, or a stream's rows render as more than about all of it, leaves the clauses
     that read it unobserved.
 

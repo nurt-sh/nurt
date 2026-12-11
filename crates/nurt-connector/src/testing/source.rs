@@ -19,7 +19,7 @@ use nurt_wire::Limits;
 use super::limits::CLAUSE_TIMEOUT;
 use super::{
     Clause, ClauseResult, Observed, Outcome, Reason, Report, SourceOptions, Violation,
-    bounded_call, outcome, timed,
+    bounded_call, outcome, timed, timed_by,
 };
 use crate::catalog::Catalog;
 use crate::cursor::Cursor;
@@ -336,11 +336,11 @@ async fn check_all(
                 // Boxed, as each clause that reads is: its reads' state would otherwise weigh on
                 // every certification's future.
                 let resumed = Box::pin(resume::resumes_are_exact(source, catalog, &budget));
-                outcome(timed(resumed).await)
+                outcome(timed_by(budget.clause_time(), resumed).await)
             }
             (Ok(catalog), "S-PARTITION") => {
                 let covered = partition::partitions_cover_exactly_once(source, catalog, &budget);
-                within(Box::pin(covered)).await
+                within(budget.clause_time(), Box::pin(covered)).await
             }
             (Ok(catalog), "S-STOP") => {
                 let stopped;
@@ -350,15 +350,16 @@ async fn check_all(
             (Ok(catalog), "S-ACK") => {
                 let told = told.take();
                 let acked = acks::acknowledged_only_when_committed(source, told, catalog, &budget);
-                within(Box::pin(acked)).await
+                within(budget.clause_time(), Box::pin(acked)).await
             }
             (Ok(catalog), _) => match wired {
                 None => {
                     let answered = barrier::barriers_are_answered(source, catalog, &budget, None);
-                    within(Box::pin(answered)).await
+                    within(budget.clause_time(), Box::pin(answered)).await
                 }
                 Some((wired, config)) => {
-                    within(Box::pin(barriers_wired(wired, config, catalog, &budget))).await
+                    let answered = barriers_wired(wired, config, catalog, &budget);
+                    within(budget.clause_time(), Box::pin(answered)).await
                 }
             },
         };
@@ -373,12 +374,12 @@ async fn check_all(
     results
 }
 
-/// `clause`'s outcome, or a failure once it takes longer than [`CLAUSE_TIMEOUT`].
-async fn within(clause: impl Future<Output = Outcome>) -> Outcome {
-    tokio::time::timeout(CLAUSE_TIMEOUT, clause)
+/// `clause`'s outcome, or a failure once it takes longer than `bound`.
+async fn within(bound: std::time::Duration, clause: impl Future<Output = Outcome>) -> Outcome {
+    tokio::time::timeout(bound, clause)
         .await
         .unwrap_or_else(|_| {
-            let reason = format_args!("the clause took longer than {CLAUSE_TIMEOUT:?}");
+            let reason = format_args!("the clause took longer than {bound:?}");
             Outcome::Failed(Reason::new(reason))
         })
 }

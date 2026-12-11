@@ -128,16 +128,25 @@ async fn a_certification_is_cut_at_its_deadline_and_not_before() {
 #[test]
 fn a_certification_is_bounded_unless_it_is_asked_not_to_be() {
     use std::time::Duration;
+    let default = nurt_certify::SourceOptions::default();
     // With no flag, a run ends within an hour, more than a connector that answers needs.
-    assert_eq!(bound(None, false), Some(nurt_certify::RUN_TIMEOUT));
+    assert_eq!(bound(None, false, default), Some(nurt_certify::RUN_TIMEOUT));
     assert_eq!(nurt_certify::RUN_TIMEOUT, Duration::from_secs(3600));
-    assert_eq!(bound(Some(7200), false), Some(Duration::from_secs(7200)));
-    assert_eq!(bound(Some(0), false), Some(Duration::ZERO));
     assert_eq!(
-        bound(Some(u64::MAX), false),
+        bound(Some(7200), false, default),
+        Some(Duration::from_secs(7200))
+    );
+    assert_eq!(bound(Some(0), false, default), Some(Duration::ZERO));
+    assert_eq!(
+        bound(Some(u64::MAX), false, default),
         Some(Duration::from_secs(u64::MAX))
     );
-    assert_eq!(bound(None, true), None);
+    assert_eq!(bound(None, true, default), None);
+    // An hour for each 64 MiB a source clause holds, unless a bound is chosen.
+    let larger = default.with_clause_memory(256 << 20);
+    let hours = |hours: u64| Some(Duration::from_secs(hours * 3600));
+    assert_eq!(bound(None, false, larger), hours(4));
+    assert_eq!(bound(Some(7200), false, larger), hours(2));
 }
 
 #[test]

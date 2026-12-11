@@ -4,6 +4,7 @@
 mod tests;
 
 use std::num::NonZeroUsize;
+use std::time::Duration;
 
 use super::json;
 use crate::catalog::StreamSpec;
@@ -11,8 +12,10 @@ use crate::cost::push_charge;
 use crate::cursor::Cursor;
 use crate::sink::{PartitionFeed, PartitionSink, Push, SourceEvent, partition_channel};
 use crate::source::{Partition, ReadRequest, Source};
-use crate::testing::limits::{HELD_EVENT_BYTES, HELD_ROWS, READ_TIMES, RENDERED_BYTES};
-use crate::testing::{Allowance, SourceOptions, Violation, bounded};
+use crate::testing::limits::{
+    CALL_TIMEOUT, CLAUSE_TIMEOUT, HELD_EVENT_BYTES, HELD_ROWS, READ_TIMES, RENDERED_BYTES,
+};
+use crate::testing::{Allowance, SourceOptions, Violation, bounded_by};
 
 /// What one clause may still hold of what its reads send: bytes and rows, all it holds at once,
 /// so neither the partitions nor the streams a source plans multiply it.
@@ -59,6 +62,16 @@ impl Budget {
     /// to what it holds, [`RENDERED_BYTES`] for the default.
     pub(in crate::testing) fn rendered(&self) -> usize {
         self.options.scaled(RENDERED_BYTES)
+    }
+
+    /// How long one of the clause's reads may take, in proportion to what it holds.
+    pub(in crate::testing) fn read_time(&self) -> Duration {
+        self.options.stretched(CALL_TIMEOUT)
+    }
+
+    /// How long the clause may take, its reads all together, in proportion to what it holds.
+    pub(in crate::testing) fn clause_time(&self) -> Duration {
+        self.options.stretched(CLAUSE_TIMEOUT)
     }
 
     /// Rows the clause holds at once, in proportion to its bytes: [`HELD_ROWS`] for the default.
@@ -309,7 +322,7 @@ pub(super) async fn record_watched<'a>(
         Ok(recording)
     };
     let what = format!("reading {} partition {}", stream.name(), partition.id());
-    let (read, recording) = bounded(&what, async {
+    let (read, recording) = bounded_by(budget.read_time(), &what, async {
         tokio::join!(source.read(request, sink), collect)
     })
     .await?;

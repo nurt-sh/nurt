@@ -14,7 +14,7 @@ use crate::source::{Partition, ReadRequest};
 use crate::state::PartitionState;
 use crate::testing::source::STOP_WINDOW;
 use crate::testing::source::recording::Held;
-use crate::testing::{Violation, bounded};
+use crate::testing::{Violation, bounded_by};
 
 /// How many checkpoints a read of an unbounded partition sends before it is asked to stop.
 const CHECKPOINTS: usize = 3;
@@ -91,7 +91,8 @@ impl<'a> Probed<'a> {
             self.stream.name(),
             partition.id()
         );
-        let (ended, watched) = bounded(&what, async { tokio::join!(read, watch) }).await?;
+        let reading = async { tokio::join!(read, watch) };
+        let (ended, watched) = bounded_by(self.budget.read_time(), &what, reading).await?;
         let watched = watched?;
         if let Some(ended) = ended {
             ended.map_err(|error| Violation::from(format!("{what}: {error}")))?;

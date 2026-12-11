@@ -72,7 +72,11 @@ pub(crate) async fn source(
         config,
         options,
     };
-    let (outcome, note) = within(source::resumed(&loading), target.chosen_timeout()).await;
+    // A load as much larger as the clause memory takes as much longer, unless a bound is chosen.
+    let bound = target
+        .chosen_timeout()
+        .unwrap_or(options.stretched(KILL_TIME));
+    let (outcome, note) = within(source::resumed(&loading), Some(bound)).await;
     ClauseResult {
         clause: KILL_CLAUSES[0],
         outcome,

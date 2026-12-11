@@ -62,6 +62,16 @@ async fn timed<T>(check: impl Future<Output = Result<T, Violation>>) -> Result<T
         .unwrap_or_else(|_| Err(format!("the clause took longer than {CLAUSE_TIMEOUT:?}").into()))
 }
 
+/// Runs a clause for at most `bound`.
+async fn timed_by<T>(
+    bound: std::time::Duration,
+    check: impl Future<Output = Result<T, Violation>>,
+) -> Result<T, Violation> {
+    tokio::time::timeout(bound, check)
+        .await
+        .unwrap_or_else(|_| Err(format!("the clause took longer than {bound:?}").into()))
+}
+
 /// One conformance clause.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clause {
@@ -367,6 +377,17 @@ async fn bounded<T>(what: &str, future: impl Future<Output = T>) -> Result<T, Vi
     tokio::time::timeout(CALL_TIMEOUT, future)
         .await
         .map_err(|_| format!("{what} took longer than {CALL_TIMEOUT:?}").into())
+}
+
+/// Awaits `future` for at most `bound`, naming `what` if it takes longer.
+async fn bounded_by<T>(
+    bound: std::time::Duration,
+    what: &str,
+    future: impl Future<Output = T>,
+) -> Result<T, Violation> {
+    tokio::time::timeout(bound, future)
+        .await
+        .map_err(|_| format!("{what} took longer than {bound:?}").into())
 }
 
 /// Awaits a connector call for at most [`CALL_TIMEOUT`]; its error becomes the violation.

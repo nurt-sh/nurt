@@ -1,5 +1,7 @@
 //! How a source is certified: what its certifier chooses, each with its default.
 
+use std::time::Duration;
+
 use super::limits::HELD_BYTES;
 
 #[cfg(test)]
@@ -35,6 +37,9 @@ impl SourceOptions {
     /// - the rows a clause holds;
     /// - the text it renders to compare;
     /// - what it reads in all, six times what it holds;
+    /// - how long one read and one clause that reads may take, and, over the wire, the kill
+    ///   clause, unless its bound is chosen: as many times as long as this is the default, so a
+    ///   clause that holds more is not failed for taking longer to read it;
     /// - over the wire, what `K-SOURCE` loads and renders.
     ///
     /// A clause holds a partition's read and one read resumed from it, or planned again, and
@@ -52,6 +57,13 @@ impl SourceOptions {
     /// The bytes each source clause holds at once of what the source sends.
     pub const fn clause_memory(&self) -> usize {
         self.clause_memory
+    }
+
+    /// `bound`, a time bound of a source's certification at the default clause memory, as many
+    /// times over as this one is the default, rounded up, and never less.
+    pub fn stretched(&self, bound: Duration) -> Duration {
+        let times = self.clause_memory.div_ceil(HELD_BYTES).max(1);
+        bound.saturating_mul(u32::try_from(times).unwrap_or(u32::MAX))
     }
 
     /// `limit`, a limit of a source's certification at the default clause memory, in proportion

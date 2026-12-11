@@ -13,7 +13,7 @@ use crate::cursor::Cursor;
 use crate::sink::partition_channel;
 use crate::source::{Partition, ReadRequest, Source};
 use crate::state::{PartitionState, StreamState};
-use crate::testing::{Outcome, Reason, Violation, bounded, bounded_call, timed};
+use crate::testing::{Outcome, Reason, Violation, bounded, bounded_call, timed_by};
 
 /// What `S-STOP` passed on.
 enum Stopped {
@@ -46,7 +46,8 @@ pub(super) async fn stopped(
 ) -> (Outcome, Option<Reason>) {
     // Boxed, as each clause that reads is: its reads' state would otherwise weigh on every
     // certification's future.
-    match timed(Box::pin(stops_are_prompt(source, catalog, budget))).await {
+    let stopping = Box::pin(stops_are_prompt(source, catalog, budget));
+    match timed_by(budget.clause_time(), stopping).await {
         Ok(stopped) => (Outcome::Passed, stopped.note()),
         Err(violation) => (violation.outcome(), None),
     }

@@ -51,6 +51,8 @@ struct RangesConfig {
     first_unsplit: bool,
     /// How a plan from where the ranges stood breaks: `fails`, or `forgets` the first range.
     replanned: String,
+    /// Seconds each read waits once it has pushed its first rows.
+    delay_secs: u64,
 }
 
 /// A source of one table, `events`, split by its size into two ranges.
@@ -62,6 +64,7 @@ struct Ranges {
     batch_rows: u64,
     first_unsplit: bool,
     replanned: String,
+    delay: std::time::Duration,
 }
 
 impl SourceConnector for Ranges {
@@ -77,6 +80,7 @@ impl SourceConnector for Ranges {
             batch_rows: config.batch_rows.unwrap_or(1000),
             first_unsplit: config.first_unsplit,
             replanned: config.replanned,
+            delay: std::time::Duration::from_secs(config.delay_secs),
         })
     }
 
@@ -128,6 +132,9 @@ impl ReadStream<Ranges> for Events {
             let rows = source.batch_rows.min(source.rows - next);
             out.batch(rows_from(first + next, rows, source.text_bytes))
                 .await?;
+            if next == cursor {
+                tokio::time::sleep(source.delay).await;
+            }
             next += rows;
             if next < source.rows && split {
                 out.checkpoint(&next).await?;
@@ -263,4 +270,23 @@ async fn a_plan_from_where_ranges_stood_that_forgets_a_range_read_unsplit_fails_
         panic!("{report}");
     };
     assert!(reason.contains("1300 rows fewer"), "{reason}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_may_take_as_many_times_as_long_as_its_clause_memory_is_the_default() {
+    // Each read waits 45 s once it has pushed: longer than a read may take by default, and
+    // within what it may where each clause holds twice as much.
+    let config = json!({ "rows": 100, "batch_rows": 10, "narrow": true, "delay_secs": 45 });
+    let report = certify_source::<Ranges>(config.clone()).await;
+    let Some(Outcome::Failed(reason)) = report.outcome("S-RESUME") else {
+        panic!("{report}");
+    };
+    assert!(reason.contains("took longer than 30s"), "{reason}");
+    let options = SourceOptions::default().with_clause_memory(2 * HELD_BYTES);
+    let report = certify_source_with::<Ranges>(config, options).await;
+    assert_eq!(
+        report.outcome("S-RESUME"),
+        Some(&Outcome::Passed),
+        "{report}"
+    );
 }

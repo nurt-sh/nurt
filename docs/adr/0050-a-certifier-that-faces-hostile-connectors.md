@@ -55,7 +55,8 @@ falls short four ways:
   a clause computes of connector data is bounded by limits on the data, below, and rendering
   yields between pieces. The binary bounds a whole run at an hour: the clauses of a
   connector that answers take seconds each and its kill clauses 300 s at most, while the
-  clauses' own bounds, each for a connector that never answers, add up to hours. `--timeout`
+  clauses' own bounds, each for a connector that never answers, add up to hours. The hour
+  stretches with `--clause-memory`, as a source clause's bounds do. `--timeout`
   chooses another bound and `--no-timeout` lifts it; a bound further ahead than the clock holds
   is a usage error, not no bound. At the bound the clause being checked fails, the outcomes
   already found are kept, the clauses after are unobserved, and no connector is started for a
@@ -84,7 +85,9 @@ falls short four ways:
     wire `Target::clause_memory` and `nurt certify --clause-memory` choose it, as the kill
     clauses' bound and the credit watch are chosen, and Python's `certify_source` passes it on.
     The rows a clause holds, the text it renders, and what `K-SOURCE` loads and renders are in
-    proportion to it, so one number sizes a certification: it holds up to about three times the
+    proportion to it, and so are how long a read, a clause that reads and, unless its bound is
+    chosen, `K-SOURCE` may take, so a clause that holds more is not failed for taking longer to
+    read it. One number sizes a certification: it holds up to about three times the
     clause memory at once, and a source whose partitions are larger than the default allows is
     certified on its real shape rather than a fixture made small. A clause left unobserved by
     what it holds names the limit, in mebibytes where it is whole ones, and how to raise it
