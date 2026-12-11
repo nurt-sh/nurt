@@ -125,7 +125,7 @@ impl NativePipeline {
         let reset = runtime::wait(py, async move { pipeline.reset(streams, scope).await })?;
         let report = reset.map_err(|error| errors::raised(py, &error))?;
         let shown = serde_json::json!({
-            "streams": report.streams.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "streams": report.streams,
             "dropped": report.dropped,
             "epoch": report.epoch.0,
         });

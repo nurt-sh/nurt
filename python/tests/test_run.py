@@ -170,7 +170,7 @@ def test_a_reset_after_a_run_answers_what_it_reset(tmp_path: Path, connectors: P
     )
     built.run()
     reset = built.reset("rows")
-    assert reset["streams"] == ["rows"]
+    assert reset["streams"] == [{"namespace": None, "name": "rows"}]
     assert reset["dropped"] == []
     assert isinstance(reset["epoch"], int)
     with sqlite3.connect(tmp_path / "out.db") as database:
@@ -185,7 +185,7 @@ def test_a_reset_of_tables_drops_them_and_takes_an_identity(
     )
     built.run()
     reset = built.reset([nurt.StreamName("rows")], tables=True)
-    assert reset["streams"] == ["rows"]
+    assert reset["streams"] == [{"namespace": None, "name": "rows"}]
     assert reset["dropped"] == [["rows"]]
     with sqlite3.connect(tmp_path / "out.db") as database:
         table = database.execute(
