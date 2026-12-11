@@ -1,6 +1,6 @@
 use nurt_connector::{PipelineState, StreamName, StreamState, TablePath, TableState};
 
-use super::{family, recorded};
+use super::{ResetScope, family, recorded};
 use crate::error::codes;
 
 fn namespaced() -> StreamName {
@@ -111,4 +111,36 @@ fn a_namespaced_stream_s_tables_include_those_recorded_under_its_shown_name_wher
         "the dotted stream's"
     );
     assert_eq!(family(&state, &dotted), shown);
+}
+
+#[test]
+fn a_reset_of_two_streams_shown_alike_drops_each_table_they_share_once() {
+    let left = StreamName::with_namespace("public", "a.b").expect("a valid stream");
+    let right = StreamName::with_namespace("public.a", "b").expect("a valid stream");
+    let shared = path(None, &["public.a.b"]);
+    let mut records = vec![
+        nurt_connector::StateEntry::Names {
+            table: shared.clone(),
+            physical: "public_a_b".into(),
+            names: nurt_connector::NameMap::default(),
+        }
+        .to_record(),
+    ];
+    for stream in [&left, &right] {
+        let read = nurt_connector::StateEntry::Phase {
+            stream: stream.clone(),
+            phase: 1,
+        };
+        records.push(read.to_record());
+    }
+    let naming = crate::naming::Naming::new(nurt_connector::Capabilities::minimal().identifiers);
+    let cleared = super::cleared(&records, &naming, &[left, right], ResetScope::Tables)
+        .expect("both are reset");
+    assert_eq!(
+        cleared.drop_tables,
+        [(Some(shared.clone()), "public_a_b".into())]
+    );
+    let names = nurt_connector::StateKey::Names(shared).encode();
+    let deleting = |change: &&nurt_connector::StateChange| matches!(change, nurt_connector::StateChange::Delete(key) if *key == names);
+    assert_eq!(cleared.state_delta.iter().filter(deleting).count(), 1);
 }

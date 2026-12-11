@@ -356,6 +356,8 @@ fn cleared(
     // A table recorded under another table's identifier too is forgotten, never dropped: the
     // drop would reach the other table.
     let shared = crate::table::shared(&state);
+    // Streams shown alike reset together share the tables under their shown name: each goes once.
+    let mut cleared_paths = BTreeSet::new();
     for stream in streams {
         recorded(&state, stream)?;
         if scope == ResetScope::Tables {
@@ -365,6 +367,9 @@ fn cleared(
         cleared.state_delta.extend(positions(&state, stream));
         if scope == ResetScope::Tables {
             for path in family {
+                if !cleared_paths.insert(path.clone()) {
+                    continue;
+                }
                 let table = &state.tables[&path];
                 let owned = table
                     .physical

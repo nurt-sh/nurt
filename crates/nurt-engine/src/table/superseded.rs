@@ -99,7 +99,8 @@ pub(crate) fn sole(
         Some(other) => Err(Error::config(format!(
             "stream {stream}: state records tables under its shown name that the stream {}, \
              shown as it, may hold too, and whose reads stand on them; reset both with their \
-             tables at once",
+             tables at once, by their identities through the Rust or Python API, since the \
+             command line names a stream as it is shown",
             parts(other)
         ))
         .with_code(codes::STREAM_AMBIGUOUS)
