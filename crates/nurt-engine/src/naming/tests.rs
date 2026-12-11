@@ -7,7 +7,7 @@ use nurt_connector::{
 };
 use proptest::prelude::*;
 
-use super::Naming;
+use super::{Naming, levels};
 use crate::error::codes;
 
 fn rules(case: IdentifierCase, chars: IdentifierChars, max_len: u16) -> IdentifierRules {
@@ -22,6 +22,24 @@ fn rules(case: IdentifierCase, chars: IdentifierChars, max_len: u16) -> Identifi
 
 fn lower() -> Naming {
     Naming::new(rules(IdentifierCase::Lower, IdentifierChars::AsciiWord, 63))
+}
+
+/// Rules as the Postgres destination declares them: any character, case kept, 63 bytes, and the
+/// prefixes of its own tables and the server's reserved.
+fn postgres() -> Naming {
+    let mut postgres = rules(IdentifierCase::Preserve, IdentifierChars::Any, 63);
+    postgres.reserved_table_prefixes = BTreeSet::from(["_nurt_".to_owned(), "pg_".to_owned()]);
+    Naming::new(postgres)
+}
+
+/// The path of a table of a stream `name` in `namespace`, `levels` below the stream's own.
+fn namespaced(namespace: &str, segments: &[&str]) -> TablePath {
+    TablePath::with_namespace(namespace, segments).unwrap()
+}
+
+/// The name `naming` gives the table at `path` where no name is taken.
+fn named(naming: &Naming, path: &TablePath) -> String {
+    naming.table(path, &BTreeSet::new()).unwrap()
 }
 
 fn source(segments: &[&str]) -> ColumnKey {
@@ -177,6 +195,111 @@ fn table_names_follow_the_same_rules() {
 }
 
 #[test]
+fn a_namespaced_stream_s_tables_are_named_after_its_namespace_then_its_name_and_levels() {
+    for naming in [postgres(), lower()] {
+        assert_eq!(
+            named(&naming, &namespaced("shop", &["items"])),
+            "shop__items"
+        );
+        assert_eq!(
+            named(&naming, &namespaced("shop", &["items", "tags"])),
+            "shop__items__tags"
+        );
+        assert_eq!(
+            named(&naming, &namespaced("shop", &["items", "a.b"])),
+            "shop__items__a__b"
+        );
+    }
+    assert_eq!(
+        named(&lower(), &namespaced("Public", &["Orders"])),
+        "public__orders"
+    );
+}
+
+#[test]
+fn a_stream_outside_any_namespace_is_named_as_before() {
+    let naming = postgres();
+    let dotted = TablePath::new(["shop.items"]).unwrap();
+    assert_eq!(named(&naming, &dotted), "shop.items");
+    assert_eq!(named(&lower(), &dotted), "shop_items");
+    let lone = TablePath::new(["a__b"]).unwrap();
+    assert_eq!(named(&naming, &lone), "a__b", "a lone name is not escaped");
+    let child = TablePath::new(["shop", "items"]).unwrap();
+    assert_eq!(named(&naming, &child), "shop__items");
+}
+
+#[test]
+fn a_separator_inside_a_namespace_or_a_name_is_escaped_as_a_column_s_is() {
+    let naming = postgres();
+    assert_eq!(named(&naming, &namespaced("a__b", &["c"])), "a_x5f_b__c");
+    assert_eq!(named(&naming, &namespaced("a", &["b__c"])), "a__b_x5f_c");
+    assert_ne!(
+        named(&naming, &namespaced("a__b", &["c"])),
+        named(&naming, &namespaced("a", &["b__c"]))
+    );
+}
+
+#[test]
+fn namespaces_and_names_an_underscore_would_run_together_are_kept_apart() {
+    for naming in [postgres(), lower()] {
+        let left = named(&naming, &namespaced("a_b", &["c"]));
+        let right = named(&naming, &namespaced("a", &["b_c"]));
+        assert_eq!((left.as_str(), right.as_str()), ("a_b__c", "a__b_c"));
+    }
+}
+
+#[test]
+fn of_two_tables_asking_for_one_name_the_later_takes_its_hash() {
+    let naming = postgres();
+    let (first, second) = (namespaced("a_", &["b"]), namespaced("a", &["_b"]));
+    let mut taken = BTreeSet::new();
+    let earlier = naming.table(&first, &taken).unwrap();
+    taken.insert(earlier.clone());
+    let later = naming.table(&second, &taken).unwrap();
+    assert_eq!(earlier, "a___b");
+    assert!(hashed(&later, "a___b"), "{later}");
+    let mut taken = BTreeSet::new();
+    taken.insert(naming.table(&second, &taken).unwrap());
+    assert_eq!(
+        naming.table(&first, &taken).unwrap(),
+        "a___b_o7byi2",
+        "either takes its own hash, the same every time"
+    );
+}
+
+#[test]
+fn a_namespaced_stream_s_table_and_a_child_table_of_its_namespace_hash_apart() {
+    let naming = postgres();
+    let stream = namespaced("shop", &["items"]);
+    let child = TablePath::new(["shop", "items"]).unwrap();
+    let held = BTreeSet::from(["shop__items".to_owned()]);
+    let hashes = [
+        naming.table(&stream, &held).unwrap(),
+        naming.table(&child, &held).unwrap(),
+    ];
+    assert_eq!(hashes, ["shop__items_mqagms", "shop__items_dseivj"]);
+    let dotted = TablePath::new(["shop.items"]).unwrap();
+    assert_ne!(super::table_bytes(&stream), super::table_bytes(&dotted));
+    assert_ne!(super::table_bytes(&stream), super::table_bytes(&child));
+}
+
+#[test]
+fn a_namespace_and_a_name_share_the_destination_s_length_and_take_a_hash_where_cut_alike() {
+    let naming = postgres();
+    let fits = namespaced(&"n".repeat(30), &["s".repeat(31).as_str()]);
+    assert_eq!(named(&naming, &fits).len(), 63);
+    let (namespace, name) = ("n".repeat(40), "s".repeat(40));
+    let cut = named(&naming, &namespaced(&namespace, &[name.as_str()]));
+    assert_eq!(cut, format!("{namespace}__{}", "s".repeat(21)));
+    let beside = namespaced(&namespace, &[format!("{name}x").as_str()]);
+    let hashed_beside = naming
+        .table(&beside, &BTreeSet::from([cut.clone()]))
+        .unwrap();
+    assert_eq!(hashed_beside.len(), 63);
+    assert!(hashed(&hashed_beside, &cut[..56]), "{hashed_beside}");
+}
+
+#[test]
 fn a_child_tables_name_joins_the_keys_its_levels_name_and_a_clash_takes_the_hash() {
     let naming = lower();
     let name = |segments: &[&str], taken: &BTreeSet<String>| {
@@ -208,6 +331,15 @@ fn table_identifiers_never_start_with_a_reserved_prefix() {
         "__nurt_staging__orders"
     );
     assert_eq!(table("orders").unwrap(), "orders");
+    assert_eq!(
+        named(&naming, &namespaced("SQLite", &["Stat"])),
+        "_sqlite__stat",
+        "a namespace is held to the prefixes as a name is"
+    );
+    assert_eq!(
+        named(&naming, &namespaced("_nurt", &["staging"])),
+        "__nurt__staging"
+    );
     let taken = BTreeSet::from(["_sqlite_stat".to_owned()]);
     let path = TablePath::new(["sqlite_stat"]).unwrap();
     assert!(hashed(
@@ -235,6 +367,14 @@ fn any_rules() -> impl Strategy<Value = IdentifierRules> {
     ];
     let chars = prop_oneof![Just(IdentifierChars::AsciiWord), Just(IdentifierChars::Any)];
     (case, chars, 16_u16..24).prop_map(|(case, chars, max_len)| rules(case, chars, max_len))
+}
+
+/// The path of the table `segments` names, in `namespace` where there is one.
+fn path(namespace: Option<&str>, segments: &[String]) -> TablePath {
+    match namespace {
+        Some(namespace) => TablePath::with_namespace(namespace, segments).unwrap(),
+        None => TablePath::new(segments).unwrap(),
+    }
 }
 
 fn any_keys() -> impl Strategy<Value = Vec<ColumnKey>> {
@@ -392,13 +532,14 @@ proptest! {
         rules in any_rules(),
         prefixes in proptest::sample::subsequence(
             vec!["pragma_", "_", "_p", "p", "sqlite_", "_pragma_"], 0..4),
+        namespace in proptest::option::of("[pP]ragma|[aAbB_ ]{1,6}"),
         segments in proptest::collection::vec("[pP]ragma|[aAbB_ ]{1,6}", 1..3),
         taken in proptest::collection::btree_set("_{0,2}pragma|[ab_]{1,4}", 0..6),
     ) {
         let mut rules = rules;
         rules.reserved_table_prefixes = prefixes.iter().map(|prefix| (*prefix).to_owned()).collect();
         let naming = Naming::new(rules);
-        let path = TablePath::new(&segments).unwrap();
+        let path = path(namespace.as_deref(), &segments);
         if let Ok(name) = naming.table(&path, &taken) {
             prop_assert!(naming.admits_table(&name), "{} for {:?}", name, segments);
             prop_assert!(!taken.contains(&name), "{} is taken", name);
@@ -506,7 +647,10 @@ proptest! {
         rules in any_rules(),
         prefixes in proptest::sample::subsequence(vec!["pragma_", "_", "sqlite_"], 0..3),
         paths in proptest::collection::vec(
-            proptest::collection::vec("[pP]ragma|[aAbB_ ]{1,6}", 1..3),
+            (
+                proptest::option::of("[pP]ragma|[aAbB_ ]{1,6}"),
+                proptest::collection::vec("[pP]ragma|[aAbB_ ]{1,6}", 1..3),
+            ),
             1..12,
         ),
     ) {
@@ -516,8 +660,8 @@ proptest! {
         let named = || {
             let mut taken = BTreeSet::new();
             let mut names = Vec::new();
-            for segments in &paths {
-                let path = TablePath::new(segments).unwrap();
+            for (namespace, segments) in &paths {
+                let path = path(namespace.as_deref(), segments);
                 let name = naming.table(&path, &taken).ok();
                 if let Some(name) = &name {
                     taken.insert(name.clone());
@@ -555,5 +699,27 @@ proptest! {
             prop_assert!(all.contains(key));
         }
         prop_assert_eq!(names.len(), all.len());
+    }
+}
+
+proptest! {
+    /// A table's name holds a `.` only where its stream's namespace or name, or a key one of its
+    /// levels names, holds one.
+    #[test]
+    fn naming_writes_no_dot_its_source_did_not(
+        rules in any_rules(),
+        namespace in proptest::option::of("[aA_ é-]{1,6}"),
+        name in "[aA_ é-]{1,6}",
+        levels in proptest::collection::vec(proptest::collection::vec("[aA_ é-]{1,4}", 1..3), 0..3),
+        taken in proptest::collection::btree_set("[aA_]{1,8}", 0..6),
+    ) {
+        let naming = Naming::new(rules);
+        let segments: Vec<String> = std::iter::once(name)
+            .chain(levels.iter().map(|keys| levels::segment(keys).to_string()))
+            .collect();
+        let path = path(namespace.as_deref(), &segments);
+        if let Ok(named) = naming.table(&path, &taken) {
+            prop_assert!(!named.contains('.'), "{} for {}", named, path);
+        }
     }
 }
