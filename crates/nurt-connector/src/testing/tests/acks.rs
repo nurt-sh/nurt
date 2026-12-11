@@ -76,6 +76,8 @@ struct QueueConfig {
     slow: u64,
     /// How many messages a partition holds, when not four.
     messages: u64,
+    /// How many rows each message holds, when not one.
+    rows: u64,
 }
 
 /// A queue of four messages a partition, a checkpoint after each, that keeps where it was
@@ -193,7 +195,9 @@ impl ReadStream<Queue> for Messages {
             messages => messages,
         };
         for message in cursor..messages {
-            out.rows(&[json!({ "message": message })]).await?;
+            let rows = usize::try_from(source.config.rows.max(1)).expect("a count of rows");
+            let rows = vec![json!({ "message": message }); rows];
+            out.rows(&rows).await?;
             // As a consumer committing on its own does: the rows it hands out are acknowledged.
             if source.config.ack_on_read {
                 source.set(partition.id(), message + 1);
@@ -343,6 +347,24 @@ async fn a_queue_that_checkpoints_more_than_a_clause_holds_leaves_s_ack_unobserv
     assert!(
         matches!(outcome(&report), Outcome::Unobserved(_)),
         "{report}"
+    );
+    assert_eq!(report.failures().count(), 0, "{report}");
+}
+
+#[tokio::test]
+async fn a_queue_that_sends_more_than_a_clause_reads_in_all_leaves_s_ack_unobserved() {
+    use crate::testing::certify_source_with;
+    // Four messages of 2,048 rows, each followed by a checkpoint: a clause of 64 KiB holds none
+    // of their rows, which it does not compare, but reads 6,144 in all.
+    let config = json!({ "name": "wide", "rows": 2048 });
+    let options = SourceOptions::default().with_clause_memory(64 << 10);
+    let report = certify_source_with::<Queue>(config, options).await;
+    let Outcome::Unobserved(reason) = outcome(&report) else {
+        panic!("{report}");
+    };
+    assert!(
+        reason.contains("6144 rows a clause reads in all"),
+        "{reason}"
     );
     assert_eq!(report.failures().count(), 0, "{report}");
 }

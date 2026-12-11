@@ -88,12 +88,15 @@ impl Budget {
 
     /// Charges a push the clause holds, a JSON push for the records its text holds.
     async fn push(&self, push: &Push) -> Result<Charge, Violation> {
-        let rows = match push {
-            Push::Arrow(batch) | Push::Changes(batch) => batch.num_rows(),
-            Push::Json(text) => json::counted(text).await?,
-        };
-        let bytes = push_charge(push);
-        self.charge(usize::try_from(bytes).unwrap_or(usize::MAX), rows)
+        let (bytes, rows) = measured(push).await?;
+        self.charge(bytes, rows)
+    }
+
+    /// Charges a push the clause reads and holds none of, a JSON push for the records its text
+    /// holds, to what it reads in all alone.
+    pub(in crate::testing) async fn pass(&self, push: &Push) -> Result<(), Violation> {
+        let (bytes, rows) = measured(push).await?;
+        self.spend(bytes.saturating_add(HELD_EVENT_BYTES), rows)
     }
 
     /// Charges a checkpoint's cursor the clause holds.
@@ -113,11 +116,19 @@ impl Budget {
     fn charge(&self, bytes: usize, rows: usize) -> Result<Charge, Violation> {
         let bytes = bytes.saturating_add(HELD_EVENT_BYTES);
         let charge = self.hold(bytes, rows)?;
+        self.spend(bytes, rows).inspect_err(|_| {
+            // Not held after all: the read is stopped here.
+            self.allowance.refund(charge.bytes, charge.rows);
+        })?;
+        Ok(charge)
+    }
+
+    /// Charges an event read of `bytes` and `rows` to what the clause reads in all, never given
+    /// back: a violation, of a clause not observed, once the source has sent more.
+    fn spend(&self, bytes: usize, rows: usize) -> Result<(), Violation> {
         if self.read.spend(bytes, rows) {
-            return Ok(charge);
+            return Ok(());
         }
-        // Not held after all: the read is stopped here.
-        self.allowance.refund(charge.bytes, charge.rows);
         let times = |limit: usize| limit.saturating_mul(READ_TIMES);
         Err(Violation::unobserved(format_args!(
             "the source sends more than the {} and {} rows a clause reads in all, {READ_TIMES} \
@@ -140,6 +151,19 @@ impl Budget {
             self.more()
         )))
     }
+}
+
+/// The bytes a push weighs in memory, and its rows: a JSON push's records, counted as its text is
+/// read.
+async fn measured(push: &Push) -> Result<(usize, usize), Violation> {
+    let rows = match push {
+        Push::Arrow(batch) | Push::Changes(batch) => batch.num_rows(),
+        Push::Json(text) => json::counted(text).await?,
+    };
+    Ok((
+        usize::try_from(push_charge(push)).unwrap_or(usize::MAX),
+        rows,
+    ))
 }
 
 /// Bytes as a certifier chooses them: whole mebibytes as such, any other count in bytes.

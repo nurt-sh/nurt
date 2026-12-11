@@ -153,7 +153,13 @@ impl<'a> Probed<'a> {
                     }
                     ask(&feed);
                 }
-                Some(SourceEvent::Push(_)) => read.tail = true,
+                Some(SourceEvent::Push(push)) => {
+                    // Rows are not compared, so none is held, but each is read.
+                    if let Err(beyond) = self.budget.pass(&push).await {
+                        break Err(beyond);
+                    }
+                    read.tail = true;
+                }
                 Some(SourceEvent::Replan | SourceEvent::Behind { .. }) => {}
             }
         };
