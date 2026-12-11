@@ -11,6 +11,7 @@ use std::sync::Arc;
 use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
 use bytes::Bytes;
+use nurt_wire::Refusal;
 use serde::Serialize;
 
 use crate::cursor::Cursor;
@@ -248,43 +249,62 @@ impl<C: Serialize> Emitter<C> {
     /// [`check_cursor`](Self::check_cursor) says, and the read may go on.
     pub async fn checkpoint(&mut self, cursor: &C) -> Result<()> {
         self.untorn()?;
-        let cursor = self.encoded(cursor)?;
-        let answers = self.sink.pending_barrier();
-        self.sink
-            .send(SourceEvent::Checkpoint { cursor, answers })
-            .await
+        let cursor = self.encoded(cursor)??;
+        self.sent_checkpoint(cursor).await
     }
 
-    /// Checks that a checkpoint at `cursor` is one [`checkpoint`](Self::checkpoint) sends,
-    /// sending nothing: refused as it refuses it, a cursor longer than the read's
-    /// [`limits`](Self::limits)' `cursor_bytes`, or than the protocol's
-    /// [`CURSOR_BYTES`](crate::limits::CURSOR_BYTES), as `Data` coded
-    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED) carrying that limit and its encoded length, and
-    /// one that does not encode as `Internal`.
+    /// Checkpoints at `cursor`, as [`checkpoint`](Self::checkpoint) does, where its cursor fits
+    /// the read's limits, answering `true`; passes it over, sending nothing, where it is too
+    /// long, answering `false`, and the read goes on.
     ///
-    /// A source that passes over a checkpoint whose cursor is too long, or refuses one before
-    /// the rows it would follow are pushed, asks here rather than measure the SDK's encoding:
+    /// It is refused as `checkpoint` is for anything else: a cursor that does not encode, a read
+    /// left with a batch part way, a stop. A source that passes over a checkpoint whose cursor is
+    /// too long, as one whose next checkpoint stands for it, so checkpoints in one call and one
+    /// encoding of its cursor:
     ///
     /// ```
     /// use nurt_connector::{Emitter, Result};
     ///
     /// /// Checkpoints at `value` where a checkpoint holds it, and passes over one that does not.
     /// async fn checkpointed(out: &mut Emitter<String>, value: &String) -> Result<()> {
-    ///     if out.check_cursor(value).is_ok() {
-    ///         out.checkpoint(value).await?;
-    ///     }
+    ///     out.try_checkpoint(value).await?;
     ///     Ok(())
     /// }
     /// ```
-    pub fn check_cursor(&self, cursor: &C) -> Result<()> {
-        self.encoded(cursor).map(drop)
+    pub async fn try_checkpoint(&mut self, cursor: &C) -> Result<bool> {
+        self.untorn()?;
+        match self.encoded(cursor)? {
+            Ok(cursor) => self.sent_checkpoint(cursor).await.map(|()| true),
+            Err(_) => Ok(false),
+        }
     }
 
-    /// `cursor` encoded as a checkpoint sends it, within the read's limits and the protocol's.
-    fn encoded(&self, cursor: &C) -> Result<Cursor> {
-        let cursor = Cursor::encode(self.cursor_version, cursor)?;
-        self.sink.limits().admit_cursor(cursor.bytes().len())?;
-        Ok(cursor)
+    /// Checks `cursor` as [`checkpoint`](Self::checkpoint) checks its cursor, sending nothing:
+    /// one longer than the read's [`limits`](Self::limits)' `cursor_bytes`, or than the
+    /// protocol's [`CURSOR_BYTES`](crate::limits::CURSOR_BYTES), is refused as `Data` coded
+    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED), carrying that limit and its encoded length,
+    /// and one that does not encode as `Internal`.
+    ///
+    /// A source that refuses a cursor before the rows it would follow are pushed, as a read that
+    /// must end at a checkpoint does, asks here rather than measure the SDK's encoding. What
+    /// `checkpoint` checks besides its cursor, a read left with a batch part way or a stop, it
+    /// does not.
+    pub fn check_cursor(&self, cursor: &C) -> Result<()> {
+        Ok(self.encoded(cursor)?.map(drop)?)
+    }
+
+    /// `cursor` encoded as a checkpoint sends it: the cursor, or the refusal of one longer than
+    /// the read's limit or the protocol's, and an error where it does not encode.
+    fn encoded(&self, cursor: &C) -> Result<std::result::Result<Cursor, Refusal>> {
+        Cursor::encode_within(self.cursor_version, cursor, self.sink.limits().cursor_bytes)
+    }
+
+    /// Sends a checkpoint at `cursor`, answering the barrier pending, if any.
+    async fn sent_checkpoint(&mut self, cursor: Cursor) -> Result<()> {
+        let answers = self.sink.pending_barrier();
+        self.sink
+            .send(SourceEvent::Checkpoint { cursor, answers })
+            .await
     }
 
     /// Whether the engine is waiting for a checkpoint at the next safe point.

@@ -832,8 +832,9 @@ last checkpoint, so the next reads again what followed, and an incremental read 
 and no checkpoint after any fails `checkpoint_missing`
 ([ADR 0024](docs/adr/0024-hardening-data-correctness.md)). A partition the source declares with
 `Partition::new(id)` ends: a read that ends on rows finishes it, and one that ends on a
-checkpoint leaves it there. `check_cursor` says whether a checkpoint at a cursor would go,
-refused as `checkpoint` refuses one too long, so a read passes one over without measuring it.
+checkpoint leaves it there. `try_checkpoint` checkpoints where its cursor fits and passes over
+one too long, answering which, and `check_cursor` checks a cursor as `checkpoint` does, sending
+nothing, so a read refuses one before the rows it would follow, without measuring either.
 
 A connector's error has a kind. While the retry policy allows, the engine starts a new attempt
 after a `Transient` or `RateLimited` error, and after a call or a wait on the memory budget passes
