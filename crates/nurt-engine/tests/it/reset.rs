@@ -7,13 +7,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectContext, ConnectorError, ConnectorErrorKind,
     Destination, DestinationSession, DestinationWriter, OpenContext, OpenedSession, ReadMode,
-    Receipt, Source, StateEntry, StateRecord, TABLE_OWNED, TableChange, TablePath, TableRef,
-    source_factory,
+    Receipt, Source, StateEntry, StateRecord, StreamName, TABLE_OWNED, TableChange, TablePath,
+    TableRef, source_factory,
 };
-use nurt_connector_reference::LogSource;
 use nurt_connector_reference::changes::expected;
+use nurt_connector_reference::{LogSource, tables};
 use nurt_engine::{
-    ErrorKind, Nested, ResetReport, ResetScope, RunStatus, SchemaSettings, WriteMode, codes,
+    ErrorKind, Nested, ResetReport, ResetScope, RunStatus, SchemaSettings, StreamPlan, WriteMode,
+    codes,
 };
 use serde_json::json;
 
@@ -23,8 +24,8 @@ use crate::support::destinations::{Step, failing, limited};
 use crate::support::script::{Script, ScriptStream};
 use crate::support::targets::Target;
 use crate::support::{
-    commit_every, each, engine, every_id, generator, memory, pipeline, published_ids,
-    published_json, retrying, stream,
+    commit_every, each, engine, every_id, generator, memory, memory_source, pipeline,
+    published_ids, published_json, retrying, stream,
 };
 
 /// A log of four messages in one partition, read by `group`.
@@ -552,7 +553,7 @@ impl Source for Noting {
 
     fn plan<'a>(
         &'a self,
-        stream: &'a nurt_connector::StreamName,
+        stream: &'a StreamName,
         state: &'a nurt_connector::StreamState,
     ) -> BoxFuture<'a, nurt_connector::Result<nurt_connector::PartitionPlan>> {
         self.inner.plan(stream, state)
@@ -568,7 +569,7 @@ impl Source for Noting {
 
     fn committed<'a>(
         &'a self,
-        stream: &'a nurt_connector::StreamName,
+        stream: &'a StreamName,
         cursors: &'a [(nurt_connector::PartitionId, nurt_connector::Cursor)],
     ) -> BoxFuture<'a, nurt_connector::Result<Vec<nurt_connector::PartitionId>>> {
         self.inner.committed(stream, cursors)
@@ -749,6 +750,54 @@ async fn a_reset_drops_no_table_another_stream_records() {
         .expect("the reset commits");
     assert!(report.dropped.is_empty(), "{report:?}");
     assert_eq!(published_ids(store, "a"), [1]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reset_with_its_tables_drops_none_of_a_stream_of_its_name_in_another_namespace() {
+    let store = "reset_namespaced";
+    let source = memory_source(json!({
+        "streams": { "orders": [{ "id": 1 }] },
+        "namespaces": { "public": { "orders": [{ "id": 2 }] } },
+    }))
+    .await;
+    let public = StreamName::with_namespace("public", "orders").expect("a valid stream");
+    let plan = pipeline(store, [stream("orders"), StreamPlan::new(public.clone())]);
+    let outcome = engine(commit_every(16))
+        .run(plan, Arc::clone(&source), memory(store).await)
+        .await;
+    assert_eq!(
+        outcome.report.status,
+        RunStatus::Succeeded,
+        "{:?}",
+        outcome.error
+    );
+    assert_eq!(published_ids(store, "orders"), [1]);
+    assert_eq!(published_ids(store, "public__orders"), [2]);
+    let report = engine(commit_every(16))
+        .reset(
+            store,
+            &["orders"],
+            ResetScope::Tables,
+            Arc::clone(&source),
+            memory(store).await,
+        )
+        .await
+        .expect("the reset commits");
+    assert_eq!(report.dropped, [TablePath::new(["orders"]).unwrap()]);
+    assert_eq!(tables(store), ["public__orders"]);
+    let report = engine(commit_every(16))
+        .reset_streams(
+            store,
+            &[public],
+            ResetScope::Tables,
+            source,
+            memory(store).await,
+        )
+        .await
+        .expect("the reset commits");
+    let dropped = TablePath::with_namespace("public", ["orders"]).unwrap();
+    assert_eq!(report.dropped, [dropped]);
+    assert!(tables(store).is_empty(), "{:?}", tables(store));
 }
 
 /// A record of another format, as a version of nurt that wrote another would have left it.

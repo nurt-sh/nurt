@@ -23,7 +23,7 @@ use nurt_connector::{
     Catalog, ConnectContext, Destination, PipelineId, Source, StreamName, destination_factory,
     source_factory,
 };
-use nurt_connector_reference::{GeneratorSource, MemoryDestination, published};
+use nurt_connector_reference::{GeneratorSource, MemoryDestination, MemorySource, published};
 use nurt_engine::{
     CommitPolicy, ComputePool, Cores, Engine, EngineConfig, EngineConfigBuilder, Env, Event,
     EventKind, Job, PipelinePlan, ResetAllReport, ResetReport, ResetScope, RunControl, RunHandle,
@@ -311,8 +311,8 @@ impl TestEngine {
 }
 
 impl TestEngine {
-    /// Resets `streams` of `pipeline`, read from `source`, in `destination` as `scope` says,
-    /// failing the test if it has not ended within [`LIMIT`].
+    /// Resets `streams` of `pipeline`, each named in no namespace, read from `source`, in
+    /// `destination` as `scope` says, failing the test if it has not ended within [`LIMIT`].
     pub(crate) async fn reset(
         &self,
         pipeline: &str,
@@ -321,14 +321,27 @@ impl TestEngine {
         source: Arc<dyn Source>,
         destination: Arc<dyn Destination>,
     ) -> Result<ResetReport, nurt_engine::Error> {
-        let pipeline = PipelineId::parse(pipeline).expect("a valid pipeline id");
         let streams: Vec<StreamName> = streams
             .iter()
             .map(|name| StreamName::new(name).expect("a valid stream name"))
             .collect();
+        self.reset_streams(pipeline, &streams, scope, source, destination)
+            .await
+    }
+
+    /// Resets `streams` of `pipeline` as [`TestEngine::reset`] does.
+    pub(crate) async fn reset_streams(
+        &self,
+        pipeline: &str,
+        streams: &[StreamName],
+        scope: ResetScope,
+        source: Arc<dyn Source>,
+        destination: Arc<dyn Destination>,
+    ) -> Result<ResetReport, nurt_engine::Error> {
+        let pipeline = PipelineId::parse(pipeline).expect("a valid pipeline id");
         let reset = self
             .engine
-            .reset(&pipeline, &streams, scope, source, destination);
+            .reset(&pipeline, streams, scope, source, destination);
         tokio::time::timeout(LIMIT, reset)
             .await
             .expect("the reset ends within the test's limit")
@@ -452,6 +465,15 @@ pub(crate) async fn spawned_generator(streams: &[(&str, u64, u64, u64)]) -> Arc<
         .await
         .expect("the generator starts");
     Arc::from(placed.connector)
+}
+
+/// The memory source of `config`: rows of streams in no namespace and in namespaces.
+pub(crate) async fn memory_source(config: Value) -> Arc<dyn Source> {
+    let source = source_factory::<MemorySource>()
+        .connect(config, ConnectContext::new())
+        .await
+        .expect("the memory source connects");
+    Arc::from(source)
 }
 
 /// A memory destination writing to `store`.

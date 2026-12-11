@@ -6,8 +6,11 @@ use std::time::Duration;
 
 use arrow_array::{ArrayRef, Int32Array, StringArray, StructArray};
 use arrow_schema::{DataType, Field as ArrowField};
-use nurt_connector::ReadMode;
-use nurt_engine::{CommitPolicy, EngineConfig, ErrorKind, RunStatus, StopMode, WriteMode};
+use nurt_connector::{ReadMode, StreamName};
+use nurt_engine::{
+    CommitPolicy, EngineConfig, ErrorKind, Nested, RunStatus, SchemaSettings, StopMode, StreamPlan,
+    WriteMode,
+};
 use serde_json::json;
 
 use crate::schema::{batch, ints, text};
@@ -16,7 +19,8 @@ use crate::support::destinations::{Step, failing};
 use crate::support::script::{Script, ScriptStream, id, reconnect};
 use crate::support::targets::Target;
 use crate::support::{
-    commit_every, each, engine, every_id, generator, pipeline, retrying, stream, until,
+    commit_every, each, engine, every_id, generator, memory_source, pipeline, retrying, stream,
+    until,
 };
 
 fn ids(partitions: usize, rows: u64) -> Vec<i64> {
@@ -404,6 +408,97 @@ pub(crate) async fn loads_streams_named_like_its_own_tables(target: Target) {
             "{target:?} {name}"
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_destination_names_a_namespaced_stream_s_tables_after_its_namespace_and_name() {
+    each(
+        Target::IN_PROCESS,
+        names_a_namespaced_stream_s_tables_after_its_namespace_and_name,
+    )
+    .await;
+}
+
+pub(crate) async fn names_a_namespaced_stream_s_tables_after_its_namespace_and_name(
+    target: Target,
+) {
+    let rows = json!([{ "id": 1, "tags": ["a", "b"] }, { "id": 2, "tags": ["c"] }]);
+    let source = memory_source(json!({
+        "streams": { "orders": rows },
+        "namespaces": { "shop": { "items": rows } },
+    }))
+    .await;
+    let normalized = || SchemaSettings::new().nested(Nested::normalize());
+    let items = StreamName::with_namespace("shop", "items").expect("a valid stream");
+    let plan = pipeline(
+        "namespaced",
+        [
+            StreamPlan::new(items).schema(normalized()),
+            stream("orders").schema(normalized()),
+        ],
+    );
+    let outcome = engine(commit_every(10))
+        .run(plan, source, target.destination("namespaced").await)
+        .await;
+    assert_eq!(
+        outcome.report.status,
+        RunStatus::Succeeded,
+        "{target:?}: {:?}",
+        outcome.error
+    );
+    // A stream outside any namespace is named as it always was.
+    for table in ["shop__items", "orders"] {
+        assert_eq!(
+            target.ids("namespaced", table),
+            [1, 2],
+            "{target:?} {table}"
+        );
+        let tags = format!("{table}__tags");
+        assert_eq!(target.rows("namespaced", &tags), 3, "{target:?} {tags}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_destination_loads_streams_shown_alike_into_two_tables() {
+    each(
+        Target::IN_PROCESS,
+        loads_streams_shown_alike_into_two_tables,
+    )
+    .await;
+}
+
+pub(crate) async fn loads_streams_shown_alike_into_two_tables(target: Target) {
+    let source = memory_source(json!({
+        "streams": {},
+        "namespaces": {
+            "public": { "a.b": [{ "id": 1 }] },
+            "public.a": { "b": [{ "id": 2 }, { "id": 3 }] },
+        },
+    }))
+    .await;
+    let plan = pipeline(
+        "shown-alike",
+        [
+            StreamPlan::new(StreamName::with_namespace("public", "a.b").expect("a valid stream")),
+            StreamPlan::new(StreamName::with_namespace("public.a", "b").expect("a valid stream")),
+        ],
+    );
+    let outcome = engine(commit_every(10))
+        .run(plan, source, target.destination("shown_alike").await)
+        .await;
+    assert_eq!(
+        outcome.report.status,
+        RunStatus::Succeeded,
+        "{target:?}: {:?}",
+        outcome.error
+    );
+    // Naming writes the dots the source wrote, which a destination of word characters cleans.
+    let (left, right) = match target.kind() {
+        Target::Sqlite => ("public__a.b", "public.a__b"),
+        _ => ("public__a_b", "public_a__b"),
+    };
+    assert_eq!(target.ids("shown_alike", left), [1], "{target:?}");
+    assert_eq!(target.ids("shown_alike", right), [2, 3], "{target:?}");
 }
 
 #[tokio::test(start_paused = true)]
