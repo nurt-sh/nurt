@@ -135,6 +135,7 @@ async fn a_shipped_destination_binary_reads_nothing_back_whatever_its_host_offer
         let table = v1::TableRef {
             path: Some(v1::TablePath {
                 segments: vec!["rows".to_owned()],
+                namespace: None,
             }),
             name: "rows".to_owned(),
             version: 1,

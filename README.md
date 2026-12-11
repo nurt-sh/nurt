@@ -1212,7 +1212,7 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
   ([SECURITY.md](SECURITY.md)).
 
 The protocol is gRPC, package `nurt.connector.v1`, defined in
-[`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 8. A host and
+[`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 9. A host and
 a connector of different major versions refuse each other at the handshake. Arrow batches travel in
 Arrow Flight's layout with each schema sent once, and every frame is checked against limits before
 it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads and writes stay within

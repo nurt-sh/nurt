@@ -149,12 +149,16 @@ pub struct StreamName {
     #[prost(string, tag = "2")]
     pub name: ::prost::alloc::string::String,
 }
-/// A table's path: its segments, outermost first.
+/// A table's path: the namespace of its stream, if the stream has one, and its segments,
+/// outermost first.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct TablePath {
-    /// The segments.
+    /// The segments: the stream's name, then one for each level of child tables.
     #[prost(string, repeated, tag = "1")]
     pub segments: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// The namespace of the table's stream, absent where the stream has none.
+    #[prost(string, optional, tag = "2")]
+    pub namespace: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// A resumable position in a partition, in the connector's own format.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

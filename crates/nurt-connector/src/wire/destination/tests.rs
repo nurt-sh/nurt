@@ -9,6 +9,7 @@ fn table(name: &str, version: u32, column: &str) -> v1::TableRef {
     v1::TableRef {
         path: Some(v1::TablePath {
             segments: vec!["orders".to_owned()],
+            namespace: None,
         }),
         name: name.to_owned(),
         version,

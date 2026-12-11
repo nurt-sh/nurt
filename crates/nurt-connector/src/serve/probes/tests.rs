@@ -75,6 +75,7 @@ async fn a_build_without_the_probes_answers_both_calls_as_unsupported() {
     let table = v1::TableRef {
         path: Some(v1::TablePath {
             segments: vec!["rows".to_owned()],
+            namespace: None,
         }),
         name: "rows".to_owned(),
         version: 1,

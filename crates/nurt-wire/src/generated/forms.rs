@@ -1571,11 +1571,18 @@ pub(crate) static TABLE_CHANGE: Form = Form {
 pub(crate) static TABLE_PATH: Form = Form {
     name: "TablePath",
     size: size_of::<v1::TablePath>(),
-    fields: &[Field {
-        number: 1,
-        kind: Kind::String,
-        repeated: true,
-    }],
+    fields: &[
+        Field {
+            number: 1,
+            kind: Kind::String,
+            repeated: true,
+        },
+        Field {
+            number: 2,
+            kind: Kind::String,
+            repeated: false,
+        },
+    ],
 };
 
 /// The form of `TableRef`.
