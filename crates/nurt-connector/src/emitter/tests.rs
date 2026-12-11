@@ -9,7 +9,10 @@ use arrow_schema::{DataType, Field, Fields};
 use bytes::Bytes;
 use nurt_testkit::cancel::{self, Ended};
 use nurt_wire::Limits;
-use nurt_wire::limits::{BATCH_ROWS, BATCH_VALUES, FRAME_BYTES, JSON_PUSH_BYTES, SCHEMA_COLUMNS};
+use nurt_wire::limits::{
+    BATCH_ROWS, BATCH_VALUES, CURSOR_BYTES, FRAME_BYTES, JSON_PUSH_BYTES, MIN_CURSOR_BYTES,
+    SCHEMA_COLUMNS,
+};
 use proptest::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
@@ -18,7 +21,7 @@ use serde_json::value::RawValue;
 use super::Emitter;
 use crate::cost::Allocations;
 use crate::cursor::Cursor;
-use crate::error::ConnectorErrorKind;
+use crate::error::{ConnectorErrorKind, LIMIT_EXCEEDED, LimitExceeded};
 use crate::sink::{
     Admission, Headroom, PartitionFeed, Permit, Push, SourceEvent, admitted_partition_channel,
     partition_channel,
@@ -39,7 +42,7 @@ fn ids(values: Vec<i64>) -> RecordBatch {
     RecordBatch::try_from_iter([("id", Arc::new(Int64Array::from(values)) as _)]).unwrap()
 }
 
-async fn drain(emitter: Emitter<u64>, mut feed: PartitionFeed) -> Vec<SourceEvent> {
+async fn drain<C: Serialize>(emitter: Emitter<C>, mut feed: PartitionFeed) -> Vec<SourceEvent> {
     drop(emitter);
     let mut events = Vec::new();
     while let Some(event) = feed.recv().await {
@@ -916,4 +919,135 @@ fn an_emitter_answers_the_limits_its_sink_holds_it_to() {
     let emitter = Emitter::<u64>::new(sink.within(limits), 7, false);
     assert_eq!(emitter.limits().json_push_bytes, 4096);
     assert_eq!(emitter.limits().nesting_depth, 9);
+}
+
+/// An emitter of text cursors, whose checkpoints are held to cursors of `cursor_bytes`.
+fn cursored<C: Serialize>(cursor_bytes: u64) -> (Emitter<C>, PartitionFeed) {
+    let limits = Limits {
+        cursor_bytes,
+        ..Limits::default()
+    };
+    let (sink, feed) = partition_channel(NonZeroUsize::new(16).unwrap());
+    (Emitter::new(sink.within(limits), 7, false), feed)
+}
+
+/// A text cursor whose JSON takes `bytes` bytes: its two quotes and an `x` for each other byte.
+fn cursor_of(bytes: u64) -> String {
+    "x".repeat(usize::try_from(bytes - 2).unwrap())
+}
+
+#[tokio::test]
+async fn a_cursor_is_checked_as_its_checkpoint_is_at_the_read_s_limit_and_the_protocol_s() {
+    // The read's own limit, and the protocol's where the read's is higher.
+    for (limit, bound) in [
+        (MIN_CURSOR_BYTES, MIN_CURSOR_BYTES),
+        (u64::MAX, CURSOR_BYTES),
+    ] {
+        let (mut out, feed) = cursored::<String>(limit);
+        let at = cursor_of(bound);
+        assert!(out.check_cursor(&at).is_ok(), "{bound} bytes");
+        out.checkpoint(&at).await.unwrap();
+        let past = cursor_of(bound + 1);
+        let checked = out.check_cursor(&past).unwrap_err();
+        let refused = out.checkpoint(&past).await.unwrap_err();
+        let exceeded = LimitExceeded::new("cursor bytes", bound, bound + 1);
+        for error in [checked, refused] {
+            assert_eq!(
+                (error.kind(), error.code(), error.limit()),
+                (
+                    ConnectorErrorKind::Data,
+                    Some(LIMIT_EXCEEDED),
+                    Some(exceeded)
+                ),
+                "{error}"
+            );
+        }
+        let events = drain(out, feed).await;
+        assert_eq!(events.len(), 1, "only the checkpoint within the limit went");
+    }
+}
+
+#[tokio::test]
+async fn a_cursor_that_does_not_encode_is_checked_as_its_checkpoint_is() {
+    let (mut out, _feed) = cursored::<Unserializable>(MIN_CURSOR_BYTES);
+    let checked = out.check_cursor(&Unserializable).unwrap_err();
+    let refused = out.checkpoint(&Unserializable).await.unwrap_err();
+    assert_eq!(checked.kind(), ConnectorErrorKind::Internal);
+    assert_eq!(
+        (checked.kind(), checked.code(), checked.to_string()),
+        (refused.kind(), refused.code(), refused.to_string())
+    );
+}
+
+/// The length of each cursor `events` checkpoint at, in order.
+fn checkpointed(events: &[SourceEvent]) -> Vec<usize> {
+    events
+        .iter()
+        .map(|event| match event {
+            SourceEvent::Checkpoint { cursor, .. } => cursor.bytes().len(),
+            other => panic!("a checkpoint alone: {other:?}"),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_tried_checkpoint_goes_where_its_cursor_fits_and_is_passed_over_where_too_long() {
+    let (mut out, feed) = cursored::<String>(MIN_CURSOR_BYTES);
+    let within = cursor_of(MIN_CURSOR_BYTES);
+    assert!(out.try_checkpoint(&within).await.unwrap(), "at the limit");
+    let past = cursor_of(MIN_CURSOR_BYTES + 1);
+    assert!(!out.try_checkpoint(&past).await.unwrap(), "one past it");
+    assert!(
+        out.try_checkpoint(&cursor_of(8)).await.unwrap(),
+        "the read goes on"
+    );
+    let events = drain(out, feed).await;
+    let limit = usize::try_from(MIN_CURSOR_BYTES).unwrap();
+    assert_eq!(checkpointed(&events), [limit, 8]);
+}
+
+#[tokio::test]
+async fn a_tried_checkpoint_is_refused_for_all_but_a_cursor_too_long() {
+    let (mut out, _feed) = cursored::<Unserializable>(MIN_CURSOR_BYTES);
+    let unencoded = out.try_checkpoint(&Unserializable).await.unwrap_err();
+    assert_eq!(unencoded.kind(), ConnectorErrorKind::Internal);
+    let (mut out, feed) = cursored::<String>(MIN_CURSOR_BYTES);
+    out.torn = true;
+    let torn = out.try_checkpoint(&cursor_of(8)).await.unwrap_err();
+    assert_eq!(torn.kind(), ConnectorErrorKind::Internal);
+    out.torn = false;
+    feed.stop();
+    let stopped = out.try_checkpoint(&cursor_of(8)).await.unwrap_err();
+    assert_eq!(stopped.kind(), ConnectorErrorKind::Stopped);
+}
+
+proptest! {
+    #[test]
+    fn a_tried_checkpoint_goes_exactly_where_its_cursor_checks(
+        limit in MIN_CURSOR_BYTES..MIN_CURSOR_BYTES + 64,
+        bytes in MIN_CURSOR_BYTES - 32..MIN_CURSOR_BYTES + 96,
+    ) {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (mut out, feed) = cursored::<String>(limit);
+        let cursor = cursor_of(bytes);
+        let checked = out.check_cursor(&cursor).is_ok();
+        let went = runtime.block_on(out.try_checkpoint(&cursor)).unwrap();
+        prop_assert_eq!(went, checked);
+        let events = runtime.block_on(drain(out, feed));
+        prop_assert_eq!(events.len(), usize::from(went));
+    }
+
+    #[test]
+    fn a_cursor_checks_as_its_checkpoint_goes(
+        limit in MIN_CURSOR_BYTES..MIN_CURSOR_BYTES + 64,
+        bytes in MIN_CURSOR_BYTES - 32..MIN_CURSOR_BYTES + 96,
+    ) {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (mut out, _feed) = cursored::<String>(limit);
+        let cursor = cursor_of(bytes);
+        let checked = out.check_cursor(&cursor).map_err(|error| error.limit());
+        let went = runtime.block_on(out.checkpoint(&cursor)).map_err(|error| error.limit());
+        prop_assert_eq!(checked, went);
+        prop_assert_eq!(checked.is_ok(), bytes <= limit);
+    }
 }

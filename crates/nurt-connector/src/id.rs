@@ -8,7 +8,11 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::limits::MAX_TABLE_PATH_SEGMENT_BYTES;
+use crate::error::LimitExceeded;
+use crate::limits::{
+    MAX_CONNECTOR_ID_BYTES, MAX_PARTITION_ID_BYTES, MAX_PIPELINE_ID_BYTES, MAX_STREAM_NAME_BYTES,
+    MAX_TABLE_PATH_SEGMENT_BYTES,
+};
 
 /// Why a value was rejected as an identifier.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -20,17 +24,16 @@ pub enum IdError {
         kind: &'static str,
     },
     /// The value is longer than the identifier allows.
-    #[error("{kind} is {actual} bytes; the limit is {max}")]
+    #[error("{kind} is {} bytes; the limit is {}", .limit.actual, .limit.limit)]
     TooLong {
         /// The identifier being built.
         kind: &'static str,
-        /// Bytes allowed.
-        max: usize,
-        /// Bytes given.
-        actual: usize,
+        /// The limit of its bytes it passed, named for its kind, as `partition id bytes`.
+        limit: LimitExceeded,
     },
-    /// The value contains a character the identifier does not allow.
-    #[error("{kind} contains {character:?}, which is not allowed")]
+    /// The value contains a character the identifier does not allow, which its message quotes
+    /// as [`in_quotes`](crate::in_quotes) quotes a name.
+    #[error("{kind} contains {}, which is not allowed", crate::text::quoted(.character))]
     InvalidChar {
         /// The identifier being built.
         kind: &'static str,
@@ -39,25 +42,87 @@ pub enum IdError {
     },
 }
 
-/// Checks `value` as a `kind` of at most `max` bytes, every character of it `allowed`.
+impl IdError {
+    /// The limit a value too long passed, which a refusal for its length alone carries.
+    pub fn limit(&self) -> Option<LimitExceeded> {
+        match self {
+            Self::TooLong { limit, .. } => Some(*limit),
+            Self::Empty { .. } | Self::InvalidChar { .. } => None,
+        }
+    }
+}
+
+/// A kind of identifier: its name, as its refusal names it, and the limit of its bytes, by the
+/// name its refusal for length gives it.
+#[derive(Clone, Copy)]
+pub(crate) struct Kind {
+    pub(crate) name: &'static str,
+    pub(crate) limit: &'static str,
+    pub(crate) max: usize,
+}
+
+/// A [`PipelineId`].
+const PIPELINE_ID: Kind = Kind {
+    name: "pipeline id",
+    limit: "pipeline id bytes",
+    max: MAX_PIPELINE_ID_BYTES,
+};
+
+/// A [`ConnectorId`].
+const CONNECTOR_ID: Kind = Kind {
+    name: "connector id",
+    limit: "connector id bytes",
+    max: MAX_CONNECTOR_ID_BYTES,
+};
+
+/// A [`PartitionId`].
+const PARTITION_ID: Kind = Kind {
+    name: "partition id",
+    limit: "partition id bytes",
+    max: MAX_PARTITION_ID_BYTES,
+};
+
+/// A [`StreamName`]'s name.
+const STREAM_NAME: Kind = Kind {
+    name: "stream name",
+    limit: "stream name bytes",
+    max: MAX_STREAM_NAME_BYTES,
+};
+
+/// A [`StreamName`]'s namespace.
+const STREAM_NAMESPACE: Kind = Kind {
+    name: "stream namespace",
+    limit: "stream namespace bytes",
+    max: MAX_STREAM_NAME_BYTES,
+};
+
+/// A segment of a [`TablePath`].
+const TABLE_PATH_SEGMENT: Kind = Kind {
+    name: "table path segment",
+    limit: "table path segment bytes",
+    max: MAX_TABLE_PATH_SEGMENT_BYTES,
+};
+
+/// Checks `value` as an identifier of `kind`, within its limit, every character of it `allowed`.
 pub(crate) fn validate(
-    kind: &'static str,
+    kind: Kind,
     value: &str,
-    max: usize,
     allowed: impl Fn(char) -> bool,
 ) -> Result<(), IdError> {
     if value.is_empty() {
-        return Err(IdError::Empty { kind });
+        return Err(IdError::Empty { kind: kind.name });
     }
-    if value.len() > max {
+    if value.len() > kind.max {
         return Err(IdError::TooLong {
-            kind,
-            max,
-            actual: value.len(),
+            kind: kind.name,
+            limit: LimitExceeded::new(kind.limit, kind.max, value.len()),
         });
     }
     match value.chars().find(|c| !allowed(*c)) {
-        Some(character) => Err(IdError::InvalidChar { kind, character }),
+        Some(character) => Err(IdError::InvalidChar {
+            kind: kind.name,
+            character,
+        }),
         None => Ok(()),
     }
 }
@@ -69,7 +134,7 @@ pub(crate) fn printable(c: char) -> bool {
 }
 
 macro_rules! text_id {
-    ($(#[$doc:meta])* $name:ident, $kind:literal, $max:literal, $allowed:expr) => {
+    ($(#[$doc:meta])* $name:ident, $kind:expr, $allowed:expr) => {
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
         #[serde(try_from = "String")]
@@ -79,7 +144,7 @@ macro_rules! text_id {
             /// Validates `value` as this identifier.
             pub fn parse(value: impl AsRef<str>) -> Result<Self, IdError> {
                 let value = value.as_ref();
-                validate($kind, value, $max, $allowed)?;
+                validate($kind, value, $allowed)?;
                 Ok(Self(Arc::from(value)))
             }
 
@@ -112,26 +177,26 @@ macro_rules! text_id {
 }
 
 text_id!(
-    /// A pipeline's name, which all state is keyed on: 1–128 bytes of `[A-Za-z0-9._-]`.
+    /// A pipeline's name, which all state is keyed on: 1 to
+    /// [`MAX_PIPELINE_ID_BYTES`] bytes of `[A-Za-z0-9._-]`.
     PipelineId,
-    "pipeline id",
-    128,
+    PIPELINE_ID,
     |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')
 );
 
 text_id!(
-    /// A connector's identifier, such as `sh.nurt.postgres`: 1–128 bytes of `[a-z0-9._-]`.
+    /// A connector's identifier, such as `sh.nurt.postgres`: 1 to
+    /// [`MAX_CONNECTOR_ID_BYTES`] bytes of `[a-z0-9._-]`.
     ConnectorId,
-    "connector id",
-    128,
+    CONNECTOR_ID,
     |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-')
 );
 
 text_id!(
-    /// A source-defined slice of a stream: 1–256 bytes without control characters.
+    /// A source-defined slice of a stream: 1 to [`MAX_PARTITION_ID_BYTES`] bytes without
+    /// control characters.
     PartitionId,
-    "partition id",
-    256,
+    PARTITION_ID,
     printable
 );
 
@@ -171,10 +236,11 @@ impl TryFrom<RawStreamName> for StreamName {
 }
 
 impl StreamName {
-    /// A stream without a namespace: 1–256 bytes without control characters.
+    /// A stream without a namespace: 1 to [`MAX_STREAM_NAME_BYTES`] bytes without control
+    /// characters.
     pub fn new(name: impl AsRef<str>) -> Result<Self, IdError> {
         let name = name.as_ref();
-        validate("stream name", name, 256, printable)?;
+        validate(STREAM_NAME, name, printable)?;
         Ok(Self {
             namespace: None,
             name: Arc::from(name),
@@ -187,7 +253,7 @@ impl StreamName {
         name: impl AsRef<str>,
     ) -> Result<Self, IdError> {
         let namespace = namespace.as_ref();
-        validate("stream namespace", namespace, 256, printable)?;
+        validate(STREAM_NAMESPACE, namespace, printable)?;
         Ok(Self {
             namespace: Some(Arc::from(namespace)),
             ..Self::new(name)?
@@ -226,12 +292,7 @@ impl TablePath {
         let mut path = Vec::new();
         for segment in segments {
             let segment = segment.as_ref();
-            validate(
-                "table path segment",
-                segment,
-                MAX_TABLE_PATH_SEGMENT_BYTES,
-                printable,
-            )?;
+            validate(TABLE_PATH_SEGMENT, segment, printable)?;
             path.push(Arc::from(segment));
         }
         if path.is_empty() {

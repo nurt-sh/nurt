@@ -66,7 +66,12 @@ impl From<&MergeKey> for v1::MergeKey {
 /// `name` as a destination's identifier: not empty, within the longest identifier a
 /// destination may declare, and nothing in it hides or reorders what is around it.
 fn identifier(what: &'static str, name: String) -> Result<Arc<str>, Invalid> {
-    crate::id::validate(what, &name, usize::from(u16::MAX), crate::id::printable)
+    let kind = crate::id::Kind {
+        name: what,
+        limit: "destination identifier bytes",
+        max: usize::from(u16::MAX),
+    };
+    crate::id::validate(kind, &name, crate::id::printable)
         .map_err(|error| Invalid::rejected(what, error))?;
     Ok(Arc::from(name))
 }

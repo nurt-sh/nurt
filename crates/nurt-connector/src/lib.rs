@@ -185,10 +185,10 @@ pub use destination::{
 pub use emitter::Emitter;
 pub use error::{
     COLUMN_MISSING, COMMIT_STALE, CURSOR_UNISSUED, ConnectorError, ConnectorErrorKind, ContextExt,
-    DEADLINE_EXCEEDED, HostRefusal, LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID,
-    PERMISSION_DENIED, RETENTION_LOST, Result, ResultExt, SCHEMA_CONFLICT, SCHEMA_MISSING,
-    STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, Unsigned,
-    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+    DEADLINE_EXCEEDED, HostRefusal, IntoCode, IntoHint, LIMIT_EXCEEDED, LimitExceeded,
+    PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST, Result, ResultExt, SCHEMA_CONFLICT,
+    SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE,
+    TYPE_UNSTORABLE, Unsigned, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 pub use exclusion::Exclusion;
 pub use factory::{RoleFactory, Serve};
@@ -247,14 +247,22 @@ pub use types::{
 };
 
 /// Everything a connector author needs, in one import.
+///
+/// It is how a connector reaches the methods the SDK gives types that are not its own, which a
+/// trait in scope alone gives: [`ContextExt`]'s `at` and `at_with` on a connector's own result,
+/// [`ResultExt`]'s classifiers on a foreign one, and [`Unsigned`]'s `saturating_into` on a count.
+/// `Result` and the integers are std's, so no inherent method can stand in for them.
+/// [`ConnectorError::context`] is the error's own, and needs no import. A module that names its
+/// imports, rather than glob this one, imports each trait whose methods it calls, as
+/// `use nurt_connector::ContextExt as _;`.
 pub mod prelude {
     pub use crate::{
         Capabilities, Catalog, Checkpointing, CommitMeta, ConnectContext, ConnectorError,
         ConnectorErrorKind, ContextExt, Cursor, DestinationConnector, Emitter, Headroom,
         LogicalType, OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt,
         Result, ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState,
-        Streams, TableChange, TableRef, TableSchema, TableWriter, WriteStats, destination_factory,
-        in_quotes, source_factory,
+        Streams, TableChange, TableRef, TableSchema, TableWriter, Unsigned, WriteStats,
+        destination_factory, in_quotes, source_factory,
     };
     #[cfg(feature = "certify")]
     pub use crate::{PublishedRows, ReadBack, readable_destination_factory};

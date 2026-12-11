@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::{ConnectorError, Result, ResultExt};
 use nurt_wire::limits::{CURSOR_BYTES, count};
+use nurt_wire::{Limit, Refusal};
 
 /// A partition's resume position: versioned bytes only the connector interprets.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -36,8 +37,24 @@ impl Cursor {
 
     /// Encodes `value` as JSON in format `version`.
     pub fn encode<T: Serialize>(version: u16, value: &T) -> Result<Self> {
+        Ok(Self::encode_within(version, value, CURSOR_BYTES)??)
+    }
+
+    /// Encodes `value` as JSON in format `version`, as [`encode`](Self::encode) does: the cursor,
+    /// or the refusal of one longer than `limit` or than [`CURSOR_BYTES`], whichever is less, and
+    /// an `Internal` error where it does not encode.
+    pub(crate) fn encode_within<T: Serialize>(
+        version: u16,
+        value: &T,
+        limit: u64,
+    ) -> Result<std::result::Result<Self, Refusal>> {
         let json = serde_json::to_vec(value).internal("encoding a cursor")?;
-        Self::new(version, &json)
+        let limit = limit.min(CURSOR_BYTES);
+        if let Err(refused) = nurt_wire::Limits::admit(Limit::CursorBytes, limit, count(json.len()))
+        {
+            return Ok(Err(refused));
+        }
+        Self::new(version, &json).map(Ok)
     }
 
     /// Decodes a cursor written by [`Cursor::encode`] in format `version`.
@@ -140,6 +157,6 @@ impl<'de> Deserialize<'de> for Cursor {
 
 /// Admits a cursor of `len` bytes, at most [`CURSOR_BYTES`].
 fn admit(len: usize) -> Result<()> {
-    nurt_wire::Limits::admit(nurt_wire::Limit::CursorBytes, CURSOR_BYTES, count(len))?;
+    nurt_wire::Limits::admit(Limit::CursorBytes, CURSOR_BYTES, count(len))?;
     Ok(())
 }

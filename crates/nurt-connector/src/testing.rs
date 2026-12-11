@@ -1,5 +1,8 @@
 //! Conformance clauses that check a connector in-process, inside `cargo test`.
 //!
+//! A connector's own tests run one read to its end with a [`Drain`], which keeps what it sent:
+//! its pushes, and its checkpoints with their cursors decoded and where they came among them.
+//!
 //! ```no_run
 //! # async fn example() {
 //! use nurt_connector::testing::certify_source;
@@ -19,6 +22,7 @@
 mod allowance;
 mod denoted;
 mod destination;
+mod drained;
 mod limits;
 mod reason;
 pub mod render;
@@ -38,7 +42,8 @@ pub use destination::{
     DESTINATION_CLAUSES, Probe, Unprobed, certify_destination, certify_destination_factory,
     certify_destination_factory_observed, read_back_integers,
 };
-pub use limits::{BARRIER_SLACK, REASON_BYTES, RENDERED_BYTES};
+pub use drained::{Checkpointed, Drain, Drained, Emitted, PartitionEnd};
+pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, REASON_BYTES, RENDERED_BYTES};
 use limits::{CALL_TIMEOUT, CLAUSE_TIMEOUT};
 pub use reason::Reason;
 pub use source::{

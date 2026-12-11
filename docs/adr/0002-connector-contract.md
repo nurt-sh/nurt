@@ -26,15 +26,25 @@ without boxing tricks that leak into author code.
 - A `ConnectorError` keeps what classifies it apart from its one-line message: its kind, code,
   limit, wait, hint and causes. Its hint, `with_hint`, says how its user may mend it, as `list
   fewer schemas`, apart from the message and its subject: a host keeps it as connector text, as
-  it keeps the message, and a report gives it as the connector's words. `context` names a
-  subject before the message, `table orders: …`, and keeps all of them, so a connector says
-  where an error arose without making another error that would drop them; `ContextExt::at`, in
-  the prelude, does so on a connector's own result, named apart from the `context` that anyhow,
-  eyre and snafu give every result so the two never meet. `ResultExt` classifies a foreign
-  error, which becomes the cause of a new one, so on a connector's own error it would drop what
-  classifies it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value
-  beyond one `config_exceeds`, of kind `Config`: each coded `limit_exceeded` (`LIMIT_EXCEEDED`)
-  and carrying the limit it passed, which that code always does.
+  it keeps the message, and a report gives it as the connector's words. It takes an `Option` of
+  a hint as readily, and no hint, `None` or nothing but whitespace, leaves the error the hint it
+  has, so a hint only some failures have is one call and never drops one; `with_code` takes an
+  `Option` of a code alike, `None` leaving the code it has. A hint that gives a statement to run
+  names what its user may see as its system's syntax quotes a name, never with `in_quotes`, and
+  leaves what must never be shown, as a role's name, as a placeholder in angle brackets: ``GRANT
+  USAGE ON SCHEMA "sales" TO <role>``. `context` names a subject before the message, `table
+  orders: …`, and keeps all of them, so a connector says where an error arose without making
+  another error that would drop them; `ContextExt::at`, in the prelude, the way a connector
+  reaches it, since `Result` is std's and takes no inherent method, does so on a connector's own
+  result, named apart from the `context` that anyhow, eyre and snafu give every result so the
+  two never meet. `with_kind` gives a connector's own error another kind and keeps the rest, as
+  `with_code` gives it another code, so an error classified where it was met, as a server's
+  refusal, is re-kinded where the connector knows more, never formatted into a new one's
+  message, which would keep its words alone. `ResultExt` classifies a foreign error, which
+  becomes the cause of a new one, so on a connector's own error it would drop what classifies
+  it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value beyond one
+  `config_exceeds`, of kind `Config`: each coded `limit_exceeded` (`LIMIT_EXCEEDED`) and
+  carrying the limit it passed, which that code always does.
 - A value, a row or a column a destination does not store, or a source reads that its column's
   Arrow type does not hold, is a `Data` error coded from the SDK's names for refused values,
   which every connector shares and a host keeps as they are. Each is defined by the refusal,
@@ -57,16 +67,23 @@ without boxing tricks that leak into author code.
 - What a connector was told to reach and cannot is coded with the SDK's names for it too, each
   defined by what it means rather than by where a connector first met it, so every database
   connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`
-  errors for a schema, a table or a column its system does not hold, and `permission_denied`,
-  an `Auth` error for what its credentials may not do. `column_missing` is a `Data` error
-  where a commit's table lacks a column its rows were written with. What a source would read
-  as a stream, as a table, whose name no `StreamName` takes is refused by every source alike,
-  as the `Config` error `stream_name_invalid` that `ConnectorError::stream_name_invalid` makes,
-  the reason its cause: left out, it would go unread unseen, and a name made up for it could
-  be another stream's. What would never be a stream, as a hidden file is to the files source,
-  is no stream whatever its name, and is not refused. What a source would read as a partition
-  whose name no `PartitionId` takes it refuses alike, as the `Config` error
-  `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes.
+  errors for a schema, a table or a column its system does not hold, and `permission_denied`, an
+  `Auth` error for what its credentials may not do, a policy that shows them less than the whole
+  of what they read, as row-level security binding a role does, among it: `Auth` is what the
+  credentials' grants mend, and `Config` what the configuration does. `column_missing` is a
+  `Data` error where a commit's table lacks a column its rows were written with. What a source
+  would read as a stream, as a table, whose name no `StreamName` takes is refused by every
+  source alike, as the `Config` error `stream_name_invalid` that
+  `ConnectorError::stream_name_invalid` makes, its message saying why, the character that made
+  it no stream's quoted with `in_quotes`, and the reason its cause: left out, it would go unread
+  unseen, and a name made up for it could be another stream's. What would never be a stream, as
+  a hidden file is to the files source, is no stream whatever its name, and is not refused. What
+  a source would read as a partition whose name no `PartitionId` takes it refuses alike, as the
+  `Config` error `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes. Each
+  identifier's limit is a constant of `nurt_connector::limits`, `MAX_PARTITION_ID_BYTES` and
+  `MAX_STREAM_NAME_BYTES` among them, and either refusal of a name past its limit carries it, as
+  `exceeds` carries one; a host keeps a limit only under a name the protocol gives one, so a
+  served source's reaches its host without it.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a

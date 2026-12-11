@@ -8,6 +8,8 @@
     )
 )]
 pub(crate) mod codes;
+mod limit;
+mod optional;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +23,8 @@ use codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, MALFORMED_FRAME,
     PROTOCOL_VERSION, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE,
 };
+pub use limit::{LimitExceeded, Unsigned};
+pub use optional::{IntoCode, IntoHint};
 
 /// A connector result.
 pub type Result<T, E = ConnectorError> = std::result::Result<T, E>;
@@ -157,7 +161,11 @@ pub(crate) fn published(code: &str) -> bool {
 pub enum ConnectorErrorKind {
     /// The configuration is invalid or refers to something that does not exist.
     Config,
-    /// Credentials are missing, wrong or lack a permission.
+    /// Credentials are missing or wrong, or lack a permission the connector needs for what it
+    /// was asked: a failure mended by what its credentials are granted, not by its configuration.
+    ///
+    /// A policy that shows its credentials less than the whole of what they read, as row-level
+    /// security binding a database role does, is such a lack, coded [`PERMISSION_DENIED`].
     Auth,
     /// A failure that may succeed on retry.
     Transient,
@@ -175,93 +183,11 @@ pub enum ConnectorErrorKind {
     Internal,
 }
 
-/// A numeric limit that a value exceeded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LimitExceeded {
-    /// The limit's name: a [`Limit`](crate::limits::Limit)'s, or one the connector names its own
-    /// limit by.
-    pub name: &'static str,
-    /// The largest allowed value.
-    pub limit: u64,
-    /// The value seen.
-    pub actual: u64,
-}
-
-impl LimitExceeded {
-    /// The limit `name`, of `limit`, that a size or a count of `actual` exceeded, each in
-    /// whichever [`Unsigned`] its caller holds it: one no `u64` holds is `u64::MAX`, so it reads
-    /// as beyond any limit.
-    ///
-    /// ```
-    /// use nurt_connector::{ConnectorError, LimitExceeded};
-    ///
-    /// let (limit, held): (usize, usize) = (64, 100);
-    /// let error = ConnectorError::exceeds(LimitExceeded::new("row bytes", limit, held));
-    /// assert_eq!(error.to_string(), "row bytes is 100, over the limit of 64");
-    /// ```
-    ///
-    /// No size or count is negative, nor a flag, so neither compiles:
-    ///
-    /// ```compile_fail
-    /// let _ = nurt_connector::LimitExceeded::new("row bytes", 64_u64, -1_i64);
-    /// ```
-    ///
-    /// ```compile_fail
-    /// let _ = nurt_connector::LimitExceeded::new("row bytes", 64_u64, true);
-    /// ```
-    pub fn new(name: &'static str, limit: impl Unsigned, actual: impl Unsigned) -> Self {
-        Self {
-            name,
-            limit: limit.saturated(),
-            actual: actual.saturated(),
-        }
-    }
-}
-
-/// An unsigned integer a size or a count is held in, as [`LimitExceeded::new`] takes one: `u8`
-/// to `u128` and `usize`, and no other, since no size or count is negative or a flag.
-pub trait Unsigned: sealed::Saturating {}
-
 mod sealed {
-    /// What [`Unsigned`](super::Unsigned) is sealed by: an integer the crate saturates.
-    pub trait Saturating: Copy {
-        /// The value as a `u64`, `u64::MAX` where it is larger than any `u64`.
-        fn saturated(self) -> u64;
-    }
-
     /// What [`ContextExt`](super::ContextExt) is sealed by: a connector's own result.
     pub trait OwnResult {}
 
     impl<T> OwnResult for super::Result<T> {}
-}
-
-/// Makes each integer given `Unsigned`: a `lossless` one as `u64::from` converts it, a `wide`
-/// one saturating where `u64` holds less.
-macro_rules! unsigned {
-    ($convert:ident: $($integer:ty),*) => {$(
-        impl sealed::Saturating for $integer {
-            fn saturated(self) -> u64 {
-                unsigned!(@$convert self)
-            }
-        }
-
-        impl Unsigned for $integer {}
-    )*};
-    (@lossless $value:ident) => { u64::from($value) };
-    (@wide $value:ident) => { u64::try_from($value).unwrap_or(u64::MAX) };
-}
-
-unsigned!(lossless: u8, u16, u32, u64);
-unsigned!(wide: u128, usize);
-
-impl From<nurt_wire::Refusal> for LimitExceeded {
-    fn from(refusal: nurt_wire::Refusal) -> Self {
-        Self {
-            name: refusal.field.name(),
-            limit: refusal.limit,
-            actual: refusal.actual,
-        }
-    }
 }
 
 impl From<nurt_wire::Refusal> for ConnectorError {
@@ -426,13 +352,16 @@ impl ConnectorError {
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`STREAM_NAME_INVALID`] refusing what
-    /// `subject` names, whose name no [`StreamName`](crate::StreamName) takes, which `refused`
-    /// says why of as its cause: the SDK's one refusal of such a name, so every source refuses
-    /// one alike, naming what bore it.
+    /// `subject` names, whose name no [`StreamName`](crate::StreamName) takes, its message saying
+    /// why as `refused` does, which stays its cause: the SDK's one refusal of such a name, so
+    /// every source refuses one alike, naming what bore it.
     ///
-    /// The SDK's own words quote no part of the name: `subject` names it, quoted with
-    /// [`in_quotes`](crate::in_quotes), which escapes what made it no stream's. A source may say
-    /// with [`with_hint`](Self::with_hint) how to rename it or leave it out.
+    /// The SDK's own words quote no more of the name than the character that made it no
+    /// stream's, as [`in_quotes`](crate::in_quotes) quotes it: `subject` names it, quoted with
+    /// `in_quotes`, which escapes that character. A source may say with
+    /// [`with_hint`](Self::with_hint) how to rename it or leave it out. A name or a namespace
+    /// past [`MAX_STREAM_NAME_BYTES`](crate::limits::MAX_STREAM_NAME_BYTES) carries that
+    /// [`limit`](Self::limit).
     ///
     /// ```
     /// use nurt_connector::STREAM_NAME_INVALID;
@@ -447,20 +376,23 @@ impl ConnectorError {
     ///     })
     ///     .unwrap_err();
     /// assert_eq!((error.code(), error.hint()), (Some(STREAM_NAME_INVALID), Some(hint)));
-    /// let said = r#"table "public"."left\u{202e}right": no stream takes its name"#;
+    /// let said = concat!(
+    ///     r#"table "public"."left\u{202e}right": no stream takes its name: "#,
+    ///     r#"stream name contains "\u{202e}", which is not allowed"#,
+    /// );
     /// assert_eq!(error.to_string(), said);
     /// ```
     pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
-        Self::config("no stream takes its name")
-            .with_code(STREAM_NAME_INVALID)
-            .with_source(refused)
+        Self::name_refused("no stream takes its name", STREAM_NAME_INVALID, refused)
             .context(subject)
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`PARTITION_ID_INVALID`] refusing what
-    /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, which `refused`
-    /// says why of as its cause, as [`stream_name_invalid`](Self::stream_name_invalid) refuses a
-    /// stream's.
+    /// `subject` names, whose name no [`PartitionId`](crate::PartitionId) takes, its message
+    /// saying why as `refused` does, which stays its cause, as
+    /// [`stream_name_invalid`](Self::stream_name_invalid) refuses a stream's: a name past
+    /// [`MAX_PARTITION_ID_BYTES`](crate::limits::MAX_PARTITION_ID_BYTES) carries that
+    /// [`limit`](Self::limit).
     ///
     /// ```
     /// use nurt_connector::prelude::*;
@@ -475,10 +407,21 @@ impl ConnectorError {
     /// assert_eq!(error.code(), Some(PARTITION_ID_INVALID));
     /// ```
     pub fn partition_id_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
-        Self::config("no partition takes its name")
-            .with_code(PARTITION_ID_INVALID)
-            .with_source(refused)
+        Self::name_refused("no partition takes its name", PARTITION_ID_INVALID, refused)
             .context(subject)
+    }
+
+    /// The `Config` error coded `code` refusing a name no identifier takes, saying `message` and
+    /// then why, as `refused` does, which stays its cause; where it is too long, its limit.
+    ///
+    /// The message ends in the cause's own words, which a report shows once.
+    fn name_refused(message: &str, code: &'static str, refused: IdError) -> Self {
+        Self {
+            limit: refused.limit(),
+            ..Self::config(format!("{message}: {refused}"))
+                .with_code(code)
+                .with_source(refused)
+        }
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`TABLE_OWNED`] a destination answers when a
@@ -489,9 +432,40 @@ impl ConnectorError {
 
     /// Attaches a stable machine code: the SDK's where one means the failure, as
     /// [`PERMISSION_DENIED`], else the connector's own, such as `pg.lock_timeout`.
+    ///
+    /// It takes an [`Option`] of a code as readily, so a code only some failures have is given in
+    /// one call; `None` is no code, and the error keeps the code it has, if any.
     #[must_use]
-    pub fn with_code(mut self, code: impl Into<Arc<str>>) -> Self {
-        self.code = Some(code.into());
+    pub fn with_code(mut self, code: impl IntoCode) -> Self {
+        if let Some(code) = optional::code(code) {
+            self.code = Some(code);
+        }
+        self
+    }
+
+    /// The error as one of `kind`, keeping its message, code, limit, wait, hint and causes: how a
+    /// connector says what a failure it classified is where it meets it, as a refusal its
+    /// server answers to a statement that retrying mends.
+    ///
+    /// An error formatted into another's message would keep its words and drop the rest; this
+    /// keeps them all. [`context`](Self::context) names where it arose, and
+    /// [`with_code`](Self::with_code) gives it its new kind's code.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, ConnectorErrorKind};
+    ///
+    /// let refused = ConnectorError::internal("0A000: cached plan must not change result type")
+    ///     .with_hint("connect again");
+    /// let stale = refused
+    ///     .context("a statement kept prepared on its connection")
+    ///     .with_kind(ConnectorErrorKind::Transient)
+    ///     .with_code("pg.statement_stale");
+    /// assert!(stale.is_retryable());
+    /// assert_eq!(stale.hint(), Some("connect again"));
+    /// ```
+    #[must_use]
+    pub fn with_kind(mut self, kind: ConnectorErrorKind) -> Self {
+        self.kind = kind;
         self
     }
 
@@ -510,11 +484,40 @@ impl ConnectorError {
     /// assert_eq!(error.to_string(), "schemas is 65, over the limit of 64");
     /// ```
     ///
-    /// A hint of nothing but whitespace is no hint, and leaves the error with none.
+    /// A hint that gives a statement to run writes it as its system reads it, naming what its
+    /// user may see as that system's own syntax quotes a name, never with
+    /// [`in_quotes`](crate::in_quotes), which quotes a name in a message. What must never be
+    /// shown, as a role's name, which is a part of the credentials, it leaves as a placeholder in
+    /// angle brackets:
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, PERMISSION_DENIED};
+    ///
+    /// let hint = r#"GRANT USAGE ON SCHEMA "sales" TO <role>"#;
+    /// let error = ConnectorError::auth(r#"schema "sales": the role lacks USAGE on it"#)
+    ///     .with_code(PERMISSION_DENIED)
+    ///     .with_hint(hint);
+    /// assert_eq!(error.hint(), Some(hint));
+    /// ```
+    ///
+    /// It takes an [`Option`] of a hint as readily, so a hint only some failures have is given
+    /// in one call. A hint of `None`, or of nothing but whitespace, is no hint, and the error
+    /// keeps the hint it has, if any, as one a [`context`](Self::context) kept:
+    ///
+    /// ```
+    /// use nurt_connector::ConnectorError;
+    ///
+    /// let held: Option<&str> = None;
+    /// let error = ConnectorError::transient("a lock was held").with_hint(held);
+    /// assert_eq!(error.hint(), None);
+    /// let error = error.with_hint("connect again").with_hint(held);
+    /// assert_eq!(error.hint(), Some("connect again"));
+    /// ```
     #[must_use]
-    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        let hint = hint.into();
-        self.hint = (!hint.trim().is_empty()).then(|| hint.into_boxed_str());
+    pub fn with_hint(mut self, hint: impl IntoHint) -> Self {
+        if let Some(hint) = optional::hint(hint) {
+            self.hint = Some(hint);
+        }
         self
     }
 
@@ -635,7 +638,14 @@ impl ConnectorError {
         self.retry_after
     }
 
-    /// The limit a value exceeded, for [`ConnectorError::exceeds`] errors.
+    /// The limit a size or a count passed: an [`exceeds`](Self::exceeds) or a
+    /// [`config_exceeds`](Self::config_exceeds) error's, and a name's that
+    /// [`stream_name_invalid`](Self::stream_name_invalid) or
+    /// [`partition_id_invalid`](Self::partition_id_invalid) refuses for its length.
+    ///
+    /// A host keeps it only under a name the protocol gives a limit
+    /// ([`Limit`](crate::limits::Limit)): a served connector's error of a limit its SDK or the
+    /// connector names, as `partition id bytes`, reaches its host without one.
     pub fn limit(&self) -> Option<LimitExceeded> {
         self.limit
     }
@@ -694,8 +704,9 @@ struct Cause {
 /// Classifies a foreign error at the call site, keeping it as the cause.
 ///
 /// Each makes a new error of its kind whose message is `message`. On a result whose error is a
-/// [`ConnectorError`] already, that error becomes only the cause, without its kind, code or
-/// limit: name its subject with [`ContextExt::at`] instead.
+/// [`ConnectorError`] already, that error becomes only the cause, without its kind, code, limit
+/// or hint: name its subject with [`ContextExt::at`] instead, and give it another kind with
+/// [`ConnectorError::with_kind`].
 pub trait ResultExt<T> {
     /// Classifies the error as [`ConnectorErrorKind::Config`].
     fn config(self, message: impl Into<String>) -> Result<T>;
@@ -761,6 +772,9 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 /// let error = failed.at("table orders").unwrap_err();
 /// assert_eq!((error.code(), error.limit()), (Some(LIMIT_EXCEEDED), Some(limit)));
 /// ```
+///
+/// It is in the [prelude](crate::prelude), the way a connector reaches `at` and `at_with`: a
+/// module that names its imports instead brings it in as `use nurt_connector::ContextExt as _;`.
 ///
 /// It is sealed: a connector's own result, `Result<T, ConnectorError>`, has it, and nothing else
 /// may.

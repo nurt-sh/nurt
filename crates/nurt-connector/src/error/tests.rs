@@ -1,6 +1,8 @@
 use std::error::Error as _;
 use std::time::Duration;
 
+use proptest::prelude::*;
+
 use super::{
     COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
     LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST,
@@ -8,6 +10,8 @@ use super::{
     TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 use crate::StreamName;
+use crate::Unsigned as _;
+use crate::limits::{MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES};
 
 #[test]
 fn only_transient_and_rate_limited_errors_are_retryable() {
@@ -228,15 +232,102 @@ fn a_hint_says_how_to_mend_a_failure_apart_from_its_message_and_subject() {
 }
 
 #[test]
-fn an_empty_hint_is_no_hint_and_takes_the_place_of_one_given_before() {
+fn an_empty_hint_is_no_hint_and_keeps_one_given_before() {
     for empty in ["", " ", " \t\n "] {
         let error = ConnectorError::config("refused").with_hint(empty);
         assert_eq!(error.hint(), None, "{empty:?}");
-        let replaced = ConnectorError::config("refused")
+        let kept = ConnectorError::config("refused")
             .with_hint("list fewer schemas")
             .with_hint(empty);
-        assert_eq!(replaced.hint(), None, "{empty:?}");
+        assert_eq!(kept.hint(), Some("list fewer schemas"), "{empty:?}");
     }
+}
+
+#[test]
+fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
+    use std::borrow::Cow;
+    let text = "list fewer schemas";
+    let owned = text.to_owned();
+    let hinted = |error: ConnectorError| error.hint().map(str::to_owned);
+    let refused = || ConnectorError::config("refused");
+    let given = [
+        hinted(refused().with_hint(text)),
+        hinted(refused().with_hint(owned.clone())),
+        hinted(refused().with_hint(&owned)),
+        hinted(refused().with_hint(Box::<str>::from(text))),
+        hinted(refused().with_hint(Cow::Borrowed(text))),
+        hinted(refused().with_hint(Cow::<str>::Owned(owned.clone()))),
+        hinted(refused().with_hint(Some(&owned))),
+        hinted(refused().with_hint(Some(Box::<str>::from(text)))),
+        hinted(refused().with_hint(Some(Cow::Borrowed(text)))),
+    ];
+    for hint in given {
+        assert_eq!(hint.as_deref(), Some(text));
+    }
+    let none: [Option<String>; 3] = [
+        hinted(refused().with_hint(None::<&String>)),
+        hinted(refused().with_hint(Box::<str>::from(" "))),
+        hinted(refused().with_hint(Cow::Borrowed("\t"))),
+    ];
+    assert_eq!(none, [None, None, None]);
+}
+
+#[test]
+fn an_optional_code_is_given_in_one_call_and_none_keeps_one_given_before() {
+    use std::borrow::Cow;
+    use std::sync::Arc;
+    let refused = || ConnectorError::auth("refused");
+    let given: Option<&str> = Some(PERMISSION_DENIED);
+    assert_eq!(refused().with_code(given).code(), Some(PERMISSION_DENIED));
+    let none: Option<&str> = None;
+    assert_eq!(refused().with_code(none).code(), None);
+    let kept = refused().with_code("pg.login_failed").with_code(none);
+    assert_eq!(kept.code(), Some("pg.login_failed"));
+    let replaced = refused().with_code("pg.login_failed").with_code(given);
+    assert_eq!(replaced.code(), Some(PERMISSION_DENIED));
+    let owned = PERMISSION_DENIED.to_owned();
+    let coded = |error: ConnectorError| error.code().map(str::to_owned);
+    let forms = [
+        coded(refused().with_code(owned.clone())),
+        coded(refused().with_code(&owned)),
+        coded(refused().with_code(Box::<str>::from(PERMISSION_DENIED))),
+        coded(refused().with_code(Cow::Borrowed(PERMISSION_DENIED))),
+        coded(refused().with_code(Arc::<str>::from(PERMISSION_DENIED))),
+        coded(refused().with_code(Some(owned.clone()))),
+        coded(refused().with_code(Some(Arc::<str>::from(PERMISSION_DENIED)))),
+    ];
+    for code in forms {
+        assert_eq!(code.as_deref(), Some(PERMISSION_DENIED));
+    }
+}
+
+#[test]
+fn an_optional_hint_is_given_in_one_call_and_none_keeps_one_given_before() {
+    let grant = "grant the role CONNECT on the database";
+    let given: Option<&str> = Some(grant);
+    assert_eq!(
+        ConnectorError::auth("refused").with_hint(given).hint(),
+        Some(grant)
+    );
+    let owned: Option<String> = Some(format!("{grant} again"));
+    let error = ConnectorError::auth("refused").with_hint(owned.clone());
+    assert_eq!(error.hint(), owned.as_deref());
+    let none: Option<String> = None;
+    let error = ConnectorError::auth("refused").with_hint(none.clone());
+    assert_eq!(error.hint(), None);
+    let kept = ConnectorError::auth("refused")
+        .with_hint("list fewer schemas")
+        .with_hint(none);
+    assert_eq!(kept.hint(), Some("list fewer schemas"));
+    let replaced = ConnectorError::auth("refused")
+        .with_hint("list fewer schemas")
+        .with_hint(given);
+    assert_eq!(replaced.hint(), Some(grant));
+    let blank: Option<&str> = Some(" ");
+    let kept = ConnectorError::auth("refused")
+        .with_hint(grant)
+        .with_hint(blank);
+    assert_eq!(kept.hint(), Some(grant));
 }
 
 #[test]
@@ -308,14 +399,28 @@ fn the_codes_of_what_a_connector_cannot_find_or_reach_are_shared_and_a_host_keep
     }
 }
 
+/// Characters no name takes that hide or reorder what is around them, or act on a terminal.
+const HIDDEN: [char; 7] = [
+    '\u{202e}',
+    '\u{200b}',
+    '\u{feff}',
+    '\u{2028}',
+    '\u{e0041}',
+    '\u{a0}',
+    '\u{1b}',
+];
+
 #[test]
-fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_name_raw() {
+fn a_name_no_stream_takes_is_refused_alike_saying_why_and_never_the_name_raw() {
     let long = "x".repeat(300);
-    let refusals = [
-        StreamName::with_namespace("public", "left\u{202e}right").unwrap_err(),
+    let mut refusals = vec![
         StreamName::with_namespace("", "orders").unwrap_err(),
         StreamName::new(&long).unwrap_err(),
     ];
+    for hidden in HIDDEN {
+        refusals
+            .push(StreamName::with_namespace("public", format!("left{hidden}right")).unwrap_err());
+    }
     for refused in refusals {
         let reason = refused.to_string();
         let error = ConnectorError::stream_name_invalid("table 7", refused);
@@ -323,19 +428,68 @@ fn a_name_no_stream_takes_is_refused_alike_its_reason_the_cause_and_never_the_na
             (error.kind(), error.code()),
             (ConnectorErrorKind::Config, Some(STREAM_NAME_INVALID))
         );
-        assert_eq!(error.to_string(), "table 7: no stream takes its name");
-        assert_eq!(causes(&error), [reason]);
-        let texts = [error.to_string()].into_iter().chain(causes(&error));
+        let said = error.to_string();
+        assert!(
+            said.starts_with("table 7: ") && said.ends_with(&format!(": {reason}")),
+            "the message names its subject and says why: {said}"
+        );
+        assert_eq!(causes(&error), [reason], "the reason stays its cause");
+        let texts = [said].into_iter().chain(causes(&error));
         for text in texts {
-            assert!(
-                !text.contains('\u{202e}') && !text.contains(&long),
-                "{text}"
-            );
+            assert!(!text.contains(HIDDEN) && !text.contains(&long), "{text}");
         }
         let received = error.received(&|text| text.replace('_', "***"));
         assert_eq!(received.code(), Some(STREAM_NAME_INVALID));
     }
     assert_eq!(STREAM_NAME_INVALID, "stream_name_invalid");
+}
+
+#[test]
+fn a_refused_name_s_character_is_quoted_as_the_sdk_quotes_a_name() {
+    for hidden in HIDDEN {
+        let refused = crate::PartitionId::parse(format!("a{hidden}")).unwrap_err();
+        let said = ConnectorError::partition_id_invalid("file 7", refused).to_string();
+        let quoted = crate::in_quotes(hidden);
+        assert!(said.contains(&quoted), "{quoted} in {said}");
+        assert!(!said.contains(hidden), "{hidden:?} raw in {said}");
+    }
+}
+
+#[test]
+fn a_name_refused_for_its_length_carries_the_limit_it_passed_and_none_other_does() {
+    let long = "x".repeat(300);
+    let refused = crate::PartitionId::parse(&long).unwrap_err();
+    let error = ConnectorError::partition_id_invalid("file 7", refused);
+    let limit = LimitExceeded::new("partition id bytes", MAX_PARTITION_ID_BYTES, 300_usize);
+    assert_eq!(
+        (error.code(), error.limit()),
+        (Some(PARTITION_ID_INVALID), Some(limit))
+    );
+    let named = error.context("stream orders");
+    assert_eq!(named.limit(), Some(limit), "a subject keeps the limit");
+    let refused = StreamName::with_namespace(&long, "orders").unwrap_err();
+    let error = ConnectorError::stream_name_invalid("table 7", refused);
+    let limit = LimitExceeded::new("stream namespace bytes", MAX_STREAM_NAME_BYTES, 300_usize);
+    assert_eq!(
+        (error.code(), error.limit()),
+        (Some(STREAM_NAME_INVALID), Some(limit))
+    );
+    let refused = StreamName::new(&long).unwrap_err();
+    let limit = LimitExceeded::new("stream name bytes", MAX_STREAM_NAME_BYTES, 300_usize);
+    let error = ConnectorError::stream_name_invalid("table 7", refused);
+    assert_eq!(error.limit(), Some(limit));
+    for refused in [
+        crate::PartitionId::parse("left\u{202e}right").unwrap_err(),
+        crate::PartitionId::parse("").unwrap_err(),
+    ] {
+        let error = ConnectorError::partition_id_invalid("file 7", refused);
+        assert_eq!(error.limit(), None, "{error}");
+    }
+    let refused = StreamName::new("left\u{202e}right").unwrap_err();
+    assert_eq!(
+        ConnectorError::stream_name_invalid("table 7", refused).limit(),
+        None
+    );
 }
 
 #[test]
@@ -348,7 +502,11 @@ fn a_name_no_partition_takes_is_refused_alike_naming_what_bore_it() {
             (error.kind(), error.code()),
             (ConnectorErrorKind::Config, Some(PARTITION_ID_INVALID))
         );
-        assert_eq!(error.to_string(), "file 7: no partition takes its name");
+        let said = error.to_string();
+        assert!(
+            said.starts_with("file 7: ") && said.ends_with(&format!(": {reason}")),
+            "the message names its subject and says why: {said}"
+        );
         assert_eq!(causes(&error), [reason]);
         let received = error.received(&|text| text.replace('_', "***"));
         assert_eq!(received.code(), Some(PARTITION_ID_INVALID));
@@ -418,6 +576,65 @@ fn causes(error: &ConnectorError) -> Vec<String> {
         cause = error.source();
     }
     causes
+}
+
+/// A server's refusal as a connector classifies it: coded, hinted, past a limit, with a wait and
+/// a cause.
+fn classified() -> ConnectorError {
+    let limit = LimitExceeded::new("row bytes", 64_u64, 100_u64);
+    let mut error = ConnectorError::exceeds(limit)
+        .with_code("pg.value_refused")
+        .with_hint("grant the role USAGE on the type")
+        .with_source(std::io::Error::other("the server's own words"))
+        .context("inserting");
+    error.retry_after = Some(Duration::from_secs(3));
+    error
+}
+
+#[test]
+fn a_re_kinded_error_keeps_its_message_hint_limit_wait_and_causes() {
+    use ConnectorErrorKind as K;
+    let failed = classified();
+    let said = failed.to_string();
+    // A widen the server refuses, a conflict of the schema's: named, re-kinded and re-coded.
+    let conflict = classified()
+        .context(format_args!(
+            "table {}: column {} does not widen in place",
+            "t", "c"
+        ))
+        .with_kind(K::Data)
+        .with_code(super::SCHEMA_CONFLICT);
+    // A statement kept prepared that no longer fits: a retry prepares it again.
+    let stale = classified()
+        .context("a statement kept prepared on its connection")
+        .with_kind(K::Transient)
+        .with_code("pg.statement_stale");
+    let cases = [
+        (
+            conflict,
+            K::Data,
+            super::SCHEMA_CONFLICT,
+            "table t: column c does not widen in place",
+        ),
+        (
+            stale,
+            K::Transient,
+            "pg.statement_stale",
+            "a statement kept prepared on its connection",
+        ),
+    ];
+    for (error, kind, code, subject) in cases {
+        assert_eq!((error.kind(), error.code()), (kind, Some(code)));
+        assert_eq!(error.is_retryable(), kind == K::Transient, "{kind:?}");
+        assert_eq!(error.to_string(), format!("{subject}: {said}"));
+        assert_eq!(
+            (error.hint(), error.limit(), error.retry_after()),
+            (failed.hint(), failed.limit(), failed.retry_after())
+        );
+        assert_eq!(causes(&error), causes(&failed));
+    }
+    let same = classified().with_kind(K::Data);
+    assert_eq!((same.kind(), same.code()), (K::Data, failed.code()));
 }
 
 #[test]
@@ -590,5 +807,33 @@ fn codes_beneath(directory: &std::path::Path, codes: &mut Vec<String>) {
                 codes.push(text.trim_end_matches("\";").to_owned());
             }
         }
+    }
+}
+
+#[test]
+fn a_count_converts_to_each_unsigned_width_saturating_where_it_holds_less() {
+    let columns: usize = 12;
+    assert_eq!(columns.saturating_into::<u64>(), 12_u64);
+    assert_eq!(columns.saturating_into::<u128>(), 12_u128);
+    assert_eq!(u64::MAX.saturating_into::<u32>(), u32::MAX);
+    assert_eq!(256_u16.saturating_into::<u8>(), u8::MAX);
+    assert_eq!(255_u16.saturating_into::<u8>(), 255_u8);
+    assert_eq!(u128::MAX.saturating_into::<usize>(), usize::MAX);
+    assert_eq!(0_u128.saturating_into::<u8>(), 0_u8);
+}
+
+proptest! {
+    #[test]
+    fn a_count_is_kept_where_its_width_holds_it_and_is_the_largest_where_it_does_not(
+        value: u128,
+    ) {
+        let wide: u64 = value.saturating_into();
+        prop_assert_eq!(u128::from(wide), value.min(u128::from(u64::MAX)));
+        let narrow: u8 = value.saturating_into();
+        prop_assert_eq!(u128::from(narrow), value.min(u128::from(u8::MAX)));
+        let size: usize = value.saturating_into();
+        let largest = u128::try_from(usize::MAX).unwrap();
+        prop_assert_eq!(u128::try_from(size).unwrap(), value.min(largest));
+        prop_assert_eq!(wide.saturating_into::<u128>(), u128::from(wide));
     }
 }
