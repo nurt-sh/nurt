@@ -110,14 +110,17 @@ async fn unbounded<'a>(
             break;
         }
         let placed = placed(&planned, &state);
-        let phase_starts = starts(&placed, &state, budget)?;
         if placed.iter().any(|(partition, _)| partition.is_unbounded()) {
             let unbounded = placed
                 .into_iter()
                 .filter(|(partition, _)| partition.is_unbounded());
             let unbounded: Vec<_> = unbounded.collect();
-            return Ok((unbounded, phase_starts));
+            // Their starts outlive the ends dropped here, so none is held by those.
+            drop(ends);
+            let held = starts(&unbounded, &StreamState::default(), budget)?;
+            return Ok((unbounded, held));
         }
+        let _starts = starts(&placed, &state, budget)?;
         if !stream.supports(ReadMode::Cdc) && last(source, stream, &placed, phase).await {
             break;
         }
