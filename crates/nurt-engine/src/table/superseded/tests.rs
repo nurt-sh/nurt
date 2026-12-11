@@ -104,7 +104,7 @@ fn a_stream_of_no_namespace_never_takes_tables_an_earlier_build_recorded_for_ano
 fn a_namespaced_stream_shown_otherwise_holds_no_table_under_another_s_shown_name() {
     // A namespaced stream with reads and no table of its own, shown as `shop.orders`.
     let orders = StreamName::with_namespace("shop", "orders").expect("a valid stream");
-    let state = state(&shown_paths(), &[orders.clone()], &[]);
+    let state = state(&shown_paths(), std::slice::from_ref(&orders), &[]);
     check(&state, &plain()).expect("no stream shown as it may hold them");
     let mut recorded = state.clone();
     recorded.resets.insert(plain());
