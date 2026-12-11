@@ -144,3 +144,32 @@ fn a_reset_of_two_streams_shown_alike_drops_each_table_they_share_once() {
     let deleting = |change: &&nurt_connector::StateChange| matches!(change, nurt_connector::StateChange::Delete(key) if *key == names);
     assert_eq!(cleared.state_delta.iter().filter(deleting).count(), 1);
 }
+
+#[test]
+fn a_reset_of_tables_another_stream_s_reads_stand_on_is_refused_and_one_of_positions_is_not() {
+    let dotted = StreamName::new("shop.items").expect("a valid stream");
+    let namespaced = StreamName::with_namespace("shop", "items").expect("a valid stream");
+    let mut records = vec![
+        nurt_connector::StateEntry::Names {
+            table: path(None, &["shop.items"]),
+            physical: "shop_items".into(),
+            names: nurt_connector::NameMap::default(),
+        }
+        .to_record(),
+    ];
+    for stream in [&dotted, &namespaced] {
+        let read = nurt_connector::StateEntry::Phase {
+            stream: stream.clone(),
+            phase: 1,
+        };
+        records.push(read.to_record());
+    }
+    let naming = crate::naming::Naming::new(nurt_connector::Capabilities::minimal().identifiers);
+    let reset = |scope| super::cleared(&records, &naming, std::slice::from_ref(&dotted), scope);
+    let refused = reset(ResetScope::Tables)
+        .err()
+        .expect("the namespaced stream's reads stand on the tables it would drop");
+    assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
+    let positions = reset(ResetScope::Positions).expect("a reset of positions drops no table");
+    assert!(positions.drop_tables.is_empty());
+}
