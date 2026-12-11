@@ -732,7 +732,7 @@ Options:
           Lets each source clause hold this many mebibytes of what the source sends at once, rather than 64, with every limit and time bound of the certification in proportion, the kill clause's among them: a source whose largest partition is more than about half of 64 MiB, or a stream's rows render as more than about all of it, needs more, and certifying it holds up to about three times as much
 
       --timeout <SECONDS>
-          Ends the certification after this many seconds, rather than 3600 for each 64 MiB of `--clause-memory`, failing every clause of a role still certifying then
+          Ends the certification after this many seconds, rather than 3600 for each 64 MiB of `--clause-memory` where it may certify a source, failing every clause of a role still certifying then
 
       --no-timeout
           Lets the certification take as long as its clauses' own bounds allow

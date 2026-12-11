@@ -2,8 +2,8 @@ use nurt_certify::{Clause, ClauseResult, Held, Inapplicable, Outcome, Report, Ve
 
 use super::session::within;
 use super::{
-    Ended, Require, Watch, bound, code, documented, json_document, ran, redactions, verdict,
-    whole_report,
+    Ended, Require, Watch, bound, code, documented, json_document, ran, redactions, stretching,
+    verdict, whole_report,
 };
 use crate::Exit;
 use crate::output::Mode;
@@ -147,6 +147,20 @@ fn a_certification_is_bounded_unless_it_is_asked_not_to_be() {
     let hours = |hours: u64| Some(Duration::from_secs(hours * 3600));
     assert_eq!(bound(None, false, larger), hours(4));
     assert_eq!(bound(Some(7200), false, larger), hours(2));
+    // Only a run that may certify a source's clauses stretches.
+    let stretched = |role: &[&str]| {
+        use clap::Parser as _;
+        let flags = ["nurt", "certify", "connector", "--clause-memory", "256"];
+        let cli = crate::args::Cli::try_parse_from([&flags[..], role].concat()).unwrap();
+        let crate::args::Verb::Certify(args) = cli.verb else {
+            panic!("certify parses as certify");
+        };
+        let options = stretching(&args).ok().expect("256 MiB is a clause memory");
+        bound(None, false, options)
+    };
+    assert_eq!(stretched(&[]), hours(4));
+    assert_eq!(stretched(&["--role", "source"]), hours(4));
+    assert_eq!(stretched(&["--role", "destination"]), hours(1));
 }
 
 #[test]

@@ -69,7 +69,8 @@ pub(crate) struct CertifyArgs {
     #[arg(long, value_name = "MS", value_parser = clap::value_parser!(u64).range(1..))]
     credit_watch: Option<u64>,
     /// Ends the certification after this many seconds, rather than 3600 for each 64 MiB of
-    /// `--clause-memory`, failing every clause of a role still certifying then.
+    /// `--clause-memory` where it may certify a source, failing every clause of a role still
+    /// certifying then.
     #[arg(long, value_name = "SECONDS", conflicts_with = "no_timeout")]
     timeout: Option<u64>,
     /// Lets the certification take as long as its clauses' own bounds allow.
@@ -275,11 +276,7 @@ fn scrub_texts(report: &mut serde_json::Value) {
 /// When the certification's bound passes, when it has one: whoever asks for a bound gets one, so
 /// a timeout the clock cannot hold is refused.
 fn until(args: &CertifyArgs) -> Result<Option<Instant>, Ended> {
-    let memory = args.clause_memory.map(clause_memory).transpose()?;
-    let options = memory.map_or_else(SourceOptions::default, |bytes| {
-        SourceOptions::default().with_clause_memory(bytes)
-    });
-    let Some(bound) = bound(args.timeout, args.no_timeout, options) else {
+    let Some(bound) = bound(args.timeout, args.no_timeout, stretching(args)?) else {
         return Ok(None);
     };
     let until = Instant::now().checked_add(bound).ok_or_else(|| {
@@ -287,6 +284,18 @@ fn until(args: &CertifyArgs) -> Result<Option<Instant>, Ended> {
         Ended::Failed(Exit::Usage, message.to_owned())
     })?;
     Ok(Some(until))
+}
+
+/// What stretches the certification's bound: the clause memory `args` choose, where they may
+/// certify a source's clauses.
+fn stretching(args: &CertifyArgs) -> Result<SourceOptions, Ended> {
+    let memory = args.clause_memory.map(clause_memory).transpose()?;
+    Ok(match (memory, args.role) {
+        (Some(bytes), None | Some(Role::Source)) => {
+            SourceOptions::default().with_clause_memory(bytes)
+        }
+        _ => SourceOptions::default(),
+    })
 }
 
 /// A watch of `millis` milliseconds, which is no longer than `P-CREDIT`'s own.
@@ -386,6 +395,8 @@ fn certified(
 
 /// How long the certification may take: the `timeout` chosen, in seconds, else
 /// [`RUN_TIMEOUT`] stretched as `options` stretch a source's clauses; no bound when `unbounded`.
+///
+/// `options` are [`stretching`]'s: a run that certifies a destination alone stretches nothing.
 fn bound(timeout: Option<u64>, unbounded: bool, options: SourceOptions) -> Option<Duration> {
     if unbounded {
         return None;

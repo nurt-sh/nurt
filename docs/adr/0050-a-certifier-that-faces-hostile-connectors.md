@@ -56,7 +56,8 @@ falls short four ways:
   yields between pieces. The binary bounds a whole run at an hour: the clauses of a
   connector that answers take seconds each and its kill clauses 300 s at most, while the
   clauses' own bounds, each for a connector that never answers, add up to hours. The hour
-  stretches with `--clause-memory`, as a source clause's bounds do. `--timeout`
+  stretches with `--clause-memory`, as a source clause's bounds do, unless `--role destination`
+  leaves no source clause to certify. `--timeout`
   chooses another bound and `--no-timeout` lifts it; a bound further ahead than the clock holds
   is a usage error, not no bound. At the bound the clause being checked fails, the outcomes
   already found are kept, the clauses after are unobserved, and no connector is started for a

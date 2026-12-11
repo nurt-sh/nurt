@@ -1,6 +1,9 @@
 //! Every limit the certification of a connector over the wire keeps, beside those of
 //! `nurt_connector::testing`.
 
+#[cfg(test)]
+mod tests;
+
 use std::time::Duration;
 
 /// The longest a read-back of one table takes: one that takes longer fails the clause, rather
@@ -47,6 +50,7 @@ impl std::fmt::Display for Memory {
             bytes if bytes > 0 && bytes % MEBIBYTE == 0 => {
                 write!(formatter, "{} MiB", bytes / MEBIBYTE)
             }
+            1 => write!(formatter, "1 byte"),
             bytes => write!(formatter, "{bytes} bytes"),
         }
     }

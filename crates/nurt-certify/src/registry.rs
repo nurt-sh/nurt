@@ -183,7 +183,7 @@ const LIMITS: &str = "
 protocol clause, 600 s a source or destination clause, 300 s a kill clause unless \
 `--kill-timeout` says). A source clause that reads, a read of it, and `K-SOURCE` take as many \
 times as long as `--clause-memory` is 64 MiB, rounded up. A whole run \
-takes at most an hour, as many times over, unless `--timeout` says otherwise or `--no-timeout` \
+takes at most an hour, as many times over where it may certify a source, unless `--timeout` says otherwise or `--no-timeout` \
 lifts the bound; the \
 clause being checked then fails, and nothing more is started.
 - A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send at once, and \

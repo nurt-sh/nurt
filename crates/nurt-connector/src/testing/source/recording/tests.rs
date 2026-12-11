@@ -9,7 +9,7 @@ use arrow_array::{
 use bytes::Bytes;
 use nurt_wire::limits::MESSAGE_ROOM;
 
-use super::{Budget, Held, MORE_IN_PROCESS, Recording};
+use super::{Budget, Held, MORE_IN_PROCESS, Memory, Recording};
 use crate::cost::{Allocations, push_charge};
 use crate::cursor::Cursor;
 use crate::sink::{Push, SourceEvent};
@@ -244,4 +244,14 @@ async fn a_kept_cursor_is_charged_to_what_a_clause_holds_and_not_to_what_it_read
         answers: None,
     };
     recording.hold(checkpoint).await.unwrap();
+}
+
+#[test]
+fn a_clause_memory_reads_in_whole_mebibytes_where_it_is_some_and_in_bytes_otherwise() {
+    let read = |bytes: usize| Memory(bytes).to_string();
+    assert_eq!(read(64 << 20), "64 MiB");
+    assert_eq!(read((64 << 20) + 1), "67108865 bytes");
+    assert_eq!(read(2), "2 bytes");
+    assert_eq!(read(1), "1 byte");
+    assert_eq!(read(0), "0 bytes");
 }

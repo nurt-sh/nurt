@@ -37,7 +37,8 @@ pub(in crate::testing) const MORE_IN_PROCESS: &str =
 
 /// How a certifier over the wire lets each clause hold more.
 pub(in crate::testing) const MORE_OVER_THE_WIRE: &str = "let each clause hold more, with \
-    `nurt certify --clause-memory` or nurt-certify's `Target::clause_memory`";
+    `nurt certify --clause-memory`, nurt-certify's `Target::clause_memory` or Python's \
+    `certify_source(clause_memory=...)`";
 
 impl Budget {
     /// A clause's budget of the default options, in this process.
@@ -176,6 +177,7 @@ impl std::fmt::Display for Memory {
             bytes if bytes > 0 && bytes % MEBIBYTE == 0 => {
                 write!(formatter, "{} MiB", bytes / MEBIBYTE)
             }
+            1 => write!(formatter, "1 byte"),
             bytes => write!(formatter, "{bytes} bytes"),
         }
     }

@@ -69,7 +69,8 @@ impl Beyond {
             format!(
                 "the source holds more than the {rows} rows and {} a kill clause loads: \
                  certify it with less data, or let each clause hold more, with `nurt certify \
-                 --clause-memory` or `Target::clause_memory`",
+                 --clause-memory`, nurt-certify's `Target::clause_memory` or Python's \
+                 `certify_source(clause_memory=...)`",
                 crate::limits::Memory(bytes)
             )
         })
