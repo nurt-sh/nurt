@@ -53,14 +53,16 @@ pub(super) const PUBLISHED_ROWS: usize = 10_000;
 /// what its batches expand to, as the cost model measures a batch whose values stay as they are.
 pub(super) const PUBLISHED_BYTES: usize = 16 << 20;
 
-/// Bytes a source clause holds at once of what its reads send: each push's bytes as a budget
-/// charges them, each cursor's, and [`HELD_EVENT_BYTES`] for each, given back once the clause
-/// has compared a read and dropped it.
+/// Bytes a source clause holds at once of what its reads send, unless a certifier chooses more:
+/// each push's bytes as a budget charges them, each cursor's, and 256 bytes for each, given back
+/// once the clause has compared a read and dropped it.
 ///
 /// A clause holds a partition's read and one read resumed from it, or planned again, at once,
 /// so its largest partition may be about half of it. A source that sends more leaves the clause
-/// unobserved, its read stopped.
-pub(super) const HELD_BYTES: usize = 64 << 20;
+/// unobserved, its read stopped. A certifier that chooses another holding
+/// ([`certify_source_holding`](super::certify_source_holding)) has the rows a clause holds and
+/// the text it renders in proportion to it.
+pub const HELD_BYTES: usize = 64 << 20;
 
 /// Bytes each push and checkpoint a clause holds is charged beside its own, for what holds it.
 pub(super) const HELD_EVENT_BYTES: usize = 256;

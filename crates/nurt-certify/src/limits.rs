@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use nurt_connector::testing::HELD_BYTES;
+
 /// The longest a read-back of one table takes: one that takes longer fails the clause, rather
 /// than hold the certification.
 pub(crate) const READ_BACK_TIME: Duration = Duration::from_secs(30);
@@ -15,12 +17,14 @@ pub(crate) const PUBLISHED_BYTES: usize = 64 << 20;
 /// so they are counted too, and no clause reads back a fiftieth as many.
 pub(crate) const PUBLISHED_ROWS: usize = 100_000;
 
-/// Rows a kill clause loads of a source, all the writes of a load together: a source that holds
-/// more leaves the clause unobserved, rather than fill this process's memory twice over.
+/// Rows a kill clause loads of a source, all the writes of a load together, where each source
+/// clause holds [`HELD_BYTES`]: a source that holds more leaves the clause unobserved, rather than
+/// fill this process's memory twice over.
 pub(crate) const LOADED_ROWS: usize = 100_000;
 
-/// Bytes a kill clause loads of a source, all the writes of a load together: what each batch
-/// written keeps alive, as the cost model counts it, an allocation once a batch.
+/// Bytes a kill clause loads of a source, all the writes of a load together, where each source
+/// clause holds [`HELD_BYTES`]: what each batch written keeps alive, as the cost model counts it,
+/// an allocation once a batch.
 pub(crate) const LOADED_BYTES: usize = 64 << 20;
 
 /// How long `nurt certify` lets a whole certification take, every role together,
@@ -33,3 +37,11 @@ pub const RUN_TIMEOUT: Duration = Duration::from_secs(3600);
 /// How long `P-CREDIT` watches a read whose credit is spent after each grant, unless the target
 /// chooses another watch; `nurt certify` takes none longer.
 pub const CREDIT_WATCH: Duration = Duration::from_secs(1);
+
+/// `limit`, a limit of a source's certification where each clause holds [`HELD_BYTES`], where
+/// each holds `held`: in proportion, at most [`usize::MAX`].
+pub(crate) fn scaled(limit: usize, held: usize) -> usize {
+    let wide = |value: usize| u128::try_from(value).unwrap_or(u128::MAX);
+    let scaled = wide(limit).saturating_mul(wide(held)) / wide(HELD_BYTES);
+    usize::try_from(scaled).unwrap_or(usize::MAX)
+}

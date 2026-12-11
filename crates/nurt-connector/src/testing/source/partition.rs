@@ -17,14 +17,14 @@ use std::collections::btree_map::Entry;
 
 use super::json::Records;
 use super::placed;
-use super::recording::{Budget, Recording, record};
+use super::recording::{Budget, HOLD_MORE, Recording, record};
 use crate::catalog::{Catalog, StreamSpec};
 use crate::id::PartitionId;
 use crate::sink::Push;
 use crate::source::{Partition, PartitionPlan, Source};
 use crate::state::{PartitionState, StreamState};
-use crate::testing::limits::{RENDERED_BYTES, YIELD_BYTES};
-use crate::testing::render::Rendering;
+use crate::testing::limits::YIELD_BYTES;
+use crate::testing::render::{RenderError, Rendering};
 use crate::testing::{Inapplicable, Outcome, Violation, bounded_call, outcome};
 
 /// `S-PARTITION` against every stream of `catalog` that it can check.
@@ -72,7 +72,7 @@ async fn covered(
     if first.partitions.iter().any(Partition::is_unbounded) {
         return Ok(Covered::Unbounded);
     }
-    let mut rendering = Rendering::new(RENDERED_BYTES);
+    let mut rendering = Rendering::new(budget.rendered());
     let mut tally = Tally::default();
     let counting = (&mut tally, &mut rendering);
     let stood = read_whole(source, (stream, &first), budget, counting).await?;
@@ -151,6 +151,15 @@ async fn planned(
         .map_err(|violation| violation.of(format_args!("plan {name}")))
 }
 
+/// Why rows that cannot be rendered leave the clause unobserved: a column that does not render,
+/// or more text than a comparison holds, which a clause that holds more renders.
+fn uncompared(error: RenderError) -> Violation {
+    match error {
+        RenderError::Beyond(_) => Violation::unobserved(format_args!("{error}: {HOLD_MORE}")),
+        RenderError::Unrendered { .. } => Violation::unobserved(error),
+    }
+}
+
 /// Which read a row came from: a read of the whole stream, or the reads planned again from where
 /// its partitions first stood, the first segment of each among them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,7 +206,7 @@ impl Tally {
                 Push::Json(text) => self.json(rendering, text, read).await?,
                 Push::Arrow(batch) | Push::Changes(batch) => {
                     let rows = rendering.rows(batch, |_| true).await;
-                    for row in rows.map_err(Violation::unobserved)? {
+                    for row in rows.map_err(uncompared)? {
                         self.count(rendering, row, read);
                     }
                 }
@@ -219,7 +228,7 @@ impl Tally {
         for record in Records::new(text) {
             let end = record.end;
             let row = String::from_utf8_lossy(&text[record]);
-            rendering.charge(&row).map_err(Violation::unobserved)?;
+            rendering.charge(&row).map_err(uncompared)?;
             self.count(rendering, row.into_owned(), read);
             if end - yielded >= YIELD_BYTES {
                 yielded = end;

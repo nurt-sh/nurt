@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::super::{Outcome, certify_source};
+use super::super::{HELD_BYTES, Outcome, certify_source, certify_source_holding};
 use crate::catalog::{Checkpointing, StreamSpec};
 use crate::emitter::Emitter;
 use crate::error::{ConnectorError, Result};
@@ -165,4 +165,24 @@ async fn a_range_read_before_any_checkpoints_is_read_whole_again_where_a_later_o
     report.assert_passed();
     let partition = report.outcome("S-PARTITION");
     assert_eq!(partition, Some(&Outcome::Passed), "{report}");
+}
+
+#[tokio::test]
+async fn a_table_just_over_256_mib_is_certified_once_each_clause_holds_four_times_as_much() {
+    // Two ranges of 327,700 rows, each held in 113.8 MiB: more than a clause holds by default,
+    // and a clause that holds 256 MiB holds a range's read and one resumed from it, or a range
+    // and the 230 MiB of text the table renders as.
+    let config = json!({ "range_bytes": 256 << 20 });
+    let report = certify_source::<Ranges>(config.clone()).await;
+    for clause in ["S-RESUME", "S-PARTITION", "S-STOP"] {
+        let Some(Outcome::Unobserved(reason)) = report.outcome(clause) else {
+            panic!("{clause}: {report}");
+        };
+        // The skip says what a clause holds, and how to let it hold more.
+        assert!(reason.contains("67108864 bytes"), "{reason}");
+        assert!(reason.contains("certify_source_holding"), "{reason}");
+    }
+    let report = certify_source_holding::<Ranges>(config, 4 * HELD_BYTES).await;
+    report.assert_passed();
+    assert_eq!(report.ids(|outcome| *outcome == Outcome::Passed).len(), 6);
 }

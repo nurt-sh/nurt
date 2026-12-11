@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use nurt_connector::testing::render::{RenderError, Rendering};
 use nurt_connector::testing::{Inapplicable, RENDERED_BYTES};
+
+use crate::limits::scaled;
 use nurt_connector::{
     BoxFuture, Catalog, ConnectContext, ConnectorSpec, Cursor, Destination, PartitionId,
     PartitionPlan, PartitionSink, PipelineId, ReadMode, ReadRequest, Source, StreamName,
@@ -23,14 +25,16 @@ use super::{Loaded, Proof, converged};
 use crate::protocol::Violation;
 use crate::target::Target;
 
-/// `K-SOURCE` against the source `target` reaches, which answers as `spec` says, with `config`.
+/// `K-SOURCE` against the source `target` reaches, which answers as `spec` says, with `config`,
+/// loading as much as each source clause holding `held` bytes does.
 pub(crate) async fn resumed(
     target: &Target,
     spec: &ConnectorSpec,
     config: &serde_json::Value,
+    held: usize,
 ) -> Loaded {
     super::proven(target.chosen_seed(), super::run(), |run, seed| async move {
-        match compared(target, spec, config, run, seed).await {
+        match compared(target, (spec, config), run, seed, held).await {
             Ok(loaded) => loaded,
             Err(Violation(reason)) => Loaded::Broken(format!("{reason} (kill seed {seed})")),
         }
@@ -39,13 +43,14 @@ pub(crate) async fn resumed(
 }
 
 /// One draw of the clause: a load never killed and a load killed at the points `seed` draws,
-/// each into a store of its own that `run` names, compared.
+/// each into a store of its own that `run` names, compared, each load and their comparison as
+/// large as each source clause holding `held` bytes allows.
 pub(super) async fn compared(
     target: &Target,
-    spec: &ConnectorSpec,
-    config: &serde_json::Value,
+    (spec, config): (&ConnectorSpec, &serde_json::Value),
     run: u64,
     seed: u64,
+    held: usize,
 ) -> Result<Loaded, Violation> {
     let unkilled = Kills::new();
     let source = placed(target, spec, config, &unkilled).await?;
@@ -64,7 +69,7 @@ pub(super) async fn compared(
     let pipeline = PipelineId::parse(&stores.pipeline).map_err(Violation::of)?;
     let plan = PipelinePlan::new(pipeline, streams).map_err(Violation::of)?;
     let (clean, killed) = (&stores.clean, &stores.killed);
-    let (store, beyond) = memory(clean).await?;
+    let (store, beyond) = memory(clean, held).await?;
     let loaded = converged(&plan, &source, &store).await;
     if let Some(reason) = beyond.unobserved() {
         return Ok(Loaded::Unobserved(reason));
@@ -74,7 +79,7 @@ pub(super) async fn compared(
     let placed = placed(target, spec, config, &kills).await?;
     let resumed = Arc::new(Resumed::new(placed, &kills));
     let source: Arc<dyn Source> = Arc::clone(&resumed) as Arc<dyn Source>;
-    let (store, beyond) = memory(killed).await?;
+    let (store, beyond) = memory(killed, held).await?;
     let killing = Killing::new(store, &kills, Schedule::seeded(seed, false));
     let destination: Arc<dyn Destination> = Arc::new(killing);
     let interrupted = converged(&plan, &source, &destination).await;
@@ -87,7 +92,7 @@ pub(super) async fn compared(
     if let Some(unresumed) = resumed.unproven(seed) {
         return Ok(unresumed);
     }
-    same(clean, killed, Proof::of(&kills)).await
+    same((clean, killed), Proof::of(&kills), held).await
 }
 
 /// What a draw names: its pipeline, and the stores it loads into, the load never killed's and the
@@ -247,22 +252,27 @@ pub(super) fn unrepeatable(catalog: &Catalog) -> Option<String> {
     ))
 }
 
-/// A memory destination writing to `store`, taking as much as a kill clause loads, and what
-/// tells whether a load wrote beyond that.
-async fn memory(store: &str) -> Result<(Arc<dyn Destination>, Beyond), Violation> {
+/// A memory destination writing to `store`, taking as much as a kill clause loads where each
+/// source clause holds `held` bytes, and what tells whether a load wrote beyond that.
+async fn memory(store: &str, held: usize) -> Result<(Arc<dyn Destination>, Beyond), Violation> {
     let memory = destination_factory::<MemoryDestination>()
         .connect(serde_json::json!({ "store": store }), ConnectContext::new())
         .await
         .map_err(|error| Violation(format!("the memory destination did not connect: {error}")))?;
-    let bounded = Bounded::new(Arc::from(memory));
+    let bounded = Bounded::new(Arc::from(memory), held);
     let beyond = bounded.witness();
     Ok((Arc::new(bounded), beyond))
 }
 
 /// Whether the stores `clean` and `killed` hold the same tables, with the same rows: kept on
-/// `proof` when they do, and not observed when their rows cannot be rendered to compare.
-async fn same(clean: &str, killed: &str, proof: Proof) -> Result<Loaded, Violation> {
-    let mut rendering = Rendering::new(RENDERED_BYTES);
+/// `proof` when they do, and not observed when their rows cannot be rendered to compare within
+/// what each source clause holding `held` bytes renders.
+async fn same(
+    (clean, killed): (&str, &str),
+    proof: Proof,
+    held: usize,
+) -> Result<Loaded, Violation> {
+    let mut rendering = Rendering::new(scaled(RENDERED_BYTES, held));
     let names = tables(clean);
     let killed_names = tables(killed);
     if names != killed_names {

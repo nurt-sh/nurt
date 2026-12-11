@@ -120,6 +120,13 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 filter = "package(nurt-connector-reference)"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
+# Certifying a table just over 256 MiB, read in two ranges of 128 MiB, reads, compares and renders
+# about two gigabytes: fifteen seconds alone, more beside other mutants' tests. It waits long
+# enough that only a hang times out.
+[[profile.mutants.overrides]]
+filter = "package(nurt-connector) & test(/^testing::tests::ranges::/)"
+slow-timeout = { period = "30s", terminate-after = 2 }
+
 # The engine's test of a table that changes with every push loads hundreds of schema versions
 # through a spawned destination: up to eight seconds alone, more beside other mutants' tests. It
 # waits long enough that only a hang times out.

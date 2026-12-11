@@ -126,21 +126,47 @@ impl fmt::Debug for Wired<'_> {
     }
 }
 
-/// Certifies the source `factory` creates from `config` over the wire, as `wired` says, telling
-/// `observed` each clause's result as its check ends.
+/// Certifies the source `factory` creates from `config` over the wire, as `wired` says, each
+/// clause holding `held` bytes as [`certify_source_holding`] says, telling `observed` each
+/// clause's result as its check ends.
 pub async fn certify_source_factory_wired(
     factory: &dyn SourceFactory,
     wired: &Wired<'_>,
     config: serde_json::Value,
+    held: usize,
     observed: &Observed,
 ) -> Report {
-    certified(factory, config, observed, HELD_BYTES, Some(wired)).await
+    certified(factory, config, observed, held, Some(wired)).await
 }
 
-/// Certifies source connector `C` with `config`, each clause holding `held` bytes of what its
-/// reads send in place of [`HELD_BYTES`]: what holds too little is then a short read.
-#[cfg(test)]
-pub(super) async fn certify_source_holding<C: SourceConnector>(
+/// Certifies source connector `C` with `config` as [`certify_source`] does, each clause holding
+/// `held` bytes of what the source sends at once in place of [`HELD_BYTES`], and the rows it
+/// holds and the text it renders to compare in proportion.
+///
+/// A clause holds a partition's read and one read resumed from it, or planned again, so a source
+/// whose largest partition is more than about half of [`HELD_BYTES`], as one that reads a table
+/// in ranges of its size may plan, needs more; certifying then holds up to about two and a half
+/// times `held` at once, its reads and the text it renders of them. A source that sends more than
+/// a clause holds leaves it unobserved, never failed.
+///
+/// ```no_run
+/// # async fn example() {
+/// use nurt_connector::testing::{HELD_BYTES, certify_source_holding};
+/// # struct Tables;
+/// # impl nurt_connector::SourceConnector for Tables {
+/// #     const ID: &'static str = "io.example.tables";
+/// #     const VERSION: &'static str = "0.1.0";
+/// #     type Config = serde_json::Value;
+/// #     async fn connect(_: serde_json::Value, _: &nurt_connector::ConnectContext) -> nurt_connector::Result<Self> { Ok(Self) }
+/// #     async fn check(&self) -> nurt_connector::Result<()> { Ok(()) }
+/// #     fn streams(&self) -> nurt_connector::Streams<Self> { nurt_connector::Streams::new() }
+/// # }
+/// // Ranges of up to 128 MiB of rows: each clause holds 256 MiB.
+/// let config = serde_json::json!({ "range_bytes": 256 << 20 });
+/// certify_source_holding::<Tables>(config, 4 * HELD_BYTES).await.assert_passed();
+/// # }
+/// ```
+pub async fn certify_source_holding<C: SourceConnector>(
     config: serde_json::Value,
     held: usize,
 ) -> Report {

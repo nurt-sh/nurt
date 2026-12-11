@@ -637,7 +637,8 @@ async fn a_draw_leaves_no_store_in_the_process_however_it_ends() {
     // A load of five rows commits once, before any point the seed draws.
     let config = serde_json::json!({ "seed": 1, "streams": [{ "name": "events", "rows": 5 }] });
     let run = 0x5eed;
-    let loaded = compared(&target, &spec, &config, run, 1).await;
+    let held = nurt_connector::testing::HELD_BYTES;
+    let loaded = compared(&target, (&spec, &config), run, 1, held).await;
     assert!(matches!(loaded, Ok(Loaded::Unseen(_))), "both loads ran");
     let stores = Stores::new(run);
     for store in [&stores.clean, &stores.killed] {

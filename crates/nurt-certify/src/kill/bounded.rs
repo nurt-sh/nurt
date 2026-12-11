@@ -17,13 +17,13 @@ use nurt_connector::{
     TableRef, WriteStats,
 };
 
-use crate::limits::{LOADED_BYTES, LOADED_ROWS};
+use crate::limits::{LOADED_BYTES, LOADED_ROWS, scaled};
 
 /// The code of the error a write beyond what a load takes fails with.
 const BEYOND: &str = "certify_load";
 
 /// `destination`, taking at most [`LOADED_ROWS`] rows and [`LOADED_BYTES`] bytes, all its
-/// writes together.
+/// writes together, in proportion to what each source clause holds.
 pub(crate) struct Bounded {
     destination: Arc<dyn Destination>,
     load: Arc<Load>,
@@ -32,13 +32,19 @@ pub(crate) struct Bounded {
 /// What a load may still write, and whether it wrote beyond it.
 struct Load {
     allowance: Allowance,
+    /// The bytes and rows it may write in all.
+    loads: (usize, usize),
     beyond: AtomicBool,
 }
 
 impl Bounded {
-    pub(crate) fn new(destination: Arc<dyn Destination>) -> Self {
+    /// `destination`, taking what a kill clause loads where each source clause holds `held`
+    /// bytes.
+    pub(crate) fn new(destination: Arc<dyn Destination>, held: usize) -> Self {
+        let loads = (scaled(LOADED_BYTES, held), scaled(LOADED_ROWS, held));
         let load = Load {
-            allowance: Allowance::new(LOADED_BYTES, LOADED_ROWS),
+            allowance: Allowance::new(loads.0, loads.1),
+            loads,
             beyond: AtomicBool::new(false),
         };
         Self {
@@ -60,9 +66,11 @@ impl Beyond {
     /// Why the clause is not observed, when the load wrote beyond what it takes.
     pub(crate) fn unobserved(&self) -> Option<String> {
         self.0.beyond.load(Ordering::SeqCst).then(|| {
+            let (bytes, rows) = self.0.loads;
             format!(
-                "the source holds more than the {LOADED_ROWS} rows and {LOADED_BYTES} bytes a \
-                 kill clause loads: certify it with less data"
+                "the source holds more than the {rows} rows and {bytes} bytes a kill clause \
+                 loads: certify it with less data, or let each clause hold more, as \
+                 `Target::holding` and `nurt certify --holding` do"
             )
         })
     }

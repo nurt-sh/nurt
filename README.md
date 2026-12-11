@@ -914,6 +914,13 @@ test asserts `report.outcome("S-BARRIER") ==
 Some(&Outcome::Inapplicable(Inapplicable::NoStreamOnDemand))` rather than the words the report
 prints.
 
+A source clause holds 64 MiB of what the source sends at once (`testing::HELD_BYTES`): one
+partition's read and a read resumed from it, so a source whose largest partition is more than
+about half of that, as one that reads a table in ranges of its size may plan, leaves the clauses
+that read it unobserved. `testing::certify_source_holding::<C>(config, 4 * HELD_BYTES)` lets each
+clause hold more, and the rows it holds and the text it renders to compare in proportion;
+certifying then holds up to about two and a half times as much at once.
+
 `nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested
 planner. It has one dialect, SQLite, and a destination for another database implements
@@ -1008,7 +1015,9 @@ nurt certify grpcs://connector.example.internal:7443 \
 
 A clause passes only when what it requires was observed. A clause that applies but was not observed
 leaves the report incomplete, so a fixture too small to checkpoint or to be killed mid-read does
-not pass.
+not pass, and neither does one larger than a clause holds. `--holding <MIB>`, `Target::holding` in
+`nurt-certify`, lets each source clause hold more than 64 MiB, and the kill clause load as much in
+proportion.
 
 | Exit code | Meaning |
 |---|---|

@@ -45,12 +45,12 @@ pub use destination::{
 };
 pub use drained::{Checkpointed, Drain, Drained, Emitted, PartitionEnd};
 pub use inapplicable::Inapplicable;
-pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, REASON_BYTES, RENDERED_BYTES};
+pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, HELD_BYTES, REASON_BYTES, RENDERED_BYTES};
 use limits::{CALL_TIMEOUT, CLAUSE_TIMEOUT};
 pub use reason::Reason;
 pub use source::{
     SOURCE_CLAUSES, Wired, certify_source, certify_source_factory, certify_source_factory_observed,
-    certify_source_factory_wired,
+    certify_source_factory_wired, certify_source_holding,
 };
 
 /// Runs a clause for at most [`CLAUSE_TIMEOUT`].

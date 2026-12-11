@@ -71,6 +71,14 @@ falls short four ways:
     partition is about half of what a clause holds is certified, however many partitions it
     plans. `S-PARTITION` renders each read as it is read and drops it, keeping the text of the
     rows its two reads have not read alike so far.
+  - A certifier chooses what a source clause holds: `certify_source_holding` in process, as a
+    destination's certification takes its probe, and `Target::holding` and `nurt certify
+    --holding` over the wire, as the kill clauses' bound and the credit watch are chosen. The
+    rows a clause holds, the text it renders, and what `K-SOURCE` loads and renders are in
+    proportion to it, so one number sizes a certification: it holds up to about three times the
+    holding at once, and a source whose partitions are larger than the default allows is
+    certified on its real shape rather than a fixture made small. A clause left unobserved by
+    what it holds names the limit and how to raise it.
   - A JSON push is scanned, not parsed, to count its records, and charged a row for each before
     any is parsed. Records are then parsed one at a time, each 1 MiB of text at most, with a
     yield every 1 MiB, so a push never expands beyond what its rows were charged.
@@ -79,7 +87,8 @@ falls short four ways:
     16 MiB once every row holds its own value, as the cost model measures what a batch expands
     to (ADR 0039). Beyond it the clause fails: a clause that wrote
     three rows read back thousands.
-  - `K-SOURCE` loads 100,000 rows and 64 MiB at most, and is unobserved beyond.
+  - `K-SOURCE` loads 100,000 rows and 64 MiB at most, in proportion to the holding, and is
+    unobserved beyond.
   - Rows are rendered through one renderer, within 64 MiB of text a clause holds at once.
   - A reason is a type, cut at 2048 bytes with a mark, and shows the count of rows and the
     first eight.

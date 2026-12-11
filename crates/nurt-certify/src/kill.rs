@@ -62,9 +62,10 @@ pub(crate) async fn source(
     target: &Target,
     spec: &ConnectorSpec,
     config: &serde_json::Value,
+    held: usize,
 ) -> ClauseResult {
     let (outcome, note) = within(
-        source::resumed(target, spec, config),
+        source::resumed(target, spec, config, held),
         target.chosen_timeout(),
     )
     .await;

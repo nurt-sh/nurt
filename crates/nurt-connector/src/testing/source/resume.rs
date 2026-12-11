@@ -8,13 +8,13 @@ use nurt_wire::limits::count;
 
 use super::json::Records;
 use super::plan;
-use super::recording::{Budget, record};
+use super::recording::{Budget, HOLD_MORE, record};
 use crate::catalog::Catalog;
 use crate::cost;
 use crate::sink::Push;
 use crate::source::Source;
 use crate::testing::Violation;
-use crate::testing::limits::{REASON_BYTES, RENDERED_BYTES, RESUME_SAMPLES};
+use crate::testing::limits::{REASON_BYTES, RESUME_SAMPLES};
 use crate::testing::render::Rendering;
 
 /// The checkpoints, of the `sent` a read sent, a resume is checked from: each of up to
@@ -54,13 +54,14 @@ pub(super) async fn resumes_are_exact(
                     .flatten()
                     .chain(&resumed.tail)
                     .collect();
-                if !comparable(expected.iter().chain(&actual).copied()) {
+                if !comparable(expected.iter().chain(&actual).copied(), budget.rendered()) {
                     return Err(Violation::unobserved(format_args!(
                         "stream {} partition {}: the pushes after checkpoint {} expand beyond the \
-                         {RENDERED_BYTES} bytes a comparison holds",
+                         {} bytes a comparison holds: {HOLD_MORE}",
                         stream.name(),
                         partition.id(),
-                        index + 1
+                        index + 1,
+                        budget.rendered(),
                     )));
                 }
                 if let Some(parted) = parted(&runs(expected), &runs(actual)) {
@@ -88,13 +89,13 @@ pub(super) async fn resumes_are_exact(
 }
 
 /// Whether `pushes` can be compared within what a comparison renders: their batches, all
-/// together, expand to [`RENDERED_BYTES`] at most, as the cost model measures them.
+/// together, expand to `rendered` bytes at most, as the cost model measures them.
 ///
 /// Comparing two batches compares every value each of their rows names, so a batch that keeps
 /// little alive can take far longer to compare than to hold; JSON is compared as its text.
-fn comparable<'a>(pushes: impl IntoIterator<Item = &'a Push>) -> bool {
+fn comparable<'a>(pushes: impl IntoIterator<Item = &'a Push>, rendered: usize) -> bool {
     let measuring = cost::Rendering::native();
-    let mut room = count(RENDERED_BYTES);
+    let mut room = count(rendered);
     for push in pushes {
         let batch = match push {
             Push::Arrow(batch) | Push::Changes(batch) => batch,

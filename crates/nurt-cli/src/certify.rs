@@ -67,6 +67,12 @@ pub(crate) struct CertifyArgs {
     /// watch.
     #[arg(long, value_name = "MS", value_parser = clap::value_parser!(u64).range(1..))]
     credit_watch: Option<u64>,
+    /// Lets each source clause hold this many mebibytes of what the source sends at once,
+    /// rather than 64, and the kill clause load as much in proportion: a source whose largest
+    /// partition is more than about half of 64 MiB needs more, and certifying it holds up to
+    /// about three times as much.
+    #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u64).range(1..))]
+    holding: Option<u64>,
     /// Ends the certification after this many seconds, rather than 3600, failing every clause
     /// of a role still certifying then.
     #[arg(long, value_name = "SECONDS", conflicts_with = "no_timeout")]
@@ -176,6 +182,7 @@ fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit,
         ));
     }
     let watch = args.credit_watch.map(credit_watch).transpose()?;
+    let held = args.holding.map(holding).transpose()?;
     let config = configured::config(args, host)?;
     // Whatever the connector says, its output and its errors, is scrubbed before it is shown.
     let target = target(args, host)?.redactions(redactions().clone());
@@ -189,6 +196,10 @@ fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit,
     };
     let target = match watch {
         Some(watch) => target.credit_watch(watch),
+        None => target,
+    };
+    let target = match held {
+        Some(bytes) => target.holding(bytes),
         None => target,
     };
     // Held from before anything is spawned: however the certification ends, a panic of this
@@ -276,6 +287,17 @@ fn credit_watch(millis: u64) -> Result<Duration, Ended> {
         ));
     }
     Ok(watch)
+}
+
+/// The bytes of `mebibytes`, which this machine addresses.
+fn holding(mebibytes: u64) -> Result<usize, Ended> {
+    let bytes = usize::try_from(mebibytes)
+        .ok()
+        .and_then(|mib| mib.checked_mul(1 << 20));
+    bytes.ok_or_else(|| {
+        let most = usize::MAX >> 20;
+        Ended::Failed(Exit::Usage, format!("--holding is at most {most} MiB"))
+    })
 }
 
 /// The report of each role asked that the connector serves, or of every role when it serves

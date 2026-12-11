@@ -11,7 +11,7 @@ use crate::cost::push_charge;
 use crate::cursor::Cursor;
 use crate::sink::{PartitionFeed, PartitionSink, Push, SourceEvent, partition_channel};
 use crate::source::{Partition, ReadRequest, Source};
-use crate::testing::limits::{HELD_BYTES, HELD_EVENT_BYTES, HELD_ROWS};
+use crate::testing::limits::{HELD_BYTES, HELD_EVENT_BYTES, HELD_ROWS, RENDERED_BYTES};
 use crate::testing::{Allowance, Violation, bounded};
 
 /// What one clause may still hold of what its reads send: bytes and rows, all it holds at once,
@@ -20,7 +20,15 @@ use crate::testing::{Allowance, Violation, bounded};
 /// What a read sends is charged as it is [`Held`], and given back once that is dropped.
 pub(in crate::testing) struct Budget {
     allowance: Allowance,
+    /// The bytes it holds, which the rows it holds and the text its clause renders are in
+    /// proportion to.
+    held: usize,
 }
+
+/// How a certifier lets each clause hold more, as a clause left unobserved by what it holds says.
+pub(in crate::testing) const HOLD_MORE: &str = "certify it with less data, or let each clause \
+    hold more, as `certify_source_holding`, nurt-certify's `Target::holding` and `nurt certify \
+    --holding` do";
 
 impl Budget {
     /// A clause's budget: [`HELD_BYTES`] and [`HELD_ROWS`].
@@ -28,11 +36,18 @@ impl Budget {
         Self::holding(HELD_BYTES)
     }
 
-    /// A budget of `bytes` and [`HELD_ROWS`].
-    pub(in crate::testing) fn holding(bytes: usize) -> Self {
+    /// A budget of `held` bytes, and rows in proportion: [`HELD_ROWS`] for [`HELD_BYTES`].
+    pub(in crate::testing) fn holding(held: usize) -> Self {
         Self {
-            allowance: Allowance::new(bytes, HELD_ROWS),
+            allowance: Allowance::new(held, scaled(HELD_ROWS, held)),
+            held,
         }
+    }
+
+    /// Bytes of text the clause renders, or its reads expand to, to compare them: in proportion
+    /// to what it holds, [`RENDERED_BYTES`] for [`HELD_BYTES`].
+    pub(in crate::testing) fn rendered(&self) -> usize {
+        scaled(RENDERED_BYTES, self.held)
     }
 
     /// Charges a push the clause holds, a JSON push for the records its text holds.
@@ -58,12 +73,22 @@ impl Budget {
         if within {
             Ok(Charge { bytes, rows })
         } else {
+            let rows = scaled(HELD_ROWS, self.held);
             Err(Violation::unobserved(format_args!(
-                "the source sends more than the {HELD_BYTES} bytes and {HELD_ROWS} rows a \
-                 clause holds: certify it with less data"
+                "the source sends more than the {} bytes and {rows} rows a clause holds at once: \
+                 {HOLD_MORE}",
+                self.held
             )))
         }
     }
+}
+
+/// `limit`, a limit of a clause that holds [`HELD_BYTES`], for one that holds `held`: in
+/// proportion, at most [`usize::MAX`].
+fn scaled(limit: usize, held: usize) -> usize {
+    let wide = |value: usize| u128::try_from(value).unwrap_or(u128::MAX);
+    let scaled = wide(limit).saturating_mul(wide(held)) / wide(HELD_BYTES);
+    usize::try_from(scaled).unwrap_or(usize::MAX)
 }
 
 /// Bytes and rows charged to a budget.
