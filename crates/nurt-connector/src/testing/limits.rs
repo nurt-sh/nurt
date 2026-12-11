@@ -45,6 +45,14 @@ const BRIDGED: usize = BRIDGED_EVENTS.get() + 1;
 /// How many of a partition's checkpoints a resume is checked from, spread over its whole read.
 pub(super) const RESUME_SAMPLES: usize = 5;
 
+/// How many times what it holds at once a source clause reads in all, never given back: as much
+/// as `S-RESUME` reads of a stream it holds whole, read once and again from each checkpoint it
+/// samples.
+///
+/// A source that sends more leaves the clause unobserved, read no further, rather than read on
+/// until a time bound fails it.
+pub(super) const READ_TIMES: usize = RESUME_SAMPLES + 1;
+
 /// Rows a clause reads of one table a destination published, at most: a clause publishes tens,
 /// and a read-back of more fails it before any row is expanded.
 pub(super) const PUBLISHED_ROWS: usize = 10_000;

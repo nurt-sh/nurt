@@ -34,6 +34,7 @@ impl SourceOptions {
     /// In proportion are:
     /// - the rows a clause holds;
     /// - the text it renders to compare;
+    /// - what it reads in all, six times what it holds;
     /// - over the wire, what `K-SOURCE` loads and renders.
     ///
     /// A clause holds a partition's read and one read resumed from it, or planned again, and

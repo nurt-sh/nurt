@@ -185,7 +185,8 @@ protocol clause, 600 s a source or destination clause, 300 s a kill clause unles
 takes at most an hour unless `--timeout` says otherwise or `--no-timeout` lifts the bound; the \
 clause being checked then fails, and nothing more is started.
 - A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send at once, and \
-64 MiB of the text it renders of them; a kill clause loads at most 100,000 rows and 64 MiB. A \
+64 MiB of the text it renders of them, and reads six times as much in all; a kill clause loads at \
+most 100,000 rows and 64 MiB. A \
 read is held until the clause has compared it and dropped it, so a clause holds one partition's \
 read and one read resumed from it, or planned again, and the text of the rows its reads have not \
 read alike, about the whole stream's, and at most as many of those rows as it holds: a source's \

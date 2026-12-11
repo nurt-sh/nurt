@@ -63,8 +63,11 @@ falls short four ways:
 - **What a connector sends is charged before it is held, expanded or rendered.** The limits live
   in `testing/limits.rs` and `nurt-certify/src/limits.rs`.
   - A source clause holds 64 MiB and 2^20 rows of its reads at once, charged by
-    `cost::push_charge`, as the engine admits a push, plus a fixed cost per event. Beyond it the
-    read is stopped and the clause unobserved: a large table breaks no clause. A read's charge is
+    `cost::push_charge`, as the engine admits a push, plus a fixed cost per event, and reads six
+    times that in all, which is never given back: as much as `S-RESUME` reads of a stream it
+    holds, read once and again from each of five checkpoints. Beyond either the read is stopped
+    and the clause unobserved, promptly, never left to a time bound: a large table breaks no
+    clause. A read's charge is
     given back as the recording that holds it is dropped, which is only once the clause has
     compared it, since a clause compares what it borrows of a recording. A cursor a clause keeps
     beyond its read, of where a partition stood or ended to plan from, is charged as it is kept.

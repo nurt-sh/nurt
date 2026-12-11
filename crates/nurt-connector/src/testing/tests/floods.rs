@@ -223,6 +223,34 @@ async fn a_clause_holds_one_partition_and_a_read_resumed_from_it_however_many_sh
 }
 
 #[tokio::test]
+async fn a_source_far_past_what_a_clause_reads_in_all_is_unobserved_promptly_where_it_is_read() {
+    // A thousand partitions of a mebibyte, each within a clause of 4 MiB, and 250 times it in
+    // all: each clause that reads it whole stops at 24 MiB, rather than read on until a time
+    // bound fails it.
+    let began = Instant::now();
+    let options = SourceOptions::default().with_clause_memory(4 << 20);
+    let config = json!({
+        "name": "far", "pushes": "wide", "count": 1, "partitions": 1000, "checkpoints": true,
+    });
+    let report = certify_source_with::<Flood>(config, options).await;
+    assert!(failed(&report).is_empty(), "{report}");
+    for clause in ["S-RESUME", "S-PARTITION"] {
+        let Some(Outcome::Unobserved(reason)) = report.outcome(clause) else {
+            panic!("{clause}: {report}");
+        };
+        assert!(
+            reason.contains("24 MiB") && reason.contains("in all"),
+            "{reason}"
+        );
+    }
+    assert!(
+        began.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        began.elapsed()
+    );
+}
+
+#[tokio::test]
 async fn rows_that_cost_no_bytes_are_counted_and_cannot_outrun_a_clause() {
     // Ten times the rows a clause holds, a million a push, each push a few bytes.
     let held = u64::try_from(HELD_ROWS >> 20).unwrap();

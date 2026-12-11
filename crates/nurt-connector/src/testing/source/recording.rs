@@ -11,7 +11,7 @@ use crate::cost::push_charge;
 use crate::cursor::Cursor;
 use crate::sink::{PartitionFeed, PartitionSink, Push, SourceEvent, partition_channel};
 use crate::source::{Partition, ReadRequest, Source};
-use crate::testing::limits::{HELD_EVENT_BYTES, HELD_ROWS, RENDERED_BYTES};
+use crate::testing::limits::{HELD_EVENT_BYTES, HELD_ROWS, READ_TIMES, RENDERED_BYTES};
 use crate::testing::{Allowance, SourceOptions, Violation, bounded};
 
 /// What one clause may still hold of what its reads send: bytes and rows, all it holds at once,
@@ -20,6 +20,8 @@ use crate::testing::{Allowance, SourceOptions, Violation, bounded};
 /// What a read sends is charged as it is [`Held`], and given back once that is dropped.
 pub(in crate::testing) struct Budget {
     allowance: Allowance,
+    /// What the clause may still read in all, [`READ_TIMES`] what it holds, never given back.
+    read: Allowance,
     /// What the certifier chose, which the limits and the time bounds are in proportion to.
     options: SourceOptions,
     /// How the certifier lets each clause hold more, where it is certified.
@@ -43,9 +45,11 @@ impl Budget {
     /// A clause's budget as `options` choose: their clause memory, and rows in proportion,
     /// [`HELD_ROWS`] for the default; `more` says how a certifier lets a clause hold more.
     pub(in crate::testing) fn holding(options: SourceOptions, more: &'static str) -> Self {
-        let held = options.clause_memory();
+        let (bytes, rows) = (options.clause_memory(), options.scaled(HELD_ROWS));
+        let times = |limit: usize| limit.saturating_mul(READ_TIMES);
         Self {
-            allowance: Allowance::new(held, options.scaled(HELD_ROWS)),
+            allowance: Allowance::new(bytes, rows),
+            read: Allowance::new(times(bytes), times(rows)),
             options,
             more,
         }
@@ -83,21 +87,44 @@ impl Budget {
         self.charge(cursor.bytes().len(), 0)
     }
 
-    /// Charges an event of `bytes` and `rows`: what was charged, or a violation, of a clause not
-    /// observed, once the source has sent more than the clause holds.
+    /// Charges a cursor the clause keeps beyond its read, to what it holds alone: it was read
+    /// once already.
+    fn keep(&self, cursor: &Cursor) -> Result<Charge, Violation> {
+        self.hold(cursor.bytes().len().saturating_add(HELD_EVENT_BYTES), 0)
+    }
+
+    /// Charges an event read of `bytes` and `rows`, to what the clause holds and what it reads
+    /// in all: what was charged to the first, or a violation, of a clause not observed, once the
+    /// source has sent more than either.
     fn charge(&self, bytes: usize, rows: usize) -> Result<Charge, Violation> {
         let bytes = bytes.saturating_add(HELD_EVENT_BYTES);
-        let within = self.allowance.spend(bytes, rows);
-        if within {
-            Ok(Charge { bytes, rows })
-        } else {
-            Err(Violation::unobserved(format_args!(
-                "the source sends more than the {} and {} rows a clause holds at once: {}",
-                Memory(self.options.clause_memory()),
-                self.options.scaled(HELD_ROWS),
-                self.more()
-            )))
+        let charge = self.hold(bytes, rows)?;
+        if self.read.spend(bytes, rows) {
+            return Ok(charge);
         }
+        // Not held after all: the read is stopped here.
+        self.allowance.refund(charge.bytes, charge.rows);
+        let times = |limit: usize| limit.saturating_mul(READ_TIMES);
+        Err(Violation::unobserved(format_args!(
+            "the source sends more than the {} and {} rows a clause reads in all, {READ_TIMES} \
+             times what it holds at once: {}",
+            Memory(times(self.options.clause_memory())),
+            times(self.rows()),
+            self.more()
+        )))
+    }
+
+    /// Charges `bytes` and `rows` to what the clause holds at once.
+    fn hold(&self, bytes: usize, rows: usize) -> Result<Charge, Violation> {
+        if self.allowance.spend(bytes, rows) {
+            return Ok(Charge { bytes, rows });
+        }
+        Err(Violation::unobserved(format_args!(
+            "the source sends more than the {} and {} rows a clause holds at once: {}",
+            Memory(self.options.clause_memory()),
+            self.rows(),
+            self.more()
+        )))
     }
 }
 
@@ -151,9 +178,12 @@ impl<'a> Held<'a> {
         Ok(())
     }
 
-    /// Charges a cursor a clause keeps beyond the read that sent it, once that read is dropped.
+    /// Charges a cursor a clause keeps beyond the read that sent it, once that read is dropped,
+    /// to what the clause holds alone.
     pub(in crate::testing) fn keep(&mut self, cursor: &Cursor) -> Result<(), Violation> {
-        self.cursor(cursor)
+        let charge = self.budget.keep(cursor)?;
+        self.add(charge);
+        Ok(())
     }
 
     /// Charges a checkpoint's cursor held.

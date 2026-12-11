@@ -181,7 +181,7 @@ impl<'a> Probed<'a> {
                 let probe = self.probe(&partition, start).await?;
                 if let Some(end) = probe.end {
                     if let PartitionState::Cursor(cursor) = &end {
-                        kept.cursor(cursor)?;
+                        kept.keep(cursor)?;
                     }
                     ended.insert(partition.id().clone(), end);
                 }

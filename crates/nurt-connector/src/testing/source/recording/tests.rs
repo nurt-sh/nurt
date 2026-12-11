@@ -3,16 +3,17 @@ use std::sync::Arc;
 use arrow_array::builder::{ListViewBuilder, StringViewBuilder};
 use arrow_array::types::{Int8Type, Int32Type, Int64Type, UInt16Type};
 use arrow_array::{
-    ArrayRef, DictionaryArray, Int32Array, Int64Array, NullArray, RecordBatch, RunArray,
-    StringArray,
+    ArrayRef, BinaryArray, DictionaryArray, Int32Array, Int64Array, NullArray, RecordBatch,
+    RunArray, StringArray,
 };
 use bytes::Bytes;
 use nurt_wire::limits::MESSAGE_ROOM;
 
-use super::{Budget, Recording};
+use super::{Budget, Held, MORE_IN_PROCESS, Recording};
 use crate::cost::{Allocations, push_charge};
 use crate::cursor::Cursor;
 use crate::sink::{Push, SourceEvent};
+use crate::testing::SourceOptions;
 use crate::testing::limits::{HELD_BYTES, HELD_EVENT_BYTES, HELD_ROWS};
 
 fn left(budget: &Budget) -> (usize, usize) {
@@ -195,4 +196,52 @@ async fn a_recording_gives_back_what_it_was_charged_once_it_is_dropped() {
     assert_eq!(left(&budget), (HELD_BYTES - one, HELD_ROWS - 1));
     drop(beside);
     assert_eq!(left(&budget), (HELD_BYTES, HELD_ROWS));
+}
+
+#[tokio::test]
+async fn a_clause_reads_six_times_what_it_holds_in_all_however_much_it_gives_back() {
+    // Pushes of a mebibyte, each dropped once held: a clause of 64 MiB reads 384 MiB in all.
+    let wide = || {
+        let bytes = vec![0_u8; 1 << 20];
+        Push::Arrow(batch(Arc::new(BinaryArray::from_iter_values([bytes]))))
+    };
+    let budget = Budget::new();
+    let mut read = 0;
+    let beyond = loop {
+        let mut recording = Recording::new(&budget);
+        if let Err(beyond) = recording.hold(SourceEvent::Push(wide())).await {
+            break beyond;
+        }
+        read += 1;
+        assert!(read <= 384, "read {read} MiB");
+    };
+    assert!((380..=384).contains(&read), "read {read} MiB");
+    assert!(beyond.unobserved, "a source that sends more broke nothing");
+    let said = format!("{:?}", beyond.reason);
+    assert!(
+        said.contains("384 MiB") && said.contains("in all"),
+        "{said}"
+    );
+    // What it held at once was given back all along.
+    assert_eq!(left(&budget), (HELD_BYTES, HELD_ROWS));
+}
+
+#[tokio::test]
+async fn a_kept_cursor_is_charged_to_what_a_clause_holds_and_not_to_what_it_reads() {
+    let budget = Budget::holding(
+        SourceOptions::default().with_clause_memory(4 << 10),
+        MORE_IN_PROCESS,
+    );
+    let cursor = Cursor::new(1, &[0; 1000]).unwrap();
+    // Kept and given back again and again, it is charged to what the clause holds alone.
+    for _ in 0..100 {
+        let mut kept = Held::new(&budget);
+        kept.keep(&cursor).unwrap();
+    }
+    let mut recording = Recording::new(&budget);
+    let checkpoint = SourceEvent::Checkpoint {
+        cursor,
+        answers: None,
+    };
+    recording.hold(checkpoint).await.unwrap();
 }
