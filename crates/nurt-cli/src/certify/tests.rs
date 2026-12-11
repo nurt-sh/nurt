@@ -2,8 +2,8 @@ use nurt_certify::{Clause, ClauseResult, Held, Inapplicable, Outcome, Report, Ve
 
 use super::session::within;
 use super::{
-    Ended, Require, Watch, bound, code, documented, json_document, ran, redactions, stretching,
-    verdict, whole_report,
+    Ended, Require, Watch, bound, clause_memory, code, documented, json_document, ran, redactions,
+    stretching, verdict, whole_report,
 };
 use crate::Exit;
 use crate::output::Mode;
@@ -161,6 +161,19 @@ fn a_certification_is_bounded_unless_it_is_asked_not_to_be() {
     assert_eq!(stretched(&[]), hours(4));
     assert_eq!(stretched(&["--role", "source"]), hours(4));
     assert_eq!(stretched(&["--role", "destination"]), hours(1));
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn a_clause_memory_past_what_this_machine_addresses_is_refused_naming_the_most() {
+    // The most mebibytes whose bytes a 64-bit machine addresses, 2^44 less one.
+    let most = 17_592_186_044_415;
+    assert_eq!(clause_memory(most).ok(), Some(usize::MAX - ((1 << 20) - 1)));
+    let Err(Ended::Failed(exit, message)) = clause_memory(most + 1) else {
+        panic!("a clause memory past the most is refused");
+    };
+    assert_eq!(exit, Exit::Usage);
+    assert_eq!(message, "--clause-memory is at most 17592186044415 MiB");
 }
 
 #[test]
