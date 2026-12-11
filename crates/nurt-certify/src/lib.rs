@@ -30,8 +30,8 @@ mod transform;
 pub use kill::KILL_CLAUSES;
 pub use limits::{CREDIT_WATCH, RUN_TIMEOUT};
 pub use nurt_connector::testing::{
-    Clause, ClauseResult, DESTINATION_CLAUSES, Observed, Outcome, Probe, REASON_BYTES, Reason,
-    Report, SOURCE_CLAUSES, Unprobed, Verdict,
+    Clause, ClauseResult, DESTINATION_CLAUSES, Inapplicable, Observed, Outcome, Probe,
+    REASON_BYTES, Reason, Report, SOURCE_CLAUSES, SourceOptions, Unprobed, Verdict,
 };
 pub use protocol::PROTOCOL_CLAUSES;
 pub use published::{ReadBackProbe, read_back};
@@ -72,12 +72,13 @@ pub async fn certify_source_observed(
                 limits: factory.agreed(),
                 barriers: &barriers,
             };
+            let options = target.source_options();
             let certifying =
-                certify_source_factory_wired(&factory, &wired, config.clone(), observed);
+                certify_source_factory_wired(&factory, &wired, config.clone(), options, observed);
             let mut report = certifying.await;
             report.results.splice(0..0, protocol);
             let spec = SourceFactory::spec(&factory);
-            let killed = kill::source(target.killed(), spec, &config).await;
+            let killed = kill::source(target.killed(), spec, &config, options).await;
             observed.tell(killed.clone());
             report.results.push(killed);
             report

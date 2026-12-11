@@ -106,6 +106,17 @@ def test_a_launcher_that_cannot_start_fails_the_kill_clause_alone(tmp_path: Path
     assert certification.result("K-SOURCE").outcome == "failed"
 
 
+def test_a_clause_memory_is_what_each_source_clause_holds_and_says_it_holds() -> None:
+    certification = certify_source(Tickets, config={"pages": 6, "token": "t0ken"}, clause_memory=1)
+    for clause in ("S-RESUME", "S-PARTITION"):
+        result = certification.result(clause)
+        assert result.outcome == "unobserved", result
+        assert result.reason is not None
+        assert "1 byte " in result.reason, result
+        assert "--clause-memory" in result.reason, result
+        assert "clause_memory=" in result.reason, result
+
+
 def test_an_unobserved_clause_fails_saying_it_went_unobserved(pytester: pytest.Pytester) -> None:
     pytester.makepyfile(test_rowless=textwrap.dedent(ROWLESS))
     result = pytester.runpytest_subprocess("-v")

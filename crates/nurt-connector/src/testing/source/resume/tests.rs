@@ -21,13 +21,13 @@ fn keyed(rows: usize, bytes: usize) -> Push {
 fn pushes_are_compared_only_while_what_they_expand_to_fits_what_a_comparison_renders() {
     let mebibyte = 1 << 20;
     let quarter = keyed(RENDERED_BYTES / 4 / mebibyte, mebibyte);
-    assert!(comparable([&quarter, &quarter, &quarter]));
-    assert!(!comparable([&quarter; 5]));
+    assert!(comparable([&quarter, &quarter, &quarter], RENDERED_BYTES));
+    assert!(!comparable([&quarter; 5], RENDERED_BYTES));
     // Four mebibytes of keys naming one value of 128 bytes: 128 MiB once each row holds its own.
-    assert!(!comparable([&keyed(1 << 20, 128)]));
+    assert!(!comparable([&keyed(1 << 20, 128)], RENDERED_BYTES));
     let text = Push::Json(Bytes::from(vec![b' '; RENDERED_BYTES + 1]));
     assert!(
-        comparable([&text]),
+        comparable([&text], RENDERED_BYTES),
         "JSON is compared as the text it is held as"
     );
 }

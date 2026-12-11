@@ -23,11 +23,14 @@ falls short four ways:
   - Inapplicable is by declaration only: the role a connector serves, its write and delete
     modes, its checkpointing, its identifiers' length, the limits and features it declares. Each
     clause names the declaration that makes it inapplicable, in the registry and in
-    `docs/certify/clauses.md`. The engine uses of a connector only what it declares, so a clause
-    left out this way is one the engine never relies on. Where the engine relies on a
-    behaviour in any mode a connector declares, the clause runs in a mode it declares: a kill
-    clause loads a destination in the first of append, merge and replace it writes, and a
-    source's streams each in the first of incremental, full and change reads it serves.
+    `docs/certify/clauses.md`, and a report says which as a typed reason, `Inapplicable`, one
+    variant a declaration, that a connector's test matches rather than its words; the report
+    prints the words, and JSON carries them. The engine uses of a connector only what it
+    declares, so a clause left out this way is one the engine never relies on. Where the engine
+    relies on a behaviour in any mode a connector declares, the clause runs in a mode it
+    declares: a kill clause loads a destination in the first of append, merge and replace it
+    writes, and a source's streams each in the first of incremental, full and change reads it
+    serves.
   - Unobserved is everything else that is not a pass or a failure: nothing reads back what a
     destination published, a source sent no checkpoint, a read ended within its first credit, no
     kill reached the connector, the source holds more than a clause reads or cannot read again a
@@ -52,16 +55,56 @@ falls short four ways:
   a clause computes of connector data is bounded by limits on the data, below, and rendering
   yields between pieces. The binary bounds a whole run at an hour: the clauses of a
   connector that answers take seconds each and its kill clauses 300 s at most, while the
-  clauses' own bounds, each for a connector that never answers, add up to hours. `--timeout`
+  clauses' own bounds, each for a connector that never answers, add up to hours. The hour
+  stretches with `--clause-memory`, as a source clause's bounds do, unless `--role destination`
+  leaves no source clause to certify. `--timeout`
   chooses another bound and `--no-timeout` lifts it; a bound further ahead than the clock holds
   is a usage error, not no bound. At the bound the clause being checked fails, the outcomes
   already found are kept, the clauses after are unobserved, and no connector is started for a
   role not yet begun. The binary prints each role's report as it ends.
 - **What a connector sends is charged before it is held, expanded or rendered.** The limits live
   in `testing/limits.rs` and `nurt-certify/src/limits.rs`.
-  - A source clause holds 64 MiB and 2^20 rows of its reads, all of them together, charged by
-    `cost::push_charge`, as the engine admits a push, plus a fixed cost per event. Beyond it the
-    read is stopped and the clause unobserved: a large table breaks no clause.
+  - A source clause holds 64 MiB and 2^20 rows of its reads at once, charged by `cost::push_charge`,
+    as the engine admits a push, plus a fixed cost per event, and reads six times that in all, which
+    is never given back: as much as `S-RESUME` reads of a stream it holds, read once and again from
+    each of five checkpoints. `S-ACK`, which compares no row, holds none, but each it reads is
+    charged to what it reads in all. Beyond either the read is stopped and the clause unobserved,
+    promptly, never left to a time bound: a large table breaks no clause. A read's charge is given
+    back as the recording that holds it is dropped, which is only once the clause has compared it,
+    since a clause compares what it borrows of a recording. A cursor a clause keeps beyond its read
+    is charged as it is kept: where a partition stood or ended to plan from, the starts of a plan it
+    reads from, and where an acknowledging source's partitions stand, which `S-ACK` keeps from
+    before the first clause, in an allowance of its own, to its end. A cursor held already is not
+    charged again: neither a plan's start that is a handle on a cursor the clause keeps, as where a
+    partition stood, nor a position `S-ACK` takes over from where the partitions stood before any
+    clause. Two handles kept for spans of their own may each be charged: where an `S-ACK` read that
+    sent nothing ends, a handle on where it started, and, in process, a position a source hands back
+    as the very cursor it was told. So a clause holds one partition's read and one read resumed from
+    it, or planned again: a source's largest partition may be about half of what a clause holds.
+    What a clause reads in all is for the clause, across every stream: `S-RESUME` reads a source
+    about 3.5 times over where its checkpoints are spread evenly, and nearly six where those it
+    samples fall early, so the whole source, every stream together, may be about one to 1.7 times
+    what a clause holds; `S-PARTITION`, which reads it about twice, about three times; and `S-ACK`,
+    which reads the bounded partitions of its change stream up to five times, that stream about 1.2
+    times.
+    `S-PARTITION` renders each read as it is read and drops it,
+    keeping the text of the rows its two reads have not read alike so far: the whole stream's,
+    about, once the first plan's partitions are read, so a stream's rendered rows must fit what
+    a clause holds too, as text and as rows, each row kept about 72 bytes beside its text. Rows
+    it cannot compare leave it unobserved only once every read and plan has run, so a read or a
+    plan that fails fails it first.
+  - A certifier chooses what a source clause holds, its clause memory. In process every source
+    entry point takes `SourceOptions`, as every destination entry point takes its probe; over the
+    wire `Target::clause_memory` and `nurt certify --clause-memory` choose it, as the kill
+    clauses' bound and the credit watch are chosen, and Python's `certify_source` passes it on.
+    The rows a clause holds, the text it renders, and what `K-SOURCE` loads and renders are in
+    proportion to it, and so are how long a read, a clause that reads and, unless its bound is
+    chosen, `K-SOURCE` may take, so a clause that holds more is not failed for taking longer to
+    read it. One number sizes a certification: it holds up to about three times the
+    clause memory at once, and a source whose partitions are larger than the default allows is
+    certified on its real shape rather than a fixture made small. A clause left unobserved by
+    what it holds names the limit, in mebibytes where it is whole ones, and how to raise it
+    where the certification runs.
   - A JSON push is scanned, not parsed, to count its records, and charged a row for each before
     any is parsed. Records are then parsed one at a time, each 1 MiB of text at most, with a
     yield every 1 MiB, so a push never expands beyond what its rows were charged.
@@ -70,8 +113,9 @@ falls short four ways:
     16 MiB once every row holds its own value, as the cost model measures what a batch expands
     to (ADR 0039). Beyond it the clause fails: a clause that wrote
     three rows read back thousands.
-  - `K-SOURCE` loads 100,000 rows and 64 MiB at most, and is unobserved beyond.
-  - Rows are rendered through one renderer, within 64 MiB of text a clause.
+  - `K-SOURCE` loads 100,000 rows and 64 MiB at most, in proportion to the clause memory, and
+    is unobserved beyond.
+  - Rows are rendered through one renderer, within 64 MiB of text a clause holds at once.
   - A reason is a type, cut at 2048 bytes with a mark, and shows the count of rows and the
     first eight.
 - **A cast of a read-back column is tested not to panic, and a panic is never a pass.**
@@ -175,9 +219,9 @@ falls short four ways:
 
 - A certification with a fixture too small to show a behaviour exits 1 where it exited 0: a
   source needs data enough to checkpoint and for a kill to land, or `--require partial`.
-- `Outcome`, `Clause` and `Report` changed shape: `Skipped` is gone, a reason is a `Reason`,
-  a clause has `unless`, and JSON reports carry `verdict` and the outcomes `inapplicable` and
-  `unobserved`.
+- `Outcome`, `Clause` and `Report` changed shape: `Skipped` is gone, a reason is a `Reason`
+  and why a clause does not apply an `Inapplicable`, a clause has `unless`, and JSON reports
+  carry `verdict` and the outcomes `inapplicable` and `unobserved`.
 - A destination that reads flat columns back nested, or encoded twice over, fails the clauses
   that read them.
 - Silence is observed for a bounded time: a source that ignores credit and sends less than a

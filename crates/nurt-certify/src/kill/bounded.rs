@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use arrow_array::RecordBatch;
 use nurt_connector::cost::Allocations;
-use nurt_connector::testing::Allowance;
+use nurt_connector::testing::{Allowance, SourceOptions};
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectorError, Destination, DestinationSession,
     DestinationWriter, OpenContext, OpenedSession, Receipt, Result, SegmentId, TableChange,
@@ -23,7 +23,7 @@ use crate::limits::{LOADED_BYTES, LOADED_ROWS};
 const BEYOND: &str = "certify_load";
 
 /// `destination`, taking at most [`LOADED_ROWS`] rows and [`LOADED_BYTES`] bytes, all its
-/// writes together.
+/// writes together, in proportion to what each source clause holds.
 pub(crate) struct Bounded {
     destination: Arc<dyn Destination>,
     load: Arc<Load>,
@@ -32,13 +32,18 @@ pub(crate) struct Bounded {
 /// What a load may still write, and whether it wrote beyond it.
 struct Load {
     allowance: Allowance,
+    /// The bytes and rows it may write in all.
+    loads: (usize, usize),
     beyond: AtomicBool,
 }
 
 impl Bounded {
-    pub(crate) fn new(destination: Arc<dyn Destination>) -> Self {
+    /// `destination`, taking what a kill clause loads as `options` choose.
+    pub(crate) fn new(destination: Arc<dyn Destination>, options: SourceOptions) -> Self {
+        let loads = (options.scaled(LOADED_BYTES), options.scaled(LOADED_ROWS));
         let load = Load {
-            allowance: Allowance::new(LOADED_BYTES, LOADED_ROWS),
+            allowance: Allowance::new(loads.0, loads.1),
+            loads,
             beyond: AtomicBool::new(false),
         };
         Self {
@@ -60,9 +65,13 @@ impl Beyond {
     /// Why the clause is not observed, when the load wrote beyond what it takes.
     pub(crate) fn unobserved(&self) -> Option<String> {
         self.0.beyond.load(Ordering::SeqCst).then(|| {
+            let (bytes, rows) = self.0.loads;
             format!(
-                "the source holds more than the {LOADED_ROWS} rows and {LOADED_BYTES} bytes a \
-                 kill clause loads: certify it with less data"
+                "the source holds more than the {rows} rows and {} a kill clause loads: \
+                 certify it with less data, or let each clause hold more, with `nurt certify \
+                 --clause-memory`, nurt-certify's `Target::clause_memory` or Python's \
+                 `certify_source(clause_memory=...)`",
+                crate::limits::Memory(bytes)
             )
         })
     }

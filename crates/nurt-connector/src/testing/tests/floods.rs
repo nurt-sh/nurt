@@ -26,7 +26,7 @@ use crate::source::{Partition, ReadStream, SourceConnector, Streams};
 use crate::spec::ConnectContext;
 use crate::state::StreamState;
 use crate::testing::limits::{HELD_BYTES, HELD_ROWS};
-use crate::testing::{Outcome, Verdict, certify_source};
+use crate::testing::{Outcome, SourceOptions, Verdict, certify_source, certify_source_with};
 
 /// The most pushes any one read of a flood had taken, by the flood's name.
 static TAKEN: LazyLock<Mutex<BTreeMap<String, u64>>> = LazyLock::new(Mutex::default);
@@ -189,37 +189,65 @@ async fn a_source_that_sends_more_than_a_clause_holds_is_stopped_and_left_unobse
         let report = certify_source::<Flood>(config).await;
         assert!(failed(&report).is_empty(), "{report}");
         assert_eq!(report.verdict(), Verdict::Incomplete, "{report}");
-        for clause in ["S-RESUME", "S-PARTITION", "S-STOP"] {
+        for clause in ["S-RESUME", "S-PARTITION"] {
             let outcome = report.outcome(clause);
             assert!(
                 matches!(outcome, Some(Outcome::Unobserved(_))),
                 "{clause}: {report}"
             );
         }
+        // Its one phase is its last, so `S-STOP` reads none of it to its end.
+        assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
         // No read was taken past what a clause holds, and what was on its way.
         assert!(taken(&name) <= held + AHEAD, "{}", taken(&name));
     }
 }
 
 #[tokio::test]
-async fn a_source_within_what_a_clause_holds_is_read_whole_however_many_partitions_share_it() {
-    // A quarter of what a clause holds in each partition: one is within it, and four, with what
-    // holds them, beyond.
-    let quarter = u64::try_from(HELD_BYTES >> 22).unwrap();
-    for (partitions, observed) in [(1, true), (4, false)] {
+async fn a_clause_holds_one_partition_and_a_read_resumed_from_it_however_many_share_a_stream() {
+    // Partitions of two pushes of a mebibyte, a checkpoint after each, where a clause holds
+    // 8 MiB: a partition's read and one resumed from it are within it, however many partitions
+    // share the stream, and eight together are twice it.
+    let options = SourceOptions::default().with_clause_memory(8 << 20);
+    for partitions in [1, 4, 8] {
         let name = format!("shared_{partitions}");
         let config = json!({
-            "name": name, "pushes": "wide", "count": quarter, "partitions": partitions,
+            "name": name, "pushes": "wide", "count": 2, "partitions": partitions,
+            "checkpoints": true,
         });
-        let report = certify_source::<Flood>(config).await;
+        let report = certify_source_with::<Flood>(config, options).await;
         assert!(failed(&report).is_empty(), "{report}");
-        let stop = report.outcome("S-STOP");
-        assert_eq!(
-            stop == Some(&Outcome::Passed),
-            observed,
-            "{partitions}: {report}"
+        let resumed = report.outcome("S-RESUME");
+        assert_eq!(resumed, Some(&Outcome::Passed), "{partitions}: {report}");
+    }
+}
+
+#[tokio::test]
+async fn a_source_far_past_what_a_clause_reads_in_all_is_unobserved_promptly_where_it_is_read() {
+    // A thousand partitions of a mebibyte, each within a clause of 4 MiB, and 250 times it in
+    // all: each clause that reads it whole stops at 24 MiB, rather than read on until a time
+    // bound fails it.
+    let began = Instant::now();
+    let options = SourceOptions::default().with_clause_memory(4 << 20);
+    let config = json!({
+        "name": "far", "pushes": "wide", "count": 1, "partitions": 1000, "checkpoints": true,
+    });
+    let report = certify_source_with::<Flood>(config, options).await;
+    assert!(failed(&report).is_empty(), "{report}");
+    for clause in ["S-RESUME", "S-PARTITION"] {
+        let Some(Outcome::Unobserved(reason)) = report.outcome(clause) else {
+            panic!("{clause}: {report}");
+        };
+        assert!(
+            reason.contains("24 MiB") && reason.contains("in all"),
+            "{reason}"
         );
     }
+    assert!(
+        began.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        began.elapsed()
+    );
 }
 
 #[tokio::test]
@@ -272,7 +300,7 @@ async fn a_json_push_is_charged_for_its_rows_before_it_is_parsed_and_expands_to_
         let config = json!({ "name": pushes, "pushes": pushes, "count": 3 });
         let report = certify_source::<Flood>(config).await;
         assert!(failed(&report).is_empty(), "{pushes}: {report}");
-        for clause in ["S-RESUME", "S-PARTITION", "S-STOP"] {
+        for clause in ["S-RESUME", "S-PARTITION"] {
             let outcome = report.outcome(clause);
             assert!(
                 matches!(outcome, Some(Outcome::Unobserved(_))),

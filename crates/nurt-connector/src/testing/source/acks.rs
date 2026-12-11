@@ -19,13 +19,13 @@ mod watch;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::recording::Budget;
+use super::recording::{Budget, Held};
 use crate::catalog::{Catalog, ReadMode, StreamSpec};
 use crate::cursor::Cursor;
 use crate::id::PartitionId;
 use crate::source::{AcknowledgedReader, Partition, PartitionPlan, Source};
 use crate::state::{PartitionState, StreamState};
-use crate::testing::{Outcome, Reason, Violation, bounded_call, outcome};
+use crate::testing::{Inapplicable, Outcome, Reason, Violation, bounded_call, outcome};
 
 /// How many phases of a stream the clause reads, as a snapshot and then its changes are two.
 const PHASES: usize = 4;
@@ -44,46 +44,49 @@ fn changes(catalog: &Catalog) -> Option<&StreamSpec> {
 }
 
 /// Where the partitions of `catalog`'s change stream stand before any clause reads them, as
-/// `reader` tells.
-pub(super) async fn standing(
+/// `reader` tells, each position charged to `budget` as what is returned beside them.
+pub(super) async fn standing<'a>(
     source: &dyn Source,
     reader: &dyn AcknowledgedReader,
     catalog: &Catalog,
-) -> Result<Standing, Violation> {
+    budget: &'a Budget,
+) -> Result<(Standing, Held<'a>), Violation> {
+    let mut held = Held::new(budget);
     let Some(stream) = changes(catalog) else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), held));
     };
-    let unread = Budget::new();
-    let probed = Probed::new(source, reader, stream, &unread);
+    let probed = Probed::new(source, reader, stream, budget);
     let mut standing = Vec::new();
     for partition in probed.plan(&StreamState::default()).await?.partitions {
         let position = probed.position(partition.id()).await?;
+        if let Some(position) = &position {
+            held.keep(position)?;
+        }
         standing.push((partition.id().clone(), position));
     }
-    Ok(standing)
+    Ok((standing, held))
 }
 
-/// What tells where a source stands, and where it stood before the other clauses.
-pub(super) type Told = (Arc<dyn AcknowledgedReader>, Standing);
+/// What tells where a source stands, where it stood before the other clauses, and what holding
+/// that is charged.
+pub(super) type Told<'a> = (Arc<dyn AcknowledgedReader>, Standing, Held<'a>);
 
 /// `S-ACK` against `source`, where `told` says what tells where it stands, or why asking failed.
 pub(super) async fn acknowledged_only_when_committed(
     source: &dyn Source,
-    told: Option<Result<Told, Violation>>,
+    told: Option<Result<Told<'_>, Violation>>,
     catalog: &Catalog,
     budget: &Budget,
 ) -> Outcome {
     let Some(told) = told else {
-        return Outcome::Inapplicable("the source does not tell where it stands".into());
+        return Outcome::Inapplicable(Inapplicable::NoAcknowledgedPositions);
     };
-    let (reader, standing) = match told {
+    let (reader, standing, _stood) = match told {
         Ok(told) => told,
         Err(violation) => return outcome(Err(violation)),
     };
     let Some(stream) = changes(catalog) else {
-        return Outcome::Inapplicable(
-            "the source reads no stream as changes or incrementally".into(),
-        );
+        return Outcome::Inapplicable(Inapplicable::NoChangeOrIncrementalStream);
     };
     let mut probed = Probed::new(source, reader.as_ref(), stream, budget);
     let checked = async {
@@ -128,8 +131,9 @@ struct Probed<'a> {
     source: &'a dyn Source,
     reader: &'a dyn AcknowledgedReader,
     stream: &'a StreamSpec,
-    /// Where each partition the clause has seen stands, as it last found it.
-    seen: BTreeMap<PartitionId, Option<Cursor>>,
+    /// Where each partition the clause has seen stands, as it last found it, each position
+    /// charged until it is found again.
+    seen: BTreeMap<PartitionId, (Option<Cursor>, Held<'a>)>,
     /// What the clause may still hold of the checkpoints its reads send.
     budget: &'a Budget,
 }
@@ -151,6 +155,9 @@ impl<'a> Probed<'a> {
     }
 
     /// A violation unless each partition stands where `standing` says it stood.
+    ///
+    /// Each position is kept as where the clause found its partition with no charge of its own:
+    /// the charge of `standing`, held until the clause ends, covers it.
     async fn unmoved_since(&mut self, standing: Standing) -> Result<(), Violation> {
         for (partition, stood) in standing {
             if self.position(&partition).await? != stood {
@@ -159,9 +166,27 @@ impl<'a> Probed<'a> {
                     "the other clauses' reads moved where it stands, nothing committed",
                 ));
             }
-            self.seen.insert(partition, stood);
+            self.seen.insert(partition, (stood, Held::new(self.budget)));
         }
         Ok(())
+    }
+
+    /// Keeps where `partition` stands, `position`, in place of where it stood, charged to the
+    /// clause's budget.
+    fn see(&mut self, partition: PartitionId, position: Option<Cursor>) -> Result<(), Violation> {
+        let mut held = Held::new(self.budget);
+        if let Some(position) = &position {
+            held.keep(position)?;
+        }
+        self.seen.insert(partition, (position, held));
+        Ok(())
+    }
+
+    /// Where `partition` stood when the clause last found it.
+    fn stood(&self, partition: &PartitionId) -> Option<Cursor> {
+        self.seen
+            .get(partition)
+            .and_then(|(stood, _)| stood.clone())
     }
 
     /// Probes the partitions of each phase, until planning names no new phase or a phase reads an
@@ -169,17 +194,24 @@ impl<'a> Probed<'a> {
     async fn walk(&mut self) -> Result<Last, Violation> {
         let mut state = StreamState::default();
         let mut last = Last::Nothing;
+        // Where the partitions of the phase read last ended, which plans the next.
+        let mut ends = Held::new(self.budget);
         for walked in 0..PHASES {
             let planned = self.plan(&state).await?;
             let phase = planned.phase.or(state.phase);
             if walked > 0 && phase == state.phase {
                 break;
             }
-            let mut ended = BTreeMap::new();
+            let (mut ended, mut kept) = (BTreeMap::new(), Held::new(self.budget));
             let mut told = Vec::new();
-            for (partition, start) in super::placed(&planned, &state) {
+            let placed = super::placed(&planned, &state);
+            let _starts = super::starts(&placed, &state, self.budget)?;
+            for (partition, start) in placed {
                 let probe = self.probe(&partition, start).await?;
                 if let Some(end) = probe.end {
+                    if let PartitionState::Cursor(cursor) = &end {
+                        kept.keep(cursor)?;
+                    }
                     ended.insert(partition.id().clone(), end);
                 }
                 if let Some(keeps) = probe.keeps {
@@ -195,7 +227,9 @@ impl<'a> Probed<'a> {
                 partitions: ended,
                 ..StreamState::default()
             };
+            ends = kept;
         }
+        drop(ends);
         Ok(last)
     }
 
@@ -231,11 +265,11 @@ impl<'a> Probed<'a> {
         // then lies ahead of it.
         let id = partition.id();
         let before = self.position(id).await?;
-        self.seen.insert(id.clone(), before.clone());
+        self.see(id.clone(), before.clone())?;
         let from = before.clone().or_else(|| start.clone());
         let read = self.watched(partition, from.clone()).await?;
         let end = read.end(from.as_ref());
-        if read.checkpoints.is_empty() {
+        if read.checkpoints().is_empty() {
             // Nothing lies ahead: a read from where the phase starts must still move nothing,
             // where the stream can read it again.
             if before.is_some() && self.stream.is_replayable() {
@@ -244,7 +278,7 @@ impl<'a> Probed<'a> {
             return Ok(Probe { end, keeps: None });
         }
         let mut keeps = None;
-        for (index, cursor) in read.checkpoints.iter().take(TOLD).enumerate() {
+        for (index, cursor) in read.checkpoints().iter().take(TOLD).enumerate() {
             let told = [(id.clone(), cursor.clone())];
             let unsent = bounded_call(
                 "committed",
@@ -259,7 +293,7 @@ impl<'a> Probed<'a> {
             // A partition that keeps no position may keep none still; one that keeps one stands
             // where it was told.
             let now = self.position(id).await?;
-            let kept = match (&now, self.seen.get(id).cloned().flatten()) {
+            let kept = match (&now, self.stood(id)) {
                 (Some(now), _) if now == cursor => true,
                 (None, None) => false,
                 _ => {
@@ -270,12 +304,12 @@ impl<'a> Probed<'a> {
                     return Err(self.violation(id, &what));
                 }
             };
-            self.seen.insert(id.clone(), now);
+            self.see(id.clone(), now)?;
             // No other partition moved with it, and reading on without committing moves nothing.
             self.unmoved().await?;
             self.watched(partition, Some(cursor.clone())).await?;
-            if let Some(ahead) = read.checkpoints.get(index + 1) {
-                self.started_ahead(partition, ahead, &read.checkpoints[..=index])
+            if let Some(ahead) = read.checkpoints().get(index + 1) {
+                self.started_ahead(partition, ahead, &read.checkpoints()[..=index])
                     .await
                     .map_err(|violation| {
                         violation.of(format_args!(
@@ -301,7 +335,7 @@ impl<'a> Probed<'a> {
         before: &[Cursor],
     ) -> Result<(), Violation> {
         let read = self.watched(partition, Some(ahead.clone())).await?;
-        if read.checkpoints.iter().any(|sent| before.contains(sent)) {
+        if read.checkpoints().iter().any(|sent| before.contains(sent)) {
             return Err(self.violation(
                 partition.id(),
                 "it started at or before the checkpoint it was told",

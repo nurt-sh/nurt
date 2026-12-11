@@ -19,7 +19,7 @@ use crate::error::{ConnectorErrorKind, SCHEMA_CONFLICT};
 use crate::id::{GenerationId, SegmentId};
 use crate::schema::TableSchema;
 use crate::testing::reason::Listed;
-use crate::testing::{Violation, bounded, bounded_call};
+use crate::testing::{Inapplicable, Violation, bounded, bounded_call};
 use crate::types::{Field, LogicalType, TypeKind};
 
 impl Bench<'_> {
@@ -289,37 +289,29 @@ impl Bench<'_> {
 
 /// Why the clause `id` does not apply to `destination`, if it does not: what it declares leaves
 /// the engine nothing of the clause to rely on.
-pub(super) fn inapplicable(destination: &dyn Destination, id: &str) -> Option<&'static str> {
+pub(super) fn inapplicable(destination: &dyn Destination, id: &str) -> Option<Inapplicable> {
     let capabilities = destination.capabilities();
     match id {
-        "D-REPLACE" if !capabilities.write_modes.replace => Some("the destination cannot replace"),
-        "D-MERGE" | "D-CHILDREN" if !capabilities.write_modes.merge => {
-            Some("the destination cannot merge")
-        }
+        "D-REPLACE" if !capabilities.write_modes.replace => Some(Inapplicable::NoReplace),
+        "D-MERGE" | "D-CHILDREN" if !capabilities.write_modes.merge => Some(Inapplicable::NoMerge),
         "D-SCHEMA"
             if !capabilities.schema_changes.add_column
                 && capabilities.schema_changes.widenings.is_empty() =>
         {
-            Some("the destination declares no schema change the clause checks")
+            Some(Inapplicable::NoSchemaChange)
         }
         "D-DELETE" | "D-PARTIAL" | "D-TRUNCATE" if !capabilities.merge_changes => {
-            Some("the destination merges no change stream")
+            Some(Inapplicable::NoChangeMerge)
         }
         "D-DELETE" | "D-TRUNCATE"
             if !capabilities.delete_modes.hard && !capabilities.delete_modes.soft =>
         {
-            Some("the destination removes no rows a change stream deletes")
+            Some(Inapplicable::NoDelete)
         }
-        "D-PARTIAL" if !capabilities.partial_updates => {
-            Some("the destination keeps no column an update leaves unchanged")
-        }
-        "D-HIST" if !capabilities.write_modes.history => Some("the destination keeps no history"),
-        "D-DROP" | "D-CLEAR" if !capabilities.drop_tables => {
-            Some("the destination drops no tables")
-        }
-        "D-WRITERS" if capabilities.max_parallel_writers.get() < 2 => {
-            Some("the destination runs one writer at a time")
-        }
+        "D-PARTIAL" if !capabilities.partial_updates => Some(Inapplicable::NoPartialUpdate),
+        "D-HIST" if !capabilities.write_modes.history => Some(Inapplicable::NoHistory),
+        "D-DROP" | "D-CLEAR" if !capabilities.drop_tables => Some(Inapplicable::NoTableDrop),
+        "D-WRITERS" if capabilities.max_parallel_writers.get() < 2 => Some(Inapplicable::OneWriter),
         _ => None,
     }
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use arrow_array::types::Int8Type;
 use arrow_array::{ArrayRef, Int8Array, ListArray, RecordBatch};
-use nurt_certify::{Outcome, Probe, Target, certify_destination, certify_source};
+use nurt_certify::{Inapplicable, Outcome, Probe, Target, certify_destination, certify_source};
 use nurt_connector::serve::Served;
 use nurt_connector::testing::BARRIER_SLACK;
 use nurt_connector::{
@@ -32,6 +32,52 @@ impl Probe for MemoryProbe {
     ) -> BoxFuture<'a, nurt_connector::Result<Vec<RecordBatch>>> {
         let batches = published(self.0, &table.name);
         Box::pin(async move { Ok(batches) })
+    }
+}
+
+#[tokio::test]
+async fn a_chosen_clause_memory_bounds_each_source_clause_and_what_the_kill_clause_loads() {
+    let target = Target::served(Served::new().with_source(source_factory::<GeneratorSource>()))
+        .credit_watch(crate::BRIEF)
+        .clause_memory(64 << 10);
+    // 4,000 rows of about 30 bytes: within what a clause holds by default, and beyond 64 KiB.
+    let config = json!({
+        "seed": 7,
+        "streams": [{ "name": "events", "rows": 4000, "batch_rows": 50 }],
+    });
+    let report = certify_source(&target, config).await;
+    // Its one phase is its last, so `S-STOP` reads none of it to its end, and passes.
+    let read = ["S-RESUME", "S-PARTITION", "S-BARRIER", "K-SOURCE"];
+    assert_eq!(crate::unobserved(&report), read, "{report}");
+    for clause in read {
+        let Some(Outcome::Unobserved(reason)) = report.outcome(clause) else {
+            panic!("{clause}: {report}");
+        };
+        // Each says what it holds, or loads: 64 KiB, and the kill clause's 97 rows in proportion.
+        assert!(reason.contains("65536 bytes"), "{clause}: {reason}");
+        assert!(
+            reason.contains("Target::clause_memory"),
+            "{clause}: {reason}"
+        );
+    }
+    let Some(Outcome::Unobserved(loaded)) = report.outcome("K-SOURCE") else {
+        panic!("{report}");
+    };
+    assert!(loaded.contains("97 rows"), "{loaded}");
+    // A clause memory that holds it, 4 MiB, compares it all, and the kill clause loads it whole.
+    let target = Target::served(Served::new().with_source(source_factory::<GeneratorSource>()))
+        .credit_watch(crate::BRIEF)
+        .clause_memory(4 << 20);
+    let config = json!({
+        "seed": 7,
+        "streams": [{ "name": "events", "rows": 4000, "batch_rows": 50 }],
+    });
+    let report = certify_source(&target, config).await;
+    for clause in ["S-RESUME", "S-PARTITION", "S-BARRIER"] {
+        assert_eq!(report.outcome(clause), Some(&Outcome::Passed), "{report}");
+    }
+    if let Some(Outcome::Unobserved(reason)) = report.outcome("K-SOURCE") {
+        assert!(!reason.contains("kill clause loads"), "{reason}");
     }
 }
 
@@ -72,13 +118,8 @@ async fn the_memory_destination_served_in_process_is_certified_through_the_proto
     )
     .await;
     report.assert_passed();
-    assert_eq!(
-        report
-            .outcome("P-CREDIT")
-            .map(|outcome| matches!(outcome, Outcome::Inapplicable(_))),
-        Some(true),
-        "{report}"
-    );
+    let spent = Outcome::Inapplicable(Inapplicable::GrantsCredit);
+    assert_eq!(report.outcome("P-CREDIT"), Some(&spent), "{report}");
     for id in ["D-FENCE", "K-DESTINATION"] {
         assert_eq!(report.outcome(id), Some(&Outcome::Passed), "{id}: {report}");
     }
@@ -180,6 +221,9 @@ async fn the_memory_source_served_in_process_is_certified_through_the_protocol()
         json!({ "streams": { "users": [{"id": 1}, {"id": 2}, {"id": 3}] }, "page_size": 1 });
     let report = certify_source(&target, config).await;
     assert_eq!(crate::unobserved(&report), ["K-SOURCE"], "{report}");
+    // Its partition never ends, and a read following it was stopped: the pass is plain.
+    assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
+    assert_eq!(report.note("S-STOP"), None, "{report}");
 }
 
 #[tokio::test]
@@ -252,10 +296,8 @@ async fn s_ack_does_not_apply_through_the_protocol_to_a_source_that_tells_nothin
         "streams": [{ "name": "events", "rows": 5, "partitions": 1, "batch_rows": 5 }],
     });
     let report = certify_source(&target, config).await;
-    assert!(
-        matches!(report.outcome("S-ACK"), Some(Outcome::Inapplicable(_))),
-        "{report}"
-    );
+    let untold = Outcome::Inapplicable(Inapplicable::NoAcknowledgedPositions);
+    assert_eq!(report.outcome("S-ACK"), Some(&untold), "{report}");
 }
 
 #[tokio::test]

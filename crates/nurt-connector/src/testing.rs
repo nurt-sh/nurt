@@ -23,7 +23,9 @@ mod allowance;
 mod denoted;
 mod destination;
 mod drained;
+mod inapplicable;
 mod limits;
+mod options;
 mod reason;
 pub mod render;
 mod source;
@@ -43,19 +45,31 @@ pub use destination::{
     certify_destination_factory_observed, read_back_integers,
 };
 pub use drained::{Checkpointed, Drain, Drained, Emitted, PartitionEnd};
-pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, REASON_BYTES, RENDERED_BYTES};
+pub use inapplicable::Inapplicable;
+pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, HELD_BYTES, REASON_BYTES, RENDERED_BYTES};
 use limits::{CALL_TIMEOUT, CLAUSE_TIMEOUT};
+pub use options::SourceOptions;
 pub use reason::Reason;
 pub use source::{
     SOURCE_CLAUSES, Wired, certify_source, certify_source_factory, certify_source_factory_observed,
-    certify_source_factory_wired,
+    certify_source_factory_wired, certify_source_with,
 };
 
 /// Runs a clause for at most [`CLAUSE_TIMEOUT`].
-async fn timed(check: impl Future<Output = Result<(), Violation>>) -> Result<(), Violation> {
+async fn timed<T>(check: impl Future<Output = Result<T, Violation>>) -> Result<T, Violation> {
     tokio::time::timeout(CLAUSE_TIMEOUT, check)
         .await
         .unwrap_or_else(|_| Err(format!("the clause took longer than {CLAUSE_TIMEOUT:?}").into()))
+}
+
+/// Runs a clause for at most `bound`.
+async fn timed_by<T>(
+    bound: std::time::Duration,
+    check: impl Future<Output = Result<T, Violation>>,
+) -> Result<T, Violation> {
+    tokio::time::timeout(bound, check)
+        .await
+        .unwrap_or_else(|_| Err(format!("the clause took longer than {bound:?}").into()))
 }
 
 /// One conformance clause.
@@ -78,7 +92,7 @@ pub enum Outcome {
     /// The connector breaks the clause, for the stated reason.
     Failed(Reason),
     /// The clause does not apply to this connector, by what it declares, for the stated reason.
-    Inapplicable(Reason),
+    Inapplicable(Inapplicable),
     /// The clause applies, yet what it requires was not seen, for the stated reason: it neither
     /// passed nor failed.
     Unobserved(Reason),
@@ -233,6 +247,20 @@ impl Report {
         result.note.as_ref().map(Reason::as_str)
     }
 
+    /// The ids of the clauses whose outcome `matches` holds of, in clause order: those that did
+    /// not pass are `report.ids(|outcome| *outcome != Outcome::Passed)`.
+    pub fn ids(&self, matches: impl Fn(&Outcome) -> bool) -> Vec<&'static str> {
+        let results = self.results.iter();
+        let found = results.filter(|result| matches(&result.outcome));
+        found.map(|result| result.clause.id).collect()
+    }
+
+    /// The ids of the clauses noted, in clause order, each with its [note](Self::note).
+    pub fn noted(&self) -> Vec<&'static str> {
+        let noted = self.results.iter().filter(|result| result.note.is_some());
+        noted.map(|result| result.clause.id).collect()
+    }
+
     /// Panics with the whole report unless it [passed](Self::passed).
     ///
     /// # Panics
@@ -349,6 +377,17 @@ async fn bounded<T>(what: &str, future: impl Future<Output = T>) -> Result<T, Vi
     tokio::time::timeout(CALL_TIMEOUT, future)
         .await
         .map_err(|_| format!("{what} took longer than {CALL_TIMEOUT:?}").into())
+}
+
+/// Awaits `future` for at most `bound`, naming `what` if it takes longer.
+async fn bounded_by<T>(
+    bound: std::time::Duration,
+    what: &str,
+    future: impl Future<Output = T>,
+) -> Result<T, Violation> {
+    tokio::time::timeout(bound, future)
+        .await
+        .map_err(|_| format!("{what} took longer than {bound:?}").into())
 }
 
 /// Awaits a connector call for at most [`CALL_TIMEOUT`]; its error becomes the violation.

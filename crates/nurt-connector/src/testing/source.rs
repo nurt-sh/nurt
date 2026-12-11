@@ -16,10 +16,10 @@ use std::sync::Arc;
 
 use nurt_wire::Limits;
 
-use super::limits::{CLAUSE_TIMEOUT, HELD_BYTES};
+use super::limits::CLAUSE_TIMEOUT;
 use super::{
-    Clause, ClauseResult, Observed, Outcome, Reason, Report, Violation, bounded_call, outcome,
-    timed,
+    Clause, ClauseResult, Observed, Outcome, Reason, Report, SourceOptions, Violation,
+    bounded_call, outcome, timed, timed_by,
 };
 use crate::catalog::Catalog;
 use crate::cursor::Cursor;
@@ -31,7 +31,7 @@ use crate::source::{
 };
 use crate::spec::ConnectContext;
 use crate::state::{PartitionState, StreamState};
-use recording::Budget;
+use recording::{Budget, Held, MORE_IN_PROCESS, MORE_OVER_THE_WIRE};
 
 /// The clauses [`certify_source`] checks, in order.
 pub const SOURCE_CLAUSES: &[Clause] = &[
@@ -84,28 +84,63 @@ pub const SOURCE_CLAUSES: &[Clause] = &[
     },
 ];
 
-/// Certifies source connector `C` with `config`; where it tells where it stands
-/// ([`SourceConnector::ACKNOWLEDGES`]), `S-ACK` checks that too.
+/// Certifies source connector `C` with `config`, as the default [`SourceOptions`] choose; where
+/// it tells where it stands ([`SourceConnector::ACKNOWLEDGES`]), `S-ACK` checks that too.
 pub async fn certify_source<C: SourceConnector>(config: serde_json::Value) -> Report {
-    certify_source_factory(acknowledging_source_factory::<C>().as_ref(), config).await
+    certify_source_with::<C>(config, SourceOptions::default()).await
 }
 
-/// Certifies the source `factory` creates from `config`.
+/// Certifies source connector `C` with `config` as [`certify_source`] does, as `options` choose.
+///
+/// ```no_run
+/// # async fn example() {
+/// use nurt_connector::testing::{HELD_BYTES, SourceOptions, certify_source_with};
+/// # struct Tables;
+/// # impl nurt_connector::SourceConnector for Tables {
+/// #     const ID: &'static str = "io.example.tables";
+/// #     const VERSION: &'static str = "0.1.0";
+/// #     type Config = serde_json::Value;
+/// #     async fn connect(_: serde_json::Value, _: &nurt_connector::ConnectContext) -> nurt_connector::Result<Self> { Ok(Self) }
+/// #     async fn check(&self) -> nurt_connector::Result<()> { Ok(()) }
+/// #     fn streams(&self) -> nurt_connector::Streams<Self> { nurt_connector::Streams::new() }
+/// # }
+/// // Ranges of up to 128 MiB of rows: each clause holds 256 MiB.
+/// let config = serde_json::json!({ "range_bytes": 256 << 20 });
+/// let options = SourceOptions::default().with_clause_memory(4 * HELD_BYTES);
+/// certify_source_with::<Tables>(config, options).await.assert_passed();
+/// # }
+/// ```
+pub async fn certify_source_with<C: SourceConnector>(
+    config: serde_json::Value,
+    options: SourceOptions,
+) -> Report {
+    let factory = acknowledging_source_factory::<C>();
+    certify_source_factory(factory.as_ref(), config, options).await
+}
+
+/// Certifies the source `factory` creates from `config`, as `options` choose.
 pub async fn certify_source_factory(
     factory: &dyn SourceFactory,
     config: serde_json::Value,
+    options: SourceOptions,
 ) -> Report {
-    certify_source_factory_observed(factory, config, &Observed::new()).await
+    certify_source_factory_observed(factory, config, options, &Observed::new()).await
 }
 
-/// Certifies the source `factory` creates from `config`, telling `observed` each clause's
-/// result as its check ends: what was found is then known of a certification that is cut.
+/// Certifies the source `factory` creates from `config`, as `options` choose, telling `observed`
+/// each clause's result as its check ends: what was found is then known of a certification that
+/// is cut.
 pub async fn certify_source_factory_observed(
     factory: &dyn SourceFactory,
     config: serde_json::Value,
+    options: SourceOptions,
     observed: &Observed,
 ) -> Report {
-    certified(factory, config, observed, HELD_BYTES, None).await
+    let certifying = Certifying {
+        options,
+        more: MORE_IN_PROCESS,
+    };
+    certified(factory, config, observed, certifying, None).await
 }
 
 /// How a source certified over the wire is read.
@@ -126,36 +161,43 @@ impl fmt::Debug for Wired<'_> {
     }
 }
 
-/// Certifies the source `factory` creates from `config` over the wire, as `wired` says, telling
-/// `observed` each clause's result as its check ends.
+/// Certifies the source `factory` creates from `config` over the wire, as `wired` says and
+/// `options` choose, telling `observed` each clause's result as its check ends.
 pub async fn certify_source_factory_wired(
     factory: &dyn SourceFactory,
     wired: &Wired<'_>,
     config: serde_json::Value,
+    options: SourceOptions,
     observed: &Observed,
 ) -> Report {
-    certified(factory, config, observed, HELD_BYTES, Some(wired)).await
+    let certifying = Certifying {
+        options,
+        more: MORE_OVER_THE_WIRE,
+    };
+    certified(factory, config, observed, certifying, Some(wired)).await
 }
 
-/// Certifies source connector `C` with `config`, each clause holding `held` bytes of what its
-/// reads send in place of [`HELD_BYTES`]: what holds too little is then a short read.
-#[cfg(test)]
-pub(super) async fn certify_source_holding<C: SourceConnector>(
-    config: serde_json::Value,
-    held: usize,
-) -> Report {
-    let factory = acknowledging_source_factory::<C>();
-    certified(factory.as_ref(), config, &Observed::new(), held, None).await
+/// What a certification chose, and how its certifier lets a clause hold more.
+#[derive(Clone, Copy)]
+struct Certifying {
+    options: SourceOptions,
+    more: &'static str,
 }
 
-/// Certifies the source `factory` creates from `config`, each clause holding `held` bytes,
-/// telling `observed` each clause's result as its check ends; over the wire where `wired` says
-/// how.
+impl Certifying {
+    /// A clause's budget, of what this chose.
+    fn budget(self) -> Budget {
+        Budget::holding(self.options, self.more)
+    }
+}
+
+/// Certifies the source `factory` creates from `config` as `certifying` says, telling `observed`
+/// each clause's result as its check ends; over the wire where `wired` says how.
 async fn certified(
     factory: &dyn SourceFactory,
     config: serde_json::Value,
     observed: &Observed,
-    held: usize,
+    certifying: Certifying,
     wired: Option<&Wired<'_>>,
 ) -> Report {
     let connector = factory.spec().id.to_string();
@@ -163,7 +205,13 @@ async fn certified(
     let barriers = wired.map(|wired| (wired, config.clone()));
     let results = match connected(factory, config).await {
         Ok((source, told)) => {
-            let checked = check_all(source.as_ref(), told, observed, held, barriers.as_ref());
+            let checked = check_all(
+                source.as_ref(),
+                told,
+                observed,
+                certifying,
+                barriers.as_ref(),
+            );
             checked.await
         }
         Err(violation) => {
@@ -242,15 +290,16 @@ async fn barriers_wired(
 }
 
 /// Where the source stands before any clause reads it, which `S-ACK`, last, checks: asked within
-/// a clause's bound, however many partitions the source plans.
-async fn stood(
+/// a clause's bound, however many partitions the source plans, and charged to `budget`.
+async fn stood<'a>(
     source: &dyn Source,
     told: Told,
     catalog: Option<&Catalog>,
-) -> Option<Result<acks::Told, Violation>> {
+    budget: &'a Budget,
+) -> Option<Result<acks::Told<'a>, Violation>> {
     match (told, catalog) {
         (Some(Ok(reader)), Some(catalog)) => {
-            let standing = acks::standing(source, reader.as_ref(), catalog);
+            let standing = acks::standing(source, reader.as_ref(), catalog, budget);
             let standing = tokio::time::timeout(CLAUSE_TIMEOUT, standing).await;
             let standing = standing.unwrap_or_else(|_| {
                 Err(Violation::from(format_args!(
@@ -258,7 +307,7 @@ async fn stood(
                      {CLAUSE_TIMEOUT:?}"
                 )))
             });
-            Some(standing.map(|standing| (reader, standing)))
+            Some(standing.map(|(standing, held)| (reader, standing, held)))
         }
         (Some(Err(violation)), _) => Some(Err(violation)),
         _ => None,
@@ -269,15 +318,18 @@ async fn check_all(
     source: &dyn Source,
     told: Told,
     observed: &Observed,
-    held: usize,
+    certifying: Certifying,
     wired: Option<&(&Wired<'_>, serde_json::Value)>,
 ) -> Vec<ClauseResult> {
     let catalog = bounded_call("discover", source.discover()).await;
-    let mut told = stood(source, told, catalog.as_ref().ok()).await;
+    // What `S-ACK` holds of where the source stood, from before the first clause to its own.
+    let standing = certifying.budget();
+    let mut told = stood(source, told, catalog.as_ref().ok(), &standing).await;
     let mut results = Vec::new();
     for clause in SOURCE_CLAUSES {
-        // What a clause holds of the source's reads, all of them together.
-        let budget = Budget::holding(held);
+        // What a clause holds of the source's reads at once.
+        let budget = certifying.budget();
+        let mut note = None;
         let outcome = match (&catalog, clause.id) {
             (_, "S-CHECK") => {
                 outcome(timed(check_agrees_with_read(source, catalog.as_ref())).await)
@@ -293,41 +345,37 @@ async fn check_all(
                 // Boxed, as each clause that reads is: its reads' state would otherwise weigh on
                 // every certification's future.
                 let resumed = Box::pin(resume::resumes_are_exact(source, catalog, &budget));
-                outcome(timed(resumed).await)
+                outcome(timed_by(budget.clause_time(), resumed).await)
             }
             (Ok(catalog), "S-PARTITION") => {
-                within(Box::pin(partition::partitions_cover_exactly_once(
-                    source, catalog, &budget,
-                )))
-                .await
+                let covered = partition::partitions_cover_exactly_once(source, catalog, &budget);
+                within(budget.clause_time(), Box::pin(covered)).await
             }
             (Ok(catalog), "S-STOP") => {
-                outcome(timed(Box::pin(stop::stops_are_prompt(source, catalog, &budget))).await)
+                let stopped;
+                (stopped, note) = stop::stopped(source, catalog, &budget).await;
+                stopped
             }
             (Ok(catalog), "S-ACK") => {
-                // Boxed: its reads' state would otherwise weigh on every certification's future.
-                within(Box::pin(acks::acknowledged_only_when_committed(
-                    source,
-                    told.take(),
-                    catalog,
-                    &budget,
-                )))
-                .await
+                let told = told.take();
+                let acked = acks::acknowledged_only_when_committed(source, told, catalog, &budget);
+                within(budget.clause_time(), Box::pin(acked)).await
             }
             (Ok(catalog), _) => match wired {
                 None => {
                     let answered = barrier::barriers_are_answered(source, catalog, &budget, None);
-                    within(Box::pin(answered)).await
+                    within(budget.clause_time(), Box::pin(answered)).await
                 }
                 Some((wired, config)) => {
-                    within(Box::pin(barriers_wired(wired, config, catalog, &budget))).await
+                    let answered = barriers_wired(wired, config, catalog, &budget);
+                    within(budget.clause_time(), Box::pin(answered)).await
                 }
             },
         };
         let result = ClauseResult {
             clause: *clause,
             outcome,
-            note: None,
+            note,
         };
         observed.tell(result.clone());
         results.push(result);
@@ -335,12 +383,12 @@ async fn check_all(
     results
 }
 
-/// `clause`'s outcome, or a failure once it takes longer than [`CLAUSE_TIMEOUT`].
-async fn within(clause: impl Future<Output = Outcome>) -> Outcome {
-    tokio::time::timeout(CLAUSE_TIMEOUT, clause)
+/// `clause`'s outcome, or a failure once it takes longer than `bound`.
+async fn within(bound: std::time::Duration, clause: impl Future<Output = Outcome>) -> Outcome {
+    tokio::time::timeout(bound, clause)
         .await
         .unwrap_or_else(|_| {
-            let reason = format_args!("the clause took longer than {CLAUSE_TIMEOUT:?}");
+            let reason = format_args!("the clause took longer than {bound:?}");
             Outcome::Failed(Reason::new(reason))
         })
 }
@@ -367,6 +415,41 @@ async fn plan(
         .await
         .map(|planned| placed(&planned, &fresh))
         .map_err(|violation| violation.of(format_args!("plan {stream}")))
+}
+
+/// Charges the starts of `placed`, partitions placed from `state` that a clause reads from them,
+/// to `budget`, as what is returned holds them: a plan's start is held as long as its partitions
+/// are read.
+///
+/// A start that is a handle on a cursor `state` records, as a partition read on from where it
+/// stood starts, is held already, charged where the clause keeps the state: each allocation is
+/// charged once.
+fn starts<'a>(
+    placed: &[(Partition, Option<Cursor>)],
+    state: &StreamState,
+    budget: &'a Budget,
+) -> Result<Held<'a>, Violation> {
+    let recorded: BTreeSet<_> = state
+        .partitions
+        .values()
+        .filter_map(|recorded| match recorded {
+            PartitionState::Cursor(cursor) => Some(allocation(cursor)),
+            PartitionState::Done => None,
+        })
+        .collect();
+    let mut held = Held::new(budget);
+    for start in placed.iter().filter_map(|(_, start)| start.as_ref()) {
+        if !recorded.contains(&allocation(start)) {
+            held.keep(start)?;
+        }
+    }
+    Ok(held)
+}
+
+/// Where `cursor`'s bytes are allocated, and how many: the same for each handle on them.
+fn allocation(cursor: &Cursor) -> (usize, usize) {
+    let bytes = cursor.bytes();
+    (bytes.as_ptr().addr(), bytes.len())
 }
 
 /// The partitions of `plan`, each from where the engine would read it from `state`, which records

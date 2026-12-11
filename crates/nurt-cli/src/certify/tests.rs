@@ -1,9 +1,9 @@
-use nurt_certify::{Clause, ClauseResult, Held, Outcome, Report, Verdict};
+use nurt_certify::{Clause, ClauseResult, Held, Inapplicable, Outcome, Report, Verdict};
 
 use super::session::within;
 use super::{
-    Ended, Require, Watch, bound, code, documented, json_document, ran, redactions, verdict,
-    whole_report,
+    Ended, Require, Watch, bound, clause_memory, code, documented, json_document, ran, redactions,
+    stretching, verdict, whole_report,
 };
 use crate::Exit;
 use crate::output::Mode;
@@ -33,7 +33,7 @@ fn outcomes() -> [Outcome; 4] {
         Outcome::Passed,
         Outcome::Failed("broken".into()),
         Outcome::Unobserved("unseen".into()),
-        Outcome::Inapplicable("undeclared".into()),
+        Outcome::Inapplicable(Inapplicable::NoStreamOnDemand),
     ]
 }
 
@@ -128,16 +128,52 @@ async fn a_certification_is_cut_at_its_deadline_and_not_before() {
 #[test]
 fn a_certification_is_bounded_unless_it_is_asked_not_to_be() {
     use std::time::Duration;
+    let default = nurt_certify::SourceOptions::default();
     // With no flag, a run ends within an hour, more than a connector that answers needs.
-    assert_eq!(bound(None, false), Some(nurt_certify::RUN_TIMEOUT));
+    assert_eq!(bound(None, false, default), Some(nurt_certify::RUN_TIMEOUT));
     assert_eq!(nurt_certify::RUN_TIMEOUT, Duration::from_secs(3600));
-    assert_eq!(bound(Some(7200), false), Some(Duration::from_secs(7200)));
-    assert_eq!(bound(Some(0), false), Some(Duration::ZERO));
     assert_eq!(
-        bound(Some(u64::MAX), false),
+        bound(Some(7200), false, default),
+        Some(Duration::from_secs(7200))
+    );
+    assert_eq!(bound(Some(0), false, default), Some(Duration::ZERO));
+    assert_eq!(
+        bound(Some(u64::MAX), false, default),
         Some(Duration::from_secs(u64::MAX))
     );
-    assert_eq!(bound(None, true), None);
+    assert_eq!(bound(None, true, default), None);
+    // An hour for each 64 MiB a source clause holds, unless a bound is chosen.
+    let larger = default.with_clause_memory(256 << 20);
+    let hours = |hours: u64| Some(Duration::from_secs(hours * 3600));
+    assert_eq!(bound(None, false, larger), hours(4));
+    assert_eq!(bound(Some(7200), false, larger), hours(2));
+    // Only a run that may certify a source's clauses stretches.
+    let stretched = |role: &[&str]| {
+        use clap::Parser as _;
+        let flags = ["nurt", "certify", "connector", "--clause-memory", "256"];
+        let cli = crate::args::Cli::try_parse_from([&flags[..], role].concat()).unwrap();
+        let crate::args::Verb::Certify(args) = cli.verb else {
+            panic!("certify parses as certify");
+        };
+        let options = stretching(&args).ok().expect("256 MiB is a clause memory");
+        bound(None, false, options)
+    };
+    assert_eq!(stretched(&[]), hours(4));
+    assert_eq!(stretched(&["--role", "source"]), hours(4));
+    assert_eq!(stretched(&["--role", "destination"]), hours(1));
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn a_clause_memory_past_what_this_machine_addresses_is_refused_naming_the_most() {
+    // The most mebibytes whose bytes a 64-bit machine addresses, 2^44 less one.
+    let most = 17_592_186_044_415;
+    assert_eq!(clause_memory(most).ok(), Some(usize::MAX - ((1 << 20) - 1)));
+    let Err(Ended::Failed(exit, message)) = clause_memory(most + 1) else {
+        panic!("a clause memory past the most is refused");
+    };
+    assert_eq!(exit, Exit::Usage);
+    assert_eq!(message, "--clause-memory is at most 17592186044415 MiB");
 }
 
 #[test]
@@ -205,7 +241,9 @@ fn what_a_signal_cuts_short_says_nothing_of_a_held_role_or_off_the_live_view() {
     };
     let short = std::time::Duration::from_millis(50);
     let (ui, queue) = Ui::queued();
-    let held = told(Outcome::Inapplicable("undeclared".into()));
+    let held = told(Outcome::Inapplicable(Inapplicable::Unserved(
+        "unserved".into(),
+    )));
     Watch::new(&ui, Mode::Plain, nurt_connector::Role::Source).drained(&held);
     assert_eq!(queue.lines(1, short), Vec::<String>::new(), "a held role");
     let found = told(Outcome::Passed);

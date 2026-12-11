@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 use clap::ValueEnum;
 use nurt_certify::{
     CREDIT_WATCH, ClauseResult, DESTINATION_CLAUSES, Held, KILL_CLAUSES, Observed, Outcome,
-    PROTOCOL_CLAUSES, Probe, RUN_TIMEOUT, Report, SOURCE_CLAUSES, Target, Unprobed, Verdict,
-    certify_destination_observed, certify_source_observed, json, markdown, plain, read_back,
+    PROTOCOL_CLAUSES, Probe, RUN_TIMEOUT, Report, SOURCE_CLAUSES, SourceOptions, Target, Unprobed,
+    Verdict, certify_destination_observed, certify_source_observed, json, markdown, plain,
+    read_back,
 };
 use nurt_connector::ConnectorId;
 use nurt_host::{
@@ -67,8 +68,9 @@ pub(crate) struct CertifyArgs {
     /// watch.
     #[arg(long, value_name = "MS", value_parser = clap::value_parser!(u64).range(1..))]
     credit_watch: Option<u64>,
-    /// Ends the certification after this many seconds, rather than 3600, failing every clause
-    /// of a role still certifying then.
+    /// Ends the certification after this many seconds, rather than 3600 for each 64 MiB of
+    /// `--clause-memory` where it may certify a source, failing every clause of a role still
+    /// certifying then.
     #[arg(long, value_name = "SECONDS", conflicts_with = "no_timeout")]
     timeout: Option<u64>,
     /// Lets the certification take as long as its clauses' own bounds allow.
@@ -81,6 +83,21 @@ pub(crate) struct CertifyArgs {
     /// Prints every clause, in Markdown, and exits.
     #[arg(long)]
     clauses: bool,
+    /// Lets each source clause hold this many mebibytes of what the source sends at once,
+    /// rather than 64, with every limit and time bound of the certification in proportion, the
+    /// kill clause's among them: a source whose largest partition is more than about half of
+    /// 64 MiB, a stream's rows render as more than about all of it, or the whole source, every
+    /// stream together, is more than about one to 1.7 times it, as `S-RESUME` reads it up to six
+    /// times, needs more, and certifying it holds up to about three times as much.
+    // Listed beside `--credit-watch`; declared last, so the flags after that keep their places
+    // among the host's.
+    #[arg(
+        long,
+        value_name = "MIB",
+        value_parser = clap::value_parser!(u64).range(1..),
+        display_order = 7
+    )]
+    clause_memory: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -176,6 +193,7 @@ fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit,
         ));
     }
     let watch = args.credit_watch.map(credit_watch).transpose()?;
+    let memory = args.clause_memory.map(clause_memory).transpose()?;
     let config = configured::config(args, host)?;
     // Whatever the connector says, its output and its errors, is scrubbed before it is shown.
     let target = target(args, host)?.redactions(redactions().clone());
@@ -189,6 +207,10 @@ fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit,
     };
     let target = match watch {
         Some(watch) => target.credit_watch(watch),
+        None => target,
+    };
+    let target = match memory {
+        Some(bytes) => target.clause_memory(bytes),
         None => target,
     };
     // Held from before anything is spawned: however the certification ends, a panic of this
@@ -255,7 +277,7 @@ fn scrub_texts(report: &mut serde_json::Value) {
 /// When the certification's bound passes, when it has one: whoever asks for a bound gets one, so
 /// a timeout the clock cannot hold is refused.
 fn until(args: &CertifyArgs) -> Result<Option<Instant>, Ended> {
-    let Some(bound) = bound(args.timeout, args.no_timeout) else {
+    let Some(bound) = bound(args.timeout, args.no_timeout, stretching(args)?) else {
         return Ok(None);
     };
     let until = Instant::now().checked_add(bound).ok_or_else(|| {
@@ -263,6 +285,18 @@ fn until(args: &CertifyArgs) -> Result<Option<Instant>, Ended> {
         Ended::Failed(Exit::Usage, message.to_owned())
     })?;
     Ok(Some(until))
+}
+
+/// What stretches the certification's bound: the clause memory `args` choose, where they may
+/// certify a source's clauses.
+fn stretching(args: &CertifyArgs) -> Result<SourceOptions, Ended> {
+    let memory = args.clause_memory.map(clause_memory).transpose()?;
+    Ok(match (memory, args.role) {
+        (Some(bytes), None | Some(Role::Source)) => {
+            SourceOptions::default().with_clause_memory(bytes)
+        }
+        _ => SourceOptions::default(),
+    })
 }
 
 /// A watch of `millis` milliseconds, which is no longer than `P-CREDIT`'s own.
@@ -276,6 +310,20 @@ fn credit_watch(millis: u64) -> Result<Duration, Ended> {
         ));
     }
     Ok(watch)
+}
+
+/// The bytes of `mebibytes`, which this machine addresses.
+fn clause_memory(mebibytes: u64) -> Result<usize, Ended> {
+    let bytes = usize::try_from(mebibytes)
+        .ok()
+        .and_then(|mib| mib.checked_mul(1 << 20));
+    bytes.ok_or_else(|| {
+        let most = usize::MAX >> 20;
+        Ended::Failed(
+            Exit::Usage,
+            format!("--clause-memory is at most {most} MiB"),
+        )
+    })
 }
 
 /// The report of each role asked that the connector serves, or of every role when it serves
@@ -347,12 +395,15 @@ fn certified(
 }
 
 /// How long the certification may take: the `timeout` chosen, in seconds, else
-/// [`RUN_TIMEOUT`]; no bound when `unbounded`.
-fn bound(timeout: Option<u64>, unbounded: bool) -> Option<Duration> {
+/// [`RUN_TIMEOUT`] stretched as `options` stretch a source's clauses; no bound when `unbounded`.
+///
+/// `options` are [`stretching`]'s: a run that certifies a destination alone stretches nothing.
+fn bound(timeout: Option<u64>, unbounded: bool, options: SourceOptions) -> Option<Duration> {
     if unbounded {
         return None;
     }
-    Some(timeout.map_or(RUN_TIMEOUT, Duration::from_secs))
+    let stretched = options.stretched(RUN_TIMEOUT);
+    Some(timeout.map_or(stretched, Duration::from_secs))
 }
 
 /// The reports printed as text as each role ends, so a certification stopped from outside has

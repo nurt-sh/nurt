@@ -45,6 +45,14 @@ const BRIDGED: usize = BRIDGED_EVENTS.get() + 1;
 /// How many of a partition's checkpoints a resume is checked from, spread over its whole read.
 pub(super) const RESUME_SAMPLES: usize = 5;
 
+/// How many times what it holds at once a source clause reads in all, never given back: as much
+/// as `S-RESUME` reads of a stream it holds whole, read once and again from each checkpoint it
+/// samples.
+///
+/// A source that sends more leaves the clause unobserved, read no further, rather than read on
+/// until a time bound fails it.
+pub(super) const READ_TIMES: usize = RESUME_SAMPLES + 1;
+
 /// Rows a clause reads of one table a destination published, at most: a clause publishes tens,
 /// and a read-back of more fails it before any row is expanded.
 pub(super) const PUBLISHED_ROWS: usize = 10_000;
@@ -53,21 +61,31 @@ pub(super) const PUBLISHED_ROWS: usize = 10_000;
 /// what its batches expand to, as the cost model measures a batch whose values stay as they are.
 pub(super) const PUBLISHED_BYTES: usize = 16 << 20;
 
-/// Bytes a source clause holds of what its reads send, all its reads together: each push's
-/// bytes as a budget charges them, each cursor's, and [`HELD_EVENT_BYTES`] for each.
+/// Bytes a source clause holds at once of what its reads send, unless a certifier chooses more:
+/// each push's bytes as a budget charges them, each cursor's, and 256 bytes for each, given back
+/// once the clause has compared a read and dropped it.
 ///
-/// A source that sends more leaves the clause unobserved, its read stopped.
-pub(super) const HELD_BYTES: usize = 64 << 20;
+/// A clause holds a partition's read and one read resumed from it, or planned again, at once,
+/// so its largest partition may be about half of it, and `S-PARTITION` the text of a stream's
+/// rows, which may be about all of it. It reads six times this in all, across every stream, and
+/// `S-RESUME` reads a source about 3.5 to six times over, so the whole source may be about one to
+/// 1.7 times it. A source that sends more leaves the clause unobserved, its read stopped. A certifier that chooses another clause memory
+/// ([`SourceOptions::with_clause_memory`](super::SourceOptions::with_clause_memory)) has the rows
+/// a clause holds and the text it renders in proportion to it.
+pub const HELD_BYTES: usize = 64 << 20;
 
 /// Bytes each push and checkpoint a clause holds is charged beside its own, for what holds it.
 pub(super) const HELD_EVENT_BYTES: usize = 256;
 
-/// Rows a source clause holds of what its reads send, all its reads together: rows of nothing
-/// cost no bytes, and comparing them costs time all the same.
+/// Rows a source clause holds at once of what its reads send, given back as their bytes are:
+/// rows of nothing cost no bytes, and comparing them costs time all the same.
 pub(super) const HELD_ROWS: usize = 1 << 20;
 
-/// Bytes of text a clause renders of the rows it compares, at most: rendering stops there, and
-/// the clause is left unobserved.
+/// Bytes of text a clause renders of the rows it compares, at most, all it holds at once: rendering
+/// stops there, and the clause is left unobserved.
+///
+/// `S-PARTITION` holds the text of the rows its reads have not read alike so far, and `S-RESUME`
+/// compares two reads that expand to this at most.
 pub const RENDERED_BYTES: usize = 64 << 20;
 
 /// Rows rendered between two yields to the runtime, so a clause's bound can end the rendering.

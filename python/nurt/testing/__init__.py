@@ -104,6 +104,7 @@ def certify_source(
     config: Mapping[str, Json],
     launcher: str | PathLike[str] | None = None,
     remote: Tls | None = None,
+    clause_memory: int | None = None,
 ) -> Certification:
     """The source clauses, and the protocol's, against `connector`.
 
@@ -118,19 +119,30 @@ def certify_source(
     connections otherwise. It observes a kill only in a load that outlasts several commits, about
     a megabyte of rows, and a smaller one leaves it unobserved, which fails its test.
 
+    `clause_memory` is the bytes each source clause holds at once of what the source sends,
+    64 MiB unless given, as nurt_certify's `Target::clause_memory` takes it: every limit and time
+    bound of the certification is in proportion. A source whose largest partition is more than
+    about half of it, a stream's rows render as more than about all of it, or the whole source,
+    every stream together, is more than about one to 1.7 times it, as `S-RESUME` reads it up to
+    six times, leaves the clauses that read it unobserved.
+
     Raises:
         TypeError: a reference that names no endpoint, or names what is no part of one, or a
             class given `remote`.
     """
+    text = json.dumps(config)
     if isinstance(connector, Connector):
         listening = _listening(connector, remote)
         return Certification(
-            "source", lambda: _native.certify_source(listening, json.dumps(config), launcher)
+            "source",
+            lambda: _native.certify_source(listening, text, launcher, clause_memory),
         )
     _served(connector, remote)
     made, placement = _placed.placed(connector)
     return Certification(
-        "source", lambda: _native.certify_source(made, json.dumps(config), launcher), placement
+        "source",
+        lambda: _native.certify_source(made, text, launcher, clause_memory),
+        placement,
     )
 
 

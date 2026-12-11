@@ -138,6 +138,12 @@ a connector the host did not start, and no process was seen to stop.
 `P-CREDIT`'s pass says beside its `pass`, and as `note` in JSON, the watch it ran under when \
 `--credit-watch` chose one other than a second.
 
+`S-STOP` stops a read of each partition a stream plans, then a read following each unbounded \
+partition as it waits for data, reaching it through the stream's phases as the engine does, \
+four at most; a phase of a stream not read as changes that planning again from every partition \
+of it done shows to be the last is not read. Where no unbounded partition is reached, its pass says beside `pass`, and as `note` \
+in JSON, `unfollowed`: no following read was asked to stop.
+
 `D-TABLES` drops a column of a table outside the pipeline, for each write mode a destination \
 declares, only through a probe that alters the store, as an in-process certification's may; the \
 read-back over the wire alters nothing, so its pass says beside `pass`, and as `note` in JSON, \
@@ -175,21 +181,33 @@ const LIMITS: &str = "
 
 - Every call to a connector has a deadline, each connector clause a bound on all its work (30 s a \
 protocol clause, 600 s a source or destination clause, 300 s a kill clause unless \
-`--kill-timeout` says). A whole run \
-takes at most an hour unless `--timeout` says otherwise or `--no-timeout` lifts the bound; the \
+`--kill-timeout` says). A source clause that reads, a read of it, and `K-SOURCE` take as many \
+times as long as `--clause-memory` is 64 MiB, rounded up. A whole run \
+takes at most an hour, as many times over where it may certify a source, unless `--timeout` says otherwise or `--no-timeout` \
+lifts the bound; the \
 clause being checked then fails, and nothing more is started.
-- A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send, all its reads \
-together, and renders at most 64 MiB of text; a kill clause loads at most 100,000 rows and \
-64 MiB. A push is charged as the engine admits it: a batch what it keeps alive, and JSON three \
-times its text and a message's room. A source that holds more leaves the clause unobserved. A \
-JSON push is charged a row for each record its text holds before any is parsed, and a record of \
-more than 1 MiB leaves the clause unobserved.
+- A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send at once, and \
+64 MiB of the text it renders of them, and reads six times as much in all; a kill clause loads at \
+most 100,000 rows and 64 MiB. A \
+read is held until the clause has compared it and dropped it, so a clause holds one partition's \
+read and one read resumed from it, or planned again, and the text of the rows its reads have not \
+read alike, about the whole stream's, and at most as many of those rows as it holds: a source's \
+largest partition may be about half of what a clause holds, a stream's rendered rows about \
+all of it, and the whole source, every stream together, about one to 1.7 times it, since what a \
+clause reads in all is across every stream and `S-RESUME` reads a source up to six times. \
+`--clause-memory` lets each clause \
+hold more, and every one of these limits is in proportion to it: certifying then holds up to \
+about three times as much at once. A push is \
+charged as the engine admits it: a batch what it keeps alive, and JSON three times its text and \
+a message's room. A source that holds more leaves the clause unobserved. A JSON push is charged \
+a row for each record its text holds before any is parsed, and a record of more than 1 MiB \
+leaves the clause unobserved.
 - `S-RESUME` resumes from every checkpoint of a read that sent five at most, and else from \
 five spread from the first to the last: a resume that is wrong only from a checkpoint between \
 them is not caught. It compares the rows a resumed read sends with those the first read sent \
 after the checkpoint, in order and each exactly, whatever pushes carry them, only while their \
-batches, both reads together, expand to 64 MiB at most once each row holds its own value; beyond \
-that it is unobserved.
+batches, both reads together, expand to 64 MiB at most once each row holds its own value, in \
+proportion to the clause memory; beyond that it is unobserved.
 - A read-back holds at most 10,000 rows (100,000 for the kill clause) of flat columns, plain, \
 dictionary or run-end encoded, that take at most 16 MiB once each row holds its own value, and at \
 most 64 MiB on the wire. A column is read only as the kind it was written as, or a kind that \

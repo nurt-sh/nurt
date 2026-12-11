@@ -16,7 +16,7 @@ impl Bench<'_> {
         let inapplicable = evolving::inapplicable(self.destination, id);
         let unobserved = evolving::unobserved(self.destination, id);
         match (inapplicable, unobserved, unnamed) {
-            (Some(reason), _, _) => Outcome::Inapplicable(reason.into()),
+            (Some(reason), _, _) => Outcome::Inapplicable(reason),
             (None, Some(reason), _) => Outcome::Unobserved(reason.into()),
             (None, None, Some(reason)) if named => Outcome::Unobserved(reason.into()),
             (None, None, _) if unread => Outcome::Unobserved(UNREAD.into()),

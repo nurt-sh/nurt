@@ -5,6 +5,7 @@
 mod tests;
 
 use nurt_connector::Role;
+use nurt_connector::testing::Inapplicable;
 use nurt_connector::wire::{PROTOCOL_VERSION, v1};
 use nurt_wire::PROTOCOL_MAJOR;
 
@@ -131,17 +132,15 @@ pub(super) async fn ordered(target: &Target, role: Role, config: &str) -> Found 
 
 /// Checks `P-ROLE`.
 pub(super) async fn roles(target: &Target, role: Role, config: &str) -> Found {
-    let (other, named) = match role {
-        Role::Source => (Role::Destination, "destination"),
-        Role::Destination => (Role::Source, "source"),
+    let other = match role {
+        Role::Source => Role::Destination,
+        Role::Destination => Role::Source,
     };
     let checked = async {
         let (_, answer) = handshaken(target, role, config).await?;
         let served = answer.spec.map(|spec| spec.roles).unwrap_or_default();
         if served.contains(&(wire_role(other) as i32)) {
-            return Ok(Found::Inapplicable(format!(
-                "the connector serves the {named} role too"
-            )));
+            return Ok(Found::Inapplicable(Inapplicable::AlsoServes(other)));
         }
         let mut client = target.client().await.map_err(Violation::of)?;
         let refused = client.rpc.handshake(request(other, PROTOCOL_MAJOR)).await;

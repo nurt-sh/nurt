@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use nurt_certify::{
-    DESTINATION_CLAUSES, Outcome, PROTOCOL_CLAUSES, SOURCE_CLAUSES, Target, Unprobed, Verdict,
-    certify_destination, certify_source,
+    DESTINATION_CLAUSES, Inapplicable, Outcome, PROTOCOL_CLAUSES, SOURCE_CLAUSES, Target, Unprobed,
+    Verdict, certify_destination, certify_source,
 };
 use nurt_connector::serve::Served;
 use nurt_connector::{ConnectorId, source_factory};
@@ -74,10 +74,10 @@ async fn no_clause_applies_to_a_role_the_connector_does_not_serve() {
         PROTOCOL_CLAUSES.len() + DESTINATION_CLAUSES.len() + 1
     );
     assert!(
-        report
-            .results
-            .iter()
-            .all(|result| matches!(result.outcome, Outcome::Inapplicable(_))),
+        report.results.iter().all(|result| matches!(
+            result.outcome,
+            Outcome::Inapplicable(Inapplicable::Unserved(_))
+        )),
         "{report}"
     );
     assert_eq!(
@@ -144,11 +144,7 @@ fn a_certification_that_was_cut_keeps_what_it_found_and_says_where_it_was_cut() 
         let report = unfinished(&target, Role::Source, &observed, "the bound passed");
         assert_eq!(report.connector, "io.test.cut");
         // Every clause of the role, in order: those found, the clause that was cut, and the rest.
-        let ids: Vec<&str> = report
-            .results
-            .iter()
-            .map(|result| result.clause.id)
-            .collect();
+        let ids = report.ids(|_| true);
         let every: Vec<&str> = clauses
             .map(|clause| clause.id)
             .chain(["K-SOURCE"])

@@ -2,7 +2,7 @@
 //! fresh one to the target, handshaken, with nothing between the clause and the protocol to redial
 //! or retry what the connector did.
 
-use nurt_connector::testing::{Clause, ClauseResult, Outcome, Reason, Report};
+use nurt_connector::testing::{Clause, ClauseResult, Inapplicable, Outcome, Reason, Report};
 use std::sync::Arc;
 
 use nurt_connector::{
@@ -38,7 +38,9 @@ impl Unmet {
     /// A report of `families`' clauses, each inapplicable or failed as this says.
     pub(crate) fn report(&self, target: &Target, families: &[&[Clause]]) -> Report {
         let outcome = match self {
-            Self::Unserved(error) => Outcome::Inapplicable(Reason::new(error)),
+            Self::Unserved(error) => {
+                Outcome::Inapplicable(Inapplicable::Unserved(Reason::new(error)))
+            }
             Self::Failed(error) => {
                 let failed = format_args!("connect failed: {}", described(error));
                 Outcome::Failed(Reason::new(failed))

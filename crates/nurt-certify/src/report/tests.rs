@@ -1,4 +1,5 @@
-use nurt_connector::testing::{Clause, ClauseResult, Outcome, Report};
+use nurt_connector::Role;
+use nurt_connector::testing::{Clause, ClauseResult, Inapplicable, Outcome, Reason, Report};
 
 use super::plain;
 use crate::target::Held;
@@ -60,7 +61,7 @@ fn a_report_without_controls_reads_as_its_display() {
             },
             ClauseResult {
                 clause: CLAUSE,
-                outcome: Outcome::Inapplicable("the source serves one role".into()),
+                outcome: Outcome::Inapplicable(Inapplicable::AlsoServes(Role::Destination)),
                 note: None,
             },
             ClauseResult {
@@ -89,9 +90,9 @@ fn a_report_as_json_says_its_verdict_and_how_each_clause_fared() {
             "failed",
         ),
         (
-            Outcome::Inapplicable("undeclared".into()),
+            Outcome::Inapplicable(Inapplicable::NoStreamOnDemand),
             "inapplicable",
-            Some("undeclared"),
+            Some("no stream checkpoints on demand"),
             "incomplete",
         ),
         (
@@ -154,7 +155,10 @@ fn hostile_report() -> Report {
         results: vec![
             result(Outcome::Failed(HOSTILE.into()), None),
             result(Outcome::Unobserved(HOSTILE.into()), None),
-            result(Outcome::Inapplicable(HOSTILE.into()), None),
+            result(
+                Outcome::Inapplicable(Inapplicable::Unserved(Reason::new(HOSTILE))),
+                None,
+            ),
             result(Outcome::Passed, Some(HOSTILE)),
         ],
     }

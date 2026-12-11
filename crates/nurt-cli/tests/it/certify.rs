@@ -1347,6 +1347,69 @@ async fn a_credit_watch_outside_one_to_a_thousand_ms_is_a_usage_error() {
     }
 }
 
+#[tokio::test]
+async fn a_clause_memory_of_no_mebibytes_or_more_than_this_machine_addresses_is_a_usage_error() {
+    // A binary that is not there is refused with 74 once the command line is read.
+    let missing = "/nonexistent/nurt-connector";
+    let most = (usize::MAX >> 20).to_string();
+    let beyond = ((usize::MAX >> 20) + 1).to_string();
+    let cases = [
+        ("0", 64),
+        ("-5", 64),
+        ("lots", 64),
+        (beyond.as_str(), 64),
+        ("1", 74),
+        (most.as_str(), 74),
+    ];
+    for (memory, expected) in cases {
+        let args = [missing, "--trust-binaries", "--clause-memory", memory];
+        let output = certify_exactly(&args, "", &[]).await;
+        assert_eq!(code(&output), Some(expected), "--clause-memory {memory}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chosen_clause_memory_is_what_each_source_clause_holds_and_says_it_holds() {
+    let binary = example("serve_source");
+    let binary = binary.to_str().expect("a UTF-8 path");
+    // 40,000 rows of about 30 bytes: more than a mebibyte.
+    let config =
+        r#"{"seed": 11, "streams": [{"name": "events", "rows": 40000, "batch_rows": 50}]}"#;
+    let args = [
+        binary,
+        "--role",
+        "source",
+        "--config",
+        config,
+        "--env",
+        "LLVM_PROFILE_FILE",
+        "--output",
+        "json",
+        "--clause-memory",
+        "1",
+    ];
+    let output = certify(&args).await;
+    assert_eq!(
+        code(&output),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the report is JSON");
+    let clauses = report["reports"][0]["clauses"]
+        .as_array()
+        .expect("the clauses are listed");
+    let resume = clauses
+        .iter()
+        .find(|clause| clause["id"] == "S-RESUME")
+        .expect("S-RESUME is reported");
+    assert_eq!(resume["outcome"], "unobserved", "{resume}");
+    let reason = resume["reason"].as_str().expect("a reason");
+    assert!(reason.contains("1 MiB"), "{reason}");
+    assert!(reason.contains("--clause-memory"), "{reason}");
+}
+
 /// A directory connector in `root`, where it lies, whose launcher runs a copy of the example
 /// `name` held in its tree.
 fn directory_connector(root: &std::path::Path, name: &str) -> std::path::PathBuf {

@@ -17,7 +17,9 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::testing::{Clause, ClauseResult, Outcome, Probe, Reason};
+use nurt_connector::testing::{
+    Clause, ClauseResult, Inapplicable, Outcome, Probe, Reason, SourceOptions,
+};
 use nurt_connector::{ConnectorSpec, Destination, Role, Source};
 use nurt_engine::{
     BatchPolicy, CommitPolicy, Engine, EngineConfig, PipelinePlan, RetryPolicy, RunStatus,
@@ -62,12 +64,19 @@ pub(crate) async fn source(
     target: &Target,
     spec: &ConnectorSpec,
     config: &serde_json::Value,
+    options: SourceOptions,
 ) -> ClauseResult {
-    let (outcome, note) = within(
-        source::resumed(target, spec, config),
-        target.chosen_timeout(),
-    )
-    .await;
+    let loading = source::Loading {
+        target,
+        spec,
+        config,
+        options,
+    };
+    // A load as much larger as the clause memory takes as much longer, unless a bound is chosen.
+    let bound = target
+        .chosen_timeout()
+        .unwrap_or(options.stretched(KILL_TIME));
+    let (outcome, note) = within(source::resumed(&loading), Some(bound)).await;
     ClauseResult {
         clause: KILL_CLAUSES[0],
         outcome,
@@ -152,7 +161,7 @@ pub(crate) enum Loaded {
     Broken(String),
     /// The clause does not apply to what the connector declares, for the stated reason:
     /// nothing it serves loads as the clause loads.
-    Inapplicable(String),
+    Inapplicable(Inapplicable),
     /// What the clause requires was not seen, for the stated reason: no kill reached the
     /// connector, nothing reads back what it published, or the source cannot read again a stream
     /// the clause loads.
@@ -194,7 +203,7 @@ pub(crate) async fn within(
     let outcome = match tokio::time::timeout(bound, clause).await {
         Ok(Loaded::Kept(proof)) => return (Outcome::Passed, Some(proof.note().into())),
         Ok(Loaded::Broken(reason)) => Outcome::Failed(reason.into()),
-        Ok(Loaded::Inapplicable(reason)) => Outcome::Inapplicable(reason.into()),
+        Ok(Loaded::Inapplicable(reason)) => Outcome::Inapplicable(reason),
         Ok(Loaded::Unobserved(reason) | Loaded::Unseen(reason)) => {
             Outcome::Unobserved(reason.into())
         }

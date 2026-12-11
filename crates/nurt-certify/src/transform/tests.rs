@@ -69,9 +69,8 @@ fn kind(report: &Report, id: &str) -> &'static str {
 fn reason(report: &Report, id: &str) -> String {
     match outcome(report, id) {
         Outcome::Passed => String::new(),
-        Outcome::Failed(reason) | Outcome::Inapplicable(reason) | Outcome::Unobserved(reason) => {
-            reason.to_string()
-        }
+        Outcome::Failed(reason) | Outcome::Unobserved(reason) => reason.to_string(),
+        Outcome::Inapplicable(reason) => reason.to_string(),
     }
 }
 

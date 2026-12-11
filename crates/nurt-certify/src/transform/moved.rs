@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 
 use arrow_array::RecordBatch;
 use arrow_select::take::take;
-use nurt_connector::testing::{Outcome, Reason};
+use nurt_connector::testing::{Inapplicable, Outcome, Reason};
 use nurt_engine::Transform;
 
-use super::{Breach, Order, UNREAD, alike, outcome, run};
+use super::{Breach, Order, alike, outcome, run};
 
 /// What a check that moves input columns has seen across the batches.
 #[derive(Default)]
@@ -20,10 +20,10 @@ struct Seen {
 }
 
 impl Seen {
-    fn outcome(&self, checked: Result<(), Breach>, undeclared: &str) -> Outcome {
+    fn outcome(&self, checked: Result<(), Breach>, undeclared: Inapplicable) -> Outcome {
         match checked {
             Err(breach) => outcome(Err(breach)),
-            Ok(()) if !self.declared => Outcome::Inapplicable(Reason::new(undeclared)),
+            Ok(()) if !self.declared => Outcome::Inapplicable(undeclared),
             Ok(()) => match self.wanted.difference(&self.moved).next() {
                 Some(name) => Outcome::Unobserved(Reason::new(format!(
                     "no input has rows of column {name} that differ when moved, \
@@ -91,7 +91,7 @@ pub(super) fn lineaged(transform: &dyn Transform, taken: &[&RecordBatch]) -> Out
         }
         Ok(())
     });
-    seen.outcome(checked, "the transform declares no lineage")
+    seen.outcome(checked, Inapplicable::NoLineage)
 }
 
 pub(super) fn read(transform: &dyn Transform, taken: &[&RecordBatch]) -> Outcome {
@@ -123,5 +123,5 @@ pub(super) fn read(transform: &dyn Transform, taken: &[&RecordBatch]) -> Outcome
         }
         Ok(())
     });
-    seen.outcome(checked, UNREAD)
+    seen.outcome(checked, Inapplicable::Unfiltered)
 }

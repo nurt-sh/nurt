@@ -34,7 +34,8 @@ pub enum RenderError {
     },
 }
 
-/// Renders rows as text, within a limit on all it renders.
+/// Renders rows as text, within a limit on all it renders, less what a caller that drops rendered
+/// text gives back.
 #[derive(Debug)]
 pub struct Rendering {
     limit: usize,
@@ -128,6 +129,12 @@ impl Rendering {
         }
         self.room -= text.len();
         Ok(())
+    }
+
+    /// Gives back the room of `bytes` of text rendered, or charged, once the text is dropped:
+    /// the limit is then on what is held at once, and never passed by what is given back.
+    pub(crate) fn refund(&mut self, bytes: usize) {
+        self.room = self.room.saturating_add(bytes).min(self.limit);
     }
 }
 

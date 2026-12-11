@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use nurt_connector::serve::{Served, serve_connection};
+use nurt_connector::testing::SourceOptions;
 use nurt_connector::wire::{Invalid, TRANSPORT, v1};
 use nurt_connector::{
     BoxFuture, ConnectorError, ConnectorErrorKind, ConnectorId, ConnectorSpec, Role,
@@ -52,7 +53,9 @@ pub struct Target {
     pub(crate) redactions: Redactions,
     /// What the certification found the connector to be, which every later connection is held
     /// to.
-    holding: Holding,
+    pinned: Pinned,
+    /// How a source is certified.
+    source_options: SourceOptions,
 }
 
 /// What a certification held its connector to as a role: the version its first connection as the
@@ -70,13 +73,13 @@ pub struct Held {
 /// What a certification holds its connector to, once it has found it: a version for each role,
 /// as a binary may serve a source and a destination of their own versions, and one binary.
 #[derive(Debug, Default)]
-struct Holding {
+struct Pinned {
     source: OnceLock<String>,
     destination: OnceLock<String>,
     digest: OnceLock<Digest>,
 }
 
-impl Holding {
+impl Pinned {
     /// The version `role` is held to, once it is.
     fn version(&self, role: Role) -> &OnceLock<String> {
         match role {
@@ -172,7 +175,8 @@ impl Target {
             credit_watch: None,
             killed: None,
             redactions: Redactions::new(),
-            holding: Holding::default(),
+            pinned: Pinned::default(),
+            source_options: SourceOptions::default(),
         }
     }
 
@@ -234,9 +238,29 @@ impl Target {
         self
     }
 
+    /// Lets each source clause hold `bytes` of what the source sends at once, rather than
+    /// [`HELD_BYTES`](nurt_connector::testing::HELD_BYTES), 64 MiB, as
+    /// [`SourceOptions::with_clause_memory`](nurt_connector::testing::SourceOptions::with_clause_memory)
+    /// says: every limit and time bound of a source's certification is in proportion,
+    /// `K-SOURCE`'s load, its rendering and its bound among them, unless a
+    /// [kill timeout](Self::kill_timeout) is chosen.
+    ///
+    /// The kill clause runs against a [kill target](Self::kill_target) with this target's clause
+    /// memory.
+    #[must_use]
+    pub fn clause_memory(mut self, bytes: usize) -> Self {
+        self.source_options = self.source_options.with_clause_memory(bytes);
+        self
+    }
+
     /// How long a read whose credit is spent is watched after each grant, when that is chosen.
     pub(crate) fn chosen_watch(&self) -> Option<Duration> {
         self.credit_watch
+    }
+
+    /// How a source reached through this target is certified.
+    pub(crate) fn source_options(&self) -> SourceOptions {
+        self.source_options
     }
 
     /// How long each kill clause may take, when that is chosen.
@@ -263,18 +287,15 @@ impl Target {
     /// spawned, its binary's digest.
     pub fn held(&self, role: Role) -> Held {
         Held {
-            version: self.holding.version(role).get().cloned(),
-            digest: self.holding.digest.get().copied(),
+            version: self.pinned.version(role).get().cloned(),
+            digest: self.pinned.digest.get().copied(),
         }
     }
 
     /// Holds the connector, as `role`, to `version` from now on, where it holds it to none yet;
     /// an error coded `version_mismatch` where it holds it to another.
     pub(crate) fn hold_version(&self, role: Role, version: &str) -> Result<(), ConnectorError> {
-        let held = self
-            .holding
-            .version(role)
-            .get_or_init(|| version.to_owned());
+        let held = self.pinned.version(role).get_or_init(|| version.to_owned());
         if held == version {
             return Ok(());
         }
@@ -289,7 +310,7 @@ impl Target {
     /// none yet.
     pub(crate) fn hold_digest(&self, digest: Option<Digest>) {
         if let Some(digest) = digest {
-            self.holding.digest.get_or_init(|| digest);
+            self.pinned.digest.get_or_init(|| digest);
         }
     }
 
@@ -297,7 +318,7 @@ impl Target {
     /// to, where the reference requires none of its own.
     fn held_to(&self, reference: &ConnectorRef) -> ConnectorRef {
         let mut reference = reference.clone();
-        reference.digest = reference.digest.or(self.holding.digest.get().copied());
+        reference.digest = reference.digest.or(self.pinned.digest.get().copied());
         reference
     }
 
@@ -477,7 +498,7 @@ impl Target {
             path: from.and_then(|reference| reference.path.clone()),
             endpoint: from.and_then(|reference| reference.endpoint.clone()),
             digest: from.and_then(|reference| reference.digest).or(self
-                .holding
+                .pinned
                 .digest
                 .get()
                 .copied()),

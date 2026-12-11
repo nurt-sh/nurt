@@ -1,7 +1,9 @@
 mod acks;
 mod changes;
+mod cursors;
 mod floods;
 mod history;
+mod ranges;
 mod read_back;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,9 +21,10 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    BARRIER_SLACK, Clause, ClauseResult, DESTINATION_CLAUSES, Observed, Outcome, Probe, Report,
-    SOURCE_CLAUSES, Unprobed, Verdict, Wired, certify_destination,
-    certify_destination_factory_observed, certify_source, certify_source_factory_observed,
+    BARRIER_SLACK, Clause, ClauseResult, DESTINATION_CLAUSES, Inapplicable, Observed, Outcome,
+    Probe, Reason, Report, SOURCE_CLAUSES, SourceOptions, Unprobed, Verdict, Wired,
+    certify_destination, certify_destination_factory_observed, certify_source,
+    certify_source_factory_observed,
 };
 use crate::capabilities::{
     Capabilities, IdentifierCase, IdentifierChars, IdentifierRules, SchemaChanges,
@@ -315,6 +318,18 @@ async fn a_correct_source_passes_every_clause() {
 }
 
 #[tokio::test]
+async fn s_stop_notes_a_pass_on_stopped_reads_alone_where_no_partition_is_followed() {
+    // One partition, which ends: no read of it follows, so no following read is stopped.
+    let report = certify_source::<Pages>(json!({})).await;
+    assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
+    let note = report
+        .note("S-STOP")
+        .expect("a pass on stopped reads alone is noted");
+    assert!(note.starts_with("unfollowed: "), "{report}");
+    assert_eq!(report.noted(), ["S-STOP"], "{report}");
+}
+
+#[tokio::test]
 async fn a_source_with_no_data_is_incomplete_where_nothing_could_be_seen() {
     let empty = certify_source::<Pages>(json!({ "pages": 0 })).await;
     assert_eq!(empty.verdict(), Verdict::Incomplete, "{empty}");
@@ -400,7 +415,7 @@ fn a_report_passes_only_when_every_clause_that_applies_was_seen_to_be_met() {
         note: None,
     };
     let (passed, failed) = (Outcome::Passed, Outcome::Failed("broken".into()));
-    let inapplicable = Outcome::Inapplicable("not served".into());
+    let inapplicable = Outcome::Inapplicable(Inapplicable::Unserved("not served".into()));
     let unobserved = Outcome::Unobserved("not seen".into());
     let cases: [(&[&Outcome], Verdict); 9] = [
         (&[], Verdict::Incomplete),
@@ -437,6 +452,41 @@ fn a_report_passes_only_when_every_clause_that_applies_was_seen_to_be_met() {
 }
 
 #[test]
+fn a_report_lists_the_clauses_an_outcome_matches_and_those_noted_in_clause_order() {
+    let result = |id, outcome, note: Option<&str>| ClauseResult {
+        clause: Clause {
+            id,
+            statement: "a statement",
+            unless: "",
+        },
+        outcome,
+        note: note.map(Reason::from),
+    };
+    let natural = Outcome::Inapplicable(Inapplicable::NoStreamOnDemand);
+    let report = Report {
+        connector: "test.ids".to_owned(),
+        results: vec![
+            result("S-CHECK", Outcome::Passed, None),
+            result("S-BARRIER", natural, None),
+            result("S-STOP", Outcome::Passed, Some("on stopped reads")),
+            result("S-RESUME", Outcome::Unobserved("unseen".into()), None),
+            result("K-SOURCE", Outcome::Passed, Some("killed: a kill ended it")),
+        ],
+    };
+    let passed = |outcome: &Outcome| *outcome == Outcome::Passed;
+    assert_eq!(report.ids(passed), ["S-CHECK", "S-STOP", "K-SOURCE"]);
+    let not_passed = report.ids(|outcome| !passed(outcome));
+    assert_eq!(not_passed, ["S-BARRIER", "S-RESUME"]);
+    assert!(report.ids(|_| false).is_empty());
+    assert_eq!(report.noted(), ["S-STOP", "K-SOURCE"]);
+    let unnoted = Report {
+        results: vec![result("S-CHECK", Outcome::Passed, None)],
+        ..report
+    };
+    assert!(unnoted.noted().is_empty());
+}
+
+#[test]
 fn a_report_ends_with_its_verdict_and_how_many_clauses_fared_each_way() {
     let result = |outcome: Outcome| ClauseResult {
         clause: Clause {
@@ -449,7 +499,8 @@ fn a_report_ends_with_its_verdict_and_how_many_clauses_fared_each_way() {
     };
     let mut results = vec![result(Outcome::Passed), result(Outcome::Passed)];
     results.extend((0..3).map(|_| result(Outcome::Unobserved("unseen".into()))));
-    results.extend((0..4).map(|_| result(Outcome::Inapplicable("undeclared".into()))));
+    let undeclared = || result(Outcome::Inapplicable(Inapplicable::NoStreamOnDemand));
+    results.extend((0..4).map(|_| undeclared()));
     let mut report = Report {
         connector: "test.summary".to_owned(),
         results,
@@ -480,10 +531,8 @@ fn a_report_ends_with_its_verdict_and_how_many_clauses_fared_each_way() {
 async fn the_barrier_clause_does_not_apply_to_natural_checkpointing() {
     let report = certify_source::<Pages>(json!({ "natural": true })).await;
     report.assert_passed();
-    assert!(
-        matches!(report.outcome("S-BARRIER"), Some(Outcome::Inapplicable(_))),
-        "{report}"
-    );
+    let natural = Outcome::Inapplicable(Inapplicable::NoStreamOnDemand);
+    assert_eq!(report.outcome("S-BARRIER"), Some(&natural), "{report}");
     assert_eq!(report.outcome("S-CHECK"), Some(&Outcome::Passed));
     assert_eq!(report.outcome("S-NONE"), None);
 }
@@ -572,10 +621,15 @@ async fn a_source_planned_again_with_a_gap_or_an_overlap_fails_its_partition_cla
 #[tokio::test(start_paused = true)]
 async fn the_clauses_a_certification_finished_before_it_was_cut_are_kept() {
     // Its reads wait for data: the first clause that records one takes its whole bound.
+    let options = SourceOptions::default();
     let observed = Observed::new();
     let factory = crate::source::source_factory::<Pages>();
-    let certifying =
-        certify_source_factory_observed(factory.as_ref(), json!({ "idle": true }), &observed);
+    let certifying = certify_source_factory_observed(
+        factory.as_ref(),
+        json!({ "idle": true }),
+        options,
+        &observed,
+    );
     let cut = tokio::time::timeout(std::time::Duration::from_secs(20), certifying).await;
     assert!(cut.is_err(), "the certification ended before it was cut");
     let finished: Vec<&str> = observed
@@ -587,11 +641,13 @@ async fn the_clauses_a_certification_finished_before_it_was_cut_are_kept() {
     assert_eq!(observed.connector().as_deref(), Some("io.test.pages"));
     // Left to end, it tells every clause, as its report does.
     let observed = Observed::new();
-    let report = certify_source_factory_observed(factory.as_ref(), json!({}), &observed).await;
+    let report =
+        certify_source_factory_observed(factory.as_ref(), json!({}), options, &observed).await;
     assert_eq!(observed.results(), report.results);
     let observed = Observed::new();
     let refused = json!({ "refuse_connect": true });
-    let report = certify_source_factory_observed(factory.as_ref(), refused, &observed).await;
+    let report =
+        certify_source_factory_observed(factory.as_ref(), refused, options, &observed).await;
     assert_eq!(observed.results(), report.results);
     assert_eq!(report.results.len(), SOURCE_CLAUSES.len());
 }
@@ -2392,7 +2448,7 @@ async fn the_writers_clause_does_not_apply_to_one_writer_and_short_names_leave_n
         // own names do not fit.
         let expected = match (runs, report.outcome(clause)) {
             (true, outcome) => outcome == Some(&Outcome::Passed),
-            (false, Some(Outcome::Inapplicable(_))) => clause == "D-WRITERS",
+            (false, Some(Outcome::Inapplicable(Inapplicable::OneWriter))) => clause == "D-WRITERS",
             (false, Some(Outcome::Unobserved(_))) => clause == "D-NAMES",
             (false, _) => false,
         };
@@ -2458,12 +2514,7 @@ async fn a_destination_leaving_no_name_unreserved_leaves_every_clause_naming_one
         config["store"] = json!(store);
         let report = certify_destination::<Vault>(config, &VaultProbe(vault(&store))).await;
         assert!(failed(&report).is_empty(), "{report}");
-        let observed: Vec<&str> = report
-            .results
-            .iter()
-            .filter(|result| !matches!(result.outcome, Outcome::Unobserved(_)))
-            .map(|result| result.clause.id)
-            .collect();
+        let observed = report.ids(|outcome| !matches!(outcome, Outcome::Unobserved(_)));
         assert_eq!(observed, ["D-CHECK", "D-STATE"], "{report}");
     }
 }
@@ -2634,10 +2685,8 @@ async fn a_probe_that_drops_no_column_passes_d_tables_on_what_it_reads_with_a_no
             certify_destination::<Vault>(config, &probe).await
         };
         report.assert_passed();
-        let noted = report.results.iter().filter(|result| result.note.is_some());
-        let noted: Vec<&str> = noted.map(|result| result.clause.id).collect();
         let expected: &[&str] = if drops { &[] } else { &["D-TABLES"] };
-        assert_eq!(noted, expected, "{report}");
+        assert_eq!(report.noted(), expected, "{report}");
     }
     // A column was dropped for each write mode the vault declares, in turn.
     let drops = vault("noted_true_correct").lock().drops.clone();
@@ -2754,12 +2803,7 @@ async fn change_clauses_check_only_what_a_destination_declares_it_does() {
         }
         let report = certify_destination::<Vault>(config, &VaultProbe(vault(&name))).await;
         report.assert_passed();
-        let actual: Vec<&str> = report
-            .results
-            .iter()
-            .filter(|result| matches!(result.outcome, Outcome::Inapplicable(_)))
-            .map(|result| result.clause.id)
-            .collect();
+        let actual = report.ids(|outcome| matches!(outcome, Outcome::Inapplicable(_)));
         assert_eq!(actual, inapplicable, "{name}: {report}");
     }
 }
@@ -2871,11 +2915,14 @@ async fn a_destination_that_cannot_connect_fails_every_clause() {
 async fn clauses_for_capabilities_a_destination_lacks_do_not_apply() {
     let report = certify_vault("minimal", Some("minimal")).await;
     report.assert_passed();
-    for clause in ["D-REPLACE", "D-MERGE", "D-HIST"] {
-        assert!(
-            matches!(report.outcome(clause), Some(Outcome::Inapplicable(_))),
-            "{clause}: {report}"
-        );
+    let lacked = [
+        ("D-REPLACE", Inapplicable::NoReplace),
+        ("D-MERGE", Inapplicable::NoMerge),
+        ("D-HIST", Inapplicable::NoHistory),
+    ];
+    for (clause, reason) in lacked {
+        let outcome = report.outcome(clause);
+        assert_eq!(outcome, Some(&Outcome::Inapplicable(reason)), "{report}");
     }
     assert_eq!(
         report.outcome("D-SCHEMA"),
@@ -2888,20 +2935,15 @@ async fn clauses_for_capabilities_a_destination_lacks_do_not_apply() {
 async fn the_schema_clause_does_not_apply_to_a_destination_that_changes_no_schema() {
     let report = certify_vault("fixed_schema", Some("fixed_schema")).await;
     report.assert_passed();
-    assert!(
-        matches!(report.outcome("D-SCHEMA"), Some(Outcome::Inapplicable(_))),
-        "{report}"
-    );
+    let unchanged = Outcome::Inapplicable(Inapplicable::NoSchemaChange);
+    assert_eq!(report.outcome("D-SCHEMA"), Some(&unchanged), "{report}");
 }
 
 #[tokio::test]
 async fn s_ack_does_not_apply_to_a_source_that_tells_nothing_of_where_it_stands() {
     let report = certify_source::<Pages>(json!({})).await;
-    let outcome = report.outcome("S-ACK");
-    assert!(
-        matches!(outcome, Some(Outcome::Inapplicable(_))),
-        "{report}"
-    );
+    let untold = Outcome::Inapplicable(Inapplicable::NoAcknowledgedPositions);
+    assert_eq!(report.outcome("S-ACK"), Some(&untold), "{report}");
 }
 
 #[test]

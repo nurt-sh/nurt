@@ -907,6 +907,25 @@ the report is incomplete and the command exits 1. `testing::certify_destination:
 within lowered limits where `within` says, and keeps what it emitted, its checkpoints' cursors
 decoded where they came among its pushes.
 
+A test reads a report by clause. `report.ids(|outcome| *outcome != Outcome::Passed)` lists the
+clauses an outcome matches, in clause order, and `report.noted()` those whose pass is noted. A
+clause that does not apply says why as an `Inapplicable`, one variant for each declaration, so a
+test asserts `report.outcome("S-BARRIER") ==
+Some(&Outcome::Inapplicable(Inapplicable::NoStreamOnDemand))` rather than the words the report
+prints.
+
+A source clause holds 64 MiB of what the source sends at once (`testing::HELD_BYTES`): one
+partition's read and a read resumed from it, and, for `S-PARTITION`, the text of the stream's
+rows. So a source whose largest partition is more than about half of that, as one that reads a
+table in ranges of its size may plan, or a stream whose rows render as more than about all of
+it, leaves the clauses that read it unobserved. What a clause reads in all, six times what it
+holds, is for the clause, across every stream, and `S-RESUME` reads a source about 3.5 to six
+times over, by where its checkpoints fall: so the whole source, every stream together, must be
+within about one to 1.7 times what a clause holds. `testing::certify_source_with::<C>(config,
+SourceOptions::default().with_clause_memory(4 * HELD_BYTES))` lets each clause hold more, and the
+rows it holds and the text it renders to compare in proportion; certifying then holds up to about
+three times as much at once.
+
 `nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested
 planner. It has one dialect, SQLite, and a destination for another database implements
@@ -981,7 +1000,7 @@ certification of sh.nurt.generator
   pass S-PLAN
   pass S-RESUME
   pass S-PARTITION
-  pass S-STOP
+  pass S-STOP (unfollowed: no unbounded partition was reached in the phases read, so no following read was asked to stop)
   pass S-BARRIER
   n/a  S-ACK: the source does not tell where it stands
   pass K-SOURCE (killed: its connection ended with a process a kill ended)
@@ -1001,7 +1020,9 @@ nurt certify grpcs://connector.example.internal:7443 \
 
 A clause passes only when what it requires was observed. A clause that applies but was not observed
 leaves the report incomplete, so a fixture too small to checkpoint or to be killed mid-read does
-not pass.
+not pass, and neither does one larger than a clause holds. `--clause-memory <MIB>`,
+`Target::clause_memory` in `nurt-certify`, lets each source clause hold more than 64 MiB, and the
+kill clause load as much in proportion.
 
 | Exit code | Meaning |
 |---|---|

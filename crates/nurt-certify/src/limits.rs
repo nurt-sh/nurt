@@ -1,6 +1,9 @@
 //! Every limit the certification of a connector over the wire keeps, beside those of
 //! `nurt_connector::testing`.
 
+#[cfg(test)]
+mod tests;
+
 use std::time::Duration;
 
 /// The longest a read-back of one table takes: one that takes longer fails the clause, rather
@@ -15,12 +18,15 @@ pub(crate) const PUBLISHED_BYTES: usize = 64 << 20;
 /// so they are counted too, and no clause reads back a fiftieth as many.
 pub(crate) const PUBLISHED_ROWS: usize = 100_000;
 
-/// Rows a kill clause loads of a source, all the writes of a load together: a source that holds
-/// more leaves the clause unobserved, rather than fill this process's memory twice over.
+/// Rows a kill clause loads of a source, all the writes of a load together, at the default
+/// clause memory: a source that holds more leaves the clause unobserved, rather than fill this
+/// process's memory twice over, or take longer than the clause's bound to load at a commit every
+/// few rows.
 pub(crate) const LOADED_ROWS: usize = 100_000;
 
-/// Bytes a kill clause loads of a source, all the writes of a load together: what each batch
-/// written keeps alive, as the cost model counts it, an allocation once a batch.
+/// Bytes a kill clause loads of a source, all the writes of a load together, at the default
+/// clause memory: what each batch written keeps alive, as the cost model counts it, an
+/// allocation once a batch.
 pub(crate) const LOADED_BYTES: usize = 64 << 20;
 
 /// How long `nurt certify` lets a whole certification take, every role together,
@@ -33,3 +39,19 @@ pub const RUN_TIMEOUT: Duration = Duration::from_secs(3600);
 /// How long `P-CREDIT` watches a read whose credit is spent after each grant, unless the target
 /// chooses another watch; `nurt certify` takes none longer.
 pub const CREDIT_WATCH: Duration = Duration::from_secs(1);
+
+/// Bytes as a certifier chooses them: whole mebibytes as such, any other count in bytes.
+pub(crate) struct Memory(pub(crate) usize);
+
+impl std::fmt::Display for Memory {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        const MEBIBYTE: usize = 1 << 20;
+        match self.0 {
+            bytes if bytes > 0 && bytes % MEBIBYTE == 0 => {
+                write!(formatter, "{} MiB", bytes / MEBIBYTE)
+            }
+            1 => write!(formatter, "1 byte"),
+            bytes => write!(formatter, "{bytes} bytes"),
+        }
+    }
+}
