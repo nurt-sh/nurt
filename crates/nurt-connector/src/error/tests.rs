@@ -273,6 +273,35 @@ fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
 }
 
 #[test]
+fn an_optional_code_is_given_in_one_call_and_none_keeps_one_given_before() {
+    use std::borrow::Cow;
+    use std::sync::Arc;
+    let refused = || ConnectorError::auth("refused");
+    let given: Option<&str> = Some(PERMISSION_DENIED);
+    assert_eq!(refused().with_code(given).code(), Some(PERMISSION_DENIED));
+    let none: Option<&str> = None;
+    assert_eq!(refused().with_code(none).code(), None);
+    let kept = refused().with_code("pg.login_failed").with_code(none);
+    assert_eq!(kept.code(), Some("pg.login_failed"));
+    let replaced = refused().with_code("pg.login_failed").with_code(given);
+    assert_eq!(replaced.code(), Some(PERMISSION_DENIED));
+    let owned = PERMISSION_DENIED.to_owned();
+    let coded = |error: ConnectorError| error.code().map(str::to_owned);
+    let forms = [
+        coded(refused().with_code(owned.clone())),
+        coded(refused().with_code(&owned)),
+        coded(refused().with_code(Box::<str>::from(PERMISSION_DENIED))),
+        coded(refused().with_code(Cow::Borrowed(PERMISSION_DENIED))),
+        coded(refused().with_code(Arc::<str>::from(PERMISSION_DENIED))),
+        coded(refused().with_code(Some(owned.clone()))),
+        coded(refused().with_code(Some(Arc::<str>::from(PERMISSION_DENIED)))),
+    ];
+    for code in forms {
+        assert_eq!(code.as_deref(), Some(PERMISSION_DENIED));
+    }
+}
+
+#[test]
 fn an_optional_hint_is_given_in_one_call_and_none_keeps_one_given_before() {
     let grant = "grant the role CONNECT on the database";
     let given: Option<&str> = Some(grant);

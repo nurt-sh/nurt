@@ -8,8 +8,8 @@
     )
 )]
 pub(crate) mod codes;
-mod hint;
 mod limit;
+mod optional;
 #[cfg(test)]
 mod tests;
 
@@ -23,8 +23,8 @@ use codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, MALFORMED_FRAME,
     PROTOCOL_VERSION, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE,
 };
-pub use hint::IntoHint;
 pub use limit::{LimitExceeded, Unsigned};
+pub use optional::{IntoCode, IntoHint};
 
 /// A connector result.
 pub type Result<T, E = ConnectorError> = std::result::Result<T, E>;
@@ -432,9 +432,14 @@ impl ConnectorError {
 
     /// Attaches a stable machine code: the SDK's where one means the failure, as
     /// [`PERMISSION_DENIED`], else the connector's own, such as `pg.lock_timeout`.
+    ///
+    /// It takes an [`Option`] of a code as readily, so a code only some failures have is given in
+    /// one call; `None` is no code, and the error keeps the code it has, if any.
     #[must_use]
-    pub fn with_code(mut self, code: impl Into<Arc<str>>) -> Self {
-        self.code = Some(code.into());
+    pub fn with_code(mut self, code: impl IntoCode) -> Self {
+        if let Some(code) = optional::code(code) {
+            self.code = Some(code);
+        }
         self
     }
 
@@ -510,7 +515,7 @@ impl ConnectorError {
     /// ```
     #[must_use]
     pub fn with_hint(mut self, hint: impl IntoHint) -> Self {
-        if let Some(hint) = hint::text(hint) {
+        if let Some(hint) = optional::hint(hint) {
             self.hint = Some(hint);
         }
         self

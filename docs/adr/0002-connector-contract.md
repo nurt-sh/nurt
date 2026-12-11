@@ -28,18 +28,19 @@ without boxing tricks that leak into author code.
   fewer schemas`, apart from the message and its subject: a host keeps it as connector text, as
   it keeps the message, and a report gives it as the connector's words. It takes an `Option` of
   a hint as readily, and no hint, `None` or nothing but whitespace, leaves the error the hint it
-  has, so a hint only some failures have is one call and never drops one. A hint that gives a
-  statement to run names what its user may see as its system's syntax quotes a name, never with
-  `in_quotes`, and leaves what must never be shown, as a role's name, as a placeholder in angle
-  brackets: ``GRANT USAGE ON SCHEMA "sales" TO <role>``. `context` names a subject before the
-  message, `table orders: …`, and keeps all of them, so a connector says where an error arose
-  without making another error that would drop them; `ContextExt::at`, in the prelude, the way a
-  connector reaches it, since `Result` is std's and takes no inherent method, does so on a
-  connector's own result, named apart from the `context` that anyhow, eyre and snafu give every
-  result so the two never meet. `with_kind` gives a connector's own error another kind and keeps
-  the rest, as `with_code` gives it another code, so an error classified where it was met, as a
-  server's refusal, is re-kinded where the connector knows more, never formatted into a new
-  one's message, which would keep its words alone. `ResultExt` classifies a foreign error, which
+  has, so a hint only some failures have is one call and never drops one; `with_code` takes an
+  `Option` of a code alike, `None` leaving the code it has. A hint that gives a statement to run
+  names what its user may see as its system's syntax quotes a name, never with `in_quotes`, and
+  leaves what must never be shown, as a role's name, as a placeholder in angle brackets: ``GRANT
+  USAGE ON SCHEMA "sales" TO <role>``. `context` names a subject before the message, `table
+  orders: …`, and keeps all of them, so a connector says where an error arose without making
+  another error that would drop them; `ContextExt::at`, in the prelude, the way a connector
+  reaches it, since `Result` is std's and takes no inherent method, does so on a connector's own
+  result, named apart from the `context` that anyhow, eyre and snafu give every result so the
+  two never meet. `with_kind` gives a connector's own error another kind and keeps the rest, as
+  `with_code` gives it another code, so an error classified where it was met, as a server's
+  refusal, is re-kinded where the connector knows more, never formatted into a new one's
+  message, which would keep its words alone. `ResultExt` classifies a foreign error, which
   becomes the cause of a new one, so on a connector's own error it would drop what classifies
   it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value beyond one
   `config_exceeds`, of kind `Config`: each coded `limit_exceeded` (`LIMIT_EXCEEDED`) and

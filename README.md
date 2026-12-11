@@ -846,7 +846,7 @@ kind, code, limit, wait, hint and causes, as `.at(subject)` does on a connector'
 new error with it as the cause; `.at_with(|| subject)` makes the subject only where the result
 failed; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
 which the host and the error report carry as the connector's words, and takes an `Option` of one
-as readily; `with_kind` gives an error another kind and keeps the rest, where writing it into a
+as readily, as `with_code` takes one of a code; `with_kind` gives an error another kind and keeps the rest, where writing it into a
 new error's message would keep its words alone; and `ConnectorError::exceeds` refuses a value
 beyond a limit, coded `LIMIT_EXCEEDED`. A value a destination does not store, or a
 source reads that its column's Arrow type does not hold, is a `Data` error coded with the SDK's
