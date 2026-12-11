@@ -47,6 +47,11 @@ impl LimitExceeded {
 /// to `u128` and `usize`, and no other, since no size or count is negative or a flag.
 ///
 /// It is sealed: these integers have it, and nothing else may.
+///
+/// It is a bound, the set of integers a count is held in, not an extension trait, though it gives
+/// them a method: [`saturating_into`](Self::saturating_into) converts a count between members of
+/// that set, its target bounded by the same trait, so one trait names both. An `Ext` trait is
+/// made to add methods to another's type, which this is not for.
 pub trait Unsigned: sealed::Saturating {
     /// The count as `U`, or `U`'s largest where `U` holds less: one converted so reads as beyond
     /// whatever limit `U` holds, never as a smaller count.

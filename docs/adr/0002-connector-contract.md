@@ -67,23 +67,22 @@ without boxing tricks that leak into author code.
 - What a connector was told to reach and cannot is coded with the SDK's names for it too, each
   defined by what it means rather than by where a connector first met it, so every database
   connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`
-  errors for a schema, a table or a column its system does not hold, and `permission_denied`,
-  an `Auth` error for what its credentials may not do, a policy that shows them less than the
-  whole of what they read, as row-level security binding a role does, among it: `Auth` is what
-  the credentials' grants mend, and `Config` what the configuration does. `column_missing` is a
-  `Data` error
-  where a commit's table lacks a column its rows were written with. What a source would read
-  as a stream, as a table, whose name no `StreamName` takes is refused by every source alike,
-  as the `Config` error `stream_name_invalid` that `ConnectorError::stream_name_invalid` makes,
-  its message saying why, the character that made it no stream's quoted with `in_quotes`, and
-  the reason its cause: left out, it would go unread unseen, and a name made up for it could
-  be another stream's. What would never be a stream, as a hidden file is to the files source,
-  is no stream whatever its name, and is not refused. What a source would read as a partition
-  whose name no `PartitionId` takes it refuses alike, as the `Config` error
-  `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes. Each identifier's
-  limit is a constant of `nurt_connector::limits`, `MAX_PARTITION_ID_BYTES` and
-  `MAX_STREAM_NAME_BYTES` among them, and either refusal of a name past its limit carries it,
-  as `exceeds` carries one; a host keeps a limit only under a name the protocol gives one, so a
+  errors for a schema, a table or a column its system does not hold, and `permission_denied`, an
+  `Auth` error for what its credentials may not do, a policy that shows them less than the whole
+  of what they read, as row-level security binding a role does, among it: `Auth` is what the
+  credentials' grants mend, and `Config` what the configuration does. `column_missing` is a
+  `Data` error where a commit's table lacks a column its rows were written with. What a source
+  would read as a stream, as a table, whose name no `StreamName` takes is refused by every
+  source alike, as the `Config` error `stream_name_invalid` that
+  `ConnectorError::stream_name_invalid` makes, its message saying why, the character that made
+  it no stream's quoted with `in_quotes`, and the reason its cause: left out, it would go unread
+  unseen, and a name made up for it could be another stream's. What would never be a stream, as
+  a hidden file is to the files source, is no stream whatever its name, and is not refused. What
+  a source would read as a partition whose name no `PartitionId` takes it refuses alike, as the
+  `Config` error `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes. Each
+  identifier's limit is a constant of `nurt_connector::limits`, `MAX_PARTITION_ID_BYTES` and
+  `MAX_STREAM_NAME_BYTES` among them, and either refusal of a name past its limit carries it, as
+  `exceeds` carries one; a host keeps a limit only under a name the protocol gives one, so a
   served source's reaches its host without it.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
