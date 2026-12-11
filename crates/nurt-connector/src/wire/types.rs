@@ -297,6 +297,7 @@ impl From<&TablePath> for v1::TablePath {
     fn from(path: &TablePath) -> Self {
         Self {
             segments: path.segments().map(ToOwned::to_owned).collect(),
+            namespace: path.namespace().map(ToOwned::to_owned),
         }
     }
 }
@@ -305,7 +306,11 @@ impl TryFrom<v1::TablePath> for TablePath {
     type Error = Invalid;
 
     fn try_from(path: v1::TablePath) -> Result<Self, Invalid> {
-        Self::new(path.segments).map_err(|error| Invalid::rejected("table path", error))
+        let parsed = match path.namespace {
+            Some(namespace) => Self::with_namespace(namespace, path.segments),
+            None => Self::new(path.segments),
+        };
+        parsed.map_err(|error| Invalid::rejected("table path", error))
     }
 }
 

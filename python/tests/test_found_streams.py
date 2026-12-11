@@ -142,7 +142,7 @@ def test_a_source_s_streams_are_the_tables_its_connection_finds(
     assert built.run().report.rows == 7
     assert rows_of(tmp_path, "users") == [(0, "user 0"), (1, "user 1"), (2, "user 2")]
     assert rows_of(tmp_path, "notes") == [("body 0", "note-000", 0.0), ("body 1", "note-001", 0.5)]
-    assert rows_of(tmp_path, "archive.events") == [("kind 0", 0), ("kind 1", 1)]
+    assert rows_of(tmp_path, "archive__events") == [("kind 0", 0), ("kind 1", 1)]
 
 
 def test_each_stream_found_declares_its_table_s_schema(tmp_path: Path, connectors: Path) -> None:
@@ -177,7 +177,7 @@ def test_each_stream_found_resumes_from_its_own_cursor_of_its_own_type(
     assert built.build(every_host).run().report.rows == 5
     assert [row[0] for row in rows_of(tmp_path, "users")] == [0, 1, 2, 3, 4]
     assert [row[1] for row in rows_of(tmp_path, "notes")] == [f"note-00{n}" for n in range(4)]
-    assert [row[1] for row in rows_of(tmp_path, "archive.events")] == [0, 1, 2]
+    assert [row[1] for row in rows_of(tmp_path, "archive__events")] == [0, 1, 2]
 
 
 def test_a_class_with_streams_and_stream_methods_is_refused_where_it_is_declared() -> None:
@@ -635,4 +635,4 @@ def test_a_host_spawns_a_served_source_whose_streams_its_connection_found(
     assert columns(catalog["users"]) == [("id", "int64", False), ("name", "utf8", True)]
     assert built.run().report.rows == 7
     assert [row[0] for row in rows_of(tmp_path, "users")] == [0, 1, 2]
-    assert rows_of(tmp_path, "archive.events") == [("kind 0", 0), ("kind 1", 1)]
+    assert rows_of(tmp_path, "archive__events") == [("kind 0", 0), ("kind 1", 1)]

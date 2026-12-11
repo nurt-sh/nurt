@@ -248,16 +248,28 @@ fn merge_key() -> impl Strategy<Value = MergeKey> {
         })
 }
 
+/// A table's path, in a namespace or outside any.
+fn table_path() -> impl Strategy<Value = TablePath> {
+    (
+        proptest::option::of(name()),
+        proptest::collection::vec(name(), 1..3),
+    )
+        .prop_map(|(namespace, segments)| match namespace {
+            Some(namespace) => TablePath::with_namespace(namespace, segments).unwrap(),
+            None => TablePath::new(segments).unwrap(),
+        })
+}
+
 fn table_ref() -> impl Strategy<Value = TableRef> {
     (
-        proptest::collection::vec(name(), 1..3),
+        table_path(),
         name(),
         1..=u32::MAX,
         proptest::option::of(any::<u64>()),
         proptest::option::of(merge_key()),
     )
         .prop_map(|(path, name, version, generation, merge)| TableRef {
-            path: TablePath::new(path).unwrap(),
+            path,
             name: Arc::from(name),
             version: SchemaVersion(version),
             generation: generation.map(GenerationId),
@@ -312,10 +324,7 @@ fn commit_meta() -> impl Strategy<Value = CommitMeta> {
         proptest::collection::btree_set(0..64_u64, 0..10),
         proptest::collection::btree_set(64..128_u64, 0..10),
         proptest::collection::vec(change, 0..3),
-        proptest::collection::vec(
-            (proptest::collection::vec(name(), 1..3), any::<u64>()),
-            0..2,
-        ),
+        proptest::collection::vec((table_path(), any::<u64>()), 0..2),
         proptest::collection::vec((name(), merge_key()), 0..2),
         proptest::collection::vec(name(), 0..2),
     )
@@ -329,9 +338,7 @@ fn commit_meta() -> impl Strategy<Value = CommitMeta> {
                     state_delta,
                     finish_generations: finish
                         .into_iter()
-                        .map(|(path, generation)| {
-                            (TablePath::new(path).unwrap(), GenerationId(generation))
-                        })
+                        .map(|(path, generation)| (path, GenerationId(generation)))
                         .collect(),
                     child_tables: children
                         .into_iter()
@@ -503,6 +510,37 @@ proptest! {
         let back = crossed_error(&error)?;
         // Its text arrives as a host shows it.
         prop_assert_eq!(carried(&back), carried(&error.received(&|text| text)));
+    }
+}
+
+#[test]
+fn a_table_path_crosses_the_wire_as_its_segments_then_its_namespace() {
+    use prost::Message as _;
+    let cases = [
+        (TablePath::new(["orders"]).unwrap(), &b"\x0a\x06orders"[..]),
+        (
+            TablePath::with_namespace("shop", ["items", "tags"]).unwrap(),
+            &b"\x0a\x05items\x0a\x04tags\x12\x04shop"[..],
+        ),
+    ];
+    for (path, bytes) in cases {
+        assert_eq!(v1::TablePath::from(&path).encode_to_vec(), bytes, "{path}");
+        let decoded = v1::TablePath::decode(bytes).unwrap();
+        assert_eq!(TablePath::try_from(decoded).unwrap(), path);
+    }
+}
+
+#[test]
+fn a_table_path_in_an_empty_or_unshowable_namespace_is_refused() {
+    for namespace in ["", "\u{1b}[31m", "a\u{202e}b"] {
+        let path = v1::TablePath {
+            segments: vec!["items".to_owned()],
+            namespace: Some(namespace.to_owned()),
+        };
+        assert!(
+            matches!(TablePath::try_from(path), Err(Invalid::Rejected { .. })),
+            "{namespace:?}"
+        );
     }
 }
 

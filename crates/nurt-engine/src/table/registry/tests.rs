@@ -609,6 +609,57 @@ async fn partitions_adding_one_child_table_at_once_add_it_once() {
     assert_eq!(changes.lock().len(), 1, "its generation was created once");
 }
 
+/// Tables over a recording session and state that records a table at each of `paths`.
+fn recording(paths: &[TablePath]) -> Tables {
+    let session = SharedSession::new(Box::new(Recorder(Changes::default())));
+    let state = nurt_connector::PipelineState {
+        tables: paths
+            .iter()
+            .map(|path| (path.clone(), nurt_connector::TableState::default()))
+            .collect(),
+        ..nurt_connector::PipelineState::default()
+    };
+    Tables::new(session).committed(&state).unwrap()
+}
+
+#[tokio::test]
+async fn a_table_s_child_tables_are_those_below_it_in_its_namespace() {
+    let public_orders = TablePath::with_namespace("public", ["orders"]).unwrap();
+    let tables = recording(&[
+        TablePath::new(["shop"]).unwrap(),
+        TablePath::with_namespace("shop", ["items"]).unwrap(),
+        TablePath::new(["orders", "tags"]).unwrap(),
+        public_orders.child(["lines"]).unwrap(),
+    ]);
+    let records = |path: &TablePath| tables.records_children(path);
+    assert!(
+        !records(&TablePath::new(["shop"]).unwrap()),
+        "the stream shop.items is no child table of the stream shop"
+    );
+    assert!(!records(
+        &TablePath::with_namespace("shop", ["items"]).unwrap()
+    ));
+    assert!(records(&TablePath::new(["orders"]).unwrap()));
+    assert!(records(&public_orders));
+    assert!(
+        !records(&TablePath::with_namespace("sales", ["orders"]).unwrap()),
+        "orders/tags and public.orders/lines are outside the namespace sales"
+    );
+    let table = TableRef {
+        path: public_orders.clone(),
+        name: "public__orders".into(),
+        ..table(None)
+    };
+    tables.add(resolver(), &table, Model::default()).unwrap();
+    assert_eq!(tables.recorded_children(0), [vec![Arc::from("lines")]]);
+    let tags = tables.child(0, &[Arc::from("tags")]).await.unwrap();
+    assert_eq!(
+        tables.view(tags).table.path,
+        public_orders.child(["tags"]).unwrap(),
+        "a child table is in its stream's namespace"
+    );
+}
+
 #[test]
 fn a_plan_for_a_superseded_view_is_not_cached_over_the_current_views_plans() {
     let resolver = resolver();

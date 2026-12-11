@@ -12,6 +12,7 @@ use nurt_connector::{
 use super::Engine;
 use crate::error::{Error, Side, codes};
 use crate::naming::{Naming, recorded};
+use crate::table::superseded;
 
 /// What a reset clears of each stream.
 #[non_exhaustive]
@@ -62,6 +63,12 @@ impl Engine {
     /// before it ends rather than resuming. A stream the pipeline recorded nothing of is refused as
     /// `stream_not_found`, and one whose source cannot read again as `reset_unreplayable`; one
     /// reset before is not, so a reset retried is harmless.
+    ///
+    /// A stream's tables are those in its namespace whose path begins with its name, and, for a
+    /// namespaced stream, those recorded outside any namespace under its shown name, one segment,
+    /// unless state records a stream of no namespace of that name. A reset with
+    /// tables that would drop tables under a shown name that another stream shown alike may hold,
+    /// whose reads stand on them, is refused as `stream_ambiguous`, unless it resets both.
     ///
     /// A reset of no streams, of a stream the source cannot read again, or of tables the
     /// destination cannot drop is refused before the destination is opened, fencing nothing. A
@@ -349,12 +356,20 @@ fn cleared(
     // A table recorded under another table's identifier too is forgotten, never dropped: the
     // drop would reach the other table.
     let shared = crate::table::shared(&state);
+    // Streams shown alike reset together share the tables under their shown name: each goes once.
+    let mut cleared_paths = BTreeSet::new();
     for stream in streams {
         recorded(&state, stream)?;
+        if scope == ResetScope::Tables {
+            superseded::sole(&state, stream, streams)?;
+        }
         let family = family(&state, stream);
         cleared.state_delta.extend(positions(&state, stream));
         if scope == ResetScope::Tables {
             for path in family {
+                if !cleared_paths.insert(path.clone()) {
+                    continue;
+                }
                 let table = &state.tables[&path];
                 let owned = table
                     .physical
@@ -384,30 +399,18 @@ fn cleared(
     Ok(cleared)
 }
 
-/// Checks `state` records `stream` under its own name, and no other stream displayed as it is:
-/// a stream's tables are named by its displayed name, so a reset of one stream must not reach
-/// another's.
+/// Checks `state` records `stream` under its own name, never under another shown as it is.
 ///
 /// # Errors
 ///
-/// `stream_not_found` for a stream state records nothing of; `stream_ambiguous` for one another
-/// recorded stream displays as.
+/// `stream_not_found` for a stream state records nothing of.
 fn recorded(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
     let mut known = state.streams.keys().chain(&state.resets);
-    if !known.clone().any(|known| known == stream) {
+    if !known.any(|known| known == stream) {
         return Err(Error::config(format!(
             "stream {stream}: the pipeline recorded nothing of it"
         ))
         .with_code(codes::STREAM_NOT_FOUND)
-        .with_stream(stream));
-    }
-    let displayed = stream.to_string();
-    if known.any(|known| known != stream && known.to_string() == displayed) {
-        return Err(Error::config(format!(
-            "stream {stream}: another stream the pipeline recorded is displayed as it is, and \
-             their tables cannot be told apart"
-        ))
-        .with_code(codes::STREAM_AMBIGUOUS)
         .with_stream(stream));
     }
     Ok(())
@@ -432,16 +435,13 @@ fn positions(state: &PipelineState, stream: &StreamName) -> Vec<StateChange> {
     .collect()
 }
 
-/// The paths of `stream`'s tables `state` records: its own, and its child tables', whose paths
-/// begin with its own.
+/// The paths of `stream`'s tables `state` records: its own and its child tables', each in its
+/// namespace with its name the first segment, and those a build that gave a namespace no level of
+/// its own recorded for it under its shown name (see [`superseded::tables`]).
 fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    let root = stream.to_string();
-    state
-        .tables
-        .keys()
-        .filter(|path| path.segments().next() == Some(root.as_str()))
-        .cloned()
-        .collect()
+    let mut family: Vec<TablePath> = superseded::own(state, stream).cloned().collect();
+    family.extend(superseded::tables(state, stream));
+    family
 }
 
 #[cfg(test)]

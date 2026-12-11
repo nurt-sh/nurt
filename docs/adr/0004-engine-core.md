@@ -219,8 +219,10 @@ a run reports and tells must show what it did without changing what it does.
 - **The budget is charged before a push enters its partition channel.** The contract's
   `admitted_partition_channel` waits for admission of each push's bytes, so data a source has
   handed over but the engine has not read stays within the budget.
-- **One table per stream.** A stream's table is named after the stream, so a plan whose streams
-  would share a table is refused.
+- **One table per stream.** A stream's table's path is the stream's namespace and name, so
+  distinct streams load distinct tables, and the table is named after the stream: its namespace
+  and name, joined as levels are (ADR 0056). A plan refuses two streams shown alike, since a
+  run's report, its status and a reset name a stream as it is shown.
 - **The lattice never rounds.** `Int64 ∨ Float` joins to `Json`: `Float64` holds integers exactly
   only up to 2^53. `Int8`, `Int16` and `Int32` still join floats as `Float64`.
 - **Tests fail instead of hanging.** Engine tests run on tokio's paused clock with time limits,

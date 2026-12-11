@@ -16,7 +16,7 @@ use nurt_connector::{
 };
 use nurt_wire::limits::{EXCLUDED_BYTES, excluded_bytes};
 
-use crate::error::{Code, Error, codes};
+use crate::error::{Code, Error, codes, parts};
 use crate::policy::{self, Nested, SchemaPolicy, SchemaSettings};
 use crate::transform::TransformStep;
 
@@ -337,7 +337,7 @@ pub struct PipelinePlan {
 }
 
 impl PipelinePlan {
-    /// Validates `streams` of `pipeline`: at least one stream, distinct names and tables, supported
+    /// Validates `streams` of `pipeline`: at least one stream, each shown as no other is, supported
     /// combinations of read and write modes (`full` with `append`, `replace` or `merge`,
     /// `incremental` and `cdc` with `append` or `merge`), a key only on merge streams, delete and
     /// truncate modes only on `cdc` streams merged by key, settings, hints, keys and exclusions
@@ -359,25 +359,10 @@ impl PipelinePlan {
                     .with_code(codes::PLAN_EMPTY),
             );
         }
-        let mut names = BTreeSet::new();
-        let mut tables = BTreeSet::new();
+        let mut shown = BTreeMap::new();
         for stream in &streams {
-            if !names.insert(&stream.name) {
-                return Err(
-                    Error::config(format!("stream {} is selected twice", stream.name))
-                        .with_code(codes::PLAN_DUPLICATE_STREAM)
-                        .with_stream(&stream.name),
-                );
-            }
-            // Each stream loads the table named after it, so two names that display alike
-            // would write into one table.
-            if !tables.insert(stream.name.to_string()) {
-                return Err(Error::config(format!(
-                    "stream {} would load the same table as another selected stream",
-                    stream.name
-                ))
-                .with_code(codes::PLAN_TABLE_COLLISION)
-                .with_stream(&stream.name));
+            if let Some(earlier) = shown.insert(stream.name.to_string(), &stream.name) {
+                return Err(shown_twice(earlier, &stream.name));
             }
             check_modes(stream)?;
             check_columns(stream)?;
@@ -434,6 +419,25 @@ impl PipelinePlan {
     pub fn streams(&self) -> &[StreamPlan] {
         &self.streams
     }
+}
+
+/// The refusal of `stream`, selected after `earlier`: the same stream selected twice, or two
+/// streams shown alike, as `public."a.b"` and `"public.a".b` are, which a run's report, its
+/// status and a reset by name could not tell apart, since each names a stream as it is shown.
+fn shown_twice(earlier: &StreamName, stream: &StreamName) -> Error {
+    if earlier == stream {
+        return Error::config(format!("stream {stream} is selected twice"))
+            .with_code(codes::PLAN_DUPLICATE_STREAM)
+            .with_stream(stream);
+    }
+    Error::config(format!(
+        "stream {} is shown as another selected stream, {}, is: {stream}; a run's report, its \
+         status and a reset name a stream as it is shown",
+        parts(stream),
+        parts(earlier)
+    ))
+    .with_code(codes::PLAN_STREAMS_SHOWN_ALIKE)
+    .with_stream(stream)
 }
 
 fn check_modes(stream: &StreamPlan) -> Result<(), Error> {

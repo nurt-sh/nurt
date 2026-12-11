@@ -38,18 +38,16 @@ pub(crate) fn published_table(world: &World, path: &TablePath) -> Option<Publish
     })
 }
 
-/// The paths of every table the destination holds for `stream`: its own and its child tables.
+/// The segments of the paths of every table the destination holds for `stream`, which has no
+/// namespace: its own and its child tables.
 pub(crate) fn table_paths(world: &World, stream: &str) -> Vec<Vec<String>> {
+    let stream = StreamName::new(stream).ok();
     let store = world.store.lock();
     store
         .names
         .keys()
-        .map(|path| {
-            path.segments()
-                .map(ToOwned::to_owned)
-                .collect::<Vec<String>>()
-        })
-        .filter(|segments| segments.first().map(String::as_str) == Some(stream))
+        .filter(|path| stream.is_some() && path.stream() == stream)
+        .map(|path| path.segments().map(ToOwned::to_owned).collect())
         .collect()
 }
 

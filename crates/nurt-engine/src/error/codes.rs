@@ -228,8 +228,9 @@ pub const PLAN_MODE_INVALID: Code = Code("plan_mode_invalid");
 /// The code of the error for a column set to normalize, which only pipelines and streams are.
 pub const PLAN_NESTED_NORMALIZE_COLUMN: Code = Code("plan_nested_normalize_column");
 
-/// The code of the error for two selected streams that would load one table.
-pub const PLAN_TABLE_COLLISION: Code = Code("plan_table_collision");
+/// The code of the error for two selected streams shown alike, as `public."a.b"` and
+/// `"public.a".b` are: a run's report, its status and a reset name a stream as it is shown.
+pub const PLAN_STREAMS_SHOWN_ALIKE: Code = Code("plan_streams_shown_alike");
 
 /// The code of the error for an attempt that ends with a partition at a cursor its source
 /// answered it was never sent, none newer having taken its place: a retryable Source error, as
@@ -295,7 +296,8 @@ pub const STATE_BYTES_EXCEEDED: Code = Code("state_bytes_exceeded");
 /// cannot read.
 pub const STATE_INVALID: Code = Code("state_invalid");
 
-/// The code of the error for a reset of a stream that another recorded stream is displayed as.
+/// The code of the error for a stream's shown name that more than one stream is shown as, as
+/// `a.b.c` is for a namespace `a.b` with a name `c` and a namespace `a` with a name `b.c`.
 pub const STREAM_AMBIGUOUS: Code = Code("stream_ambiguous");
 
 /// The code of the error for a stream the source's catalog lacks, or a reset of one the pipeline
@@ -328,6 +330,11 @@ pub const TABLE_KEY_MISMATCH: Code = Code("table_key_mismatch");
 
 /// The code of the error for an array of a normalized stream that no table can be named after.
 pub const TABLE_PATH_INVALID: Code = Code("table_path_invalid");
+
+/// The code of the error for a load over tables state records under a namespaced stream's shown
+/// name, one segment, as `["shop.items"]`: it would leave them behind, resume beside them, or
+/// take over another stream's.
+pub const TABLE_PATH_SUPERSEDED: Code = Code("table_path_superseded");
 
 /// The code of the error for a change stream ordered by its source's positions into a table of
 /// rows the engine merged.

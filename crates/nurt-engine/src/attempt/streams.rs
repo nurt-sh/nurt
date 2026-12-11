@@ -20,7 +20,7 @@ pub(super) use self::checked::merge_key;
 pub(crate) use self::checked::{Checked, checked};
 use self::prepare::{Preparing, prepare, resolve};
 use self::reads::{Partitioned, Read, Sourced, read, sourced};
-use self::unprepared::{keying, path, refusal};
+use self::unprepared::{keying, refusal};
 use super::sequences::Keying;
 use super::{Planned, RunContext, together, within_partition_limit};
 use crate::compute::Pool;
@@ -30,7 +30,9 @@ use crate::limits::PLANS_AT_ONCE;
 use crate::naming::Naming;
 use crate::partition::ChangeMode;
 use crate::plan::{DeleteMode, RetentionLoss, StreamPlan, WriteMode};
-use crate::table::{ChangeLayout, LineageColumns, MetaNames, Model, Resolver, Settings, Tables};
+use crate::table::{
+    ChangeLayout, LineageColumns, MetaNames, Model, Resolver, Settings, Tables, superseded,
+};
 use crate::transform::stage::Stage;
 
 /// What planning an attempt's streams needs besides the stream itself.
@@ -51,7 +53,9 @@ impl<'a> Planning<'a> {
     /// partitions taken.
     ///
     /// A failure no retry mends that is known before any table is prepared changes no table. A
-    /// stream the checks refuse fails the run before the source plans any. Once every plan has
+    /// stream whose tables state records under a namespaced stream's shown name, one segment,
+    /// fails the run first (see [`superseded::check`]), then a stream the
+    /// checks refuse, each before the source plans any. Once every plan has
     /// arrived, and before any table is prepared, so does, in this order: the partitions the
     /// streams read at once past the limit, counted as the plans arrive so that a plan that would
     /// start past it is not made; the first read in plan order refused as configured, or whose plan
@@ -75,6 +79,9 @@ impl<'a> Planning<'a> {
             Arc::clone(&self.context.env),
             Arc::clone(&self.context.tally),
         );
+        for plan in plans {
+            superseded::check(self.state, plan.name())?;
+        }
         let mut accepted = Vec::with_capacity(plans.len());
         for plan in plans {
             let (capabilities, pipeline) = (&self.capabilities, &self.context.plan);
@@ -199,7 +206,7 @@ impl<'a> Planning<'a> {
         normalized: bool,
     ) -> Result<(Resolver, TableRef, Model), Error> {
         let name = plan.name();
-        let path = path(plan)?;
+        let path = TablePath::of(name);
         let mut model = Model::from_state(tables.recorded_table(&path), name, &path)?;
         let physical = tables.name(&path, &self.naming)?;
         let lineage = if normalized {

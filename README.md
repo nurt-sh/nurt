@@ -649,6 +649,16 @@ code.
   it, so a later full read reads every row again. One that was replacing the table holds its rows
   where no incremental read can resume them, so the incremental read fails as `cursor_missing`
   until a full read completes it, or the stream is reset with its tables.
+- A stream's table is named after its namespace and its name, joined by `__` as a child table's
+  levels are, where the destination's configuration puts tables, as the Postgres destination's
+  `schema` does: `public.orders` lands as `public__orders`, and its array `tags` as
+  `public__orders__tags`. A stream in no namespace lands under its name. A name past the
+  destination's length is cut, and one another table holds takes a hash. One plan refuses two
+  streams shown alike, as `public."a.b"` and `"public.a".b` are (`plan_streams_shown_alike`). A
+  namespaced stream whose tables state records under its shown name, one segment, as
+  `["public.orders"]`, is refused as `table_path_superseded` until
+  `nurt state reset <document> <stream> --tables` drops them, and then loads from its beginning
+  ([ADR 0056](docs/adr/0056-a-stream-s-namespace-in-its-tables-names.md)).
 - A table belongs to the pipeline that created it. It keeps the merge key it was first merged by,
   and whether it keeps history and by which change time. nurt refuses another pipeline's writes to
   it, and a stream that changes those. It also refuses a merge key whose new type no longer matches
@@ -1233,7 +1243,7 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
   ([SECURITY.md](SECURITY.md)).
 
 The protocol is gRPC, package `nurt.connector.v1`, defined in
-[`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 8. A host and
+[`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 9. A host and
 a connector of different major versions refuse each other at the handshake. Arrow batches travel in
 Arrow Flight's layout with each schema sent once, and every frame is checked against limits before
 it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads and writes stay within
@@ -1468,7 +1478,7 @@ cargo xtask codegen    # regenerate the wire protocol's code after changing its 
 
 | Read | For |
 |---|---|
-| [docs/adr](docs/adr) | The 49 architecture decisions in force and the reasons for each |
+| [docs/adr](docs/adr) | The 53 architecture decisions in force and the reasons for each |
 | [docs/certify/clauses.md](docs/certify/clauses.md) | Every certification clause, its bounds and what certification cannot show |
 | [docs/cli.md](docs/cli.md) | The `nurt` command line: every verb, its JSON output, and the exit codes |
 | [docs/perf](docs/perf) | Performance records: each figure with its machine, method, range and commit |
@@ -1483,7 +1493,7 @@ These decisions are the ones to read first:
 |---|---|
 | The architecture and the connector contract | [0001](docs/adr/0001-engine-architecture.md), [0002](docs/adr/0002-connector-contract.md), [0004](docs/adr/0004-engine-core.md) |
 | The public surface: the facade, its host and its document | [0054](docs/adr/0054-the-public-surface.md) |
-| Schemas, name maps and merges | [0005](docs/adr/0005-schemas-names-merge.md) |
+| Schemas, name maps and merges | [0005](docs/adr/0005-schemas-names-merge.md), [0056](docs/adr/0056-a-stream-s-namespace-in-its-tables-names.md) |
 | Nested data | [0009](docs/adr/0009-normalize.md), [0010](docs/adr/0010-normalized-merges.md) |
 | Change streams, history and resets | [0023](docs/adr/0023-change-streams.md), [0035](docs/adr/0035-history.md), [0033](docs/adr/0033-resetting-streams.md) |
 | Continuous runs and acknowledged positions | [0031](docs/adr/0031-continuous-runs.md), [0030](docs/adr/0030-acknowledged-positions.md) |

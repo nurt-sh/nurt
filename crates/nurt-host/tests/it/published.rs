@@ -41,6 +41,7 @@ fn table() -> v1::ReadPublishedRequest {
         table: Some(v1::TableRef {
             path: Some(v1::TablePath {
                 segments: vec!["events".to_owned()],
+                namespace: None,
             }),
             name: "events".to_owned(),
             version: 1,

@@ -21,15 +21,21 @@ generation.
     visible until then: no generation is recorded until the next run starts one.
   - **`ResetScope::Tables`** also drops the stream's tables, its child tables with them, and
     deletes their schemas, names and sequences, so the next run creates them anew: a merge table
-    may become a change table, and any pipeline may create a table of the name.
+    may become a change table, and any pipeline may create a table of the name. A stream's
+    tables are those in its namespace whose path begins with its name (ADR 0056), so a reset
+    never reaches the tables of another stream, however it is shown. A namespaced stream's are
+    also those recorded outside any namespace under its shown name, one segment, as
+    `["shop.items"]`, where no stream of no namespace of that name is recorded, whether or not it
+    has a table of its own. A reset that would drop tables under
+    a shown name that another stream shown alike may hold, whose reads stand on them, is refused
+    as `stream_ambiguous`, unless it resets both.
   - A stream the pipeline recorded nothing of is refused as `stream_not_found`, so a typo in a
     command that deletes never passes silently. The source's catalog decides nothing here: a stream
     the source no longer serves can be reset. A stream is recorded only by state keyed by its own
-    name, never by a table path its displayed name begins, and one whose displayed name
-    another recorded stream shares is refused as `stream_ambiguous`. An incremental stream that no
-    earlier reset marked and none of whose partitions has had a position committed is recorded
-    nowhere, though a run may have created its table, and its reset is refused alike; a partition
-    that never held a row can still have a position, which a read that follows it sends as it waits.
+    name, never by a table's path. An incremental stream that no earlier reset marked and none of
+    whose partitions has had a position committed is recorded nowhere, though a run may have
+    created its table, and its reset is refused alike; a partition that never held a row can still
+    have a position, which a read that follows it sends as it waits.
     The simulation requires the refusal exactly where the pipeline's state at the destination
     records nothing of the stream.
   - A stream whose source cannot read again is refused as `reset_unreplayable`. Read from its

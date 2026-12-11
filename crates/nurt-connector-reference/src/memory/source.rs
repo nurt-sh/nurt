@@ -14,8 +14,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MemorySourceConfig {
-    /// Each stream's rows, by stream name.
+    /// Each stream's rows, by stream name: the streams in no namespace.
     pub streams: BTreeMap<String, Vec<serde_json::Value>>,
+    /// The rows of the streams in a namespace, by namespace, then by stream name: `shop`
+    /// holding `items` is the stream `shop.items`.
+    #[serde(default)]
+    pub namespaces: BTreeMap<String, BTreeMap<String, Vec<serde_json::Value>>>,
     /// Rows per push; a checkpoint follows each push but a stream's last.
     #[serde(default = "default_page_size")]
     pub page_size: usize,
@@ -29,7 +33,7 @@ fn default_page_size() -> usize {
 /// does not follow sends no checkpoint after the last page, so it ends its partition done.
 #[derive(Debug)]
 pub struct MemorySource {
-    streams: BTreeMap<String, Arc<Vec<serde_json::Value>>>,
+    streams: BTreeMap<StreamName, Arc<Vec<serde_json::Value>>>,
     page_size: usize,
 }
 
@@ -41,16 +45,26 @@ impl SourceConnector for MemorySource {
         if config.page_size == 0 {
             return Err(ConnectorError::config("page_size must be at least 1"));
         }
-        for name in config.streams.keys() {
-            StreamName::new(name).map_err(|refused| {
-                ConnectorError::stream_name_invalid(format!("stream {}", in_quotes(name)), refused)
+        let mut streams = BTreeMap::new();
+        for (name, rows) in config.streams {
+            let named = StreamName::new(&name).map_err(|refused| {
+                ConnectorError::stream_name_invalid(format!("stream {}", in_quotes(&name)), refused)
             })?;
+            streams.insert(named, Arc::new(rows));
         }
-        let streams = config
-            .streams
-            .into_iter()
-            .map(|(name, rows)| (name, Arc::new(rows)))
-            .collect();
+        for (namespace, named) in config.namespaces {
+            for (name, rows) in named {
+                let named = StreamName::with_namespace(&namespace, &name).map_err(|refused| {
+                    let subject = format!(
+                        "stream {} of namespace {}",
+                        in_quotes(&name),
+                        in_quotes(&namespace)
+                    );
+                    ConnectorError::stream_name_invalid(subject, refused)
+                })?;
+                streams.insert(named, Arc::new(rows));
+            }
+        }
         Ok(Self {
             streams,
             page_size: config.page_size,
@@ -69,7 +83,7 @@ impl SourceConnector for MemorySource {
 }
 
 struct Rows {
-    name: String,
+    name: StreamName,
 }
 
 /// The index of the next row to read.
@@ -82,7 +96,7 @@ impl ReadStream<MemorySource> for Rows {
     type Cursor = Offset;
 
     fn spec(&self) -> StreamSpec {
-        StreamSpec::new(StreamName::new(&self.name).expect("connect validated stream names"))
+        StreamSpec::new(self.name.clone())
     }
 
     async fn read(

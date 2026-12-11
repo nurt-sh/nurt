@@ -56,7 +56,7 @@ impl Bench<'_> {
     /// for each write mode the destination declares.
     pub(super) async fn segments_span_tables(&self) -> Result<(), Violation> {
         let mut opened = self.open(self.destination).await?;
-        let child = self.child_table(&self.table());
+        let child = self.child_table(&self.name());
         let mut parent_writer = self.writer(&mut opened.session).await?;
         let mut child_writer = self.writer_of(&mut opened.session, &child).await?;
         for writer in [&mut parent_writer, &mut child_writer] {
@@ -97,8 +97,8 @@ impl Bench<'_> {
         };
         let mut droppings = Vec::new();
         if modes.append {
-            let parent = self.other_table("dropped_append");
-            let child = self.child_table(&parent);
+            let called = format!("{}_dropped_append", self.name());
+            let (parent, child) = (self.table_called(&called), self.child_table(&called));
             let written = [&parent, &child].map(|table| Written {
                 create: create(table),
                 writer: table.clone(),
@@ -202,14 +202,12 @@ impl Bench<'_> {
         }
     }
 
-    /// A child of `parent`, a table of this clause, as normalized nested data creates one.
-    fn child_table(&self, parent: &TableRef) -> TableRef {
-        let parent: Vec<&str> = parent.path.segments().collect();
-        let name = format!("{}__items", parent.join("__"));
+    /// The child table `items` of the table this clause calls `parent`, as normalized nested data
+    /// creates one.
+    fn child_table(&self, parent: &str) -> TableRef {
         TableRef {
-            path: TablePath::new(parent.into_iter().chain(["items"]))
-                .expect("table paths are valid"),
-            name: self.names.table(&name),
+            path: TablePath::new([parent, "items"]).expect("table paths are valid"),
+            name: self.names.table(&format!("{parent}__items")),
             version: SchemaVersion(1),
             generation: None,
             merge: None,

@@ -145,7 +145,8 @@ fn a_built_pipeline_discovers_its_catalog_resets_its_streams_and_refuses_a_whole
         let streams = vec![ResetStream::Shown("rows".to_owned())];
         let reset: serde_json::Value =
             serde_json::from_str(&pipeline.reset(py, streams, false).unwrap()).unwrap();
-        assert_eq!(reset["streams"], serde_json::json!(["rows"]));
+        let rows = serde_json::json!([{ "namespace": null, "name": "rows" }]);
+        assert_eq!(reset["streams"], rows);
         assert_eq!(reset["dropped"], serde_json::json!([]));
         assert!(reset["epoch"].is_u64(), "{reset}");
         // State a run reads is reset stream by stream.

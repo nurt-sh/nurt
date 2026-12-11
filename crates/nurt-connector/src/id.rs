@@ -6,7 +6,10 @@ mod tests;
 use std::fmt;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::LimitExceeded;
 use crate::limits::{
@@ -252,10 +255,8 @@ impl StreamName {
         namespace: impl AsRef<str>,
         name: impl AsRef<str>,
     ) -> Result<Self, IdError> {
-        let namespace = namespace.as_ref();
-        validate(STREAM_NAMESPACE, namespace, printable)?;
         Ok(Self {
-            namespace: Some(Arc::from(namespace)),
+            namespace: Some(checked_namespace(namespace.as_ref())?),
             ..Self::new(name)?
         })
     }
@@ -280,51 +281,165 @@ impl fmt::Display for StreamName {
     }
 }
 
-/// A logical destination table: the stream's root plus nested path segments.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(try_from = "Vec<String>")]
-pub struct TablePath(Vec<Arc<str>>);
+/// `namespace` checked as a stream's namespace, under the rules of [`StreamName::new`].
+fn checked_namespace(namespace: &str) -> Result<Arc<str>, IdError> {
+    validate(STREAM_NAMESPACE, namespace, printable)?;
+    Ok(Arc::from(namespace))
+}
+
+/// A logical destination table: its stream's namespace, if the stream has one, then the stream's
+/// name and a segment for each level of child tables below the stream's table.
+///
+/// A path outside any namespace is stored as its segments, `["orders","lines"]`; one in a
+/// namespace as `{"namespace":"shop","segments":["items","tags"]}`. Each path has that one
+/// form, and no other is read.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TablePath {
+    namespace: Option<Arc<str>>,
+    segments: Vec<Arc<str>>,
+}
 
 impl TablePath {
-    /// Validates `segments` as a table path: at least one segment, each of 1 to
-    /// [`MAX_TABLE_PATH_SEGMENT_BYTES`] bytes without control characters.
+    /// Validates `segments` as the path of a table outside any namespace: at least one segment,
+    /// each of 1 to [`MAX_TABLE_PATH_SEGMENT_BYTES`] bytes without control characters.
     pub fn new<S: AsRef<str>>(segments: impl IntoIterator<Item = S>) -> Result<Self, IdError> {
-        let mut path = Vec::new();
-        for segment in segments {
-            let segment = segment.as_ref();
-            validate(TABLE_PATH_SEGMENT, segment, printable)?;
-            path.push(Arc::from(segment));
-        }
-        if path.is_empty() {
+        let segments = checked_segments(segments)?;
+        if segments.is_empty() {
             return Err(IdError::Empty { kind: "table path" });
         }
-        Ok(Self(path))
+        Ok(Self {
+            namespace: None,
+            segments,
+        })
     }
 
-    /// The path's segments, root first.
-    pub fn segments(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(AsRef::as_ref)
+    /// Validates `segments` as the path of a table in `namespace`, a stream's namespace under
+    /// the rules of [`StreamName::with_namespace`], the segments under those of
+    /// [`TablePath::new`].
+    pub fn with_namespace<S: AsRef<str>>(
+        namespace: impl AsRef<str>,
+        segments: impl IntoIterator<Item = S>,
+    ) -> Result<Self, IdError> {
+        Ok(Self {
+            namespace: Some(checked_namespace(namespace.as_ref())?),
+            ..Self::new(segments)?
+        })
     }
+
+    /// The path of `stream`'s own table: the stream's namespace, if it has one, and its name.
+    ///
+    /// Streams shown alike, as `public."a.b"` and `"public.a".b` are, have tables of two paths.
+    pub fn of(stream: &StreamName) -> Self {
+        Self {
+            namespace: stream.namespace.clone(),
+            segments: vec![Arc::clone(&stream.name)],
+        }
+    }
+
+    /// The path of the child table `levels` below this table, in its namespace, each level a
+    /// segment under the rules of [`TablePath::new`].
+    pub fn child<S: AsRef<str>>(
+        &self,
+        levels: impl IntoIterator<Item = S>,
+    ) -> Result<Self, IdError> {
+        let mut segments = self.segments.clone();
+        segments.extend(checked_segments(levels)?);
+        Ok(Self {
+            namespace: self.namespace.clone(),
+            segments,
+        })
+    }
+
+    /// The namespace of the table's stream, if the stream has one.
+    pub fn namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+
+    /// The stream whose table this is, or whose table it is below: the path's namespace and its
+    /// first segment, where that is a stream's name.
+    pub fn stream(&self) -> Option<StreamName> {
+        let name = StreamName::new(self.segments.first()?).ok()?;
+        Some(StreamName {
+            namespace: self.namespace.clone(),
+            ..name
+        })
+    }
+
+    /// The path's segments, the stream's name first; a namespace is not one of them.
+    pub fn segments(&self) -> impl Iterator<Item = &str> {
+        self.segments.iter().map(AsRef::as_ref)
+    }
+}
+
+/// Each of `segments` checked as a table path's segment.
+fn checked_segments<S: AsRef<str>>(
+    segments: impl IntoIterator<Item = S>,
+) -> Result<Vec<Arc<str>>, IdError> {
+    let mut checked = Vec::new();
+    for segment in segments {
+        let segment = segment.as_ref();
+        validate(TABLE_PATH_SEGMENT, segment, printable)?;
+        checked.push(Arc::from(segment));
+    }
+    Ok(checked)
 }
 
 impl fmt::Display for TablePath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(namespace) = &self.namespace {
+            write!(f, "{namespace}.")?;
+        }
         let joined: Vec<&str> = self.segments().collect();
         f.write_str(&joined.join("/"))
     }
 }
 
-impl TryFrom<Vec<String>> for TablePath {
-    type Error = IdError;
-
-    fn try_from(segments: Vec<String>) -> Result<Self, Self::Error> {
-        Self::new(segments)
+impl Serialize for TablePath {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Some(namespace) = &self.namespace else {
+            return serializer.collect_seq(self.segments());
+        };
+        let segments: Vec<&str> = self.segments().collect();
+        let mut path = serializer.serialize_struct("TablePath", 2)?;
+        path.serialize_field("namespace", namespace.as_ref())?;
+        path.serialize_field("segments", &segments)?;
+        path.end()
     }
 }
 
-impl Serialize for TablePath {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.segments())
+impl<'de> Deserialize<'de> for TablePath {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(PathVisitor)
+    }
+}
+
+/// Reads a [`TablePath`] from its one form: an array of segments, or an object of a namespace
+/// and segments.
+struct PathVisitor;
+
+/// A [`TablePath`] in a namespace as stored, validated before it becomes one.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Namespaced {
+    namespace: String,
+    segments: Vec<String>,
+}
+
+impl<'de> Visitor<'de> for PathVisitor {
+    type Value = TablePath;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a table path: its segments, or its namespace and segments")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, segments: A) -> Result<TablePath, A::Error> {
+        let segments = Vec::<String>::deserialize(SeqAccessDeserializer::new(segments))?;
+        TablePath::new(segments).map_err(de::Error::custom)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, path: A) -> Result<TablePath, A::Error> {
+        let path = Namespaced::deserialize(MapAccessDeserializer::new(path))?;
+        TablePath::with_namespace(path.namespace, path.segments).map_err(de::Error::custom)
     }
 }
 

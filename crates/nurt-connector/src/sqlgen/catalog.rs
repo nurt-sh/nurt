@@ -420,7 +420,7 @@ pub fn receipt(epoch: i64, seq: i64, committed_at: i64, rows: i64, bytes: i64) -
     }
 }
 
-/// How the catalog stores a table path: its segments as a JSON array.
+/// How the catalog stores a table path: its JSON, as [`TablePath`] serializes it.
 fn path_key(path: &TablePath) -> String {
     serde_json::to_string(path).expect("table paths serialize")
 }

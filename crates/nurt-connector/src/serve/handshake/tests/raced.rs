@@ -291,6 +291,7 @@ async fn answers(service: &Service, role: v1::Role) -> [Option<String>; 2] {
         let table = v1::TableRef {
             path: Some(v1::TablePath {
                 segments: vec!["rows".to_owned()],
+                namespace: None,
             }),
             name: "rows".to_owned(),
             version: 1,

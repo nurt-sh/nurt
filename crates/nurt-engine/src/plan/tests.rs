@@ -102,12 +102,50 @@ fn unsupported_plans_are_configuration_errors() {
 }
 
 #[test]
-fn streams_that_would_share_a_table_are_refused() {
-    let dotted = StreamPlan::new(StreamName::new("public.orders").unwrap());
-    let namespaced = StreamPlan::new(StreamName::with_namespace("public", "orders").unwrap());
-    let error = PipelinePlan::new(pipeline(), [dotted, namespaced]).unwrap_err();
-    assert_eq!(error.kind(), ErrorKind::Config);
-    assert_eq!(error.code(), Some(codes::PLAN_TABLE_COLLISION));
+fn a_refusal_of_streams_shown_alike_names_each_by_its_parts() {
+    let streams = [
+        StreamPlan::new(StreamName::new("public.a.b").unwrap()),
+        StreamPlan::new(StreamName::with_namespace("public", "a.b").unwrap()),
+    ];
+    let error = PipelinePlan::new(pipeline(), streams).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "stream \"a.b\" of namespace \"public\" is shown as another selected stream, \
+         \"public.a.b\" of no namespace, is: public.a.b; a run's report, its status and a reset \
+         name a stream as it is shown"
+    );
+}
+
+#[test]
+fn streams_shown_alike_are_refused_in_one_plan() {
+    let shown_alike = [
+        [
+            StreamName::new("public.orders").unwrap(),
+            StreamName::with_namespace("public", "orders").unwrap(),
+        ],
+        [
+            StreamName::with_namespace("public", "a.b").unwrap(),
+            StreamName::with_namespace("public.a", "b").unwrap(),
+        ],
+    ];
+    for names in shown_alike {
+        let streams = [stream("first"), StreamPlan::new(names[0].clone())]
+            .into_iter()
+            .chain([StreamPlan::new(names[1].clone())]);
+        let error = PipelinePlan::new(pipeline(), streams).unwrap_err();
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ErrorKind::Config, Some(codes::PLAN_STREAMS_SHOWN_ALIKE)),
+            "{names:?}"
+        );
+        assert_eq!(error.stream(), Some(&names[1]), "the later is named");
+    }
+    let apart = [
+        StreamName::with_namespace("public", "orders").unwrap(),
+        StreamName::with_namespace("sales", "orders").unwrap(),
+        StreamName::new("orders").unwrap(),
+    ];
+    assert!(PipelinePlan::new(pipeline(), apart.map(StreamPlan::new)).is_ok());
 }
 
 fn nested() -> ColumnPath {

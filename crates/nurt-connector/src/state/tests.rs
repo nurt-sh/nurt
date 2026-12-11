@@ -567,8 +567,9 @@ fn states() -> impl Strategy<Value = PipelineState> {
 
 fn tables() -> impl Strategy<Value = std::collections::BTreeMap<TablePath, TableState>> {
     let columns = proptest::collection::btree_set("[a-z]{1,3}", 1..4);
+    // `b/c` is the table of a stream `c` in the namespace `b`.
     proptest::collection::btree_map(
-        prop_oneof![Just("a"), Just("b.c")],
+        prop_oneof![Just("a"), Just("b.c"), Just("b/c")],
         (1..9_u32, columns, any::<bool>(), 0..5_u8),
         0..3,
     )
@@ -594,7 +595,7 @@ fn tables() -> impl Strategy<Value = std::collections::BTreeMap<TablePath, Table
                 }
                 let state = TableState {
                     schema: Some((SchemaVersion(version), TableSchema::new(fields).unwrap())),
-                    physical: Some(path.replace('.', "_").into()),
+                    physical: Some(path.replace('.', "_").replace('/', "__").into()),
                     names,
                     sequences: [
                         None,
@@ -618,7 +619,11 @@ fn tables() -> impl Strategy<Value = std::collections::BTreeMap<TablePath, Table
                         .then(|| ColumnPath::from(columns.first().unwrap().as_str())),
                     identity: [Identity::Key, Identity::Position][usize::from(sequences % 2)],
                 };
-                (TablePath::new([path]).unwrap(), state)
+                let path = match path.split_once('/') {
+                    Some((namespace, name)) => TablePath::with_namespace(namespace, [name]),
+                    None => TablePath::new([path]),
+                };
+                (path.unwrap(), state)
             })
             .collect()
     })
@@ -1153,6 +1158,31 @@ fn a_stream_s_full_read_and_reset_marker_are_this_json() {
         assert_eq!(std::str::from_utf8(&record.value).unwrap(), value);
         assert_eq!(StateEntry::from_record(&record).unwrap(), entry);
     }
+}
+
+#[test]
+fn a_namespaced_table_s_records_are_keyed_by_its_namespace_and_segments() {
+    let path = TablePath::with_namespace("shop", ["items"]).unwrap();
+    let keys = [
+        (
+            StateKey::Schema(path.clone()),
+            r#"{"schema":{"namespace":"shop","segments":["items"]}}"#,
+        ),
+        (
+            StateKey::Names(path.clone()),
+            r#"{"names":{"namespace":"shop","segments":["items"]}}"#,
+        ),
+        (
+            StateKey::Sequences(path),
+            r#"{"sequences":{"namespace":"shop","segments":["items"]}}"#,
+        ),
+    ];
+    for (key, encoded) in keys {
+        assert_eq!(key.encode(), encoded);
+        assert_eq!(StateKey::parse(encoded).unwrap(), key);
+    }
+    let reordered = r#"{"names":{"segments":["items"],"namespace":"shop"}}"#;
+    assert!(StateKey::parse(reordered).is_err(), "one key, one spelling");
 }
 
 #[test]

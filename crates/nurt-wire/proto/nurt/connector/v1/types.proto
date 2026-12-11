@@ -168,10 +168,13 @@ message StreamName {
   string name = 2;
 }
 
-// A table's path: its segments, outermost first.
+// A table's path: the namespace of its stream, if the stream has one, and its segments,
+// outermost first.
 message TablePath {
-  // The segments.
+  // The segments: the stream's name, then one for each level of child tables.
   repeated string segments = 1;
+  // The namespace of the table's stream, absent where the stream has none.
+  optional string namespace = 2;
 }
 
 // A resumable position in a partition, in the connector's own format.

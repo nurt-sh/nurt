@@ -202,34 +202,22 @@ impl Naming {
     }
 
     /// A free identifier for the table at `path`, never one of `taken`, and one the rules admit
-    /// as a table's (see [`Naming::admits_table`]).
+    /// as a table's (see [`Naming::admits_table`]): the name it asks for (see [`table_name`])
+    /// cleaned, or with a hash of its path appended where that is taken.
     ///
-    /// A child table's name joins the keys each of its levels names (see [`levels`]) as a
-    /// column's name joins its path's: an array `b` under a flattened object `a` of a stream `s`
-    /// asks for `s__a__b`, the name a column at `a.b` would take. A name that starts with a
-    /// prefix the destination reserves for its own tables is prefixed with `_` until it no longer
-    /// does, and a name with its hash appended is held to the prefixes as well: one that falls
-    /// under a prefix is passed over, then the name escaped once more, so the result is the same
-    /// for the same name and rules.
+    /// A name that starts with a prefix the destination reserves for its own tables is prefixed
+    /// with `_` until it no longer does, and a name with its hash appended is held to the
+    /// prefixes as well: one that falls under a prefix is passed over, then the name escaped
+    /// once more, so the result is the same for the same name and rules.
     pub(crate) fn table(
         &self,
         path: &TablePath,
         taken: &BTreeSet<String>,
     ) -> Result<String, Error> {
-        let segments: Vec<&str> = path.segments().collect();
-        let mut bytes = b"table".to_vec();
-        for segment in &segments {
-            push_segment(&mut bytes, segment);
-        }
-        let (root, below) = segments
-            .split_first()
-            .expect("a table path holds a segment at least");
-        let mut keys = vec![(*root).to_owned()];
-        keys.extend(below.iter().flat_map(|level| levels::keys(level)));
-        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let bytes = table_bytes(path);
         // A prefix traps one count of leading `_`, or every count from one on: a free count, where
         // there is one, is at most the number of prefixes, which is bounded.
-        let cleaned = self.clean(&join(&keys));
+        let cleaned = self.clean(&table_name(path));
         let prefixes = &self.rules.prefixes;
         for escapes in 0..=prefixes.len() {
             // The candidate starts with a prefix whose first bytes, as many as there are
@@ -366,6 +354,39 @@ fn join(segments: &[&str]) -> String {
         .map(|segment| segment.replace("__", "_x5f_"))
         .collect::<Vec<_>>()
         .join("__")
+}
+
+/// The name the table at `path` asks for: its stream's namespace, where it has one, its
+/// stream's name and the keys each of its levels names (see [`levels`]), joined as a column's
+/// path is.
+///
+/// A namespace is the outermost level: `shop.items` asks for `shop__items`, and its array
+/// `tags` for `shop__items__tags`. An array `b` under a flattened object `a` of a stream `s`
+/// asks for `s__a__b`, the name a column at `a.b` would take.
+fn table_name(path: &TablePath) -> String {
+    let mut segments = path.segments();
+    let mut keys: Vec<String> = path.namespace().map(str::to_owned).into_iter().collect();
+    keys.extend(segments.next().map(str::to_owned));
+    keys.extend(segments.flat_map(levels::keys));
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    join(&keys)
+}
+
+/// The exact identity of the table at `path`, hashed when its identifier collides: a namespace
+/// is marked apart from the segments, so no path in a namespace hashes as one outside any.
+fn table_bytes(path: &TablePath) -> Vec<u8> {
+    let mut bytes = match path.namespace() {
+        Some(namespace) => {
+            let mut bytes = b"namespaced table".to_vec();
+            push_segment(&mut bytes, namespace);
+            bytes
+        }
+        None => b"table".to_vec(),
+    };
+    for segment in path.segments() {
+        push_segment(&mut bytes, segment);
+    }
+    bytes
 }
 
 /// The exact source identity of a column, hashed when its identifier collides.

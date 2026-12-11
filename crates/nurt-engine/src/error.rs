@@ -322,6 +322,19 @@ pub(crate) fn shown(text: impl fmt::Display) -> String {
     nurt_connector::text::shown(text, MAX_ERROR_TEXT_BYTES)
 }
 
+/// `stream` as a message names it by its parts, which tell apart streams shown alike: its name in
+/// quotes, and its namespace's, as `"a.b" of namespace "public"`.
+pub(crate) fn parts(stream: &StreamName) -> String {
+    let name = nurt_connector::in_quotes(stream.name());
+    match stream.namespace() {
+        Some(namespace) => format!(
+            "{name} of namespace {}",
+            nurt_connector::in_quotes(namespace)
+        ),
+        None => format!("{name} of no namespace"),
+    }
+}
+
 impl fmt::Debug for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Error")
