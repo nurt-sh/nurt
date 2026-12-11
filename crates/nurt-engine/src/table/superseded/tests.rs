@@ -101,6 +101,18 @@ fn a_stream_of_no_namespace_never_takes_tables_an_earlier_build_recorded_for_ano
 }
 
 #[test]
+fn a_namespaced_stream_shown_otherwise_holds_no_table_under_another_s_shown_name() {
+    // A namespaced stream with reads and no table of its own, shown as `shop.orders`.
+    let orders = StreamName::with_namespace("shop", "orders").expect("a valid stream");
+    let state = state(&shown_paths(), &[orders.clone()], &[]);
+    check(&state, &plain()).expect("no stream shown as it may hold them");
+    let mut recorded = state.clone();
+    recorded.resets.insert(plain());
+    sole(&recorded, &plain(), &[plain()]).expect("no reads but its own stand on them");
+    check(&state, &orders).expect("none are under its shown name");
+}
+
+#[test]
 fn a_reset_of_the_plain_stream_s_tables_leaves_none_a_namespaced_stream_s_reads_stand_on() {
     let shared = state(&shown_paths(), &[namespaced(), plain()], &[]);
     let refused =
