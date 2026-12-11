@@ -111,7 +111,7 @@ async fn unbounded<'a>(
         let (mut ended, mut kept) = (BTreeMap::new(), Held::new(budget));
         for (partition, start) in placed {
             let read = record(source, (stream, &partition), start, budget).await?;
-            let end = match (read.checkpoints.last(), read.tail.is_empty()) {
+            let end = match (read.checkpoints().last(), read.tail().is_empty()) {
                 (_, false) => Some(PartitionState::Done),
                 (Some(last), true) => {
                     kept.cursor(last)?;

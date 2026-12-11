@@ -39,21 +39,16 @@ pub(super) async fn resumes_are_exact(
         for (partition, start) in plan(source, stream.name()).await? {
             let read = (stream, &partition);
             let full = record(source, read, start, budget).await?;
-            for index in sampled(full.checkpoints.len()) {
+            for index in sampled(full.checkpoints().len()) {
                 observed = true;
-                let cursor = &full.checkpoints[index];
+                let cursor = &full.checkpoints()[index];
                 let resumed = record(source, read, Some(cursor.clone()), budget).await?;
-                let expected: Vec<&Push> = full.segments[index + 1..]
+                let expected: Vec<&Push> = full.segments()[index + 1..]
                     .iter()
                     .flatten()
-                    .chain(&full.tail)
+                    .chain(full.tail())
                     .collect();
-                let actual: Vec<&Push> = resumed
-                    .segments
-                    .iter()
-                    .flatten()
-                    .chain(&resumed.tail)
-                    .collect();
+                let actual: Vec<&Push> = resumed.pushes().collect();
                 if !comparable(expected.iter().chain(&actual).copied(), budget.rendered()) {
                     return Err(Violation::unobserved(format_args!(
                         "stream {} partition {}: the pushes after checkpoint {} expand beyond the \

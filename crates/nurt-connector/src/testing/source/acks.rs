@@ -240,7 +240,7 @@ impl<'a> Probed<'a> {
         let from = before.clone().or_else(|| start.clone());
         let read = self.watched(partition, from.clone()).await?;
         let end = read.end(from.as_ref());
-        if read.checkpoints.is_empty() {
+        if read.checkpoints().is_empty() {
             // Nothing lies ahead: a read from where the phase starts must still move nothing,
             // where the stream can read it again.
             if before.is_some() && self.stream.is_replayable() {
@@ -249,7 +249,7 @@ impl<'a> Probed<'a> {
             return Ok(Probe { end, keeps: None });
         }
         let mut keeps = None;
-        for (index, cursor) in read.checkpoints.iter().take(TOLD).enumerate() {
+        for (index, cursor) in read.checkpoints().iter().take(TOLD).enumerate() {
             let told = [(id.clone(), cursor.clone())];
             let unsent = bounded_call(
                 "committed",
@@ -279,8 +279,8 @@ impl<'a> Probed<'a> {
             // No other partition moved with it, and reading on without committing moves nothing.
             self.unmoved().await?;
             self.watched(partition, Some(cursor.clone())).await?;
-            if let Some(ahead) = read.checkpoints.get(index + 1) {
-                self.started_ahead(partition, ahead, &read.checkpoints[..=index])
+            if let Some(ahead) = read.checkpoints().get(index + 1) {
+                self.started_ahead(partition, ahead, &read.checkpoints()[..=index])
                     .await
                     .map_err(|violation| {
                         violation.of(format_args!(
@@ -306,7 +306,7 @@ impl<'a> Probed<'a> {
         before: &[Cursor],
     ) -> Result<(), Violation> {
         let read = self.watched(partition, Some(ahead.clone())).await?;
-        if read.checkpoints.iter().any(|sent| before.contains(sent)) {
+        if read.checkpoints().iter().any(|sent| before.contains(sent)) {
             return Err(self.violation(
                 partition.id(),
                 "it started at or before the checkpoint it was told",

@@ -89,7 +89,7 @@ async fn covered(
     let again = planned(source, stream, &state).await?;
     for (partition, cursor) in placed(&again, &state) {
         let recording = record(source, (stream, &partition), cursor, budget).await?;
-        let read = pushes(&recording);
+        let read = recording.pushes();
         tally.add(&mut rendering, read, Read::Again).await?;
     }
     match tally.difference() {
@@ -118,7 +118,7 @@ async fn read_whole(
     let mut unrendered = Vec::new();
     for (partition, cursor) in placed(first, &StreamState::default()) {
         let recording = record(source, (stream, &partition), cursor.clone(), budget).await?;
-        if let Some(cursor) = recording.checkpoints.first() {
+        if let Some(cursor) = recording.checkpoints().first() {
             kept.cursor(cursor)?;
             let state = PartitionState::Cursor(cursor.clone());
             stood.insert(partition.id().clone(), state);
@@ -132,15 +132,10 @@ async fn read_whole(
         // Planned again from no cursor, each is read again whole there too.
         for (partition, cursor) in unrendered.drain(..) {
             let read = record(source, (stream, &partition), cursor, budget).await?;
-            tally.add(rendering, pushes(&read), Read::Whole).await?;
+            tally.add(rendering, read.pushes(), Read::Whole).await?;
         }
     }
     Ok(stood)
-}
-
-/// Every push of `recording`, in order.
-fn pushes<'a>(recording: &'a Recording<'_>) -> impl Iterator<Item = &'a Push> {
-    recording.segments.iter().flatten().chain(&recording.tail)
 }
 
 async fn planned(
@@ -198,11 +193,11 @@ impl Tally {
         rendering: &mut Rendering,
         recording: &Recording<'_>,
     ) -> Result<(), Violation> {
-        self.add(rendering, pushes(recording), Read::Whole).await?;
+        self.add(rendering, recording.pushes(), Read::Whole).await?;
         let first = recording
-            .segments
+            .segments()
             .first()
-            .filter(|_| !recording.checkpoints.is_empty());
+            .filter(|_| !recording.checkpoints().is_empty());
         self.add(rendering, first.into_iter().flatten(), Read::Again)
             .await
     }

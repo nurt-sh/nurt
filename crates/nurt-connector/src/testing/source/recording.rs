@@ -121,9 +121,10 @@ struct Charge {
 /// What a clause holds of a read, charged to its budget as it is held, and given back once this
 /// is dropped.
 ///
-/// Whatever holds what a read sent holds this beside it, and never lets what it holds be moved
-/// out: a clause compares what it borrows of it, so the charge is given back only once nothing the
-/// clause compares is held.
+/// Whatever holds what a read sent holds this beside it, in private fields read through accessors
+/// that borrow, so nothing it holds is moved out and outlives the charge: a clause compares what
+/// it borrows. A clone that outlives it, as a cursor a clause keeps, is charged where it is kept.
+#[must_use]
 pub(in crate::testing) struct Held<'a> {
     budget: &'a Budget,
     charged: Charge,
@@ -171,11 +172,11 @@ impl Drop for Held<'_> {
 /// until it is dropped.
 pub(super) struct Recording<'a> {
     /// Data sealed by each checkpoint, in order.
-    pub(super) segments: Vec<Vec<Push>>,
+    segments: Vec<Vec<Push>>,
     /// The checkpoint that sealed each segment.
-    pub(super) checkpoints: Vec<Cursor>,
+    checkpoints: Vec<Cursor>,
     /// Data after the last checkpoint.
-    pub(super) tail: Vec<Push>,
+    tail: Vec<Push>,
     held: Held<'a>,
 }
 
@@ -188,6 +189,26 @@ impl<'a> Recording<'a> {
             tail: Vec::new(),
             held: Held::new(budget),
         }
+    }
+
+    /// Data sealed by each checkpoint, in order.
+    pub(super) fn segments(&self) -> &[Vec<Push>] {
+        &self.segments
+    }
+
+    /// The checkpoint that sealed each segment.
+    pub(super) fn checkpoints(&self) -> &[Cursor] {
+        &self.checkpoints
+    }
+
+    /// Data after the last checkpoint.
+    pub(super) fn tail(&self) -> &[Push] {
+        &self.tail
+    }
+
+    /// Every push, in order.
+    pub(super) fn pushes(&self) -> impl Iterator<Item = &Push> {
+        self.segments.iter().flatten().chain(&self.tail)
     }
 
     /// Holds `event`, charged to the budget before it is held, or parsed.

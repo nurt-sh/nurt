@@ -23,16 +23,22 @@ const CHECKPOINTS: usize = 3;
 /// stop.
 const QUIET: Duration = Duration::from_secs(5);
 
-/// What a read sent, its checkpoints charged to the clause's budget until it is dropped.
+/// What a read sent, its checkpoints charged to the clause's budget until it is dropped, and
+/// read through an accessor that borrows them.
 pub(super) struct Read<'a> {
     /// Its checkpoints, in order.
-    pub(super) checkpoints: Vec<Cursor>,
+    checkpoints: Vec<Cursor>,
     /// Whether rows followed its last checkpoint.
     tail: bool,
     held: Held<'a>,
 }
 
 impl Read<'_> {
+    /// Its checkpoints, in order.
+    pub(super) fn checkpoints(&self) -> &[Cursor] {
+        &self.checkpoints
+    }
+
     /// Where the engine records the end of this read, which started at `from`, as it does once a
     /// bounded partition reads to its end: rows after the last checkpoint leave it done, and a
     /// read that sent nothing leaves it where it started.
