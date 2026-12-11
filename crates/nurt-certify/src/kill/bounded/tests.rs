@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, BinaryArray, NullArray, RecordBatch};
-use nurt_connector::testing::HELD_BYTES;
+use nurt_connector::testing::SourceOptions;
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectorErrorKind, Destination, DestinationSession,
     DestinationWriter, Epoch, OpenContext, OpenedSession, PipelineId, Receipt, Result,
@@ -102,7 +102,7 @@ fn nulls(rows: usize) -> RecordBatch {
 async fn written(batches: Vec<RecordBatch>) -> (usize, Vec<bool>, bool) {
     let taken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let sink = Sink(Capabilities::minimal(), Arc::clone(&taken));
-    let bounded = Bounded::new(Arc::new(sink), HELD_BYTES);
+    let bounded = Bounded::new(Arc::new(sink), SourceOptions::default());
     let beyond = bounded.witness();
     assert_eq!(bounded.capabilities(), &Capabilities::minimal());
     assert_eq!(bounded.max_calls(), std::num::NonZeroUsize::new(7));
@@ -174,7 +174,10 @@ async fn a_load_is_taken_up_to_its_bytes_and_no_further() {
 #[tokio::test]
 async fn a_bounded_destination_commits_and_closes_as_its_own_does() {
     let taken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let bounded = Bounded::new(Arc::new(Sink(Capabilities::minimal(), taken)), HELD_BYTES);
+    let bounded = Bounded::new(
+        Arc::new(Sink(Capabilities::minimal(), taken)),
+        SourceOptions::default(),
+    );
     let context = OpenContext {
         pipeline: PipelineId::parse("bounded").expect("a valid id"),
     };

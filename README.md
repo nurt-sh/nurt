@@ -915,11 +915,13 @@ Some(&Outcome::Inapplicable(Inapplicable::NoStreamOnDemand))` rather than the wo
 prints.
 
 A source clause holds 64 MiB of what the source sends at once (`testing::HELD_BYTES`): one
-partition's read and a read resumed from it, so a source whose largest partition is more than
-about half of that, as one that reads a table in ranges of its size may plan, leaves the clauses
-that read it unobserved. `testing::certify_source_holding::<C>(config, 4 * HELD_BYTES)` lets each
-clause hold more, and the rows it holds and the text it renders to compare in proportion;
-certifying then holds up to about two and a half times as much at once.
+partition's read and a read resumed from it, and, for `S-PARTITION`, the text of the stream's
+rows. So a source whose largest partition is more than about half of that, as one that reads a
+table in ranges of its size may plan, or a stream whose rows render as more than about all of
+it, leaves the clauses that read it unobserved. `testing::certify_source_with::<C>(config,
+SourceOptions::default().with_clause_memory(4 * HELD_BYTES))` lets each clause hold more, and the
+rows it holds and the text it renders to compare in proportion; certifying then holds up to about
+three times as much at once.
 
 `nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested
@@ -1015,9 +1017,9 @@ nurt certify grpcs://connector.example.internal:7443 \
 
 A clause passes only when what it requires was observed. A clause that applies but was not observed
 leaves the report incomplete, so a fixture too small to checkpoint or to be killed mid-read does
-not pass, and neither does one larger than a clause holds. `--holding <MIB>`, `Target::holding` in
-`nurt-certify`, lets each source clause hold more than 64 MiB, and the kill clause load as much in
-proportion.
+not pass, and neither does one larger than a clause holds. `--clause-memory <MIB>`,
+`Target::clause_memory` in `nurt-certify`, lets each source clause hold more than 64 MiB, and the
+kill clause load as much in proportion.
 
 | Exit code | Meaning |
 |---|---|

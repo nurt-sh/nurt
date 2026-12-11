@@ -70,16 +70,20 @@ falls short four ways:
     beyond its read, of where a partition stood or ended to plan from, is charged as it is kept.
     So a clause holds one partition's read and one read resumed from it, or planned again: a
     source whose largest partition is about half of what a clause holds is certified, however
-    many partitions it plans. `S-PARTITION` renders each read as it is read and drops it, keeping the text of the
-    rows its two reads have not read alike so far.
-  - A certifier chooses what a source clause holds: `certify_source_holding` in process, as a
-    destination's certification takes its probe, and `Target::holding` and `nurt certify
-    --holding` over the wire, as the kill clauses' bound and the credit watch are chosen. The
-    rows a clause holds, the text it renders, and what `K-SOURCE` loads and renders are in
+    many partitions it plans. `S-PARTITION` renders each read as it is read and drops it,
+    keeping the text of the rows its two reads have not read alike so far: the whole stream's,
+    about, once the first plan's partitions are read, so a stream's rendered rows must fit what
+    a clause holds too.
+  - A certifier chooses what a source clause holds, its clause memory. In process every source
+    entry point takes `SourceOptions`, as every destination entry point takes its probe; over the
+    wire `Target::clause_memory` and `nurt certify --clause-memory` choose it, as the kill
+    clauses' bound and the credit watch are chosen, and Python's `certify_source` passes it on.
+    The rows a clause holds, the text it renders, and what `K-SOURCE` loads and renders are in
     proportion to it, so one number sizes a certification: it holds up to about three times the
-    holding at once, and a source whose partitions are larger than the default allows is
+    clause memory at once, and a source whose partitions are larger than the default allows is
     certified on its real shape rather than a fixture made small. A clause left unobserved by
-    what it holds names the limit and how to raise it.
+    what it holds names the limit, in mebibytes where it is whole ones, and how to raise it
+    where the certification runs.
   - A JSON push is scanned, not parsed, to count its records, and charged a row for each before
     any is parsed. Records are then parsed one at a time, each 1 MiB of text at most, with a
     yield every 1 MiB, so a push never expands beyond what its rows were charged.
@@ -88,8 +92,8 @@ falls short four ways:
     16 MiB once every row holds its own value, as the cost model measures what a batch expands
     to (ADR 0039). Beyond it the clause fails: a clause that wrote
     three rows read back thousands.
-  - `K-SOURCE` loads 100,000 rows and 64 MiB at most, in proportion to the holding, and is
-    unobserved beyond.
+  - `K-SOURCE` loads 100,000 rows and 64 MiB at most, in proportion to the clause memory, and
+    is unobserved beyond.
   - Rows are rendered through one renderer, within 64 MiB of text a clause holds at once.
   - A reason is a type, cut at 2048 bytes with a mark, and shows the count of rows and the
     first eight.

@@ -11,8 +11,8 @@ use crate::cost::push_charge;
 use crate::cursor::Cursor;
 use crate::sink::{PartitionFeed, PartitionSink, Push, SourceEvent, partition_channel};
 use crate::source::{Partition, ReadRequest, Source};
-use crate::testing::limits::{HELD_BYTES, HELD_EVENT_BYTES, HELD_ROWS, RENDERED_BYTES};
-use crate::testing::{Allowance, Violation, bounded};
+use crate::testing::limits::{HELD_EVENT_BYTES, HELD_ROWS, RENDERED_BYTES};
+use crate::testing::{Allowance, SourceOptions, Violation, bounded};
 
 /// What one clause may still hold of what its reads send: bytes and rows, all it holds at once,
 /// so neither the partitions nor the streams a source plans multiply it.
@@ -20,34 +20,47 @@ use crate::testing::{Allowance, Violation, bounded};
 /// What a read sends is charged as it is [`Held`], and given back once that is dropped.
 pub(in crate::testing) struct Budget {
     allowance: Allowance,
-    /// The bytes it holds, which the rows it holds and the text its clause renders are in
-    /// proportion to.
-    held: usize,
+    /// What the certifier chose, which the limits and the time bounds are in proportion to.
+    options: SourceOptions,
+    /// How the certifier lets each clause hold more, where it is certified.
+    more: &'static str,
 }
 
-/// How a certifier lets each clause hold more, as a clause left unobserved by what it holds says.
-pub(in crate::testing) const HOLD_MORE: &str = "certify it with less data, or let each clause \
-    hold more, as `certify_source_holding`, nurt-certify's `Target::holding` and `nurt certify \
-    --holding` do";
+/// How a certifier in this process lets each clause hold more.
+pub(in crate::testing) const MORE_IN_PROCESS: &str =
+    "let each clause hold more, with `SourceOptions::with_clause_memory`";
+
+/// How a certifier over the wire lets each clause hold more.
+pub(in crate::testing) const MORE_OVER_THE_WIRE: &str = "let each clause hold more, with \
+    `nurt certify --clause-memory` or nurt-certify's `Target::clause_memory`";
 
 impl Budget {
-    /// A clause's budget: [`HELD_BYTES`] and [`HELD_ROWS`].
+    /// A clause's budget of the default options, in this process.
     pub(in crate::testing) fn new() -> Self {
-        Self::holding(HELD_BYTES)
+        Self::holding(SourceOptions::default(), MORE_IN_PROCESS)
     }
 
-    /// A budget of `held` bytes, and rows in proportion: [`HELD_ROWS`] for [`HELD_BYTES`].
-    pub(in crate::testing) fn holding(held: usize) -> Self {
+    /// A clause's budget as `options` choose: their clause memory, and rows in proportion,
+    /// [`HELD_ROWS`] for the default; `more` says how a certifier lets a clause hold more.
+    pub(in crate::testing) fn holding(options: SourceOptions, more: &'static str) -> Self {
+        let held = options.clause_memory();
         Self {
-            allowance: Allowance::new(held, scaled(HELD_ROWS, held)),
-            held,
+            allowance: Allowance::new(held, options.scaled(HELD_ROWS)),
+            options,
+            more,
         }
     }
 
     /// Bytes of text the clause renders, or its reads expand to, to compare them: in proportion
-    /// to what it holds, [`RENDERED_BYTES`] for [`HELD_BYTES`].
+    /// to what it holds, [`RENDERED_BYTES`] for the default.
     pub(in crate::testing) fn rendered(&self) -> usize {
-        scaled(RENDERED_BYTES, self.held)
+        self.options.scaled(RENDERED_BYTES)
+    }
+
+    /// What a clause left unobserved by what it holds tells its certifier: certify with less
+    /// data, or let it hold more.
+    pub(in crate::testing) fn more(&self) -> String {
+        format!("certify it with less data, or {}", self.more)
     }
 
     /// Charges a push the clause holds, a JSON push for the records its text holds.
@@ -73,22 +86,29 @@ impl Budget {
         if within {
             Ok(Charge { bytes, rows })
         } else {
-            let rows = scaled(HELD_ROWS, self.held);
             Err(Violation::unobserved(format_args!(
-                "the source sends more than the {} bytes and {rows} rows a clause holds at once: \
-                 {HOLD_MORE}",
-                self.held
+                "the source sends more than the {} and {} rows a clause holds at once: {}",
+                Memory(self.options.clause_memory()),
+                self.options.scaled(HELD_ROWS),
+                self.more()
             )))
         }
     }
 }
 
-/// `limit`, a limit of a clause that holds [`HELD_BYTES`], for one that holds `held`: in
-/// proportion, at most [`usize::MAX`].
-fn scaled(limit: usize, held: usize) -> usize {
-    let wide = |value: usize| u128::try_from(value).unwrap_or(u128::MAX);
-    let scaled = wide(limit).saturating_mul(wide(held)) / wide(HELD_BYTES);
-    usize::try_from(scaled).unwrap_or(usize::MAX)
+/// Bytes as a certifier chooses them: whole mebibytes as such, any other count in bytes.
+pub(in crate::testing) struct Memory(pub(in crate::testing) usize);
+
+impl std::fmt::Display for Memory {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        const MEBIBYTE: usize = 1 << 20;
+        match self.0 {
+            bytes if bytes > 0 && bytes % MEBIBYTE == 0 => {
+                write!(formatter, "{} MiB", bytes / MEBIBYTE)
+            }
+            bytes => write!(formatter, "{bytes} bytes"),
+        }
+    }
 }
 
 /// Bytes and rows charged to a budget.

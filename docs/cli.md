@@ -728,17 +728,14 @@ Options:
       --credit-watch <MS>
           Watches a read whose credit is spent this many milliseconds after each grant, from 1 to 1000, rather than 1000: `P-CREDIT` then takes four times as long, and its pass notes the watch
 
-      --holding <MIB>
-          Lets each source clause hold this many mebibytes of what the source sends at once, rather than 64, and the kill clause load as much in proportion: a source whose largest partition is more than about half of 64 MiB needs more, and certifying it holds up to about three times as much
+      --clause-memory <MIB>
+          Lets each source clause hold this many mebibytes of what the source sends at once, rather than 64, with every limit on what the certification holds in proportion, the kill clause's load among them: a source whose largest partition is more than about half of 64 MiB, or a stream's rows render as more than about all of it, needs more, and certifying it holds up to about three times as much
 
       --timeout <SECONDS>
           Ends the certification after this many seconds, rather than 3600, failing every clause of a role still certifying then
 
       --no-timeout
           Lets the certification take as long as its clauses' own bounds allow
-
-      --host <PATH>
-          The operator's host file; by default `$XDG_CONFIG_HOME/nurt/host.yaml`, where it exists
 
       --require <REQUIRE>
           What exits 0: `complete`, every clause that applies seen to be met; `partial`, none failed and one passed, whatever was not observed
@@ -748,6 +745,9 @@ Options:
 
       --clauses
           Prints every clause, in Markdown, and exits
+
+      --host <PATH>
+          The operator's host file; by default `$XDG_CONFIG_HOME/nurt/host.yaml`, where it exists
 
       --connectors <DIR>
           A directory local connectors are found in; by default `$XDG_DATA_HOME/nurt/connectors`

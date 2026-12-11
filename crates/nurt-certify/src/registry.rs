@@ -186,9 +186,10 @@ clause being checked then fails, and nothing more is started.
 64 MiB of the text it renders of them; a kill clause loads at most 100,000 rows and 64 MiB. A \
 read is held until the clause has compared it and dropped it, so a clause holds one partition's \
 read and one read resumed from it, or planned again, and the text of the rows its reads have not \
-read alike: a source's largest partition may be about half of what a clause holds. \
-`--holding` lets each clause hold more, and every one of these limits is in proportion to it: \
-certifying then holds up to about three times as much at once. A push is \
+read alike, about the whole stream's: a source's largest partition may be about half of what a \
+clause holds, and a stream's rendered rows about all of it. `--clause-memory` lets each clause \
+hold more, and every one of these limits is in proportion to it: certifying then holds up to \
+about three times as much at once. A push is \
 charged as the engine admits it: a batch what it keeps alive, and JSON three times its text and \
 a message's room. A source that holds more leaves the clause unobserved. A JSON push is charged \
 a row for each record its text holds before any is parsed, and a record of more than 1 MiB \
@@ -197,8 +198,8 @@ leaves the clause unobserved.
 five spread from the first to the last: a resume that is wrong only from a checkpoint between \
 them is not caught. It compares the rows a resumed read sends with those the first read sent \
 after the checkpoint, in order and each exactly, whatever pushes carry them, only while their \
-batches, both reads together, expand to 64 MiB at most once each row holds its own value; beyond \
-that it is unobserved.
+batches, both reads together, expand to 64 MiB at most once each row holds its own value, in \
+proportion to the clause memory; beyond that it is unobserved.
 - A read-back holds at most 10,000 rows (100,000 for the kill clause) of flat columns, plain, \
 dictionary or run-end encoded, that take at most 16 MiB once each row holds its own value, and at \
 most 64 MiB on the wire. A column is read only as the kind it was written as, or a kind that \

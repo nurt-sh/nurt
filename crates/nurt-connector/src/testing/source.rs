@@ -16,10 +16,10 @@ use std::sync::Arc;
 
 use nurt_wire::Limits;
 
-use super::limits::{CLAUSE_TIMEOUT, HELD_BYTES};
+use super::limits::CLAUSE_TIMEOUT;
 use super::{
-    Clause, ClauseResult, Observed, Outcome, Reason, Report, Violation, bounded_call, outcome,
-    timed,
+    Clause, ClauseResult, Observed, Outcome, Reason, Report, SourceOptions, Violation,
+    bounded_call, outcome, timed,
 };
 use crate::catalog::Catalog;
 use crate::cursor::Cursor;
@@ -31,7 +31,7 @@ use crate::source::{
 };
 use crate::spec::ConnectContext;
 use crate::state::{PartitionState, StreamState};
-use recording::Budget;
+use recording::{Budget, MORE_IN_PROCESS, MORE_OVER_THE_WIRE};
 
 /// The clauses [`certify_source`] checks, in order.
 pub const SOURCE_CLAUSES: &[Clause] = &[
@@ -84,28 +84,63 @@ pub const SOURCE_CLAUSES: &[Clause] = &[
     },
 ];
 
-/// Certifies source connector `C` with `config`; where it tells where it stands
-/// ([`SourceConnector::ACKNOWLEDGES`]), `S-ACK` checks that too.
+/// Certifies source connector `C` with `config`, as the default [`SourceOptions`] choose; where
+/// it tells where it stands ([`SourceConnector::ACKNOWLEDGES`]), `S-ACK` checks that too.
 pub async fn certify_source<C: SourceConnector>(config: serde_json::Value) -> Report {
-    certify_source_factory(acknowledging_source_factory::<C>().as_ref(), config).await
+    certify_source_with::<C>(config, SourceOptions::default()).await
 }
 
-/// Certifies the source `factory` creates from `config`.
+/// Certifies source connector `C` with `config` as [`certify_source`] does, as `options` choose.
+///
+/// ```no_run
+/// # async fn example() {
+/// use nurt_connector::testing::{HELD_BYTES, SourceOptions, certify_source_with};
+/// # struct Tables;
+/// # impl nurt_connector::SourceConnector for Tables {
+/// #     const ID: &'static str = "io.example.tables";
+/// #     const VERSION: &'static str = "0.1.0";
+/// #     type Config = serde_json::Value;
+/// #     async fn connect(_: serde_json::Value, _: &nurt_connector::ConnectContext) -> nurt_connector::Result<Self> { Ok(Self) }
+/// #     async fn check(&self) -> nurt_connector::Result<()> { Ok(()) }
+/// #     fn streams(&self) -> nurt_connector::Streams<Self> { nurt_connector::Streams::new() }
+/// # }
+/// // Ranges of up to 128 MiB of rows: each clause holds 256 MiB.
+/// let config = serde_json::json!({ "range_bytes": 256 << 20 });
+/// let options = SourceOptions::default().with_clause_memory(4 * HELD_BYTES);
+/// certify_source_with::<Tables>(config, options).await.assert_passed();
+/// # }
+/// ```
+pub async fn certify_source_with<C: SourceConnector>(
+    config: serde_json::Value,
+    options: SourceOptions,
+) -> Report {
+    let factory = acknowledging_source_factory::<C>();
+    certify_source_factory(factory.as_ref(), config, options).await
+}
+
+/// Certifies the source `factory` creates from `config`, as `options` choose.
 pub async fn certify_source_factory(
     factory: &dyn SourceFactory,
     config: serde_json::Value,
+    options: SourceOptions,
 ) -> Report {
-    certify_source_factory_observed(factory, config, &Observed::new()).await
+    certify_source_factory_observed(factory, config, options, &Observed::new()).await
 }
 
-/// Certifies the source `factory` creates from `config`, telling `observed` each clause's
-/// result as its check ends: what was found is then known of a certification that is cut.
+/// Certifies the source `factory` creates from `config`, as `options` choose, telling `observed`
+/// each clause's result as its check ends: what was found is then known of a certification that
+/// is cut.
 pub async fn certify_source_factory_observed(
     factory: &dyn SourceFactory,
     config: serde_json::Value,
+    options: SourceOptions,
     observed: &Observed,
 ) -> Report {
-    certified(factory, config, observed, HELD_BYTES, None).await
+    let certifying = Certifying {
+        options,
+        more: MORE_IN_PROCESS,
+    };
+    certified(factory, config, observed, certifying, None).await
 }
 
 /// How a source certified over the wire is read.
@@ -126,62 +161,43 @@ impl fmt::Debug for Wired<'_> {
     }
 }
 
-/// Certifies the source `factory` creates from `config` over the wire, as `wired` says, each
-/// clause holding `held` bytes as [`certify_source_holding`] says, telling `observed` each
-/// clause's result as its check ends.
+/// Certifies the source `factory` creates from `config` over the wire, as `wired` says and
+/// `options` choose, telling `observed` each clause's result as its check ends.
 pub async fn certify_source_factory_wired(
     factory: &dyn SourceFactory,
     wired: &Wired<'_>,
     config: serde_json::Value,
-    held: usize,
+    options: SourceOptions,
     observed: &Observed,
 ) -> Report {
-    certified(factory, config, observed, held, Some(wired)).await
+    let certifying = Certifying {
+        options,
+        more: MORE_OVER_THE_WIRE,
+    };
+    certified(factory, config, observed, certifying, Some(wired)).await
 }
 
-/// Certifies source connector `C` with `config` as [`certify_source`] does, each clause holding
-/// `held` bytes of what the source sends at once in place of [`HELD_BYTES`], and the rows it
-/// holds and the text it renders to compare in proportion.
-///
-/// A clause holds a partition's read and one read resumed from it, or planned again, so a source
-/// whose largest partition is more than about half of [`HELD_BYTES`], as one that reads a table
-/// in ranges of its size may plan, needs more; certifying then holds up to about two and a half
-/// times `held` at once, its reads and the text it renders of them. A source that sends more than
-/// a clause holds leaves it unobserved, never failed.
-///
-/// ```no_run
-/// # async fn example() {
-/// use nurt_connector::testing::{HELD_BYTES, certify_source_holding};
-/// # struct Tables;
-/// # impl nurt_connector::SourceConnector for Tables {
-/// #     const ID: &'static str = "io.example.tables";
-/// #     const VERSION: &'static str = "0.1.0";
-/// #     type Config = serde_json::Value;
-/// #     async fn connect(_: serde_json::Value, _: &nurt_connector::ConnectContext) -> nurt_connector::Result<Self> { Ok(Self) }
-/// #     async fn check(&self) -> nurt_connector::Result<()> { Ok(()) }
-/// #     fn streams(&self) -> nurt_connector::Streams<Self> { nurt_connector::Streams::new() }
-/// # }
-/// // Ranges of up to 128 MiB of rows: each clause holds 256 MiB.
-/// let config = serde_json::json!({ "range_bytes": 256 << 20 });
-/// certify_source_holding::<Tables>(config, 4 * HELD_BYTES).await.assert_passed();
-/// # }
-/// ```
-pub async fn certify_source_holding<C: SourceConnector>(
-    config: serde_json::Value,
-    held: usize,
-) -> Report {
-    let factory = acknowledging_source_factory::<C>();
-    certified(factory.as_ref(), config, &Observed::new(), held, None).await
+/// What a certification chose, and how its certifier lets a clause hold more.
+#[derive(Clone, Copy)]
+struct Certifying {
+    options: SourceOptions,
+    more: &'static str,
 }
 
-/// Certifies the source `factory` creates from `config`, each clause holding `held` bytes,
-/// telling `observed` each clause's result as its check ends; over the wire where `wired` says
-/// how.
+impl Certifying {
+    /// A clause's budget, of what this chose.
+    fn budget(self) -> Budget {
+        Budget::holding(self.options, self.more)
+    }
+}
+
+/// Certifies the source `factory` creates from `config` as `certifying` says, telling `observed`
+/// each clause's result as its check ends; over the wire where `wired` says how.
 async fn certified(
     factory: &dyn SourceFactory,
     config: serde_json::Value,
     observed: &Observed,
-    held: usize,
+    certifying: Certifying,
     wired: Option<&Wired<'_>>,
 ) -> Report {
     let connector = factory.spec().id.to_string();
@@ -189,7 +205,8 @@ async fn certified(
     let barriers = wired.map(|wired| (wired, config.clone()));
     let results = match connected(factory, config).await {
         Ok((source, told)) => {
-            let checked = check_all(source.as_ref(), told, observed, held, barriers.as_ref());
+            let checking = (observed, certifying);
+            let checked = check_all(source.as_ref(), told, checking, barriers.as_ref());
             checked.await
         }
         Err(violation) => {
@@ -294,16 +311,15 @@ async fn stood(
 async fn check_all(
     source: &dyn Source,
     told: Told,
-    observed: &Observed,
-    held: usize,
+    (observed, certifying): (&Observed, Certifying),
     wired: Option<&(&Wired<'_>, serde_json::Value)>,
 ) -> Vec<ClauseResult> {
     let catalog = bounded_call("discover", source.discover()).await;
     let mut told = stood(source, told, catalog.as_ref().ok()).await;
     let mut results = Vec::new();
     for clause in SOURCE_CLAUSES {
-        // What a clause holds of the source's reads, all of them together.
-        let budget = Budget::holding(held);
+        // What a clause holds of the source's reads at once.
+        let budget = certifying.budget();
         let mut note = None;
         let outcome = match (&catalog, clause.id) {
             (_, "S-CHECK") => {

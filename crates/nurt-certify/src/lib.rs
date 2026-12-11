@@ -72,13 +72,13 @@ pub async fn certify_source_observed(
                 limits: factory.agreed(),
                 barriers: &barriers,
             };
-            let held = target.held_bytes();
+            let options = target.source_options();
             let certifying =
-                certify_source_factory_wired(&factory, &wired, config.clone(), held, observed);
+                certify_source_factory_wired(&factory, &wired, config.clone(), options, observed);
             let mut report = certifying.await;
             report.results.splice(0..0, protocol);
             let spec = SourceFactory::spec(&factory);
-            let killed = kill::source(target.killed(), spec, &config, held).await;
+            let killed = kill::source(target.killed(), spec, &config, options).await;
             observed.tell(killed.clone());
             report.results.push(killed);
             report

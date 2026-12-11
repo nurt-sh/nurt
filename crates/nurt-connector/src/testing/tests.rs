@@ -22,8 +22,9 @@ use serde_json::json;
 
 use super::{
     BARRIER_SLACK, Clause, ClauseResult, DESTINATION_CLAUSES, Inapplicable, Observed, Outcome,
-    Probe, Reason, Report, SOURCE_CLAUSES, Unprobed, Verdict, Wired, certify_destination,
-    certify_destination_factory_observed, certify_source, certify_source_factory_observed,
+    Probe, Reason, Report, SOURCE_CLAUSES, SourceOptions, Unprobed, Verdict, Wired,
+    certify_destination, certify_destination_factory_observed, certify_source,
+    certify_source_factory_observed,
 };
 use crate::capabilities::{
     Capabilities, IdentifierCase, IdentifierChars, IdentifierRules, SchemaChanges,
@@ -620,10 +621,15 @@ async fn a_source_planned_again_with_a_gap_or_an_overlap_fails_its_partition_cla
 #[tokio::test(start_paused = true)]
 async fn the_clauses_a_certification_finished_before_it_was_cut_are_kept() {
     // Its reads wait for data: the first clause that records one takes its whole bound.
+    let options = SourceOptions::default();
     let observed = Observed::new();
     let factory = crate::source::source_factory::<Pages>();
-    let certifying =
-        certify_source_factory_observed(factory.as_ref(), json!({ "idle": true }), &observed);
+    let certifying = certify_source_factory_observed(
+        factory.as_ref(),
+        json!({ "idle": true }),
+        options,
+        &observed,
+    );
     let cut = tokio::time::timeout(std::time::Duration::from_secs(20), certifying).await;
     assert!(cut.is_err(), "the certification ended before it was cut");
     let finished: Vec<&str> = observed
@@ -635,11 +641,13 @@ async fn the_clauses_a_certification_finished_before_it_was_cut_are_kept() {
     assert_eq!(observed.connector().as_deref(), Some("io.test.pages"));
     // Left to end, it tells every clause, as its report does.
     let observed = Observed::new();
-    let report = certify_source_factory_observed(factory.as_ref(), json!({}), &observed).await;
+    let report =
+        certify_source_factory_observed(factory.as_ref(), json!({}), options, &observed).await;
     assert_eq!(observed.results(), report.results);
     let observed = Observed::new();
     let refused = json!({ "refuse_connect": true });
-    let report = certify_source_factory_observed(factory.as_ref(), refused, &observed).await;
+    let report =
+        certify_source_factory_observed(factory.as_ref(), refused, options, &observed).await;
     assert_eq!(observed.results(), report.results);
     assert_eq!(report.results.len(), SOURCE_CLAUSES.len());
 }

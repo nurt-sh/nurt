@@ -131,14 +131,16 @@ fn reported(report: &Report, held: &Held) -> String {
 
 /// Certifies `source`: the source a factory makes, served in this process over a socket pair and
 /// telling where it stands where its class says it does, or one listening at an endpoint; with
-/// `launcher`, the installed binary of the same connector, its kill clause spawns that.
+/// `launcher`, the installed binary of the same connector, its kill clause spawns that; with
+/// `clause_memory`, each source clause holds that many bytes, as `Target::clause_memory` says.
 #[pyfunction]
-#[pyo3(signature = (source, config, launcher = None))]
+#[pyo3(signature = (source, config, launcher = None, clause_memory = None))]
 pub(crate) fn certify_source(
     py: Python<'_>,
     source: Source<'_>,
     config: &str,
     launcher: Option<PathBuf>,
+    clause_memory: Option<usize>,
 ) -> Result<String, PyErr> {
     let config = configured(config)?;
     let (mut target, id) = match source {
@@ -151,6 +153,9 @@ pub(crate) fn certify_source(
     };
     if let Some(launcher) = launcher {
         target = target.kill_target(Target::trusted_binary(id, launcher));
+    }
+    if let Some(bytes) = clause_memory {
+        target = target.clause_memory(bytes);
     }
     let (report, held) = runtime::wait(py, async move {
         let report = nurt_certify::certify_source(&target, config).await;

@@ -25,6 +25,7 @@ mod destination;
 mod drained;
 mod inapplicable;
 mod limits;
+mod options;
 mod reason;
 pub mod render;
 mod source;
@@ -47,10 +48,11 @@ pub use drained::{Checkpointed, Drain, Drained, Emitted, PartitionEnd};
 pub use inapplicable::Inapplicable;
 pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, HELD_BYTES, REASON_BYTES, RENDERED_BYTES};
 use limits::{CALL_TIMEOUT, CLAUSE_TIMEOUT};
+pub use options::SourceOptions;
 pub use reason::Reason;
 pub use source::{
     SOURCE_CLAUSES, Wired, certify_source, certify_source_factory, certify_source_factory_observed,
-    certify_source_factory_wired, certify_source_holding,
+    certify_source_factory_wired, certify_source_with,
 };
 
 /// Runs a clause for at most [`CLAUSE_TIMEOUT`].

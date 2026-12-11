@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::super::{Outcome, Report, certify_source, certify_source_factory};
+use super::super::{Outcome, Report, SourceOptions, certify_source, certify_source_factory};
 use crate::catalog::{Catalog, Checkpointing, ReadMode, StreamSpec};
 use crate::cursor::Cursor;
 use crate::emitter::Emitter;
@@ -331,14 +331,15 @@ async fn asking_where_many_slow_partitions_stand_is_bounded_and_fails_s_ack_alon
 
 #[tokio::test(start_paused = true)]
 async fn a_queue_that_checkpoints_more_than_a_clause_holds_leaves_s_ack_unobserved() {
-    use crate::testing::certify_source_holding;
+    use crate::testing::certify_source_with;
     use crate::testing::limits::HELD_EVENT_BYTES;
     // More checkpoints than a clause holds, were each no more than what holds it: of a clause
     // that holds little, so the queue need not be long.
     let held = 64 * HELD_EVENT_BYTES;
     let messages = held / HELD_EVENT_BYTES + 1;
     let config = json!({ "name": "long", "messages": messages });
-    let report = certify_source_holding::<Queue>(config, held).await;
+    let options = SourceOptions::default().with_clause_memory(held);
+    let report = certify_source_with::<Queue>(config, options).await;
     assert!(
         matches!(outcome(&report), Outcome::Unobserved(_)),
         "{report}"
@@ -421,6 +422,7 @@ impl SourceFactory for UnheardFactory {
 #[tokio::test]
 async fn a_source_answering_a_checkpoint_it_sent_unsent_fails_s_ack() {
     let factory = UnheardFactory(acknowledging_source_factory::<Queue>());
-    let report = certify_source_factory(&factory, json!({ "name": "unheard" })).await;
+    let config = json!({ "name": "unheard" });
+    let report = certify_source_factory(&factory, config, SourceOptions::default()).await;
     assert!(matches!(outcome(&report), Outcome::Failed(_)), "{report}");
 }

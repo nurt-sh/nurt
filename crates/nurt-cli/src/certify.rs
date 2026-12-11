@@ -67,12 +67,6 @@ pub(crate) struct CertifyArgs {
     /// watch.
     #[arg(long, value_name = "MS", value_parser = clap::value_parser!(u64).range(1..))]
     credit_watch: Option<u64>,
-    /// Lets each source clause hold this many mebibytes of what the source sends at once,
-    /// rather than 64, and the kill clause load as much in proportion: a source whose largest
-    /// partition is more than about half of 64 MiB needs more, and certifying it holds up to
-    /// about three times as much.
-    #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u64).range(1..))]
-    holding: Option<u64>,
     /// Ends the certification after this many seconds, rather than 3600, failing every clause
     /// of a role still certifying then.
     #[arg(long, value_name = "SECONDS", conflicts_with = "no_timeout")]
@@ -87,6 +81,20 @@ pub(crate) struct CertifyArgs {
     /// Prints every clause, in Markdown, and exits.
     #[arg(long)]
     clauses: bool,
+    /// Lets each source clause hold this many mebibytes of what the source sends at once,
+    /// rather than 64, with every limit on what the certification holds in proportion, the
+    /// kill clause's load among them: a source whose largest partition is more than about half of
+    /// 64 MiB, or a stream's rows render as more than about all of it, needs more, and certifying
+    /// it holds up to about three times as much.
+    // Listed beside `--credit-watch`; declared last, so the flags after that keep their places
+    // among the host's.
+    #[arg(
+        long,
+        value_name = "MIB",
+        value_parser = clap::value_parser!(u64).range(1..),
+        display_order = 7
+    )]
+    clause_memory: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -182,7 +190,7 @@ fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit,
         ));
     }
     let watch = args.credit_watch.map(credit_watch).transpose()?;
-    let held = args.holding.map(holding).transpose()?;
+    let memory = args.clause_memory.map(clause_memory).transpose()?;
     let config = configured::config(args, host)?;
     // Whatever the connector says, its output and its errors, is scrubbed before it is shown.
     let target = target(args, host)?.redactions(redactions().clone());
@@ -198,8 +206,8 @@ fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit,
         Some(watch) => target.credit_watch(watch),
         None => target,
     };
-    let target = match held {
-        Some(bytes) => target.holding(bytes),
+    let target = match memory {
+        Some(bytes) => target.clause_memory(bytes),
         None => target,
     };
     // Held from before anything is spawned: however the certification ends, a panic of this
@@ -290,13 +298,16 @@ fn credit_watch(millis: u64) -> Result<Duration, Ended> {
 }
 
 /// The bytes of `mebibytes`, which this machine addresses.
-fn holding(mebibytes: u64) -> Result<usize, Ended> {
+fn clause_memory(mebibytes: u64) -> Result<usize, Ended> {
     let bytes = usize::try_from(mebibytes)
         .ok()
         .and_then(|mib| mib.checked_mul(1 << 20));
     bytes.ok_or_else(|| {
         let most = usize::MAX >> 20;
-        Ended::Failed(Exit::Usage, format!("--holding is at most {most} MiB"))
+        Ended::Failed(
+            Exit::Usage,
+            format!("--clause-memory is at most {most} MiB"),
+        )
     })
 }
 

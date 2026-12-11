@@ -17,7 +17,9 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::testing::{Clause, ClauseResult, Inapplicable, Outcome, Probe, Reason};
+use nurt_connector::testing::{
+    Clause, ClauseResult, Inapplicable, Outcome, Probe, Reason, SourceOptions,
+};
 use nurt_connector::{ConnectorSpec, Destination, Role, Source};
 use nurt_engine::{
     BatchPolicy, CommitPolicy, Engine, EngineConfig, PipelinePlan, RetryPolicy, RunStatus,
@@ -62,13 +64,15 @@ pub(crate) async fn source(
     target: &Target,
     spec: &ConnectorSpec,
     config: &serde_json::Value,
-    held: usize,
+    options: SourceOptions,
 ) -> ClauseResult {
-    let (outcome, note) = within(
-        source::resumed(target, spec, config, held),
-        target.chosen_timeout(),
-    )
-    .await;
+    let loading = source::Loading {
+        target,
+        spec,
+        config,
+        options,
+    };
+    let (outcome, note) = within(source::resumed(&loading), target.chosen_timeout()).await;
     ClauseResult {
         clause: KILL_CLAUSES[0],
         outcome,

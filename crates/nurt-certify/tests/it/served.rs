@@ -36,10 +36,10 @@ impl Probe for MemoryProbe {
 }
 
 #[tokio::test]
-async fn a_chosen_holding_bounds_each_source_clause_and_what_the_kill_clause_loads() {
+async fn a_chosen_clause_memory_bounds_each_source_clause_and_what_the_kill_clause_loads() {
     let target = Target::served(Served::new().with_source(source_factory::<GeneratorSource>()))
         .credit_watch(crate::BRIEF)
-        .holding(64 << 10);
+        .clause_memory(64 << 10);
     // 4,000 rows of about 30 bytes: within what a clause holds by default, and beyond 64 KiB.
     let config = json!({
         "seed": 7,
@@ -54,7 +54,10 @@ async fn a_chosen_holding_bounds_each_source_clause_and_what_the_kill_clause_loa
         };
         // Each says what it holds, or loads: 64 KiB, and the kill clause's 97 rows in proportion.
         assert!(reason.contains("65536 bytes"), "{clause}: {reason}");
-        assert!(reason.contains("Target::holding"), "{clause}: {reason}");
+        assert!(
+            reason.contains("Target::clause_memory"),
+            "{clause}: {reason}"
+        );
     }
     let Some(Outcome::Unobserved(loaded)) = report.outcome("K-SOURCE") else {
         panic!("{report}");

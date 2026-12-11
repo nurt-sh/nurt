@@ -285,6 +285,7 @@ def certify_source(
     source: SourceFactory | tuple[str, str, _Tls],
     config: str,
     launcher: str | PathLike[str] | None = None,
+    clause_memory: int | None = None,
 ) -> str: ...
 def certify_destination(
     destination: DestinationFactory | tuple[str, str, _Tls],

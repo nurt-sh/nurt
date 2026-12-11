@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::super::{Outcome, certify_source_holding};
+use super::super::{Outcome, SourceOptions, certify_source_with};
 use crate::catalog::{Checkpointing, StreamSpec};
 use crate::emitter::Emitter;
 use crate::error::Result;
@@ -87,7 +87,8 @@ async fn the_cursors_a_clause_keeps_of_where_partitions_stood_are_charged_to_it(
     let held = 64 << 10;
     for (partitions, kept) in [(8, true), (32, false)] {
         let config = json!({ "partitions": partitions, "cursor_bytes": 4 << 10 });
-        let report = certify_source_holding::<Marks>(config, held).await;
+        let options = SourceOptions::default().with_clause_memory(held);
+        let report = certify_source_with::<Marks>(config, options).await;
         assert_eq!(report.failures().count(), 0, "{report}");
         let resumed = report.outcome("S-RESUME");
         assert_eq!(resumed, Some(&Outcome::Passed), "{partitions}: {report}");

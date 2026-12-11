@@ -10,14 +10,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use arrow_array::RecordBatch;
 use nurt_connector::cost::Allocations;
-use nurt_connector::testing::Allowance;
+use nurt_connector::testing::{Allowance, SourceOptions};
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectorError, Destination, DestinationSession,
     DestinationWriter, OpenContext, OpenedSession, Receipt, Result, SegmentId, TableChange,
     TableRef, WriteStats,
 };
 
-use crate::limits::{LOADED_BYTES, LOADED_ROWS, scaled};
+use crate::limits::{LOADED_BYTES, LOADED_ROWS};
 
 /// The code of the error a write beyond what a load takes fails with.
 const BEYOND: &str = "certify_load";
@@ -38,10 +38,9 @@ struct Load {
 }
 
 impl Bounded {
-    /// `destination`, taking what a kill clause loads where each source clause holds `held`
-    /// bytes.
-    pub(crate) fn new(destination: Arc<dyn Destination>, held: usize) -> Self {
-        let loads = (scaled(LOADED_BYTES, held), scaled(LOADED_ROWS, held));
+    /// `destination`, taking what a kill clause loads as `options` choose.
+    pub(crate) fn new(destination: Arc<dyn Destination>, options: SourceOptions) -> Self {
+        let loads = (options.scaled(LOADED_BYTES), options.scaled(LOADED_ROWS));
         let load = Load {
             allowance: Allowance::new(loads.0, loads.1),
             loads,
@@ -68,9 +67,10 @@ impl Beyond {
         self.0.beyond.load(Ordering::SeqCst).then(|| {
             let (bytes, rows) = self.0.loads;
             format!(
-                "the source holds more than the {rows} rows and {bytes} bytes a kill clause \
-                 loads: certify it with less data, or let each clause hold more, as \
-                 `Target::holding` and `nurt certify --holding` do"
+                "the source holds more than the {rows} rows and {} a kill clause loads: \
+                 certify it with less data, or let each clause hold more, with `nurt certify \
+                 --clause-memory` or `Target::clause_memory`",
+                crate::limits::Memory(bytes)
             )
         })
     }

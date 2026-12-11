@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::super::{HELD_BYTES, Outcome, certify_source, certify_source_holding};
+use super::super::{HELD_BYTES, Outcome, SourceOptions, certify_source, certify_source_with};
 use crate::catalog::{Checkpointing, StreamSpec};
 use crate::emitter::Emitter;
 use crate::error::{ConnectorError, Result};
@@ -179,10 +179,14 @@ async fn a_table_just_over_256_mib_is_certified_once_each_clause_holds_four_time
             panic!("{clause}: {report}");
         };
         // The skip says what a clause holds, and how to let it hold more.
-        assert!(reason.contains("67108864 bytes"), "{reason}");
-        assert!(reason.contains("certify_source_holding"), "{reason}");
+        assert!(reason.contains("64 MiB"), "{reason}");
+        assert!(
+            reason.contains("SourceOptions::with_clause_memory"),
+            "{reason}"
+        );
     }
-    let report = certify_source_holding::<Ranges>(config, 4 * HELD_BYTES).await;
+    let options = SourceOptions::default().with_clause_memory(4 * HELD_BYTES);
+    let report = certify_source_with::<Ranges>(config, options).await;
     report.assert_passed();
     assert_eq!(report.ids(|outcome| *outcome == Outcome::Passed).len(), 6);
 }

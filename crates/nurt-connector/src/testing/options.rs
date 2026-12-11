@@ -1,0 +1,63 @@
+//! How a source is certified: what its certifier chooses, each with its default.
+
+use super::limits::HELD_BYTES;
+
+#[cfg(test)]
+mod tests;
+
+/// How a source is certified: the choices its certifier makes, each with its default.
+///
+/// ```
+/// use nurt_connector::testing::{HELD_BYTES, SourceOptions};
+///
+/// // Ranges of up to 128 MiB of rows: each clause holds 256 MiB.
+/// let options = SourceOptions::default().with_clause_memory(4 * HELD_BYTES);
+/// assert_eq!(options.clause_memory(), 256 << 20);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SourceOptions {
+    clause_memory: usize,
+}
+
+impl Default for SourceOptions {
+    fn default() -> Self {
+        Self {
+            clause_memory: HELD_BYTES,
+        }
+    }
+}
+
+impl SourceOptions {
+    /// These options, each source clause holding `bytes` of what the source sends at once rather
+    /// than [`HELD_BYTES`], and every limit of the certification on what it holds in proportion.
+    ///
+    /// In proportion are:
+    /// - the rows a clause holds;
+    /// - the text it renders to compare;
+    /// - over the wire, what `K-SOURCE` loads and renders.
+    ///
+    /// A clause holds a partition's read and one read resumed from it, or planned again, and
+    /// `S-PARTITION` the text of every row of a stream its two reads have not read alike so far.
+    /// So a source needs more than the default where its largest partition is more than about
+    /// half of [`HELD_BYTES`], or a stream's rows render as more than about all of it. A clause
+    /// given less than a source sends is unobserved, never failed: with no bytes at all, every
+    /// clause that reads is.
+    #[must_use]
+    pub const fn with_clause_memory(mut self, bytes: usize) -> Self {
+        self.clause_memory = bytes;
+        self
+    }
+
+    /// The bytes each source clause holds at once of what the source sends.
+    pub const fn clause_memory(&self) -> usize {
+        self.clause_memory
+    }
+
+    /// `limit`, a limit of a source's certification at the default clause memory, in proportion
+    /// to this one: at most [`usize::MAX`].
+    pub fn scaled(&self, limit: usize) -> usize {
+        let wide = |value: usize| u128::try_from(value).unwrap_or(u128::MAX);
+        let scaled = wide(limit).saturating_mul(wide(self.clause_memory)) / wide(HELD_BYTES);
+        usize::try_from(scaled).unwrap_or(usize::MAX)
+    }
+}

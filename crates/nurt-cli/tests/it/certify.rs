@@ -1348,7 +1348,7 @@ async fn a_credit_watch_outside_one_to_a_thousand_ms_is_a_usage_error() {
 }
 
 #[tokio::test]
-async fn a_holding_of_no_mebibytes_or_of_more_than_this_machine_addresses_is_a_usage_error() {
+async fn a_clause_memory_of_no_mebibytes_or_more_than_this_machine_addresses_is_a_usage_error() {
     // A binary that is not there is refused with 74 once the command line is read.
     let missing = "/nonexistent/nurt-connector";
     let most = (usize::MAX >> 20).to_string();
@@ -1361,15 +1361,15 @@ async fn a_holding_of_no_mebibytes_or_of_more_than_this_machine_addresses_is_a_u
         ("1", 74),
         (most.as_str(), 74),
     ];
-    for (holding, expected) in cases {
-        let args = [missing, "--trust-binaries", "--holding", holding];
+    for (memory, expected) in cases {
+        let args = [missing, "--trust-binaries", "--clause-memory", memory];
         let output = certify_exactly(&args, "", &[]).await;
-        assert_eq!(code(&output), Some(expected), "--holding {holding}");
+        assert_eq!(code(&output), Some(expected), "--clause-memory {memory}");
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chosen_holding_is_what_each_source_clause_holds_and_says_it_holds() {
+async fn a_chosen_clause_memory_is_what_each_source_clause_holds_and_says_it_holds() {
     let binary = example("serve_source");
     let binary = binary.to_str().expect("a UTF-8 path");
     // 40,000 rows of about 30 bytes: more than a mebibyte.
@@ -1385,7 +1385,7 @@ async fn a_chosen_holding_is_what_each_source_clause_holds_and_says_it_holds() {
         "LLVM_PROFILE_FILE",
         "--output",
         "json",
-        "--holding",
+        "--clause-memory",
         "1",
     ];
     let output = certify(&args).await;
@@ -1406,7 +1406,8 @@ async fn a_chosen_holding_is_what_each_source_clause_holds_and_says_it_holds() {
         .expect("S-RESUME is reported");
     assert_eq!(resume["outcome"], "unobserved", "{resume}");
     let reason = resume["reason"].as_str().expect("a reason");
-    assert!(reason.contains("1048576 bytes"), "{reason}");
+    assert!(reason.contains("1 MiB"), "{reason}");
+    assert!(reason.contains("--clause-memory"), "{reason}");
 }
 
 /// A directory connector in `root`, where it lies, whose launcher runs a copy of the example

@@ -8,7 +8,7 @@ use nurt_wire::limits::count;
 
 use super::json::Records;
 use super::plan;
-use super::recording::{Budget, HOLD_MORE, record};
+use super::recording::{Budget, Memory, record};
 use crate::catalog::Catalog;
 use crate::cost;
 use crate::sink::Push;
@@ -57,11 +57,12 @@ pub(super) async fn resumes_are_exact(
                 if !comparable(expected.iter().chain(&actual).copied(), budget.rendered()) {
                     return Err(Violation::unobserved(format_args!(
                         "stream {} partition {}: the pushes after checkpoint {} expand beyond the \
-                         {} bytes a comparison holds: {HOLD_MORE}",
+                         {} a comparison holds: {}",
                         stream.name(),
                         partition.id(),
                         index + 1,
-                        budget.rendered(),
+                        Memory(budget.rendered()),
+                        budget.more(),
                     )));
                 }
                 if let Some(parted) = parted(&runs(expected), &runs(actual)) {

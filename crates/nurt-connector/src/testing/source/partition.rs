@@ -17,7 +17,7 @@ use std::collections::btree_map::Entry;
 
 use super::json::Records;
 use super::placed;
-use super::recording::{Budget, HOLD_MORE, Held, Recording, record};
+use super::recording::{Budget, Held, Recording, record};
 use crate::catalog::{Catalog, StreamSpec};
 use crate::id::PartitionId;
 use crate::sink::Push;
@@ -73,7 +73,7 @@ async fn covered(
         return Ok(Covered::Unbounded);
     }
     let mut rendering = Rendering::new(budget.rendered());
-    let mut tally = Tally::default();
+    let mut tally = Tally::new(budget.more());
     // Where the partitions stood, held until the clause ends.
     let mut kept = Held::new(budget);
     let counting = (&mut tally, &mut rendering);
@@ -156,9 +156,9 @@ async fn planned(
 
 /// Why rows that cannot be rendered leave the clause unobserved: a column that does not render,
 /// or more text than a comparison holds, which a clause that holds more renders.
-fn uncompared(error: RenderError) -> Violation {
+fn uncompared(error: RenderError, more: &str) -> Violation {
     match error {
-        RenderError::Beyond(_) => Violation::unobserved(format_args!("{error}: {HOLD_MORE}")),
+        RenderError::Beyond(_) => Violation::unobserved(format_args!("{error}: {more}")),
         RenderError::Unrendered { .. } => Violation::unobserved(error),
     }
 }
@@ -174,10 +174,22 @@ enum Read {
 /// Rows, rendered alike however they were pushed, each with how many more times the read of the
 /// whole stream read it than the reads planned again did: a row both have read as many times so
 /// far is not kept, and the text it was rendered as is given back to the rendering.
-#[derive(Default, PartialEq, Eq)]
-struct Tally(BTreeMap<String, isize>);
+#[derive(Default)]
+struct Tally {
+    counts: BTreeMap<String, isize>,
+    /// What a clause left unobserved by what it renders tells its certifier.
+    more: String,
+}
 
 impl Tally {
+    /// No rows yet; `more` says how to let a clause render more.
+    fn new(more: String) -> Self {
+        Self {
+            counts: BTreeMap::new(),
+            more,
+        }
+    }
+
     /// Counts the rows of `recording`, a partition read whole, and those of its first segment
     /// as read again too, where it checkpoints: a read planned again from its first checkpoint
     /// reads the rest.
@@ -209,7 +221,8 @@ impl Tally {
                 Push::Json(text) => self.json(rendering, text, read).await?,
                 Push::Arrow(batch) | Push::Changes(batch) => {
                     let rows = rendering.rows(batch, |_| true).await;
-                    for row in rows.map_err(uncompared)? {
+                    let rows = rows.map_err(|error| uncompared(error, &self.more))?;
+                    for row in rows {
                         self.count(rendering, row, read);
                     }
                 }
@@ -231,7 +244,8 @@ impl Tally {
         for record in Records::new(text) {
             let end = record.end;
             let row = String::from_utf8_lossy(&text[record]);
-            rendering.charge(&row).map_err(uncompared)?;
+            let charged = rendering.charge(&row);
+            charged.map_err(|error| uncompared(error, &self.more))?;
             self.count(rendering, row.into_owned(), read);
             if end - yielded >= YIELD_BYTES {
                 yielded = end;
@@ -248,7 +262,7 @@ impl Tally {
             Read::Whole => 1,
             Read::Again => -1,
         };
-        match self.0.entry(row) {
+        match self.counts.entry(row) {
             Entry::Vacant(vacant) => {
                 vacant.insert(step);
             }
@@ -267,7 +281,7 @@ impl Tally {
     /// where they differ.
     fn difference(&self) -> Option<(usize, usize)> {
         let (mut missing, mut extra) = (0, 0);
-        for times in self.0.values() {
+        for times in self.counts.values() {
             if *times > 0 {
                 missing += times.unsigned_abs();
             } else {

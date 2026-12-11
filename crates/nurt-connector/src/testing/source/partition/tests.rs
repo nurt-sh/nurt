@@ -76,7 +76,7 @@ fn rows_both_reads_read_alike_are_dropped_and_their_text_given_back() {
     for (push, side, kept) in read {
         let added = tally.add(&mut rendering, std::iter::once(&push), side);
         polled(added).0.unwrap();
-        assert_eq!(tally.0.len(), kept, "{side:?}");
+        assert_eq!(tally.counts.len(), kept, "{side:?}");
     }
     // Two rows of four bytes rendered at a time within room for four: what each read renders is
     // held only until the other has read it alike, so the rows are read again and again.
@@ -86,7 +86,7 @@ fn rows_both_reads_read_alike_are_dropped_and_their_text_given_back() {
         let added = tally.add(&mut rendering, std::iter::once(&rows), side);
         assert!(polled(added).0.is_ok(), "{side:?}");
     }
-    assert!(tally.0.is_empty());
+    assert!(tally.counts.is_empty());
 }
 
 #[test]
@@ -100,6 +100,6 @@ fn a_json_push_is_counted_in_pieces_between_which_it_yields() {
         assert!(read.is_ok(), "{pieces}");
         assert_eq!(yielded, yields, "{pieces}");
         let times = isize::try_from(pushed).unwrap();
-        assert_eq!(counted.0.get("0"), Some(&times), "{pieces}");
+        assert_eq!(counted.counts.get("0"), Some(&times), "{pieces}");
     }
 }

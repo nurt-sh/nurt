@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use nurt_connector::serve::{Served, serve_connection};
-use nurt_connector::testing::HELD_BYTES;
+use nurt_connector::testing::SourceOptions;
 use nurt_connector::wire::{Invalid, TRANSPORT, v1};
 use nurt_connector::{
     BoxFuture, ConnectorError, ConnectorErrorKind, ConnectorId, ConnectorSpec, Role,
@@ -54,8 +54,8 @@ pub struct Target {
     /// What the certification found the connector to be, which every later connection is held
     /// to.
     pinned: Pinned,
-    /// The bytes each source clause holds at once, when that is chosen.
-    holding: Option<usize>,
+    /// How a source is certified.
+    source_options: SourceOptions,
 }
 
 /// What a certification held its connector to as a role: the version its first connection as the
@@ -176,7 +176,7 @@ impl Target {
             killed: None,
             redactions: Redactions::new(),
             pinned: Pinned::default(),
-            holding: None,
+            source_options: SourceOptions::default(),
         }
     }
 
@@ -239,18 +239,16 @@ impl Target {
     }
 
     /// Lets each source clause hold `bytes` of what the source sends at once, rather than
-    /// [`HELD_BYTES`](nurt_connector::testing::HELD_BYTES), 64 MiB, and every limit on what a
-    /// source's certification holds in proportion: the rows a clause holds, the text it renders
-    /// to compare, and the rows and bytes `K-SOURCE` loads and the text it renders of them.
+    /// [`HELD_BYTES`](nurt_connector::testing::HELD_BYTES), 64 MiB, as
+    /// [`SourceOptions::with_clause_memory`](nurt_connector::testing::SourceOptions::with_clause_memory)
+    /// says: every limit on what a source's certification holds is in proportion, `K-SOURCE`'s
+    /// load and its rendering among them.
     ///
-    /// A clause holds a partition's read and one read resumed from it, or planned again, so a
-    /// source whose largest partition is more than about half of 64 MiB needs more; certifying
-    /// over the wire then holds up to about three times `bytes` at once, the two loads
-    /// `K-SOURCE` compares and their text among it. The kill clause runs against a
-    /// [kill target](Self::kill_target) with this target's holding.
+    /// The kill clause runs against a [kill target](Self::kill_target) with this target's clause
+    /// memory.
     #[must_use]
-    pub fn holding(mut self, bytes: usize) -> Self {
-        self.holding = Some(bytes);
+    pub fn clause_memory(mut self, bytes: usize) -> Self {
+        self.source_options = self.source_options.with_clause_memory(bytes);
         self
     }
 
@@ -259,10 +257,9 @@ impl Target {
         self.credit_watch
     }
 
-    /// The bytes each source clause holds at once: as chosen, else
-    /// [`HELD_BYTES`](nurt_connector::testing::HELD_BYTES).
-    pub(crate) fn held_bytes(&self) -> usize {
-        self.holding.unwrap_or(HELD_BYTES)
+    /// How a source reached through this target is certified.
+    pub(crate) fn source_options(&self) -> SourceOptions {
+        self.source_options
     }
 
     /// How long each kill clause may take, when that is chosen.

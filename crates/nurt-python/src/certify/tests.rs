@@ -20,7 +20,7 @@ fn a_python_source_s_certification_reports_every_clause_in_its_listed_order() {
         let config = serde_json::json!({ "pages": 6, "token": "t0ken" }).to_string();
         let source = super::Source::Served(factory);
         let report: serde_json::Value =
-            serde_json::from_str(&super::certify_source(py, source, &config, None).unwrap())
+            serde_json::from_str(&super::certify_source(py, source, &config, None, None).unwrap())
                 .unwrap();
         let ids: Vec<&str> = report["results"]
             .as_array()
@@ -201,7 +201,7 @@ fn a_connector_that_cannot_be_reached_where_it_listens_fails_every_clause() {
         let reached = listening("io.example.unreached", "grpcs://localhost:1");
         let source = super::Source::Listening(reached);
         let report: serde_json::Value =
-            serde_json::from_str(&super::certify_source(py, source, &config, None).unwrap())
+            serde_json::from_str(&super::certify_source(py, source, &config, None, None).unwrap())
                 .unwrap();
         assert_eq!(report["connector"], "grpcs://localhost:1");
         let results = report["results"].as_array().unwrap();
@@ -233,7 +233,7 @@ fn a_listening_connector_is_named_by_its_id_and_an_endpoint() {
             ("io.example.x", "http://localhost:1"),
         ] {
             let source = super::Source::Listening(listening(id, endpoint));
-            let refused = super::certify_source(py, source, &config, None).unwrap_err();
+            let refused = super::certify_source(py, source, &config, None, None).unwrap_err();
             assert!(
                 refused.is_instance_of::<pyo3::exceptions::PyValueError>(py),
                 "{refused}"
