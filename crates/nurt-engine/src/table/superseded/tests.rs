@@ -12,7 +12,7 @@ fn plain() -> StreamName {
     StreamName::new("shop.items").expect("a valid stream")
 }
 
-/// The paths an earlier build recorded for `shop.items`, under its shown name.
+/// The paths of tables under the shown name of `shop.items`, one segment, and a child.
 fn shown_paths() -> [TablePath; 2] {
     [
         TablePath::new(["shop.items"]).expect("a valid path"),

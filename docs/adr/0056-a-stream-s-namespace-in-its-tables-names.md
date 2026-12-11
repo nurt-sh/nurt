@@ -78,7 +78,7 @@ behind. The engine names a table from its path (ADR 0009) and records that name 
   has the path `[name]` and lands under its name.
 - A reset takes the tables in its stream's namespace whose path begins with its name, and leaves
   those of a stream of the same name in another namespace, or shown as it is. `state reset`
-  lists each table it dropped by its path.
+  lists each stream it reset by its identity, and each table it dropped by its path.
 - The protocol carries the namespace as `TablePath.namespace`, at major version 9.
 - Every stream of a Postgres source lands with its schema in front, `public__orders` rather than
   `orders`, in the destination's one schema, which needs no privilege beyond those `check`

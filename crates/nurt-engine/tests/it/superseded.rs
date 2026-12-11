@@ -59,11 +59,10 @@ async fn load(store: &str, stream: StreamName, rows: Value) -> nurt_engine::RunO
         .await
 }
 
-/// Rewrites the state of pipeline `store` in `store` as a build that gave a namespace no level of
-/// its own recorded `shop.items` of namespace `shop`: its reads under its identity, its tables
-/// under its shown name, `["shop.items"]`, as the stream of no namespace `shop.items` recorded
-/// them.
-async fn recorded_before_namespaces(store: &str) {
+/// Rewrites the state of pipeline `store` in `store` so that it records `shop.items` of namespace
+/// `shop` with its reads under its identity and its tables under its shown name, one segment,
+/// `["shop.items"]`, as the stream of no namespace `shop.items` recorded them.
+async fn recorded_under_its_shown_name(store: &str) {
     let destination = memory(store).await;
     let context = OpenContext {
         pipeline: PipelineId::parse(store).expect("a valid pipeline id"),
@@ -129,7 +128,7 @@ async fn a_stream_recorded_under_its_shown_name_is_refused_until_reset_with_its_
         "{:?}",
         first.error
     );
-    recorded_before_namespaces(store).await;
+    recorded_under_its_shown_name(store).await;
     let before = ["shop_items", "shop_items__tags"];
     assert_eq!(tables(store), before);
     superseded(&load(store, items(), rows(0..5)).await);
