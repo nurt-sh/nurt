@@ -384,30 +384,18 @@ fn cleared(
     Ok(cleared)
 }
 
-/// Checks `state` records `stream` under its own name, and no other stream displayed as it is:
-/// a stream's tables are named by its displayed name, so a reset of one stream must not reach
-/// another's.
+/// Checks `state` records `stream` under its own name, never under another shown as it is.
 ///
 /// # Errors
 ///
-/// `stream_not_found` for a stream state records nothing of; `stream_ambiguous` for one another
-/// recorded stream displays as.
+/// `stream_not_found` for a stream state records nothing of.
 fn recorded(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
     let mut known = state.streams.keys().chain(&state.resets);
-    if !known.clone().any(|known| known == stream) {
+    if !known.any(|known| known == stream) {
         return Err(Error::config(format!(
             "stream {stream}: the pipeline recorded nothing of it"
         ))
         .with_code(codes::STREAM_NOT_FOUND)
-        .with_stream(stream));
-    }
-    let displayed = stream.to_string();
-    if known.any(|known| known != stream && known.to_string() == displayed) {
-        return Err(Error::config(format!(
-            "stream {stream}: another stream the pipeline recorded is displayed as it is, and \
-             their tables cannot be told apart"
-        ))
-        .with_code(codes::STREAM_AMBIGUOUS)
         .with_stream(stream));
     }
     Ok(())
@@ -432,14 +420,15 @@ fn positions(state: &PipelineState, stream: &StreamName) -> Vec<StateChange> {
     .collect()
 }
 
-/// The paths of `stream`'s tables `state` records: its own, and its child tables', whose paths
-/// begin with its own.
+/// The paths of `stream`'s tables `state` records: its own, and its child tables', each in its
+/// namespace with its name the first segment.
 fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    let root = stream.to_string();
     state
         .tables
         .keys()
-        .filter(|path| path.segments().next() == Some(root.as_str()))
+        .filter(|path| {
+            path.namespace() == stream.namespace() && path.segments().next() == Some(stream.name())
+        })
         .cloned()
         .collect()
 }

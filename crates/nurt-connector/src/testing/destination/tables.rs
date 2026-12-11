@@ -204,11 +204,10 @@ impl Bench<'_> {
 
     /// A child of `parent`, a table of this clause, as normalized nested data creates one.
     fn child_table(&self, parent: &TableRef) -> TableRef {
-        let parent: Vec<&str> = parent.path.segments().collect();
-        let name = format!("{}__items", parent.join("__"));
+        let parent_segments: Vec<&str> = parent.path.segments().collect();
+        let name = format!("{}__items", parent_segments.join("__"));
         TableRef {
-            path: TablePath::new(parent.into_iter().chain(["items"]))
-                .expect("table paths are valid"),
+            path: parent.path.child(["items"]).expect("table paths are valid"),
             name: self.names.table(&name),
             version: SchemaVersion(1),
             generation: None,

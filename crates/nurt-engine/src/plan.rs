@@ -337,7 +337,7 @@ pub struct PipelinePlan {
 }
 
 impl PipelinePlan {
-    /// Validates `streams` of `pipeline`: at least one stream, distinct names and tables, supported
+    /// Validates `streams` of `pipeline`: at least one stream, distinct names, supported
     /// combinations of read and write modes (`full` with `append`, `replace` or `merge`,
     /// `incremental` and `cdc` with `append` or `merge`), a key only on merge streams, delete and
     /// truncate modes only on `cdc` streams merged by key, settings, hints, keys and exclusions
@@ -360,24 +360,15 @@ impl PipelinePlan {
             );
         }
         let mut names = BTreeSet::new();
-        let mut tables = BTreeSet::new();
         for stream in &streams {
+            // A stream's table's path is the stream's namespace and name, so distinct streams
+            // load distinct tables, however they are shown.
             if !names.insert(&stream.name) {
                 return Err(
                     Error::config(format!("stream {} is selected twice", stream.name))
                         .with_code(codes::PLAN_DUPLICATE_STREAM)
                         .with_stream(&stream.name),
                 );
-            }
-            // Each stream loads the table named after it, so two names that display alike
-            // would write into one table.
-            if !tables.insert(stream.name.to_string()) {
-                return Err(Error::config(format!(
-                    "stream {} would load the same table as another selected stream",
-                    stream.name
-                ))
-                .with_code(codes::PLAN_TABLE_COLLISION)
-                .with_stream(&stream.name));
             }
             check_modes(stream)?;
             check_columns(stream)?;

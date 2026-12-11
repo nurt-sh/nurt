@@ -228,9 +228,6 @@ pub const PLAN_MODE_INVALID: Code = Code("plan_mode_invalid");
 /// The code of the error for a column set to normalize, which only pipelines and streams are.
 pub const PLAN_NESTED_NORMALIZE_COLUMN: Code = Code("plan_nested_normalize_column");
 
-/// The code of the error for two selected streams that would load one table.
-pub const PLAN_TABLE_COLLISION: Code = Code("plan_table_collision");
-
 /// The code of the error for an attempt that ends with a partition at a cursor its source
 /// answered it was never sent, none newer having taken its place: a retryable Source error, as
 /// the next attempt tells the partition from where its read starts.
@@ -295,7 +292,8 @@ pub const STATE_BYTES_EXCEEDED: Code = Code("state_bytes_exceeded");
 /// cannot read.
 pub const STATE_INVALID: Code = Code("state_invalid");
 
-/// The code of the error for a reset of a stream that another recorded stream is displayed as.
+/// The code of the error for a stream's shown name that more than one stream is shown as, as
+/// `a.b.c` is for a namespace `a.b` with a name `c` and a namespace `a` with a name `b.c`.
 pub const STREAM_AMBIGUOUS: Code = Code("stream_ambiguous");
 
 /// The code of the error for a stream the source's catalog lacks, or a reset of one the pipeline

@@ -39,7 +39,7 @@ pub(super) fn keying(
     checked: &Checked<'_>,
     tables: &Tables,
 ) -> Result<Option<(TablePath, Keying)>, Error> {
-    let path = path(plan)?;
+    let path = TablePath::of(plan.name());
     let lineage = if checked.shape.is_some() {
         LineageColumns::Root
     } else {
@@ -60,11 +60,4 @@ pub(super) fn keying(
         .with_stream(name));
     }
     Ok(keying.map(|keying| (path, keying)))
-}
-
-/// The path of `plan`'s stream's table: the stream's name.
-pub(super) fn path(plan: &StreamPlan) -> Result<TablePath, Error> {
-    let name = plan.name();
-    TablePath::new([name.to_string()])
-        .map_err(|error| Error::internal(format!("stream {name} has no valid table path: {error}")))
 }

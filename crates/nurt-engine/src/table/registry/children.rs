@@ -212,11 +212,14 @@ impl Tables {
         self.recorded_below(path).next().is_some()
     }
 
-    /// The paths of the tables state records below the table at `base`.
+    /// The paths of the tables state records below the table at `base`: in its namespace, their
+    /// segments beginning with its own.
     fn recorded_below<'a>(&'a self, base: &'a TablePath) -> impl Iterator<Item = &'a TablePath> {
         let depth = base.segments().count();
         self.committed.keys().filter(move |path| {
-            path.segments().count() > depth && path.segments().take(depth).eq(base.segments())
+            path.namespace() == base.namespace()
+                && path.segments().count() > depth
+                && path.segments().take(depth).eq(base.segments())
         })
     }
 
@@ -261,7 +264,7 @@ fn child_path(base: &TablePath, path: &[Arc<str>]) -> Option<TablePath> {
     if !path.iter().all(|level| levels::nameable(level)) {
         return None;
     }
-    TablePath::new(base.segments().chain(path.iter().map(AsRef::as_ref))).ok()
+    base.child(path).ok()
 }
 
 /// The stream's column a child table at `path` below its stream's table holds the arrays of,

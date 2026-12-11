@@ -102,12 +102,21 @@ fn unsupported_plans_are_configuration_errors() {
 }
 
 #[test]
-fn streams_that_would_share_a_table_are_refused() {
-    let dotted = StreamPlan::new(StreamName::new("public.orders").unwrap());
-    let namespaced = StreamPlan::new(StreamName::with_namespace("public", "orders").unwrap());
-    let error = PipelinePlan::new(pipeline(), [dotted, namespaced]).unwrap_err();
-    assert_eq!(error.kind(), ErrorKind::Config);
-    assert_eq!(error.code(), Some(codes::PLAN_TABLE_COLLISION));
+fn streams_shown_alike_are_planned_each_into_its_own_table() {
+    let shown_alike = [
+        [
+            StreamName::new("public.orders").unwrap(),
+            StreamName::with_namespace("public", "orders").unwrap(),
+        ],
+        [
+            StreamName::with_namespace("public", "a.b").unwrap(),
+            StreamName::with_namespace("public.a", "b").unwrap(),
+        ],
+    ];
+    for names in shown_alike {
+        let plan = PipelinePlan::new(pipeline(), names.clone().map(StreamPlan::new));
+        assert!(plan.is_ok(), "{names:?}: {plan:?}");
+    }
 }
 
 fn nested() -> ColumnPath {

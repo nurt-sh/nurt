@@ -20,7 +20,7 @@ pub(super) use self::checked::merge_key;
 pub(crate) use self::checked::{Checked, checked};
 use self::prepare::{Preparing, prepare, resolve};
 use self::reads::{Partitioned, Read, Sourced, read, sourced};
-use self::unprepared::{keying, path, refusal};
+use self::unprepared::{keying, refusal};
 use super::sequences::Keying;
 use super::{Planned, RunContext, together, within_partition_limit};
 use crate::compute::Pool;
@@ -199,7 +199,7 @@ impl<'a> Planning<'a> {
         normalized: bool,
     ) -> Result<(Resolver, TableRef, Model), Error> {
         let name = plan.name();
-        let path = path(plan)?;
+        let path = TablePath::of(name);
         let mut model = Model::from_state(tables.recorded_table(&path), name, &path)?;
         let physical = tables.name(&path, &self.naming)?;
         let lineage = if normalized {
