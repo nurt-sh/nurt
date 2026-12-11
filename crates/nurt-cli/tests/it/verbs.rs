@@ -409,6 +409,13 @@ async fn state_reset_resets_what_a_run_committed() {
     assert_eq!(reset.status.code(), Some(0));
     let reset: serde_json::Value = serde_json::from_slice(&reset.stdout).unwrap();
     assert_eq!(reset["streams"], serde_json::json!(["users"]));
+    assert_eq!(reset["dropped"], serde_json::json!([]));
+    let args = ["state", "reset", document, "users", "--tables", "--output", "json"];
+    let reset = scratch.nurt(&args).await;
+    assert_eq!(reset.status.code(), Some(0));
+    let reset: serde_json::Value = serde_json::from_slice(&reset.stdout).unwrap();
+    // Each table by its path, as state records it: its segments, or its namespace and segments.
+    assert_eq!(reset["dropped"], serde_json::json!([["users"]]), "{reset}");
 }
 
 #[tokio::test]

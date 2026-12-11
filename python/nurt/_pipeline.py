@@ -644,7 +644,9 @@ class Pipeline:
 
         Each stream is named as the source's catalog shows it, or by its identity, a `StreamName`.
         A single name is one stream. A reset is a write: it fences every run of the pipeline in
-        progress. Answers what it reset: `streams`, `dropped` and `epoch`.
+        progress. Answers what it reset: `streams`, `dropped` and `epoch`, each table dropped by its
+        path as state records it, `["rows"]`, or `{"namespace": n, "segments": [...]}` for a
+        stream in a namespace.
 
         Raises:
             nurt.Error: the subclass for what refused it.

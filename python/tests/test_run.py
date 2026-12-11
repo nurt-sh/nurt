@@ -186,7 +186,7 @@ def test_a_reset_of_tables_drops_them_and_takes_an_identity(
     built.run()
     reset = built.reset([nurt.StreamName("rows")], tables=True)
     assert reset["streams"] == ["rows"]
-    assert reset["dropped"]
+    assert reset["dropped"] == [["rows"]]
     with sqlite3.connect(tmp_path / "out.db") as database:
         table = database.execute(
             "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'rows'"

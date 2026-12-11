@@ -31,7 +31,7 @@ pub(crate) async fn reset(
     let reset = pipeline.reset(streams, scope).await?;
     let json = serde_json::json!({
         "streams": reset.streams.iter().map(ToString::to_string).collect::<Vec<_>>(),
-        "dropped": reset.dropped.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "dropped": reset.dropped,
         "epoch": reset.epoch.0,
     });
     let plain = || {
