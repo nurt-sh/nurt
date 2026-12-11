@@ -9,12 +9,13 @@ use std::num::NonZeroUsize;
 use arrow_array::RecordBatch;
 use nurt_wire::{Limits, Weigher};
 
-use super::plan;
 use super::recording::{Budget, record_watched};
+use super::{plan, starts};
 use crate::catalog::{Catalog, Checkpointing, StreamSpec};
 use crate::cursor::Cursor;
 use crate::sink::{Push, SourceEvent, partition_channel};
 use crate::source::{Partition, Source};
+use crate::state::StreamState;
 use crate::testing::limits::BARRIER_SLACK;
 use crate::testing::{Inapplicable, Outcome, Violation, outcome};
 
@@ -43,7 +44,9 @@ pub(super) async fn barriers_are_answered(
     let check = async {
         let mut seen = false;
         for stream in on_demand {
-            for (partition, start) in plan(source, stream.name()).await? {
+            let placed = plan(source, stream.name()).await?;
+            let _starts = starts(&placed, &StreamState::default(), budget)?;
+            for (partition, start) in placed {
                 let read = read(source, (stream, &partition), start, budget).await?;
                 let what = || format!("stream {} partition {}", stream.name(), partition.id());
                 let cut = limits.map_or(0, |limits| pieces(limits, &read.after));

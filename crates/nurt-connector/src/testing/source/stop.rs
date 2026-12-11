@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use tokio_util::sync::CancellationToken;
 
 use super::recording::{Budget, Held, record};
-use super::{START_WINDOW, STOP_WINDOW, placed, plan};
+use super::{START_WINDOW, STOP_WINDOW, placed, plan, starts};
 use crate::catalog::{Catalog, StreamSpec};
 use crate::cursor::Cursor;
 use crate::sink::partition_channel;
@@ -60,7 +60,9 @@ async fn stops_are_prompt(
 ) -> Result<Stopped, Violation> {
     let mut stopped = Stopped::Unfollowed;
     for stream in catalog.iter() {
-        for (partition, start) in plan(source, stream.name()).await? {
+        let placed = plan(source, stream.name()).await?;
+        let _starts = starts(&placed, &StreamState::default(), budget)?;
+        for (partition, start) in placed {
             let (sink, feed) = partition_channel(NonZeroUsize::MIN);
             feed.stop();
             let request = ReadRequest::new(stream.name().clone(), partition.clone(), start);
@@ -105,16 +107,13 @@ async fn unbounded<'a>(
             break;
         }
         let placed = placed(&planned, &state);
+        let phase_starts = starts(&placed, &state, budget)?;
         if placed.iter().any(|(partition, _)| partition.is_unbounded()) {
             let unbounded = placed
                 .into_iter()
                 .filter(|(partition, _)| partition.is_unbounded());
             let unbounded: Vec<_> = unbounded.collect();
-            let mut starts = Held::new(budget);
-            for start in unbounded.iter().filter_map(|(_, start)| start.as_ref()) {
-                starts.keep(start)?;
-            }
-            return Ok((unbounded, starts));
+            return Ok((unbounded, phase_starts));
         }
         if last(source, stream, &placed, phase).await {
             break;

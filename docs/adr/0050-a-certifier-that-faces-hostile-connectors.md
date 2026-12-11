@@ -71,7 +71,9 @@ falls short four ways:
     clause. A read's charge is
     given back as the recording that holds it is dropped, which is only once the clause has
     compared it, since a clause compares what it borrows of a recording. A cursor a clause keeps
-    beyond its read, of where a partition stood or ended to plan from, is charged as it is kept.
+    beyond its read is charged as it is kept: where a partition stood or ended to plan from, the
+    starts of a plan it reads from, and where an acknowledging source's partitions stand, which
+    `S-ACK` keeps from before the first clause, in an allowance of its own, to its end.
     So a clause holds one partition's read and one read resumed from it, or planned again: a
     source whose largest partition is about half of what a clause holds is certified, however
     many partitions it plans. `S-PARTITION` renders each read as it is read and drops it,

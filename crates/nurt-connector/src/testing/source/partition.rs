@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use super::json::Records;
-use super::placed;
 use super::recording::{Budget, Held, Recording, record};
+use super::{placed, starts};
 use crate::catalog::{Catalog, StreamSpec};
 use crate::sink::Push;
 use crate::source::{Partition, PartitionPlan, Source};
@@ -77,7 +77,9 @@ async fn covered(
     // Where the partitions stood, held until the clause ends.
     let mut kept = Held::new(budget);
     let mut stood = BTreeMap::new();
-    for (partition, cursor) in placed(&first, &fresh) {
+    let first_placed = placed(&first, &fresh);
+    let _starts = starts(&first_placed, &fresh, budget)?;
+    for (partition, cursor) in first_placed {
         let recording = record(source, (stream, &partition), cursor, budget).await?;
         let first_checkpoint = recording.checkpoints().first().cloned();
         tally.whole(&recording).await;
@@ -96,7 +98,9 @@ async fn covered(
         ..StreamState::default()
     };
     let again = planned(source, stream, &state).await?;
-    for (partition, cursor) in placed(&again, &state) {
+    let again_placed = placed(&again, &state);
+    let _again_starts = starts(&again_placed, &state, budget)?;
+    for (partition, cursor) in again_placed {
         let recording = record(source, (stream, &partition), cursor, budget).await?;
         tally.add(recording.pushes(), Read::Again).await;
     }

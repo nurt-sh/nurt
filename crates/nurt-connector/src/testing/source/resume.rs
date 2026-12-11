@@ -7,12 +7,13 @@ use arrow_array::RecordBatch;
 use nurt_wire::limits::count;
 
 use super::json::Records;
-use super::plan;
 use super::recording::{Budget, Memory, record};
+use super::{plan, starts};
 use crate::catalog::Catalog;
 use crate::cost;
 use crate::sink::Push;
 use crate::source::Source;
+use crate::state::StreamState;
 use crate::testing::Violation;
 use crate::testing::limits::{REASON_BYTES, RESUME_SAMPLES};
 use crate::testing::render::Rendering;
@@ -36,7 +37,9 @@ pub(super) async fn resumes_are_exact(
 ) -> Result<(), Violation> {
     let mut observed = false;
     for stream in catalog.iter() {
-        for (partition, start) in plan(source, stream.name()).await? {
+        let placed = plan(source, stream.name()).await?;
+        let _starts = starts(&placed, &StreamState::default(), budget)?;
+        for (partition, start) in placed {
             let read = (stream, &partition);
             let full = record(source, read, start, budget).await?;
             for index in sampled(full.checkpoints().len()) {

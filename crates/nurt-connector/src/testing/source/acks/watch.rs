@@ -164,7 +164,7 @@ impl<'a> Probed<'a> {
 
     /// A violation unless every partition seen stands where the clause last found it.
     pub(super) async fn unmoved(&self) -> Result<(), Violation> {
-        for (partition, stood) in &self.seen {
+        for (partition, (stood, _)) in &self.seen {
             if self.position(partition).await? != *stood {
                 return Err(
                     self.violation(partition, "a read moved where it stands, nothing committed")

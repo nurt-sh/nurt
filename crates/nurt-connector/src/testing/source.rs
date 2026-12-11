@@ -31,7 +31,7 @@ use crate::source::{
 };
 use crate::spec::ConnectContext;
 use crate::state::{PartitionState, StreamState};
-use recording::{Budget, MORE_IN_PROCESS, MORE_OVER_THE_WIRE};
+use recording::{Budget, Held, MORE_IN_PROCESS, MORE_OVER_THE_WIRE};
 
 /// The clauses [`certify_source`] checks, in order.
 pub const SOURCE_CLAUSES: &[Clause] = &[
@@ -285,15 +285,16 @@ async fn barriers_wired(
 }
 
 /// Where the source stands before any clause reads it, which `S-ACK`, last, checks: asked within
-/// a clause's bound, however many partitions the source plans.
-async fn stood(
+/// a clause's bound, however many partitions the source plans, and charged to `budget`.
+async fn stood<'a>(
     source: &dyn Source,
     told: Told,
     catalog: Option<&Catalog>,
-) -> Option<Result<acks::Told, Violation>> {
+    budget: &'a Budget,
+) -> Option<Result<acks::Told<'a>, Violation>> {
     match (told, catalog) {
         (Some(Ok(reader)), Some(catalog)) => {
-            let standing = acks::standing(source, reader.as_ref(), catalog);
+            let standing = acks::standing(source, reader.as_ref(), catalog, budget);
             let standing = tokio::time::timeout(CLAUSE_TIMEOUT, standing).await;
             let standing = standing.unwrap_or_else(|_| {
                 Err(Violation::from(format_args!(
@@ -301,7 +302,7 @@ async fn stood(
                      {CLAUSE_TIMEOUT:?}"
                 )))
             });
-            Some(standing.map(|standing| (reader, standing)))
+            Some(standing.map(|(standing, held)| (reader, standing, held)))
         }
         (Some(Err(violation)), _) => Some(Err(violation)),
         _ => None,
@@ -315,7 +316,9 @@ async fn check_all(
     wired: Option<&(&Wired<'_>, serde_json::Value)>,
 ) -> Vec<ClauseResult> {
     let catalog = bounded_call("discover", source.discover()).await;
-    let mut told = stood(source, told, catalog.as_ref().ok()).await;
+    // What `S-ACK` holds of where the source stood, from before the first clause to its own.
+    let standing = certifying.budget();
+    let mut told = stood(source, told, catalog.as_ref().ok(), &standing).await;
     let mut results = Vec::new();
     for clause in SOURCE_CLAUSES {
         // What a clause holds of the source's reads at once.
@@ -406,6 +409,41 @@ async fn plan(
         .await
         .map(|planned| placed(&planned, &fresh))
         .map_err(|violation| violation.of(format_args!("plan {stream}")))
+}
+
+/// Charges the starts of `placed`, partitions placed from `state` that a clause reads from them,
+/// to `budget`, as what is returned holds them: a plan's start is held as long as its partitions
+/// are read.
+///
+/// A start that is a handle on a cursor `state` records, as a partition read on from where it
+/// stood starts, is held already, charged where the clause keeps the state: each allocation is
+/// charged once.
+fn starts<'a>(
+    placed: &[(Partition, Option<Cursor>)],
+    state: &StreamState,
+    budget: &'a Budget,
+) -> Result<Held<'a>, Violation> {
+    let recorded: BTreeSet<_> = state
+        .partitions
+        .values()
+        .filter_map(|recorded| match recorded {
+            PartitionState::Cursor(cursor) => Some(allocation(cursor)),
+            PartitionState::Done => None,
+        })
+        .collect();
+    let mut held = Held::new(budget);
+    for start in placed.iter().filter_map(|(_, start)| start.as_ref()) {
+        if !recorded.contains(&allocation(start)) {
+            held.keep(start)?;
+        }
+    }
+    Ok(held)
+}
+
+/// Where `cursor`'s bytes are allocated, and how many: the same for each handle on them.
+fn allocation(cursor: &Cursor) -> (usize, usize) {
+    let bytes = cursor.bytes();
+    (bytes.as_ptr().addr(), bytes.len())
 }
 
 /// The partitions of `plan`, each from where the engine would read it from `state`, which records

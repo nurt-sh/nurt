@@ -41,6 +41,7 @@ pub(in crate::testing) const MORE_OVER_THE_WIRE: &str = "let each clause hold mo
 
 impl Budget {
     /// A clause's budget of the default options, in this process.
+    #[cfg(test)]
     pub(in crate::testing) fn new() -> Self {
         Self::holding(SourceOptions::default(), MORE_IN_PROCESS)
     }
