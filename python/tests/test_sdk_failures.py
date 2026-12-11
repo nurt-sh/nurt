@@ -165,6 +165,71 @@ def test_with_kind_makes_a_failure_of_another_kind_keeping_its_words_code_wait_a
     assert (type(limited), limited.retry_after) == (RateLimited, None)
     waited = RateLimited("slow down", retry_after=2.5).with_kind(InvalidConfig)
     assert (type(waited), str(waited)) == (InvalidConfig, "slow down")
+    assert getattr(waited, "retry_after", None) == 2.5
+
+
+@pytest.mark.parametrize("kind", [ValueError, Exception, "Transient", 3, None])
+def test_with_kind_refuses_what_is_no_class_of_failure(kind: object) -> None:
+    with pytest.raises(TypeError, match="kind"):
+        InvalidData("refused").with_kind(kind)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_re_kinded_failure_reaches_the_host_as_its_new_kind_with_its_code_and_hint(
+    tmp_path: Path, connectors: Path
+) -> None:
+    @nurt.connector.stream()
+    def restarting() -> Iterator[object]:
+        refused = Transient("the API is restarting", code="api.down", hint="ask again later")
+        raise refused.with_kind(InvalidConfig)
+        yield {}
+
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    built = nurt.pipeline("restarting", source=restarting, destination=into_sqlite(tmp_path))
+    with pytest.raises(nurt.ConfigError) as raised:
+        built.build(host).run()
+    report = raised.value.report()
+    assert (report.connector_code, report.connector_hint) == ("api.down", "ask again later")
+    assert report.causes == ("the API is restarting",)
+    assert not raised.value.retryable
+
+
+def test_a_wait_a_re_kind_kept_is_the_engine_s_retry_delay(
+    tmp_path: Path, connectors: Path
+) -> None:
+    calls: list[int] = []
+
+    @nurt.connector.stream()
+    def limited() -> Iterator[object]:
+        calls.append(1)
+        if len(calls) == 1:
+            waited = RateLimited("HTTP 429", retry_after=2.0, code="http_429")
+            raise waited.with_kind(Transient).with_kind(RateLimited)
+        yield {"n": 1}
+
+    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    run = (
+        nurt.pipeline(
+            "limited",
+            source=limited,
+            destination=into_sqlite(tmp_path),
+            retry=nurt.Retry(max_attempts=3),
+        )
+        .build(host)
+        .start()
+    )
+    events = run.events()
+    assert run.wait().report.status is nurt.RunStatus.SUCCEEDED
+    retries = [
+        event.detail
+        for event in events
+        if isinstance(event, nurt.Event) and event.kind == "retrying"
+    ]
+    assert retries, "the rate limit was retried"
+    waited = retries[0]["retry_in"]
+    assert isinstance(waited, dict)
+    seconds = waited["secs"]
+    assert isinstance(seconds, int)
+    assert seconds >= 2
 
 
 def test_the_codes_of_refused_values_are_the_rust_sdk_s() -> None:

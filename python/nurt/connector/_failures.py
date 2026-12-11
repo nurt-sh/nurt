@@ -134,7 +134,17 @@ class ConnectorError(Exception):
         was met is made another kind where more is known, never written into a new one's message:
         `raise error.context("a statement kept prepared").with_kind(Transient) from error`. A code
         it was given stays; one it was not given follows its new class's name, as `code` says.
+
+        `kind` is `ConnectorError` or one of its subclasses, and anything else a `TypeError`. Its
+        `__init__` is not run: the failure keeps what it holds, and gains nothing a subclass's
+        `__init__` would set.
         """
+        # A caller that is not type-checked may pass anything.
+        given = cast("object", kind)
+        if not (isinstance(given, type) and issubclass(given, ConnectorError)):
+            named = given.__name__ if isinstance(given, type) else f"a {type(given).__name__}"
+            refused = f"a failure's kind is a class of nurt.connector's failures, not {named}"
+            raise TypeError(refused)
         made = kind.__new__(kind, *self.args)
         made.__dict__.update(self.__dict__)
         return made
