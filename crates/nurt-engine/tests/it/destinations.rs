@@ -423,17 +423,28 @@ pub(crate) async fn names_a_namespaced_stream_s_tables_after_its_namespace_and_n
     target: Target,
 ) {
     let rows = json!([{ "id": 1, "tags": ["a", "b"] }, { "id": 2, "tags": ["c"] }]);
+    // Two streams of one name in two namespaces: tables of one segment each, apart only by
+    // their namespaces, which a destination keying its tables by their paths must keep, as a
+    // commit names by its path each table whose generation it finishes.
     let source = memory_source(json!({
         "streams": { "orders": rows },
-        "namespaces": { "shop": { "items": rows } },
+        "namespaces": {
+            "shop": { "items": rows },
+            "sales": { "items": [{ "id": 3, "tags": ["d"] }] },
+        },
     }))
     .await;
     let normalized = || SchemaSettings::new().nested(Nested::normalize());
-    let items = StreamName::with_namespace("shop", "items").expect("a valid stream");
+    let named = |namespace| StreamName::with_namespace(namespace, "items").expect("a valid stream");
     let plan = pipeline(
         "namespaced",
         [
-            StreamPlan::new(items).schema(normalized()),
+            StreamPlan::new(named("shop"))
+                .schema(normalized())
+                .write(WriteMode::Replace),
+            StreamPlan::new(named("sales"))
+                .schema(normalized())
+                .write(WriteMode::Replace),
             stream("orders").schema(normalized()),
         ],
     );
@@ -456,6 +467,12 @@ pub(crate) async fn names_a_namespaced_stream_s_tables_after_its_namespace_and_n
         let tags = format!("{table}__tags");
         assert_eq!(target.rows("namespaced", &tags), 3, "{target:?} {tags}");
     }
+    assert_eq!(target.ids("namespaced", "sales__items"), [3], "{target:?}");
+    assert_eq!(
+        target.rows("namespaced", "sales__items__tags"),
+        1,
+        "{target:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

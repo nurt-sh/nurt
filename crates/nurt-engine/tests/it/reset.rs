@@ -752,6 +752,39 @@ async fn a_reset_drops_no_table_another_stream_records() {
     assert_eq!(published_ids(store, "a"), [1]);
 }
 
+/// Loads `plans` of pipeline `store` from `source` into the memory destination `store`, which
+/// must succeed.
+async fn loaded(store: &str, plans: Vec<StreamPlan>, source: &Arc<dyn Source>) {
+    let outcome = engine(commit_every(16))
+        .run(
+            pipeline(store, plans),
+            Arc::clone(source),
+            memory(store).await,
+        )
+        .await;
+    assert_eq!(
+        outcome.report.status,
+        RunStatus::Succeeded,
+        "{:?}",
+        outcome.error
+    );
+}
+
+/// Resets `stream` of pipeline `store` with its tables, and the paths of the tables dropped.
+async fn reset_tables(store: &str, stream: StreamName, source: &Arc<dyn Source>) -> Vec<TablePath> {
+    let report = engine(commit_every(16))
+        .reset_streams(
+            store,
+            &[stream],
+            ResetScope::Tables,
+            Arc::clone(source),
+            memory(store).await,
+        )
+        .await
+        .expect("the reset commits");
+    report.dropped
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_reset_with_its_tables_drops_none_of_a_stream_of_its_name_in_another_namespace() {
     let store = "reset_namespaced";
@@ -760,43 +793,55 @@ async fn a_reset_with_its_tables_drops_none_of_a_stream_of_its_name_in_another_n
         "namespaces": { "public": { "orders": [{ "id": 2 }] } },
     }))
     .await;
-    let public = StreamName::with_namespace("public", "orders").expect("a valid stream");
-    let plan = pipeline(store, [stream("orders"), StreamPlan::new(public.clone())]);
-    let outcome = engine(commit_every(16))
-        .run(plan, Arc::clone(&source), memory(store).await)
-        .await;
-    assert_eq!(
-        outcome.report.status,
-        RunStatus::Succeeded,
-        "{:?}",
-        outcome.error
+    let (orders, public) = (
+        StreamName::new("orders").expect("a valid stream"),
+        StreamName::with_namespace("public", "orders").expect("a valid stream"),
     );
+    let both = || {
+        vec![
+            StreamPlan::new(orders.clone()),
+            StreamPlan::new(public.clone()),
+        ]
+    };
+    loaded(store, both(), &source).await;
+    assert_eq!(tables(store), ["orders", "public__orders"]);
+    let dropped = reset_tables(store, public.clone(), &source).await;
+    assert_eq!(dropped, [TablePath::of(&public)]);
+    assert_eq!(tables(store), ["orders"]);
     assert_eq!(published_ids(store, "orders"), [1]);
-    assert_eq!(published_ids(store, "public__orders"), [2]);
-    let report = engine(commit_every(16))
-        .reset(
-            store,
-            &["orders"],
-            ResetScope::Tables,
-            Arc::clone(&source),
-            memory(store).await,
-        )
-        .await
-        .expect("the reset commits");
-    assert_eq!(report.dropped, [TablePath::new(["orders"]).unwrap()]);
+    loaded(store, both(), &source).await;
+    let dropped = reset_tables(store, orders.clone(), &source).await;
+    assert_eq!(dropped, [TablePath::of(&orders)]);
     assert_eq!(tables(store), ["public__orders"]);
-    let report = engine(commit_every(16))
-        .reset_streams(
-            store,
-            &[public],
-            ResetScope::Tables,
-            source,
-            memory(store).await,
-        )
-        .await
-        .expect("the reset commits");
-    let dropped = TablePath::with_namespace("public", ["orders"]).unwrap();
-    assert_eq!(report.dropped, [dropped]);
+    assert_eq!(
+        published_ids(store, "public__orders"),
+        [2],
+        "loaded again after its reset"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reset_with_its_tables_drops_none_of_a_stream_shown_as_it_is() {
+    let store = "reset_shown_alike";
+    let source = memory_source(json!({
+        "streams": { "public.orders": [{ "id": 1 }] },
+        "namespaces": { "public": { "orders": [{ "id": 2 }] } },
+    }))
+    .await;
+    let (dotted, public) = (
+        StreamName::new("public.orders").expect("a valid stream"),
+        StreamName::with_namespace("public", "orders").expect("a valid stream"),
+    );
+    // One plan refuses them both: two plans of the pipeline load them in turn.
+    loaded(store, vec![StreamPlan::new(dotted.clone())], &source).await;
+    loaded(store, vec![StreamPlan::new(public.clone())], &source).await;
+    assert_eq!(tables(store), ["public__orders", "public_orders"]);
+    let dropped = reset_tables(store, public.clone(), &source).await;
+    assert_eq!(dropped, [TablePath::of(&public)]);
+    assert_eq!(tables(store), ["public_orders"]);
+    assert_eq!(published_ids(store, "public_orders"), [1]);
+    let dropped = reset_tables(store, dotted.clone(), &source).await;
+    assert_eq!(dropped, [TablePath::of(&dotted)]);
     assert!(tables(store).is_empty(), "{:?}", tables(store));
 }
 

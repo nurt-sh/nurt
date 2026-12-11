@@ -102,6 +102,24 @@ async fn loads_streams_named_like_its_own_tables() {
 }
 
 #[tokio::test]
+async fn names_a_namespaced_stream_s_tables_after_its_namespace_and_name() {
+    each(
+        Target::SPAWNED.into_iter().chain(Target::REMOTE),
+        destinations::names_a_namespaced_stream_s_tables_after_its_namespace_and_name,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn loads_streams_shown_alike_into_two_tables() {
+    each(
+        Target::SPAWNED.into_iter().chain(Target::REMOTE),
+        destinations::loads_streams_shown_alike_into_two_tables,
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn takes_tables_of_arrays_that_hold_only_arrays() {
     each(
         Target::SPAWNED.into_iter().chain(Target::REMOTE),
