@@ -202,11 +202,11 @@ async fn a_source_that_sends_more_than_a_clause_holds_is_stopped_and_left_unobse
 }
 
 #[tokio::test]
-async fn a_source_within_what_a_clause_holds_is_read_whole_however_many_partitions_share_it() {
-    // A quarter of what a clause holds in each partition: one is within it, and four, with what
-    // holds them, beyond.
+async fn a_clause_holds_one_partition_s_read_at_a_time_however_many_partitions_share_a_stream() {
+    // A quarter of what a clause holds in each partition: `S-STOP` reads each to its end, one
+    // at a time, and four together are as much as a clause holds.
     let quarter = u64::try_from(HELD_BYTES >> 22).unwrap();
-    for (partitions, observed) in [(1, true), (4, false)] {
+    for partitions in [1, 4, 5] {
         let name = format!("shared_{partitions}");
         let config = json!({
             "name": name, "pushes": "wide", "count": quarter, "partitions": partitions,
@@ -214,11 +214,12 @@ async fn a_source_within_what_a_clause_holds_is_read_whole_however_many_partitio
         let report = certify_source::<Flood>(config).await;
         assert!(failed(&report).is_empty(), "{report}");
         let stop = report.outcome("S-STOP");
-        assert_eq!(
-            stop == Some(&Outcome::Passed),
-            observed,
-            "{partitions}: {report}"
-        );
+        assert_eq!(stop, Some(&Outcome::Passed), "{partitions}: {report}");
+        // Nothing is rendered of a stream no partition of which checkpoints, however large.
+        let unchecked =
+            Outcome::Unobserved("no stream's partitions checkpoint before their end".into());
+        let partition = report.outcome("S-PARTITION");
+        assert_eq!(partition, Some(&unchecked), "{partitions}: {report}");
     }
 }
 

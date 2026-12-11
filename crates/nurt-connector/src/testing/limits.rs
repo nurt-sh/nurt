@@ -53,21 +53,27 @@ pub(super) const PUBLISHED_ROWS: usize = 10_000;
 /// what its batches expand to, as the cost model measures a batch whose values stay as they are.
 pub(super) const PUBLISHED_BYTES: usize = 16 << 20;
 
-/// Bytes a source clause holds of what its reads send, all its reads together: each push's
-/// bytes as a budget charges them, each cursor's, and [`HELD_EVENT_BYTES`] for each.
+/// Bytes a source clause holds at once of what its reads send: each push's bytes as a budget
+/// charges them, each cursor's, and [`HELD_EVENT_BYTES`] for each, given back once the clause
+/// has compared a read and dropped it.
 ///
-/// A source that sends more leaves the clause unobserved, its read stopped.
+/// A clause holds a partition's read and one read resumed from it, or planned again, at once,
+/// so its largest partition may be about half of it. A source that sends more leaves the clause
+/// unobserved, its read stopped.
 pub(super) const HELD_BYTES: usize = 64 << 20;
 
 /// Bytes each push and checkpoint a clause holds is charged beside its own, for what holds it.
 pub(super) const HELD_EVENT_BYTES: usize = 256;
 
-/// Rows a source clause holds of what its reads send, all its reads together: rows of nothing
-/// cost no bytes, and comparing them costs time all the same.
+/// Rows a source clause holds at once of what its reads send, given back as their bytes are:
+/// rows of nothing cost no bytes, and comparing them costs time all the same.
 pub(super) const HELD_ROWS: usize = 1 << 20;
 
-/// Bytes of text a clause renders of the rows it compares, at most: rendering stops there, and
-/// the clause is left unobserved.
+/// Bytes of text a clause renders of the rows it compares, at most, all it holds at once: rendering
+/// stops there, and the clause is left unobserved.
+///
+/// `S-PARTITION` holds the text of the rows its reads have not read alike so far, and `S-RESUME`
+/// compares two reads that expand to this at most.
 pub const RENDERED_BYTES: usize = 64 << 20;
 
 /// Rows rendered between two yields to the runtime, so a clause's bound can end the rendering.

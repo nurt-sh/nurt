@@ -62,9 +62,15 @@ falls short four ways:
   role not yet begun. The binary prints each role's report as it ends.
 - **What a connector sends is charged before it is held, expanded or rendered.** The limits live
   in `testing/limits.rs` and `nurt-certify/src/limits.rs`.
-  - A source clause holds 64 MiB and 2^20 rows of its reads, all of them together, charged by
+  - A source clause holds 64 MiB and 2^20 rows of its reads at once, charged by
     `cost::push_charge`, as the engine admits a push, plus a fixed cost per event. Beyond it the
-    read is stopped and the clause unobserved: a large table breaks no clause.
+    read is stopped and the clause unobserved: a large table breaks no clause. A read's charge is
+    given back as the recording that holds it is dropped, which is only once the clause has
+    compared it, since a clause compares what it borrows of a recording. So a clause holds one
+    partition's read and one read resumed from it, or planned again: a source whose largest
+    partition is about half of what a clause holds is certified, however many partitions it
+    plans. `S-PARTITION` renders each read as it is read and drops it, keeping the text of the
+    rows its two reads have not read alike so far.
   - A JSON push is scanned, not parsed, to count its records, and charged a row for each before
     any is parsed. Records are then parsed one at a time, each 1 MiB of text at most, with a
     yield every 1 MiB, so a push never expands beyond what its rows were charged.
@@ -74,7 +80,7 @@ falls short four ways:
     to (ADR 0039). Beyond it the clause fails: a clause that wrote
     three rows read back thousands.
   - `K-SOURCE` loads 100,000 rows and 64 MiB at most, and is unobserved beyond.
-  - Rows are rendered through one renderer, within 64 MiB of text a clause.
+  - Rows are rendered through one renderer, within 64 MiB of text a clause holds at once.
   - A reason is a type, cut at 2048 bytes with a mark, and shows the count of rows and the
     first eight.
 - **A cast of a read-back column is tested not to panic, and a panic is never a pass.**

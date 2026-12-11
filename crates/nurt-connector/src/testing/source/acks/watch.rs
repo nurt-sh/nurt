@@ -13,6 +13,7 @@ use crate::sink::{PartitionFeed, SourceEvent, partition_channel};
 use crate::source::{Partition, ReadRequest};
 use crate::state::PartitionState;
 use crate::testing::source::STOP_WINDOW;
+use crate::testing::source::recording::Held;
 use crate::testing::{Violation, bounded};
 
 /// How many checkpoints a read of an unbounded partition sends before it is asked to stop.
@@ -22,16 +23,16 @@ const CHECKPOINTS: usize = 3;
 /// stop.
 const QUIET: Duration = Duration::from_secs(5);
 
-/// What a read sent.
-#[derive(Default)]
-pub(super) struct Read {
+/// What a read sent, its checkpoints charged to the clause's budget until it is dropped.
+pub(super) struct Read<'a> {
     /// Its checkpoints, in order.
     pub(super) checkpoints: Vec<Cursor>,
     /// Whether rows followed its last checkpoint.
     tail: bool,
+    held: Held<'a>,
 }
 
-impl Read {
+impl Read<'_> {
     /// Where the engine records the end of this read, which started at `from`, as it does once a
     /// bounded partition reads to its end: rows after the last checkpoint leave it done, and a
     /// read that sent nothing leaves it where it started.
@@ -47,7 +48,7 @@ impl Read {
     }
 }
 
-impl Probed<'_> {
+impl<'a> Probed<'a> {
     /// What a read of `partition` from `cursor` sent, asking at each checkpoint and once it ends
     /// whether every partition seen still stands where it was found.
     ///
@@ -58,7 +59,7 @@ impl Probed<'_> {
         &self,
         partition: &Partition,
         cursor: Option<Cursor>,
-    ) -> Result<Read, Violation> {
+    ) -> Result<Read<'a>, Violation> {
         // A one-event channel keeps the read at most an event ahead of the questions; the
         // question once it ends covers what it sent last.
         let (sink, feed) = partition_channel(NonZeroUsize::MIN);
@@ -102,7 +103,7 @@ impl Probed<'_> {
         &self,
         mut feed: PartitionFeed,
         partition: &Partition,
-    ) -> Result<Read, Violation> {
+    ) -> Result<Read<'a>, Violation> {
         let unbounded = partition.is_unbounded();
         let on_demand = self.stream.checkpointing() == Checkpointing::OnDemand;
         let mut barrier = 0;
@@ -113,7 +114,11 @@ impl Probed<'_> {
             }
         };
         ask(&feed);
-        let mut read = Read::default();
+        let mut read = Read {
+            checkpoints: Vec::new(),
+            tail: false,
+            held: Held::new(self.budget),
+        };
         let mut quiet = Instant::now() + QUIET;
         let watched = loop {
             if unbounded && read.checkpoints.len() >= CHECKPOINTS {
@@ -130,7 +135,7 @@ impl Probed<'_> {
             match event {
                 None => break Ok(()),
                 Some(SourceEvent::Checkpoint { cursor, .. }) => {
-                    if let Err(beyond) = self.budget.cursor(&cursor) {
+                    if let Err(beyond) = read.held.cursor(&cursor) {
                         break Err(beyond);
                     }
                     read.checkpoints.push(cursor);

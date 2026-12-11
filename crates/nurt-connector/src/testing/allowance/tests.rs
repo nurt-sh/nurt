@@ -25,3 +25,19 @@ fn bytes_and_rows_are_both_spent_whichever_runs_out() {
     assert!(!allowance.spend(0, 2));
     assert_eq!(allowance.left(), (0, 0));
 }
+
+#[test]
+fn what_is_given_back_is_spent_again_and_never_more_than_the_allowance_was_made_with() {
+    let allowance = Allowance::new(10, 3);
+    assert!(allowance.spend(6, 2));
+    assert!(!allowance.spend(6, 0));
+    let allowance = Allowance::new(10, 3);
+    assert!(allowance.spend(6, 2));
+    allowance.refund(6, 2);
+    assert_eq!(allowance.left(), (10, 3));
+    assert!(allowance.spend(10, 3));
+    allowance.refund(4, 1);
+    assert_eq!(allowance.left(), (4, 1));
+    allowance.refund(usize::MAX, usize::MAX);
+    assert_eq!(allowance.left(), (10, 3));
+}

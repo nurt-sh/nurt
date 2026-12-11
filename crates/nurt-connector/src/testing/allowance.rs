@@ -1,5 +1,5 @@
 //! What a clause may still take of what a connector sends it: bytes and rows, spent by everything
-//! the clause holds together.
+//! the clause holds together, and given back by what it drops.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub struct Allowance {
     bytes: AtomicUsize,
     rows: AtomicUsize,
+    /// The bytes and rows it was made with, which nothing given back passes.
+    made: (usize, usize),
 }
 
 impl Allowance {
@@ -17,6 +19,7 @@ impl Allowance {
         Self {
             bytes: AtomicUsize::new(bytes),
             rows: AtomicUsize::new(rows),
+            made: (bytes, rows),
         }
     }
 
@@ -25,6 +28,13 @@ impl Allowance {
         let bytes = take(&self.bytes, bytes);
         let rows = take(&self.rows, rows);
         bytes && rows
+    }
+
+    /// Gives back `bytes` and `rows` that a spend within what was left took, once what they were
+    /// spent on is dropped: never more than the allowance was made with.
+    pub fn refund(&self, bytes: usize, rows: usize) {
+        give(&self.bytes, bytes, self.made.0);
+        give(&self.rows, rows, self.made.1);
     }
 
     /// The bytes and rows left.
@@ -43,6 +53,13 @@ fn take(left: &AtomicUsize, spent: usize) -> bool {
         Some(left.saturating_sub(spent))
     });
     took.is_ok_and(|left| left >= spent)
+}
+
+/// Adds `given` to what `left` holds, up to `made`.
+fn give(left: &AtomicUsize, given: usize, made: usize) {
+    left.update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+        left.saturating_add(given).min(made)
+    });
 }
 
 #[cfg(test)]

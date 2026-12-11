@@ -161,10 +161,38 @@ async fn a_recorded_change_push_that_is_invalid_fails_its_clause() {
     let batch =
         RecordBatch::try_from_iter([("id", Arc::new(Int64Array::from(vec![1])) as ArrayRef)])
             .unwrap();
-    let mut recording = Recording::default();
+    let budget = Budget::new();
+    let mut recording = Recording::new(&budget);
     let error = recording
-        .hold(SourceEvent::Push(Push::Changes(batch)), &Budget::new())
+        .hold(SourceEvent::Push(Push::Changes(batch)))
         .await
         .unwrap_err();
     assert!(format!("{error:?}").contains("change batch"), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_recording_gives_back_what_it_was_charged_once_it_is_dropped() {
+    let budget = Budget::new();
+    let nulls = |rows: usize| Push::Arrow(batch(Arc::new(NullArray::new(rows))));
+    let cursor = Cursor::new(1, b"abc").unwrap();
+    let mut recording = Recording::new(&budget);
+    recording.hold(SourceEvent::Push(nulls(3))).await.unwrap();
+    let checkpoint = SourceEvent::Checkpoint {
+        cursor: cursor.clone(),
+        answers: None,
+    };
+    recording.hold(checkpoint).await.unwrap();
+    recording.hold(SourceEvent::Push(nulls(2))).await.unwrap();
+    // Each push its bytes and rows, the checkpoint its cursor's, and each what holds it.
+    let charged = push_charge(&nulls(3)) + push_charge(&nulls(2));
+    let bytes = usize::try_from(charged).unwrap() + 3 + 3 * HELD_EVENT_BYTES;
+    assert_eq!(left(&budget), (HELD_BYTES - bytes, HELD_ROWS - 5));
+    // A second recording beside it is charged as well, and each gives back its own alone.
+    let mut beside = Recording::new(&budget);
+    beside.hold(SourceEvent::Push(nulls(1))).await.unwrap();
+    drop(recording);
+    let one = usize::try_from(push_charge(&nulls(1))).unwrap() + HELD_EVENT_BYTES;
+    assert_eq!(left(&budget), (HELD_BYTES - one, HELD_ROWS - 1));
+    drop(beside);
+    assert_eq!(left(&budget), (HELD_BYTES, HELD_ROWS));
 }

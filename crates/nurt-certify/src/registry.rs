@@ -182,12 +182,15 @@ protocol clause, 600 s a source or destination clause, 300 s a kill clause unles
 `--kill-timeout` says). A whole run \
 takes at most an hour unless `--timeout` says otherwise or `--no-timeout` lifts the bound; the \
 clause being checked then fails, and nothing more is started.
-- A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send, all its reads \
-together, and renders at most 64 MiB of text; a kill clause loads at most 100,000 rows and \
-64 MiB. A push is charged as the engine admits it: a batch what it keeps alive, and JSON three \
-times its text and a message's room. A source that holds more leaves the clause unobserved. A \
-JSON push is charged a row for each record its text holds before any is parsed, and a record of \
-more than 1 MiB leaves the clause unobserved.
+- A source clause holds at most 64 MiB and 1,048,576 rows of what its reads send at once, and \
+64 MiB of the text it renders of them; a kill clause loads at most 100,000 rows and 64 MiB. A \
+read is held until the clause has compared it and dropped it, so a clause holds one partition's \
+read and one read resumed from it, or planned again, and the text of the rows its reads have not \
+read alike: a source's largest partition may be about half of what a clause holds. A push is \
+charged as the engine admits it: a batch what it keeps alive, and JSON three times its text and \
+a message's room. A source that holds more leaves the clause unobserved. A JSON push is charged \
+a row for each record its text holds before any is parsed, and a record of more than 1 MiB \
+leaves the clause unobserved.
 - `S-RESUME` resumes from every checkpoint of a read that sent five at most, and else from \
 five spread from the first to the last: a resume that is wrong only from a checkpoint between \
 them is not caught. It compares the rows a resumed read sends with those the first read sent \

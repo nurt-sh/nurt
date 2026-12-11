@@ -2,6 +2,7 @@ mod acks;
 mod changes;
 mod floods;
 mod history;
+mod ranges;
 mod read_back;
 
 use std::collections::{BTreeMap, BTreeSet};
