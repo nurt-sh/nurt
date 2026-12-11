@@ -703,23 +703,27 @@ proptest! {
 }
 
 proptest! {
-    /// A table's name holds a `.` only where its stream's namespace or name, or a key one of its
-    /// levels names, holds one.
+    /// A table's name holds no more `.` than its stream's namespace and name and the keys its
+    /// levels name hold together: naming writes none of its own.
     #[test]
     fn naming_writes_no_dot_its_source_did_not(
         rules in any_rules(),
-        namespace in proptest::option::of("[aA_ é-]{1,6}"),
-        name in "[aA_ é-]{1,6}",
-        levels in proptest::collection::vec(proptest::collection::vec("[aA_ é-]{1,4}", 1..3), 0..3),
-        taken in proptest::collection::btree_set("[aA_]{1,8}", 0..6),
+        namespace in proptest::option::of("[aA_ é.-]{1,6}"),
+        name in "[aA_ é.-]{1,6}",
+        levels in proptest::collection::vec(proptest::collection::vec("[aA_ é.-]{1,4}", 1..3), 0..3),
+        taken in proptest::collection::btree_set("[aA_.]{1,8}", 0..6),
     ) {
         let naming = Naming::new(rules);
+        let dots = |text: &str| text.matches('.').count();
+        let written = namespace.as_deref().map_or(0, dots)
+            + dots(&name)
+            + levels.iter().flatten().map(|key| dots(key)).sum::<usize>();
         let segments: Vec<String> = std::iter::once(name)
             .chain(levels.iter().map(|keys| levels::segment(keys).to_string()))
             .collect();
         let path = path(namespace.as_deref(), &segments);
         if let Ok(named) = naming.table(&path, &taken) {
-            prop_assert!(!named.contains('.'), "{} for {}", named, path);
+            prop_assert!(dots(&named) <= written, "{} for {}", named, path);
         }
     }
 }
