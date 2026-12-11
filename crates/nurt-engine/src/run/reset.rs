@@ -12,6 +12,7 @@ use nurt_connector::{
 use super::Engine;
 use crate::error::{Error, Side, codes};
 use crate::naming::{Naming, recorded};
+use crate::table::superseded;
 
 /// What a reset clears of each stream.
 #[non_exhaustive]
@@ -351,6 +352,9 @@ fn cleared(
     let shared = crate::table::shared(&state);
     for stream in streams {
         recorded(&state, stream)?;
+        if scope == ResetScope::Tables {
+            superseded::sole(&state, stream, streams)?;
+        }
         let family = family(&state, stream);
         cleared.state_delta.extend(positions(&state, stream));
         if scope == ResetScope::Tables {
@@ -420,15 +424,18 @@ fn positions(state: &PipelineState, stream: &StreamName) -> Vec<StateChange> {
     .collect()
 }
 
-/// The paths of `stream`'s tables `state` records: its own, and its child tables', each in its
-/// namespace with its name the first segment.
+/// The paths of `stream`'s tables `state` records: its own and its child tables', each in its
+/// namespace with its name the first segment, and those a build that gave a namespace no level of
+/// its own recorded for it under its shown name (see [`superseded::tables`]).
 fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    state
+    let mut family: Vec<TablePath> = state
         .tables
         .keys()
         .filter(|path| path.stream().as_ref() == Some(stream))
         .cloned()
-        .collect()
+        .collect();
+    family.extend(superseded::tables(state, stream));
+    family
 }
 
 #[cfg(test)]

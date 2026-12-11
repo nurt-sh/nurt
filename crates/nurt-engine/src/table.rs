@@ -9,6 +9,7 @@ mod model;
 mod registry;
 mod resolve;
 mod session;
+pub(crate) mod superseded;
 mod temporal;
 #[cfg(test)]
 pub(crate) mod testing;

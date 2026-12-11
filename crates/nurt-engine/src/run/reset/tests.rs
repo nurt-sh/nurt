@@ -7,17 +7,17 @@ fn namespaced() -> StreamName {
     StreamName::with_namespace("public", "orders").expect("a valid stream")
 }
 
-fn displayed_alike() -> StreamName {
+fn shown_alike() -> StreamName {
     StreamName::new("public.orders").expect("a valid stream")
 }
 
 #[test]
-fn a_stream_is_reset_by_its_own_name_never_by_one_displayed_as_it_is() {
+fn a_stream_is_reset_by_its_own_name_never_by_one_shown_as_it_is() {
     let mut state = PipelineState::default();
     state.streams.insert(namespaced(), StreamState::default());
     recorded(&state, &namespaced()).expect("recorded under its own name");
-    // Displayed alike, recorded nowhere: its tables are another's.
-    let refused = recorded(&state, &displayed_alike()).expect_err("not recorded");
+    // Shown alike, recorded nowhere: its tables are another's.
+    let refused = recorded(&state, &shown_alike()).expect_err("not recorded");
     assert_eq!(refused.code(), Some(codes::STREAM_NOT_FOUND));
     // A reset marker records a stream too.
     let mut reset = PipelineState::default();
@@ -26,11 +26,11 @@ fn a_stream_is_reset_by_its_own_name_never_by_one_displayed_as_it_is() {
 }
 
 #[test]
-fn streams_displayed_alike_are_each_reset_as_recorded() {
+fn streams_shown_alike_are_each_reset_as_recorded() {
     let mut state = PipelineState::default();
     state.streams.insert(namespaced(), StreamState::default());
-    state.resets.insert(displayed_alike());
-    for stream in [namespaced(), displayed_alike()] {
+    state.resets.insert(shown_alike());
+    for stream in [namespaced(), shown_alike()] {
         recorded(&state, &stream).expect("their tables are apart");
     }
 }
@@ -83,4 +83,32 @@ fn a_stream_s_tables_are_its_own_and_its_child_tables_in_its_namespace() {
         expected.sort();
         assert_eq!(family, expected, "{stream}");
     }
+}
+
+#[test]
+fn a_namespaced_stream_s_tables_include_those_recorded_under_its_shown_name_where_none_else_holds_them()
+ {
+    let shop_items = StreamName::with_namespace("shop", "items").expect("a valid stream");
+    let dotted = StreamName::new("shop.items").expect("a valid stream");
+    let shown = [
+        path(None, &["shop.items"]),
+        path(None, &["shop.items", "tags"]),
+    ];
+    let mut state = PipelineState {
+        tables: shown
+            .iter()
+            .map(|path| (path.clone(), TableState::default()))
+            .collect(),
+        ..PipelineState::default()
+    };
+    state
+        .streams
+        .insert(shop_items.clone(), StreamState::default());
+    assert_eq!(family(&state, &shop_items), shown);
+    state.resets.insert(dotted.clone());
+    assert!(
+        family(&state, &shop_items).is_empty(),
+        "the dotted stream's"
+    );
+    assert_eq!(family(&state, &dotted), shown);
 }

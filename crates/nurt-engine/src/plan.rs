@@ -16,7 +16,7 @@ use nurt_connector::{
 };
 use nurt_wire::limits::{EXCLUDED_BYTES, excluded_bytes};
 
-use crate::error::{Code, Error, codes};
+use crate::error::{Code, Error, codes, parts};
 use crate::policy::{self, Nested, SchemaPolicy, SchemaSettings};
 use crate::transform::TransformStep;
 
@@ -433,23 +433,11 @@ fn shown_twice(earlier: &StreamName, stream: &StreamName) -> Error {
     Error::config(format!(
         "stream {} is shown as another selected stream, {}, is: {stream}; a run's report, its \
          status and a reset name a stream as it is shown",
-        identity(stream),
-        identity(earlier)
+        parts(stream),
+        parts(earlier)
     ))
     .with_code(codes::PLAN_STREAMS_SHOWN_ALIKE)
     .with_stream(stream)
-}
-
-/// `stream` as its parts name it: its name, in quotes, and its namespace's, where it has one.
-fn identity(stream: &StreamName) -> String {
-    let name = nurt_connector::in_quotes(stream.name());
-    match stream.namespace() {
-        Some(namespace) => format!(
-            "{name} of namespace {}",
-            nurt_connector::in_quotes(namespace)
-        ),
-        None => format!("{name} of no namespace"),
-    }
 }
 
 fn check_modes(stream: &StreamPlan) -> Result<(), Error> {

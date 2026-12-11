@@ -53,6 +53,7 @@ mod signals;
 mod split;
 mod status;
 mod stored;
+mod superseded;
 mod support;
 mod told;
 mod traced;
