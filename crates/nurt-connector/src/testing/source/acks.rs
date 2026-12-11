@@ -79,14 +79,14 @@ pub(super) async fn acknowledged_only_when_committed(
     budget: &Budget,
 ) -> Outcome {
     let Some(told) = told else {
-        return Outcome::Inapplicable(Inapplicable::Unacknowledged);
+        return Outcome::Inapplicable(Inapplicable::NoAcknowledgedPositions);
     };
     let (reader, standing, _stood) = match told {
         Ok(told) => told,
         Err(violation) => return outcome(Err(violation)),
     };
     let Some(stream) = changes(catalog) else {
-        return Outcome::Inapplicable(Inapplicable::NoChanges);
+        return Outcome::Inapplicable(Inapplicable::NoChangeOrIncrementalStream);
     };
     let mut probed = Probed::new(source, reader.as_ref(), stream, budget);
     let checked = async {

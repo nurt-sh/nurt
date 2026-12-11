@@ -21,7 +21,7 @@ async fn the_source_passes_every_clause_that_applies_to_it() {
     let inapplicable = [
         ("S-PARTITION", Inapplicable::Unbounded),
         ("S-BARRIER", Inapplicable::NoStreamOnDemand),
-        ("S-ACK", Inapplicable::Unacknowledged),
+        ("S-ACK", Inapplicable::NoAcknowledgedPositions),
     ];
     for (clause, reason) in inapplicable {
         let outcome = Outcome::Inapplicable(reason);

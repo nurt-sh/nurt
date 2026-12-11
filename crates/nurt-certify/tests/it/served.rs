@@ -64,6 +64,21 @@ async fn a_chosen_clause_memory_bounds_each_source_clause_and_what_the_kill_clau
         panic!("{report}");
     };
     assert!(loaded.contains("97 rows"), "{loaded}");
+    // A clause memory that holds it, 4 MiB, compares it all, and the kill clause loads it whole.
+    let target = Target::served(Served::new().with_source(source_factory::<GeneratorSource>()))
+        .credit_watch(crate::BRIEF)
+        .clause_memory(4 << 20);
+    let config = json!({
+        "seed": 7,
+        "streams": [{ "name": "events", "rows": 4000, "batch_rows": 50 }],
+    });
+    let report = certify_source(&target, config).await;
+    for clause in ["S-RESUME", "S-PARTITION", "S-BARRIER"] {
+        assert_eq!(report.outcome(clause), Some(&Outcome::Passed), "{report}");
+    }
+    if let Some(Outcome::Unobserved(reason)) = report.outcome("K-SOURCE") {
+        assert!(!reason.contains("kill clause loads"), "{reason}");
+    }
 }
 
 #[tokio::test]
@@ -206,6 +221,9 @@ async fn the_memory_source_served_in_process_is_certified_through_the_protocol()
         json!({ "streams": { "users": [{"id": 1}, {"id": 2}, {"id": 3}] }, "page_size": 1 });
     let report = certify_source(&target, config).await;
     assert_eq!(crate::unobserved(&report), ["K-SOURCE"], "{report}");
+    // Its partition never ends, and a read following it was stopped: the pass is plain.
+    assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
+    assert_eq!(report.note("S-STOP"), None, "{report}");
 }
 
 #[tokio::test]
@@ -278,7 +296,7 @@ async fn s_ack_does_not_apply_through_the_protocol_to_a_source_that_tells_nothin
         "streams": [{ "name": "events", "rows": 5, "partitions": 1, "batch_rows": 5 }],
     });
     let report = certify_source(&target, config).await;
-    let untold = Outcome::Inapplicable(Inapplicable::Unacknowledged);
+    let untold = Outcome::Inapplicable(Inapplicable::NoAcknowledgedPositions);
     assert_eq!(report.outcome("S-ACK"), Some(&untold), "{report}");
 }
 

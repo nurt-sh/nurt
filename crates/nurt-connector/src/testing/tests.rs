@@ -2942,7 +2942,7 @@ async fn the_schema_clause_does_not_apply_to_a_destination_that_changes_no_schem
 #[tokio::test]
 async fn s_ack_does_not_apply_to_a_source_that_tells_nothing_of_where_it_stands() {
     let report = certify_source::<Pages>(json!({})).await;
-    let untold = Outcome::Inapplicable(Inapplicable::Unacknowledged);
+    let untold = Outcome::Inapplicable(Inapplicable::NoAcknowledgedPositions);
     assert_eq!(report.outcome("S-ACK"), Some(&untold), "{report}");
 }
 

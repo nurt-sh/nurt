@@ -13,11 +13,11 @@ const WORDS: [(Inapplicable, &str); 23] = [
         "no stream checkpoints on demand",
     ),
     (
-        Inapplicable::Unacknowledged,
+        Inapplicable::NoAcknowledgedPositions,
         "the source does not tell where it stands",
     ),
     (
-        Inapplicable::NoChanges,
+        Inapplicable::NoChangeOrIncrementalStream,
         "the source reads no stream as changes or incrementally",
     ),
     (Inapplicable::NoReplace, "the destination cannot replace"),

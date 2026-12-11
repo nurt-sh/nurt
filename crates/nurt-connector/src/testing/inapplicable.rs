@@ -19,10 +19,11 @@ pub enum Inapplicable {
     Unbounded,
     /// `S-BARRIER`: no stream checkpoints on demand.
     NoStreamOnDemand,
-    /// `S-ACK`: the source does not tell where it stands.
-    Unacknowledged,
+    /// `S-ACK`: the source tells no acknowledged positions, where its partitions stand outside
+    /// the engine.
+    NoAcknowledgedPositions,
     /// `S-ACK`: the source reads no stream as changes or incrementally.
-    NoChanges,
+    NoChangeOrIncrementalStream,
     /// `D-REPLACE`: the destination cannot replace.
     NoReplace,
     /// `D-MERGE` and `D-CHILDREN`: the destination cannot merge.
@@ -43,6 +44,8 @@ pub enum Inapplicable {
     OneWriter,
     /// Every clause of a role the connector does not serve: its refusal of the role, in its own
     /// words, cut and shown as a reason is.
+    ///
+    /// Two compare equal by those words alone, so a test matches `Unserved(_)`.
     Unserved(Reason),
     /// `P-ROLE`: the connector serves this role too, beside the role certified.
     AlsoServes(Role),
@@ -50,6 +53,8 @@ pub enum Inapplicable {
     NoLimits,
     /// `P-LIMITS`: no limit the connector declares can be exceeded by this host, each said with
     /// what it declares and what this host sends at most.
+    ///
+    /// Two compare equal by those words alone, so a test matches `Unexceeded(_)`.
     Unexceeded(Reason),
     /// `P-CREDIT`: a destination grants credit, and spends none.
     GrantsCredit,
@@ -59,7 +64,8 @@ pub enum Inapplicable {
     NoWriteMode,
     /// `T-KEYS`: the inputs name no key and no change time.
     Keyless,
-    /// `T-READS`: the transform does not filter, or declares no columns its filter reads.
+    /// `T-READS`: the transform declares no columns a filter reads, whether it does not filter
+    /// or filters and declares none: either way nothing its filter reads is declared to check.
     Unfiltered,
     /// `T-BOUND`: the transform declares no bound.
     NoBound,
@@ -74,8 +80,10 @@ impl fmt::Display for Inapplicable {
                 "every stream plans an unbounded partition, as one that declares no partitions does"
             }
             Self::NoStreamOnDemand => "no stream checkpoints on demand",
-            Self::Unacknowledged => "the source does not tell where it stands",
-            Self::NoChanges => "the source reads no stream as changes or incrementally",
+            Self::NoAcknowledgedPositions => "the source does not tell where it stands",
+            Self::NoChangeOrIncrementalStream => {
+                "the source reads no stream as changes or incrementally"
+            }
             Self::NoReplace => "the destination cannot replace",
             Self::NoMerge => "the destination cannot merge",
             Self::NoSchemaChange => "the destination declares no schema change the clause checks",

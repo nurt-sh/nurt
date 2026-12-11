@@ -38,6 +38,12 @@ fn what_is_given_back_is_spent_again_and_never_more_than_the_allowance_was_made_
     assert!(allowance.spend(10, 3));
     allowance.refund(4, 1);
     assert_eq!(allowance.left(), (4, 1));
-    allowance.refund(usize::MAX, usize::MAX);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, should_panic(expected = "beyond the 10"))]
+fn a_refund_beyond_what_was_made_is_a_bug_and_leaves_no_more_than_was_made() {
+    let allowance = Allowance::new(10, 3);
+    allowance.refund(1, 0);
     assert_eq!(allowance.left(), (10, 3));
 }

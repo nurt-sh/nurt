@@ -48,6 +48,11 @@ impl SourceOptions {
     /// half of [`HELD_BYTES`], or a stream's rows render as more than about all of it. A clause
     /// given less than a source sends is unobserved, never failed: with no bytes at all, every
     /// clause that reads is.
+    ///
+    /// Certifying holds up to about three times `bytes` at once. In process the most is
+    /// `S-PARTITION`'s: a partition's read, `bytes`, and its tally, `bytes` of text and as many
+    /// rows apart as a clause holds, `bytes / 64`, at about 72 bytes each. Over the wire it is
+    /// `K-SOURCE`'s: two loads of `bytes` each, and the text they render, `bytes`.
     #[must_use]
     pub const fn with_clause_memory(mut self, bytes: usize) -> Self {
         self.clause_memory = bytes;

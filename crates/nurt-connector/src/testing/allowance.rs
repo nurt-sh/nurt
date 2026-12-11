@@ -57,9 +57,14 @@ fn take(left: &AtomicUsize, spent: usize) -> bool {
 
 /// Adds `given` to what `left` holds, up to `made`.
 fn give(left: &AtomicUsize, given: usize, made: usize) {
-    left.update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+    let before = left.update(Ordering::SeqCst, Ordering::SeqCst, |left| {
         left.saturating_add(given).min(made)
     });
+    debug_assert!(
+        before.saturating_add(given) <= made,
+        "a refund of {given} beyond the {made} the allowance was made with, {before} left: a \
+         bug here, giving back what no spend took, or giving it back twice"
+    );
 }
 
 #[cfg(test)]

@@ -27,9 +27,11 @@ filter = "package(nurt-engine) & binary(it) & test(=shredding::records_of_option
 slow-timeout = { period = "60s", terminate-after = 4 }
 
 # Certifying a table just over 256 MiB, read in two ranges of 128 MiB, reads, compares and renders
-# about two gigabytes: fifteen seconds here, and longer under coverage's instrumentation.
+# about two gigabytes and holds up to 430 MiB: fifteen seconds here, and longer under coverage's
+# instrumentation, so it takes four threads' room beside the other tests.
 [[profile.default.overrides]]
-filter = "package(nurt-connector) & test(/^testing::tests::ranges::/)"
+filter = "package(nurt-connector) & test(/^testing::tests::ranges::a_table_just_over/)"
+threads-required = 4
 slow-timeout = { period = "60s", terminate-after = 4 }
 
 # The failpoint sweep and the kill matrix run a pipeline in processes of their own, a hundred

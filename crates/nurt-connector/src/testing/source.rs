@@ -205,8 +205,13 @@ async fn certified(
     let barriers = wired.map(|wired| (wired, config.clone()));
     let results = match connected(factory, config).await {
         Ok((source, told)) => {
-            let checking = (observed, certifying);
-            let checked = check_all(source.as_ref(), told, checking, barriers.as_ref());
+            let checked = check_all(
+                source.as_ref(),
+                told,
+                observed,
+                certifying,
+                barriers.as_ref(),
+            );
             checked.await
         }
         Err(violation) => {
@@ -312,7 +317,8 @@ async fn stood<'a>(
 async fn check_all(
     source: &dyn Source,
     told: Told,
-    (observed, certifying): (&Observed, Certifying),
+    observed: &Observed,
+    certifying: Certifying,
     wired: Option<&(&Wired<'_>, serde_json::Value)>,
 ) -> Vec<ClauseResult> {
     let catalog = bounded_call("discover", source.discover()).await;
