@@ -25,7 +25,7 @@ use crate::cursor::Cursor;
 use crate::id::PartitionId;
 use crate::source::{AcknowledgedReader, Partition, PartitionPlan, Source};
 use crate::state::{PartitionState, StreamState};
-use crate::testing::{Outcome, Reason, Violation, bounded_call, outcome};
+use crate::testing::{Inapplicable, Outcome, Reason, Violation, bounded_call, outcome};
 
 /// How many phases of a stream the clause reads, as a snapshot and then its changes are two.
 const PHASES: usize = 4;
@@ -74,16 +74,14 @@ pub(super) async fn acknowledged_only_when_committed(
     budget: &Budget,
 ) -> Outcome {
     let Some(told) = told else {
-        return Outcome::Inapplicable("the source does not tell where it stands".into());
+        return Outcome::Inapplicable(Inapplicable::Unacknowledged);
     };
     let (reader, standing) = match told {
         Ok(told) => told,
         Err(violation) => return outcome(Err(violation)),
     };
     let Some(stream) = changes(catalog) else {
-        return Outcome::Inapplicable(
-            "the source reads no stream as changes or incrementally".into(),
-        );
+        return Outcome::Inapplicable(Inapplicable::NoChanges);
     };
     let mut probed = Probed::new(source, reader.as_ref(), stream, budget);
     let checked = async {

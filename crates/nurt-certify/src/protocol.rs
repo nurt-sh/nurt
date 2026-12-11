@@ -11,7 +11,7 @@ mod writing;
 use std::future::Future;
 use std::time::Duration;
 
-use nurt_connector::testing::{Clause, ClauseResult, Observed, Outcome};
+use nurt_connector::testing::{Clause, ClauseResult, Inapplicable, Observed, Outcome};
 use nurt_connector::wire::v1;
 use nurt_connector::{ConnectorError, Role};
 use nurt_host::remote::Client;
@@ -100,7 +100,7 @@ impl From<&str> for Violation {
 pub(crate) enum Found {
     Kept,
     Broken(Violation),
-    Inapplicable(String),
+    Inapplicable(Inapplicable),
     Unobserved(String),
 }
 
@@ -144,7 +144,7 @@ pub(crate) async fn check(
         let outcome = match within(checking).await {
             Found::Kept => Outcome::Passed,
             Found::Broken(Violation(reason)) => Outcome::Failed(reason.into()),
-            Found::Inapplicable(reason) => Outcome::Inapplicable(reason.into()),
+            Found::Inapplicable(reason) => Outcome::Inapplicable(reason),
             Found::Unobserved(reason) => Outcome::Unobserved(reason.into()),
         };
         let note = (matches!(outcome, Outcome::Passed) && clause.id == "P-CREDIT")

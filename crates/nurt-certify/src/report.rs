@@ -55,9 +55,9 @@ pub fn json(report: &Report, held: &Held) -> Value {
         .map(|result| {
             let (outcome, reason) = match &result.outcome {
                 Outcome::Passed => ("passed", None),
-                Outcome::Failed(reason) => ("failed", Some(reason.as_str())),
-                Outcome::Inapplicable(reason) => ("inapplicable", Some(reason.as_str())),
-                Outcome::Unobserved(reason) => ("unobserved", Some(reason.as_str())),
+                Outcome::Failed(reason) => ("failed", Some(reason.to_string())),
+                Outcome::Inapplicable(reason) => ("inapplicable", Some(reason.to_string())),
+                Outcome::Unobserved(reason) => ("unobserved", Some(reason.to_string())),
             };
             json!({
                 "id": result.clause.id,

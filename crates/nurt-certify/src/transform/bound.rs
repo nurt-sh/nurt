@@ -2,7 +2,7 @@
 
 use arrow_array::RecordBatch;
 use nurt_connector::cost::Allocations;
-use nurt_connector::testing::{Outcome, Reason};
+use nurt_connector::testing::{Inapplicable, Outcome, Reason};
 use nurt_engine::Transform;
 
 use super::{Breach, outcome, run};
@@ -50,9 +50,7 @@ pub(super) fn bounded(transform: &dyn Transform, taken: &[&RecordBatch]) -> Outc
         Ok(())
     });
     match checked {
-        Ok(()) if !declared => {
-            Outcome::Inapplicable(Reason::new("the transform declares no bound"))
-        }
+        Ok(()) if !declared => Outcome::Inapplicable(Inapplicable::NoBound),
         Ok(()) if !measured => Outcome::Unobserved(Reason::new(
             "no input with rows has a schema the transform declares a bound for",
         )),

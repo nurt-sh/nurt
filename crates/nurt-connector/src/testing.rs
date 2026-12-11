@@ -23,6 +23,7 @@ mod allowance;
 mod denoted;
 mod destination;
 mod drained;
+mod inapplicable;
 mod limits;
 mod reason;
 pub mod render;
@@ -43,6 +44,7 @@ pub use destination::{
     certify_destination_factory_observed, read_back_integers,
 };
 pub use drained::{Checkpointed, Drain, Drained, Emitted, PartitionEnd};
+pub use inapplicable::Inapplicable;
 pub use limits::{BARRIER_SLACK, DRAIN_TIMEOUT, REASON_BYTES, RENDERED_BYTES};
 use limits::{CALL_TIMEOUT, CLAUSE_TIMEOUT};
 pub use reason::Reason;
@@ -78,7 +80,7 @@ pub enum Outcome {
     /// The connector breaks the clause, for the stated reason.
     Failed(Reason),
     /// The clause does not apply to this connector, by what it declares, for the stated reason.
-    Inapplicable(Reason),
+    Inapplicable(Inapplicable),
     /// The clause applies, yet what it requires was not seen, for the stated reason: it neither
     /// passed nor failed.
     Unobserved(Reason),

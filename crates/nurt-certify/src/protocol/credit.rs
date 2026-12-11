@@ -13,7 +13,7 @@ mod tests;
 use std::time::Duration;
 
 use nurt_connector::Role;
-use nurt_connector::testing::Reason;
+use nurt_connector::testing::{Inapplicable, Reason};
 use nurt_connector::wire::v1;
 use nurt_host::remote::Client;
 use nurt_wire::plane::Incoming;
@@ -35,7 +35,7 @@ const PLENTY: u64 = 1 << 40;
 /// Checks `P-CREDIT`.
 pub(super) async fn respected(target: &Target, role: Role, config: &str) -> Found {
     if role == Role::Destination {
-        return Found::Inapplicable("a destination grants credit, and spends none".to_owned());
+        return Found::Inapplicable(Inapplicable::GrantsCredit);
     }
     let checked = async {
         let (mut client, _) = handshaken(target, role, config).await?;

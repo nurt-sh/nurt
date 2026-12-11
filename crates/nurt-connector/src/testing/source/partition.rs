@@ -20,7 +20,7 @@ use crate::source::{Partition, PartitionPlan, Source};
 use crate::state::{PartitionState, StreamState};
 use crate::testing::limits::{RENDERED_BYTES, YIELD_BYTES};
 use crate::testing::render::Rendering;
-use crate::testing::{Outcome, Violation, bounded_call, outcome};
+use crate::testing::{Inapplicable, Outcome, Violation, bounded_call, outcome};
 
 /// `S-PARTITION` against every stream of `catalog` that it can check.
 pub(super) async fn partitions_cover_exactly_once(
@@ -42,10 +42,7 @@ pub(super) async fn partitions_cover_exactly_once(
     } else if uncheckpointed {
         Outcome::Unobserved("no stream's partitions checkpoint before their end".into())
     } else {
-        Outcome::Inapplicable(
-            "every stream plans an unbounded partition, as one that declares no partitions does"
-                .into(),
-        )
+        Outcome::Inapplicable(Inapplicable::Unbounded)
     }
 }
 

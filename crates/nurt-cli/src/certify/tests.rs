@@ -1,4 +1,4 @@
-use nurt_certify::{Clause, ClauseResult, Held, Outcome, Report, Verdict};
+use nurt_certify::{Clause, ClauseResult, Held, Inapplicable, Outcome, Report, Verdict};
 
 use super::session::within;
 use super::{
@@ -33,7 +33,7 @@ fn outcomes() -> [Outcome; 4] {
         Outcome::Passed,
         Outcome::Failed("broken".into()),
         Outcome::Unobserved("unseen".into()),
-        Outcome::Inapplicable("undeclared".into()),
+        Outcome::Inapplicable(Inapplicable::NoStreamOnDemand),
     ]
 }
 
@@ -205,7 +205,9 @@ fn what_a_signal_cuts_short_says_nothing_of_a_held_role_or_off_the_live_view() {
     };
     let short = std::time::Duration::from_millis(50);
     let (ui, queue) = Ui::queued();
-    let held = told(Outcome::Inapplicable("undeclared".into()));
+    let held = told(Outcome::Inapplicable(Inapplicable::Unserved(
+        "unserved".into(),
+    )));
     Watch::new(&ui, Mode::Plain, nurt_connector::Role::Source).drained(&held);
     assert_eq!(queue.lines(1, short), Vec::<String>::new(), "a held role");
     let found = told(Outcome::Passed);

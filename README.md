@@ -907,6 +907,13 @@ the report is incomplete and the command exits 1. `testing::certify_destination:
 within lowered limits where `within` says, and keeps what it emitted, its checkpoints' cursors
 decoded where they came among its pushes.
 
+A test reads a report by clause. `report.ids(|outcome| *outcome != Outcome::Passed)` lists the
+clauses an outcome matches, in clause order, and `report.noted()` those whose pass is noted. A
+clause that does not apply says why as an `Inapplicable`, one variant for each declaration, so a
+test asserts `report.outcome("S-BARRIER") ==
+Some(&Outcome::Inapplicable(Inapplicable::NoStreamOnDemand))` rather than the words the report
+prints.
+
 `nurt_connector::sqlgen`, behind the `sqlgen` feature, plans a SQL destination's statements (state,
 staging, publishing and schema changes) without doing any I/O, so SQL destinations share one tested
 planner. It has one dialect, SQLite, and a destination for another database implements

@@ -3,7 +3,7 @@
 pub(crate) mod fake;
 
 use nurt_certify::{
-    Outcome, PROTOCOL_CLAUSES, Target, Unprobed, certify_destination, certify_source,
+    Inapplicable, Outcome, PROTOCOL_CLAUSES, Target, Unprobed, certify_destination, certify_source,
 };
 
 use nurt_connector::serve::Served;
@@ -71,7 +71,8 @@ async fn limits_beyond_any_this_host_sends_are_not_exceeded() {
     let target =
         Target::connected(|| Box::pin(async { served(Fault::Vast) })).credit_watch(crate::BRIEF);
     let report = certify_source(&target, serde_json::json!({})).await;
-    let Some(Outcome::Inapplicable(reason)) = report.outcome("P-LIMITS") else {
+    let Some(Outcome::Inapplicable(Inapplicable::Unexceeded(reason))) = report.outcome("P-LIMITS")
+    else {
         panic!("P-LIMITS ran: {report}");
     };
     // The reason carries the limit the connector declares.
@@ -93,7 +94,8 @@ async fn limits_this_host_keeps_below_the_connectors_are_not_exceeded() {
         .options(options)
         .credit_watch(crate::BRIEF);
     let report = certify_source(&target, serde_json::json!({ "streams": { "items": [] } })).await;
-    let Some(Outcome::Inapplicable(reason)) = report.outcome("P-LIMITS") else {
+    let Some(Outcome::Inapplicable(Inapplicable::Unexceeded(reason))) = report.outcome("P-LIMITS")
+    else {
         panic!("P-LIMITS ran: {report}");
     };
     // The reason carries the limit this host keeps.

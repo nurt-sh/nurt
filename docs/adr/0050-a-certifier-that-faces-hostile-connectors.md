@@ -23,11 +23,14 @@ falls short four ways:
   - Inapplicable is by declaration only: the role a connector serves, its write and delete
     modes, its checkpointing, its identifiers' length, the limits and features it declares. Each
     clause names the declaration that makes it inapplicable, in the registry and in
-    `docs/certify/clauses.md`. The engine uses of a connector only what it declares, so a clause
-    left out this way is one the engine never relies on. Where the engine relies on a
-    behaviour in any mode a connector declares, the clause runs in a mode it declares: a kill
-    clause loads a destination in the first of append, merge and replace it writes, and a
-    source's streams each in the first of incremental, full and change reads it serves.
+    `docs/certify/clauses.md`, and a report says which as a typed reason, `Inapplicable`, one
+    variant a declaration, that a connector's test matches rather than its words; the report
+    prints the words, and JSON carries them. The engine uses of a connector only what it
+    declares, so a clause left out this way is one the engine never relies on. Where the engine
+    relies on a behaviour in any mode a connector declares, the clause runs in a mode it
+    declares: a kill clause loads a destination in the first of append, merge and replace it
+    writes, and a source's streams each in the first of incremental, full and change reads it
+    serves.
   - Unobserved is everything else that is not a pass or a failure: nothing reads back what a
     destination published, a source sent no checkpoint, a read ended within its first credit, no
     kill reached the connector, the source holds more than a clause reads or cannot read again a
@@ -175,9 +178,9 @@ falls short four ways:
 
 - A certification with a fixture too small to show a behaviour exits 1 where it exited 0: a
   source needs data enough to checkpoint and for a kill to land, or `--require partial`.
-- `Outcome`, `Clause` and `Report` changed shape: `Skipped` is gone, a reason is a `Reason`,
-  a clause has `unless`, and JSON reports carry `verdict` and the outcomes `inapplicable` and
-  `unobserved`.
+- `Outcome`, `Clause` and `Report` changed shape: `Skipped` is gone, a reason is a `Reason`
+  and why a clause does not apply an `Inapplicable`, a clause has `unless`, and JSON reports
+  carry `verdict` and the outcomes `inapplicable` and `unobserved`.
 - A destination that reads flat columns back nested, or encoded twice over, fails the clauses
   that read them.
 - Silence is observed for a bounded time: a source that ignores credit and sends less than a

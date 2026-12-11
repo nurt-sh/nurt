@@ -30,8 +30,8 @@ mod transform;
 pub use kill::KILL_CLAUSES;
 pub use limits::{CREDIT_WATCH, RUN_TIMEOUT};
 pub use nurt_connector::testing::{
-    Clause, ClauseResult, DESTINATION_CLAUSES, Observed, Outcome, Probe, REASON_BYTES, Reason,
-    Report, SOURCE_CLAUSES, Unprobed, Verdict,
+    Clause, ClauseResult, DESTINATION_CLAUSES, Inapplicable, Observed, Outcome, Probe,
+    REASON_BYTES, Reason, Report, SOURCE_CLAUSES, Unprobed, Verdict,
 };
 pub use protocol::PROTOCOL_CLAUSES;
 pub use published::{ReadBackProbe, read_back};

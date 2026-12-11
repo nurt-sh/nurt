@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use arrow_array::types::Int8Type;
 use arrow_array::{ArrayRef, Int8Array, ListArray, RecordBatch};
-use nurt_certify::{Outcome, Probe, Target, certify_destination, certify_source};
+use nurt_certify::{Inapplicable, Outcome, Probe, Target, certify_destination, certify_source};
 use nurt_connector::serve::Served;
 use nurt_connector::testing::BARRIER_SLACK;
 use nurt_connector::{
@@ -72,13 +72,8 @@ async fn the_memory_destination_served_in_process_is_certified_through_the_proto
     )
     .await;
     report.assert_passed();
-    assert_eq!(
-        report
-            .outcome("P-CREDIT")
-            .map(|outcome| matches!(outcome, Outcome::Inapplicable(_))),
-        Some(true),
-        "{report}"
-    );
+    let spent = Outcome::Inapplicable(Inapplicable::GrantsCredit);
+    assert_eq!(report.outcome("P-CREDIT"), Some(&spent), "{report}");
     for id in ["D-FENCE", "K-DESTINATION"] {
         assert_eq!(report.outcome(id), Some(&Outcome::Passed), "{id}: {report}");
     }
@@ -252,10 +247,8 @@ async fn s_ack_does_not_apply_through_the_protocol_to_a_source_that_tells_nothin
         "streams": [{ "name": "events", "rows": 5, "partitions": 1, "batch_rows": 5 }],
     });
     let report = certify_source(&target, config).await;
-    assert!(
-        matches!(report.outcome("S-ACK"), Some(Outcome::Inapplicable(_))),
-        "{report}"
-    );
+    let untold = Outcome::Inapplicable(Inapplicable::Unacknowledged);
+    assert_eq!(report.outcome("S-ACK"), Some(&untold), "{report}");
 }
 
 #[tokio::test]

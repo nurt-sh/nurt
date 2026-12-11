@@ -5,8 +5,8 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use nurt_connector::testing::RENDERED_BYTES;
 use nurt_connector::testing::render::{RenderError, Rendering};
+use nurt_connector::testing::{Inapplicable, RENDERED_BYTES};
 use nurt_connector::{
     BoxFuture, Catalog, ConnectContext, ConnectorSpec, Cursor, Destination, PartitionId,
     PartitionPlan, PartitionSink, PipelineId, ReadMode, ReadRequest, Source, StreamName,
@@ -55,8 +55,7 @@ pub(super) async fn compared(
         .map_err(|error| format!("the discovery failed: {error}"))?;
     let streams: Vec<StreamPlan> = catalog.iter().filter_map(planned).collect();
     if streams.is_empty() {
-        let reason = "the source has no stream that is read in any mode";
-        return Ok(Loaded::Inapplicable(reason.to_owned()));
+        return Ok(Loaded::Inapplicable(Inapplicable::NoReadMode));
     }
     if let Some(reason) = unrepeatable(&catalog) {
         return Ok(Loaded::Unobserved(reason));

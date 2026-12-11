@@ -24,6 +24,10 @@ pub(crate) fn kept_line(result: &ClauseResult, took: Option<Duration>, ui: &Ui) 
             let seconds = format!("{}s", took.as_secs());
             format!("  {}", brush.paint(Tone::Dim, seconds))
         });
+    let skipped = |reason: &str| {
+        let mark = brush.paint(Tone::Warn, marks.skip);
+        format!("  {mark} {id}  skipped: {}{timing}", shown(reason))
+    };
     let line = match &result.outcome {
         Outcome::Passed => {
             let note = result
@@ -37,11 +41,8 @@ pub(crate) fn kept_line(result: &ClauseResult, took: Option<Duration>, ui: &Ui) 
             brush.paint(Tone::Bad, marks.fail),
             shown(reason.as_str())
         ),
-        Outcome::Inapplicable(reason) | Outcome::Unobserved(reason) => format!(
-            "  {} {id}  skipped: {}{timing}",
-            brush.paint(Tone::Warn, marks.skip),
-            shown(reason.as_str())
-        ),
+        Outcome::Inapplicable(reason) => skipped(&reason.to_string()),
+        Outcome::Unobserved(reason) => skipped(reason.as_str()),
     };
     scrubbed_and_wrapped(line)
 }

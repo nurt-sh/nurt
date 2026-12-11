@@ -7,7 +7,7 @@ mod tests;
 use std::sync::Arc;
 
 use arrow_array::RecordBatch;
-use nurt_connector::testing::{Probe, Reason, read_back_integers};
+use nurt_connector::testing::{Inapplicable, Probe, Reason, read_back_integers};
 use nurt_connector::{
     ConnectContext, ConnectorSpec, Destination, PipelineId, Source, StreamName, WriteModes,
     source_factory,
@@ -120,9 +120,7 @@ pub(super) fn written(modes: WriteModes) -> Result<WriteMode, Loaded> {
         let reason = "the destination keeps history alone, which the clause does not load";
         Err(Loaded::Unobserved(reason.to_owned()))
     } else {
-        Err(Loaded::Inapplicable(
-            "the destination declares no write mode".to_owned(),
-        ))
+        Err(Loaded::Inapplicable(Inapplicable::NoWriteMode))
     }
 }
 

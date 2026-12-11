@@ -16,7 +16,7 @@ use crate::cursor::Cursor;
 use crate::sink::{Push, SourceEvent, partition_channel};
 use crate::source::{Partition, Source};
 use crate::testing::limits::BARRIER_SLACK;
-use crate::testing::{Outcome, Violation, outcome};
+use crate::testing::{Inapplicable, Outcome, Violation, outcome};
 
 /// Reads each partition of every on-demand stream with barrier 1 pending as it starts, which goes
 /// with the read's start wherever the source runs, and barrier 2 raised once the read has
@@ -38,7 +38,7 @@ pub(super) async fn barriers_are_answered(
         .filter(|stream| stream.checkpointing() == Checkpointing::OnDemand)
         .collect();
     if on_demand.is_empty() {
-        return Outcome::Inapplicable("no stream checkpoints on demand".into());
+        return Outcome::Inapplicable(Inapplicable::NoStreamOnDemand);
     }
     let check = async {
         let mut seen = false;

@@ -3,7 +3,8 @@ use std::fmt::Write as _;
 use arrow_array::RecordBatch;
 use nurt_connector::sqlgen::{SqlDialect as _, Sqlite};
 use nurt_connector::testing::{
-    BARRIER_SLACK, Outcome, Probe, Unprobed, Verdict, certify_destination, certify_source,
+    BARRIER_SLACK, Inapplicable, Outcome, Probe, Unprobed, Verdict, certify_destination,
+    certify_source,
 };
 use nurt_connector::{BoxFuture, ConnectorError, Result, TableRef};
 use nurt_connector_reference::{
@@ -69,10 +70,8 @@ async fn the_memory_source_is_certified() {
     });
     let report = certify_source::<MemorySource>(config).await;
     report.assert_passed();
-    assert!(
-        matches!(report.outcome("S-BARRIER"), Some(Outcome::Inapplicable(_))),
-        "{report}"
-    );
+    let natural = Outcome::Inapplicable(Inapplicable::NoStreamOnDemand);
+    assert_eq!(report.outcome("S-BARRIER"), Some(&natural), "{report}");
 }
 
 /// Pushes a read needs, with a checkpoint after each but the last, for `S-BARRIER` to judge the
@@ -279,13 +278,8 @@ async fn the_log_source_is_certified_and_commits_offsets_only_when_told() {
         report.assert_passed();
         assert_eq!(report.outcome("S-ACK"), Some(&Outcome::Passed), "{report}");
         // A log's partitions never end: no single read covers one.
-        assert!(
-            matches!(
-                report.outcome("S-PARTITION"),
-                Some(Outcome::Inapplicable(_))
-            ),
-            "{report}"
-        );
+        let unbounded = Outcome::Inapplicable(Inapplicable::Unbounded);
+        assert_eq!(report.outcome("S-PARTITION"), Some(&unbounded), "{report}");
     }
 }
 

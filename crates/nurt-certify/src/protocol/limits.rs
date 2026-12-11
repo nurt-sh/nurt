@@ -8,6 +8,7 @@
 mod tests;
 
 use nurt_connector::Role;
+use nurt_connector::testing::{Inapplicable, Reason};
 use nurt_connector::wire::v1;
 use nurt_wire::limits::LIMIT_EXCEEDED;
 use nurt_wire::prost::bytes::Bytes;
@@ -27,8 +28,7 @@ pub(super) async fn kept(target: &Target, role: Role, config: &str) -> Found {
     let checked = async {
         let (_, answer) = handshaken(target, role, config).await?;
         let Some(declared) = answer.limits.map(Limits::from) else {
-            let reason = "the connector declares no limits";
-            return Ok(Found::Inapplicable(reason.to_owned()));
+            return Ok(Found::Inapplicable(Inapplicable::NoLimits));
         };
         let host = target.limits();
         let configured =
@@ -64,7 +64,8 @@ pub(super) fn found(first: Limit, second: Limit) -> Found {
         (Limit::Kept, _) | (_, Limit::Kept) => Found::Kept,
         (Limit::Unsent(reason), _) | (_, Limit::Unsent(reason)) => Found::Unobserved(reason),
         (Limit::Unexceeded(first), Limit::Unexceeded(second)) => {
-            Found::Inapplicable(format!("{first}; {second}"))
+            let both = Reason::new(format_args!("{first}; {second}"));
+            Found::Inapplicable(Inapplicable::Unexceeded(both))
         }
     }
 }

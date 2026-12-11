@@ -1,3 +1,5 @@
+use nurt_connector::testing::Inapplicable;
+
 use super::{Limit, beyond, found, unexceeded};
 use crate::protocol::Found;
 
@@ -33,7 +35,7 @@ fn the_clause_is_kept_when_a_limit_was_and_says_why_none_could_be_checked() {
         assert_eq!(reason, "no partition");
     }
     // Limits this host cannot exceed do not apply to it: the reason carries both.
-    let Found::Inapplicable(reason) =
+    let Found::Inapplicable(Inapplicable::Unexceeded(reason)) =
         found(unexceeded("configuration", 7000, 50), unexceeded_limit())
     else {
         panic!("limits no host exceeds were checked");

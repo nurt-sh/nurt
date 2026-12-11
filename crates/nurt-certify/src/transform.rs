@@ -12,11 +12,8 @@ use arrow_array::{BooleanArray, RecordBatch, UInt64Array};
 use arrow_schema::ArrowError;
 use arrow_select::concat::concat_batches;
 use arrow_select::take::{take, take_record_batch};
-use nurt_connector::testing::{Clause, ClauseResult, Outcome, Reason, Report};
+use nurt_connector::testing::{Clause, ClauseResult, Inapplicable, Outcome, Reason, Report};
 use nurt_engine::{Transform, TransformError};
-
-const KEYLESS: &str = "the inputs name no key and no change time";
-const UNREAD: &str = "the transform does not filter, or declares no columns its filter reads";
 
 /// The clauses [`certify_transform`] checks, in order.
 pub const TRANSFORM_CLAUSES: &[Clause] = &[
@@ -36,7 +33,7 @@ pub const TRANSFORM_CLAUSES: &[Clause] = &[
         id: "T-KEYS",
         statement: "the key columns and the change time pass a transform as they arrive: the \
                     same name, type and values",
-        unless: KEYLESS,
+        unless: "the inputs name no key and no change time",
     },
     Clause {
         id: "T-SCHEMA",
@@ -68,7 +65,7 @@ pub const TRANSFORM_CLAUSES: &[Clause] = &[
         id: "T-READS",
         statement: "the input columns a transform's filter declares it reads are every column \
                     its answer changes with",
-        unless: UNREAD,
+        unless: "the transform does not filter, or declares no columns its filter reads",
     },
 ];
 
@@ -128,9 +125,9 @@ pub fn certify_transform(transform: &dyn Transform, inputs: &TransformInputs) ->
 /// where the declarations say so, else not observed.
 fn refused(id: &str, transform: &dyn Transform, inputs: &TransformInputs) -> Outcome {
     if id == "T-KEYS" && inputs.keys.is_empty() && inputs.change_time.is_none() {
-        Outcome::Inapplicable(Reason::new(KEYLESS))
+        Outcome::Inapplicable(Inapplicable::Keyless)
     } else if id == "T-READS" && !transform.filters() {
-        Outcome::Inapplicable(Reason::new(UNREAD))
+        Outcome::Inapplicable(Inapplicable::Unfiltered)
     } else {
         Outcome::Unobserved(Reason::new("the transform refuses every input's schema"))
     }
@@ -305,7 +302,7 @@ fn keyed(transform: &dyn Transform, inputs: &TransformInputs, taken: &[&RecordBa
         .chain(inputs.change_time.as_deref())
         .collect();
     if named.is_empty() {
-        return Outcome::Inapplicable(Reason::new(KEYLESS));
+        return Outcome::Inapplicable(Inapplicable::Keyless);
     }
     let mut seen = BTreeSet::new();
     let checked = taken.iter().try_for_each(|batch| {
