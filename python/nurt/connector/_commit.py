@@ -87,9 +87,11 @@ class CommitMeta(TypedDict):
     load the engine abandoned since its last commit, whose staging it removes. `state_delta` holds
     its state changes, each `{"put": {"key": k, "value": v}}`, the value its JSON text, or
     `{"delete": k}`; `finish_generations` the replace generations it swaps in, each a table's path
-    and its generation; `child_tables` the child tables of merge tables, each `{"table": name,
-    "merge": key}`, which follow the root rows it publishes; `drop_tables` the names of the tables
-    it drops. Its segment sets are no JSON: their `ranges` are.
+    and its generation, a path its segments, `["orders"]`, or for a stream in a namespace
+    `{"namespace": "shop", "segments": ["items"]}`, as a table's `path` is; `child_tables` the
+    child tables of merge tables, each `{"table": name, "merge": key}`, which follow the root rows
+    it publishes; `drop_tables` the names of the tables it drops. Its segment sets are no JSON:
+    their `ranges` are.
     """
 
     key: CommitKey
