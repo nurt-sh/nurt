@@ -94,11 +94,12 @@ carries its lineage: `_nurt_id`, and in child tables `_nurt_parent_id`, `_nurt_r
   level's length. A child table's name comes from the naming rules for its stream's namespace,
   where it has one, its stream's name and the keys its levels name, joined as a column's: an
   array under a flattened `a` asks for `s__a__b`, beside the object's `a__x` columns, and one of
-  a stream `shop.items` for `shop__items__a__b`; of two paths asking for one name, the later
-  takes a hash. Tables that state records keep their names. A child table is added the first
-  time its rows arrive, creating it through the session, even when its rows hold nothing but
-  their lineage (an array of arrays); writers open a table writer for it on its first write
-  rather than at the attempt's start.
+  a stream `shop.items` for `shop__items__a__b`. Of two paths asking for one name, the later to be
+  named takes a hash: a child table is named as its first rows arrive, so of two first loaded
+  together, either may keep the name in a fresh load. Tables that state records keep their
+  names. A child table is added the first time its rows arrive, creating it through the session,
+  even when its rows hold nothing but their lineage (an array of arrays); writers open a table
+  writer for it on its first write rather than at the attempt's start.
 - **Schema policy per child table.** Child tables follow the stream's settings, not those of the
   stream's own table's columns, whose names they may share. A new array below a stream's table
   that state records is a schema change the stream's policy decides: `freeze` refuses it with

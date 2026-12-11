@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 39f3f5e51694db03d0129d4676ceb36741a2a03b3f3a2edd6ea58cacdbf0312d # shrinks to rules = IdentifierRules { case: Preserve, max_len: 16, chars: Any, reserved: {"select"}, reserved_table_prefixes: {} }, namespace = None, name = "A", levels = [["a"]], taken = {}

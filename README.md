@@ -653,7 +653,11 @@ code.
   levels are, where the destination's configuration puts tables, as the Postgres destination's
   `schema` does: `public.orders` lands as `public__orders`, and its array `tags` as
   `public__orders__tags`. A stream in no namespace lands under its name. A name past the
-  destination's length is cut, and one another table holds takes a hash
+  destination's length is cut, and one another table holds takes a hash. One plan refuses two
+  streams shown alike, as `public."a.b"` and `"public.a".b` are (`plan_streams_shown_alike`). A
+  namespaced stream whose tables state records under its shown name, as a build that gave a
+  namespace no level of its own named them, is refused as `table_path_superseded` until
+  `nurt state reset <document> <stream> --tables` drops them, and then loads from its beginning
   ([ADR 0056](docs/adr/0056-a-stream-s-namespace-in-its-tables-names.md)).
 - A table belongs to the pipeline that created it. It keeps the merge key it was first merged by,
   and whether it keeps history and by which change time. nurt refuses another pipeline's writes to
@@ -1453,7 +1457,7 @@ cargo xtask codegen    # regenerate the wire protocol's code after changing its 
 
 | Read | For |
 |---|---|
-| [docs/adr](docs/adr) | The 52 architecture decisions in force, one proposed, and the reasons for each |
+| [docs/adr](docs/adr) | The 53 architecture decisions in force and the reasons for each |
 | [docs/certify/clauses.md](docs/certify/clauses.md) | Every certification clause, its bounds and what certification cannot show |
 | [docs/cli.md](docs/cli.md) | The `nurt` command line: every verb, its JSON output, and the exit codes |
 | [docs/perf](docs/perf) | Performance records: each figure with its machine, method, range and commit |

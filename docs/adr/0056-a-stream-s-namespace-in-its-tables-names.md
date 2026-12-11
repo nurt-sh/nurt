@@ -1,6 +1,6 @@
 # ADR 0056: A stream's namespace in its tables' names
 
-Status: proposed, 2026-12-11.
+Status: accepted, 2026-12-11.
 
 ## Context
 
@@ -16,7 +16,7 @@ reads a `.` in a name as a qualifier, so a table named `shop.items` in one ident
 A table's path keys its state records, the SQL catalog's rows and the files destination's
 manifest, and decides which tables a reset drops and which child tables a merge would leave
 behind. The engine names a table from its path (ADR 0009) and records that name for good
-(ADR 0005).
+(ADR 0005). A run's report, its live status and a reset by name name a stream as it is shown.
 
 ## Decision
 
@@ -24,13 +24,32 @@ behind. The engine names a table from its path (ADR 0009) and records that name 
   has one, then its name and one segment per child level. It is built from the stream
   (`TablePath::of`), never from its shown name. So `shop.items` and the child table `items` of a
   stream `shop` are two paths, as are the tables of `public."a.b"` and `"public.a".b`. A path
-  without a namespace is stored as before. The wire carries it as `TablePath.namespace`.
+  without a namespace is stored as its segments. The wire carries the namespace as
+  `TablePath.namespace`.
 - **A namespace is the outermost level of a table's name.** Naming joins the namespace, the name
   and each level's keys with `__`, escaping each `__` inside one of them, as a column path is
   joined. `shop.items` asks for `shop__items`, and its array `tags` for `shop__items__tags`.
   Every destination creates that identifier where its configuration says, as the Postgres
-  destination does in `schema`. Naming never writes a `.` that the source did not write. Of two
-  paths asking for one name, the later takes a hash.
+  destination does in `schema`. Naming never writes a `.` that the source did not write.
+- **Of two paths asking for one name, the later to be named takes a hash.** A stream's table is
+  named as its load is planned, in plan order. A child table is named as its first rows arrive,
+  so of two child tables first loaded together that ask for one name, such as the array `tags`
+  of `shop.items` and the array `tags` below the array `items` of a stream `shop`, either may
+  keep the name in a fresh load. A name a commit records never moves.
+- **One plan never holds two streams shown alike.** They have tables of two paths, but a run's
+  report and status and a reset by name could not tell them apart, so the plan refuses the later
+  as `plan_streams_shown_alike`. Two pipelines may load them.
+- **No load stands on a table under a shown name.** A build that gave a namespace no level of its
+  own recorded a namespaced stream's tables under its shown name, `["shop.items"]`. A run refuses
+  as `table_path_superseded`:
+  - a namespaced stream whose reads state records, with no table of its own and tables under its
+    shown name, whose next load would begin a new table and resume from its reads;
+  - a stream of no namespace, recorded nowhere, at whose path state records such tables.
+
+  A table under a shown name is the stream of no namespace's where state records one. A reset of
+  the namespaced stream with its tables drops those under its shown name, after which it loads
+  from its beginning into a table of its own. A reset that could drop tables another recorded
+  stream shown alike may hold is refused as `stream_ambiguous`, unless it resets both.
 - **Rejected:**
   - The shown name as one identifier: SQL reads its `.` as a qualifier, so
     `SELECT … FROM shop.items` reads another table.
@@ -40,16 +59,18 @@ behind. The engine names a table from its path (ADR 0009) and records that name 
     to change.
   - A table name per stream: it may come later as a requested identifier, refused where it
     differs from the recorded one.
+  - Keying the report, the status and resets by a stream's parts: the refusal of streams shown
+    alike in one plan keeps every shown name a key, at the cost of a pipeline per such stream.
 
 ## Consequences
 
 - A path in a namespace is stored as `{"namespace":"shop","segments":["items","tags"]}` and a
   path outside any as its segments, `["orders","lines"]`, and no other form is read, so one path
   has one key in state, in a SQL catalog and in a files manifest. A stream outside any namespace
-  keeps its table's path, name and records.
-- Distinct streams load distinct tables, however they are shown, so a plan never refuses two
-  streams for their tables. A reset takes the tables in its stream's namespace whose path begins
-  with its name, and leaves those of a stream shown as it is.
+  has the path `[name]` and lands under its name.
+- A reset takes the tables in its stream's namespace whose path begins with its name, and leaves
+  those of a stream of the same name in another namespace, or shown as it is. `state reset`
+  lists each table it dropped by its path.
 - The protocol carries the namespace as `TablePath.namespace`, at major version 9.
 - Every stream of a Postgres source lands with its schema in front, `public__orders` rather than
   `orders`, in the destination's one schema, which needs no privilege beyond those `check`
