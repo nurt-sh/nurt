@@ -221,6 +221,125 @@ fn table_paths_need_at_least_one_valid_segment() {
 }
 
 #[test]
+fn a_path_outside_any_namespace_is_stored_as_its_segments() {
+    for (path, json) in [
+        (TablePath::new(["orders"]).unwrap(), r#"["orders"]"#),
+        (
+            TablePath::new(["orders", "lines"]).unwrap(),
+            r#"["orders","lines"]"#,
+        ),
+        (
+            TablePath::of(&StreamName::new("shop.items").unwrap()),
+            r#"["shop.items"]"#,
+        ),
+    ] {
+        assert_eq!(serde_json::to_string(&path).unwrap(), json);
+        assert_eq!(serde_json::from_str::<TablePath>(json).unwrap(), path);
+        assert_eq!(path.namespace(), None);
+    }
+}
+
+#[test]
+fn a_path_in_a_namespace_is_stored_as_its_namespace_and_segments() {
+    let path = TablePath::with_namespace("shop", ["items", "tags"]).unwrap();
+    let json = r#"{"namespace":"shop","segments":["items","tags"]}"#;
+    assert_eq!(serde_json::to_string(&path).unwrap(), json);
+    assert_eq!(serde_json::from_str::<TablePath>(json).unwrap(), path);
+    nurt_testkit::required::every_member_required::<TablePath>(
+        &serde_json::to_value(&path).unwrap(),
+    );
+}
+
+#[test]
+fn a_table_path_in_any_other_form_is_refused() {
+    for stray in [
+        r#"{"namespace":null,"segments":["items"]}"#,
+        r#"{"segments":["items"]}"#,
+        r#"{"namespace":"shop"}"#,
+        r#"{"namespace":"shop","segments":["items"],"level":1}"#,
+        r#"{"namespace":"shop","namespace":"shop","segments":["items"]}"#,
+        r#"{"namespace":"","segments":["items"]}"#,
+        r#"{"namespace":"\u001b[31m","segments":["items"]}"#,
+        r#"{"namespace":"shop","segments":[]}"#,
+        r#"{"namespace":"shop","segments":[""]}"#,
+        r#"["shop",["items"]]"#,
+        r#"[["items"],"shop"]"#,
+        r#""items""#,
+        "null",
+    ] {
+        assert!(serde_json::from_str::<TablePath>(stray).is_err(), "{stray}");
+    }
+}
+
+#[test]
+fn a_stream_s_table_path_is_its_namespace_and_name() {
+    let namespaced = TablePath::of(&StreamName::with_namespace("shop", "items").unwrap());
+    assert_eq!(namespaced.namespace(), Some("shop"));
+    assert_eq!(namespaced.segments().collect::<Vec<_>>(), ["items"]);
+    assert_eq!(
+        namespaced,
+        TablePath::with_namespace("shop", ["items"]).unwrap()
+    );
+    assert_eq!(
+        TablePath::of(&StreamName::new("orders").unwrap()),
+        TablePath::new(["orders"]).unwrap()
+    );
+    let longest = "x".repeat(MAX_STREAM_NAME_BYTES);
+    assert_eq!(
+        TablePath::of(&StreamName::with_namespace(&longest, &longest).unwrap()),
+        TablePath::with_namespace(&longest, [&longest]).unwrap(),
+        "every stream's name is a table path's segment, and its namespace a path's"
+    );
+}
+
+#[test]
+fn streams_shown_alike_and_a_namespace_beside_a_child_table_are_distinct_paths() {
+    let paths = [
+        TablePath::of(&StreamName::with_namespace("shop", "items").unwrap()),
+        TablePath::of(&StreamName::new("shop.items").unwrap()),
+        TablePath::of(&StreamName::new("shop").unwrap())
+            .child(["items"])
+            .unwrap(),
+        TablePath::of(&StreamName::with_namespace("public", "a.b").unwrap()),
+        TablePath::of(&StreamName::with_namespace("public.a", "b").unwrap()),
+    ];
+    let distinct: std::collections::BTreeSet<&TablePath> = paths.iter().collect();
+    assert_eq!(distinct.len(), paths.len(), "{paths:?}");
+}
+
+#[test]
+fn a_child_table_s_path_keeps_its_stream_s_namespace() {
+    let items = TablePath::of(&StreamName::with_namespace("shop", "items").unwrap());
+    let tags = items.child(["tags"]).unwrap();
+    assert_eq!(
+        tags,
+        TablePath::with_namespace("shop", ["items", "tags"]).unwrap()
+    );
+    assert_eq!(
+        tags.child(["a\\.b", "c"]).unwrap(),
+        TablePath::with_namespace("shop", ["items", "tags", "a\\.b", "c"]).unwrap()
+    );
+    assert_eq!(
+        TablePath::new(["orders"])
+            .unwrap()
+            .child(["lines"])
+            .unwrap(),
+        TablePath::new(["orders", "lines"]).unwrap()
+    );
+    assert!(items.child([""]).is_err());
+}
+
+#[test]
+fn a_table_path_shows_its_namespace_as_its_stream_does() {
+    let tags = TablePath::with_namespace("shop", ["items", "tags"]).unwrap();
+    assert_eq!(tags.to_string(), "shop.items/tags");
+    assert_eq!(
+        TablePath::new(["orders", "lines"]).unwrap().to_string(),
+        "orders/lines"
+    );
+}
+
+#[test]
 fn a_table_path_segment_holds_its_deepest_keys_of_the_most_bytes_each_escaped_and_joined() {
     let keys = usize::try_from(nurt_wire::limits::NESTING_DEPTH).unwrap();
     let key = "\\.".repeat(crate::limits::MAX_TABLE_PATH_KEY_BYTES);
@@ -254,10 +373,21 @@ proptest! {
     }
 
     #[test]
-    fn table_paths_round_trip_through_json(segments in proptest::collection::vec(segment(), 1..5)) {
-        let path = TablePath::new(&segments).unwrap();
+    fn table_paths_round_trip_through_json(
+        namespace in proptest::option::of(segment()),
+        segments in proptest::collection::vec(segment(), 1..5),
+    ) {
+        let path = match &namespace {
+            Some(namespace) => TablePath::with_namespace(namespace, &segments).unwrap(),
+            None => TablePath::new(&segments).unwrap(),
+        };
         let json = serde_json::to_string(&path).unwrap();
-        prop_assert_eq!(serde_json::from_str::<TablePath>(&json).unwrap(), path);
+        prop_assert_eq!(serde_json::from_str::<TablePath>(&json).unwrap(), path.clone());
+        prop_assert_eq!(path.namespace(), namespace.as_deref());
+        prop_assert!(path.segments().eq(segments.iter().map(String::as_str)));
+        if namespace.is_none() {
+            prop_assert_eq!(json, serde_json::to_string(&segments).unwrap());
+        }
     }
 }
 
