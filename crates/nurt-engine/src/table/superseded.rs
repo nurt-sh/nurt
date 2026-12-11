@@ -1,11 +1,10 @@
-//! The tables a build that gave a namespace no level of its own recorded for a namespaced stream:
-//! under its shown name, one segment, as `["shop.items"]` for the stream `items` of the namespace
-//! `shop`, where no path of its own reaches them.
+//! Tables recorded under a namespaced stream's shown name, one segment, as `["shop.items"]` for
+//! the stream `items` of the namespace `shop`, where no path of its own reaches them.
 //!
 //! A table under a shown name is the stream's of no namespace of that name where state records
-//! one, and otherwise the namespaced streams' shown as it. No load begins a namespaced stream's
-//! table again beside the tables its reads stand on, nor takes over another stream's: each is
-//! refused until a reset with tables drops them.
+//! one, and otherwise the namespaced streams' shown as it. No load strands a namespaced stream's
+//! tables under its shown name, resumes beside tables its reads stand on, or takes over another
+//! stream's: each is refused until a reset with tables drops them.
 
 #[cfg(test)]
 mod tests;
@@ -14,25 +13,27 @@ use nurt_connector::{PipelineState, StreamName, StreamState, TablePath};
 
 use crate::error::{Error, codes, parts};
 
-/// Refuses a load of `stream` that would begin its table again beside the tables its reads stand
-/// on, or take over the tables state records for another stream under its shown name.
+/// Refuses a load of `stream` that would strand tables under its shown name, resume beside tables
+/// its reads stand on, or take over tables state records for another stream under its shown name.
 ///
 /// # Errors
 ///
-/// `table_path_superseded`, a Config error: for a namespaced stream whose reads state records,
-/// with no table of its own and tables under its shown name; and for a stream of no namespace,
-/// recorded nowhere, at whose table's path state records tables of a namespaced stream shown as
-/// it.
+/// `table_path_superseded`, a Config error:
+/// - for a namespaced stream whose tables state records under its shown name (see [`tables`]);
+/// - for a namespaced stream whose reads state records, with no table of its own and tables under
+///   its shown name, which a stream of no namespace of that name holds;
+/// - for a stream of no namespace, recorded nowhere, at whose table's path state records tables a
+///   namespaced stream shown as it, with no table of its own, may hold.
 pub(crate) fn check(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
     let shown = stream.to_string();
     if stream.namespace().is_some() {
-        if reads(state, stream)
+        let stands = reads(state, stream)
             && own(state, stream).next().is_none()
-            && under(state, &shown).next().is_some()
-        {
+            && under(state, &shown).next().is_some();
+        if stands || !tables(state, stream).is_empty() {
             return Err(Error::config(format!(
-                "stream {stream}: state records its tables under its shown name, as a build that \
-                 gave a namespace no level of its own named them, and its reads stand on them; \
+                "stream {stream}: state records tables under its shown name, one segment, rather \
+                 than its namespace and name, which a load would leave behind or resume beside; \
                  reset the stream with its tables, and it loads from its beginning into a table \
                  of its own"
             ))
@@ -46,9 +47,9 @@ pub(crate) fn check(state: &PipelineState, stream: &StreamName) -> Result<(), Er
     }
     match claimants(state, &shown).next() {
         Some(owner) => Err(Error::config(format!(
-            "stream {stream}: state records tables at its table's path that a build that gave a \
-             namespace no level of its own recorded for the stream {}; reset that stream with its \
-             tables first",
+            "stream {stream}: state records tables at its table's path that may be those of the \
+             stream {}, shown as it, which has no table of its own; reset that stream with its \
+             tables first, which drops them",
             parts(owner)
         ))
         .with_code(codes::TABLE_PATH_SUPERSEDED)
@@ -57,14 +58,12 @@ pub(crate) fn check(state: &PipelineState, stream: &StreamName) -> Result<(), Er
     }
 }
 
-/// The paths of the tables state records for the namespaced `stream` under its shown name: none
-/// where it has no namespace, is recorded nowhere or has a table of its own, or where state
-/// records a stream of no namespace of its shown name, whose tables they are.
+/// The paths of the tables state records under the namespaced `stream`'s shown name, outside any
+/// namespace, which a reset of it with its tables drops: none where it has no namespace or is
+/// recorded nowhere, or where state records a stream of no namespace of its shown name, whose
+/// tables they are.
 pub(crate) fn tables(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    if stream.namespace().is_none()
-        || !recorded(state, stream)
-        || own(state, stream).next().is_some()
-    {
+    if stream.namespace().is_none() || !recorded(state, stream) {
         return Vec::new();
     }
     let shown = stream.to_string();

@@ -331,9 +331,9 @@ pub const TABLE_KEY_MISMATCH: Code = Code("table_key_mismatch");
 /// The code of the error for an array of a normalized stream that no table can be named after.
 pub const TABLE_PATH_INVALID: Code = Code("table_path_invalid");
 
-/// The code of the error for a stream whose tables state records under its shown name, one
-/// segment, as a build that gave a namespace no level of its own named a namespaced stream's: a
-/// load would begin its table again beside them, or take over another stream's.
+/// The code of the error for a load over tables state records under a namespaced stream's shown
+/// name, one segment, as `["shop.items"]`: it would leave them behind, resume beside them, or
+/// take over another stream's.
 pub const TABLE_PATH_SUPERSEDED: Code = Code("table_path_superseded");
 
 /// The code of the error for a change stream ordered by its source's positions into a table of

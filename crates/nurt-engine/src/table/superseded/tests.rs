@@ -51,18 +51,31 @@ fn a_namespaced_stream_read_into_tables_under_its_shown_name_is_refused_until_re
 }
 
 #[test]
-fn a_namespaced_stream_with_a_table_of_its_own_or_no_reads_loads() {
+fn a_namespaced_stream_recorded_beside_tables_under_its_shown_name_is_refused_however_it_stands() {
     let own = TablePath::of(&namespaced());
-    let paths = [shown_paths().as_slice(), &[own]].concat();
-    let state_of_its_own = state(&paths, &[namespaced()], &[]);
-    check(&state_of_its_own, &namespaced()).expect("its own table is recorded");
-    assert!(tables(&state_of_its_own, &namespaced()).is_empty());
+    let paths = [shown_paths().as_slice(), std::slice::from_ref(&own)].concat();
+    // With a table of its own beside them, its reset takes both.
+    let beside_its_own = state(&paths, &[namespaced()], &[]);
+    let refused = check(&beside_its_own, &namespaced()).expect_err("they are its own");
+    assert_eq!(refused.code(), Some(codes::TABLE_PATH_SUPERSEDED));
+    assert_eq!(tables(&beside_its_own, &namespaced()), shown_paths());
+    // Reset of its positions alone, it records no reads.
+    let positions_reset = state(&shown_paths(), &[], &[namespaced()]);
+    let refused = check(&positions_reset, &namespaced()).expect_err("they are its own");
+    assert_eq!(refused.code(), Some(codes::TABLE_PATH_SUPERSEDED));
+    assert_eq!(tables(&positions_reset, &namespaced()), shown_paths());
+}
+
+#[test]
+fn a_namespaced_stream_loads_beside_tables_another_stream_holds_or_as_a_new_stream() {
     // Reset, it reads from its beginning: the tables under its shown name are another's.
     let reset = state(&shown_paths(), &[plain()], &[namespaced()]);
     check(&reset, &namespaced()).expect("it records no reads");
     // Recorded nowhere, it is a new stream.
     let new = state(&shown_paths(), &[plain()], &[]);
     check(&new, &namespaced()).expect("a new stream");
+    let unrecorded = state(&shown_paths(), &[], &[]);
+    check(&unrecorded, &namespaced()).expect("a new stream");
 }
 
 #[test]

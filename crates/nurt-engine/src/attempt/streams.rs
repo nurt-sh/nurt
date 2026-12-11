@@ -53,8 +53,8 @@ impl<'a> Planning<'a> {
     /// partitions taken.
     ///
     /// A failure no retry mends that is known before any table is prepared changes no table. A
-    /// stream whose tables state records under the path a build that gave a namespace no level of
-    /// its own gave them fails the run first (see [`superseded::check`]), then a stream the
+    /// stream whose tables state records under a namespaced stream's shown name, one segment,
+    /// fails the run first (see [`superseded::check`]), then a stream the
     /// checks refuse, each before the source plans any. Once every plan has
     /// arrived, and before any table is prepared, so does, in this order: the partitions the
     /// streams read at once past the limit, counted as the plans arrive so that a plan that would

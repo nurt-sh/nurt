@@ -65,8 +65,8 @@ impl Engine {
     /// reset before is not, so a reset retried is harmless.
     ///
     /// A stream's tables are those in its namespace whose path begins with its name, and, for a
-    /// namespaced stream, those a build that gave a namespace no level of its own recorded under
-    /// its shown name, unless state records a stream of no namespace of that name. A reset with
+    /// namespaced stream, those recorded outside any namespace under its shown name, one segment,
+    /// unless state records a stream of no namespace of that name. A reset with
     /// tables that would drop tables under a shown name that another stream shown alike may hold,
     /// whose reads stand on them, is refused as `stream_ambiguous`, unless it resets both.
     ///

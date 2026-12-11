@@ -655,8 +655,8 @@ code.
   `public__orders__tags`. A stream in no namespace lands under its name. A name past the
   destination's length is cut, and one another table holds takes a hash. One plan refuses two
   streams shown alike, as `public."a.b"` and `"public.a".b` are (`plan_streams_shown_alike`). A
-  namespaced stream whose tables state records under its shown name, as a build that gave a
-  namespace no level of its own named them, is refused as `table_path_superseded` until
+  namespaced stream whose tables state records under its shown name, one segment, as
+  `["public.orders"]`, is refused as `table_path_superseded` until
   `nurt state reset <document> <stream> --tables` drops them, and then loads from its beginning
   ([ADR 0056](docs/adr/0056-a-stream-s-namespace-in-its-tables-names.md)).
 - A table belongs to the pipeline that created it. It keeps the merge key it was first merged by,

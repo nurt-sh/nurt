@@ -1,7 +1,6 @@
-//! A namespaced stream whose tables a build that gave a namespace no level of its own recorded
-//! under its shown name: its loads are refused, and those of a stream of no namespace of that
-//! name, until a reset of it with its tables drops them; then it loads from its beginning into a
-//! table of its own.
+//! A namespaced stream whose tables state records under its shown name, one segment: its loads
+//! are refused, and those of a stream of no namespace of that name, until a reset of it with its
+//! tables drops them; then it loads from its beginning into a table of its own.
 
 use std::sync::Arc;
 
@@ -138,6 +137,19 @@ async fn a_stream_recorded_under_its_shown_name_is_refused_until_reset_with_its_
     superseded(&load(store, dotted(), rows(0..5)).await);
     assert_eq!(tables(store), before, "no table is made or changed");
     assert_eq!(published_ids(store, "shop_items"), [0, 1, 2]);
+    // A reset of its positions alone leaves the tables, which a load would strand.
+    let positions = engine(commit_every(16))
+        .reset_streams(
+            store,
+            &[items()],
+            ResetScope::Positions,
+            source(&items(), rows(0..5)).await,
+            memory(store).await,
+        )
+        .await
+        .expect("the reset commits");
+    assert!(positions.dropped.is_empty());
+    superseded(&load(store, items(), rows(0..5)).await);
     let report = engine(commit_every(16))
         .reset_streams(
             store,
