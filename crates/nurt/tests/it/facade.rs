@@ -118,6 +118,29 @@ async fn a_pattern_selects_what_the_source_offers_and_the_check_names_each_strea
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_pattern_selecting_two_streams_shown_alike_is_refused_at_build() {
+    let source = Side::new(Connector::new("sh.nurt.memory")).config(serde_json::json!({
+        "streams": {},
+        "namespaces": {
+            "public": { "a.b": [{ "id": 1 }], "c": [{ "id": 2 }] },
+            "public.a": { "b": [{ "id": 3 }] },
+        },
+    }));
+    let destination = Side::new(Connector::new("sh.nurt.memory"))
+        .config(serde_json::json!({ "store": "facade-shown-alike" }));
+    let refused = Pipeline::builder("shown-alike", source, destination)
+        .stream(Stream::new("public.*"))
+        .build(&memory_host())
+        .await
+        .expect_err("public.\"a.b\" and \"public.a\".b are both shown as public.a.b");
+    assert_eq!(
+        refused.code().map(Code::as_str),
+        Some("plan_streams_shown_alike")
+    );
+    assert_eq!(refused.kind(), ErrorKind::Config);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_source_that_refuses_its_configuration_is_a_config_error_of_the_source() {
     let source = Side::new(Connector::new("sh.nurt.memory"))
         .config(serde_json::json!({ "streams": {}, "page_size": 0 }));

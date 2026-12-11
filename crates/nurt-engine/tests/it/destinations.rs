@@ -446,7 +446,7 @@ pub(crate) async fn names_a_namespaced_stream_s_tables_after_its_namespace_and_n
         "{target:?}: {:?}",
         outcome.error
     );
-    // A stream outside any namespace is named as it always was.
+    // A stream outside any namespace is named after its name alone.
     for table in ["shop__items", "orders"] {
         assert_eq!(
             target.ids("namespaced", table),
@@ -467,6 +467,7 @@ async fn every_destination_loads_streams_shown_alike_into_two_tables() {
     .await;
 }
 
+/// Two pipelines load streams shown alike, which one plan refuses, into a table each.
 pub(crate) async fn loads_streams_shown_alike_into_two_tables(target: Target) {
     let source = memory_source(json!({
         "streams": {},
@@ -476,22 +477,26 @@ pub(crate) async fn loads_streams_shown_alike_into_two_tables(target: Target) {
         },
     }))
     .await;
-    let plan = pipeline(
-        "shown-alike",
-        [
-            StreamPlan::new(StreamName::with_namespace("public", "a.b").expect("a valid stream")),
-            StreamPlan::new(StreamName::with_namespace("public.a", "b").expect("a valid stream")),
-        ],
-    );
-    let outcome = engine(commit_every(10))
-        .run(plan, source, target.destination("shown_alike").await)
-        .await;
-    assert_eq!(
-        outcome.report.status,
-        RunStatus::Succeeded,
-        "{target:?}: {:?}",
-        outcome.error
-    );
+    let loads = [
+        ("shown-alike-a", StreamName::with_namespace("public", "a.b")),
+        ("shown-alike-b", StreamName::with_namespace("public.a", "b")),
+    ];
+    for (name, stream) in loads {
+        let plan = pipeline(name, [StreamPlan::new(stream.expect("a valid stream"))]);
+        let outcome = engine(commit_every(10))
+            .run(
+                plan,
+                Arc::clone(&source),
+                target.destination("shown_alike").await,
+            )
+            .await;
+        assert_eq!(
+            outcome.report.status,
+            RunStatus::Succeeded,
+            "{target:?} {name}: {:?}",
+            outcome.error
+        );
+    }
     // Naming writes the dots the source wrote, which a destination of word characters cleans.
     let (left, right) = match target.kind() {
         Target::Sqlite => ("public__a.b", "public.a__b"),

@@ -228,6 +228,10 @@ pub const PLAN_MODE_INVALID: Code = Code("plan_mode_invalid");
 /// The code of the error for a column set to normalize, which only pipelines and streams are.
 pub const PLAN_NESTED_NORMALIZE_COLUMN: Code = Code("plan_nested_normalize_column");
 
+/// The code of the error for two selected streams shown alike, as `public."a.b"` and
+/// `"public.a".b` are: a run's report, its status and a reset name a stream as it is shown.
+pub const PLAN_STREAMS_SHOWN_ALIKE: Code = Code("plan_streams_shown_alike");
+
 /// The code of the error for an attempt that ends with a partition at a cursor its source
 /// answered it was never sent, none newer having taken its place: a retryable Source error, as
 /// the next attempt tells the partition from where its read starts.

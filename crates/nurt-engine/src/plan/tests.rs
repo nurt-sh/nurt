@@ -102,7 +102,7 @@ fn unsupported_plans_are_configuration_errors() {
 }
 
 #[test]
-fn streams_shown_alike_are_planned_each_into_its_own_table() {
+fn streams_shown_alike_are_refused_in_one_plan() {
     let shown_alike = [
         [
             StreamName::new("public.orders").unwrap(),
@@ -114,9 +114,23 @@ fn streams_shown_alike_are_planned_each_into_its_own_table() {
         ],
     ];
     for names in shown_alike {
-        let plan = PipelinePlan::new(pipeline(), names.clone().map(StreamPlan::new));
-        assert!(plan.is_ok(), "{names:?}: {plan:?}");
+        let streams = [stream("first"), StreamPlan::new(names[0].clone())]
+            .into_iter()
+            .chain([StreamPlan::new(names[1].clone())]);
+        let error = PipelinePlan::new(pipeline(), streams).unwrap_err();
+        assert_eq!(
+            (error.kind(), error.code()),
+            (ErrorKind::Config, Some(codes::PLAN_STREAMS_SHOWN_ALIKE)),
+            "{names:?}"
+        );
+        assert_eq!(error.stream(), Some(&names[1]), "the later is named");
     }
+    let apart = [
+        StreamName::with_namespace("public", "orders").unwrap(),
+        StreamName::with_namespace("sales", "orders").unwrap(),
+        StreamName::new("orders").unwrap(),
+    ];
+    assert!(PipelinePlan::new(pipeline(), apart.map(StreamPlan::new)).is_ok());
 }
 
 fn nested() -> ColumnPath {

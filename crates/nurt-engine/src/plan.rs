@@ -337,7 +337,7 @@ pub struct PipelinePlan {
 }
 
 impl PipelinePlan {
-    /// Validates `streams` of `pipeline`: at least one stream, distinct names, supported
+    /// Validates `streams` of `pipeline`: at least one stream, each shown as no other is, supported
     /// combinations of read and write modes (`full` with `append`, `replace` or `merge`,
     /// `incremental` and `cdc` with `append` or `merge`), a key only on merge streams, delete and
     /// truncate modes only on `cdc` streams merged by key, settings, hints, keys and exclusions
@@ -359,16 +359,10 @@ impl PipelinePlan {
                     .with_code(codes::PLAN_EMPTY),
             );
         }
-        let mut names = BTreeSet::new();
+        let mut shown = BTreeMap::new();
         for stream in &streams {
-            // A stream's table's path is the stream's namespace and name, so distinct streams
-            // load distinct tables, however they are shown.
-            if !names.insert(&stream.name) {
-                return Err(
-                    Error::config(format!("stream {} is selected twice", stream.name))
-                        .with_code(codes::PLAN_DUPLICATE_STREAM)
-                        .with_stream(&stream.name),
-                );
+            if let Some(earlier) = shown.insert(stream.name.to_string(), &stream.name) {
+                return Err(shown_twice(earlier, &stream.name));
             }
             check_modes(stream)?;
             check_columns(stream)?;
@@ -424,6 +418,37 @@ impl PipelinePlan {
     /// The selected streams.
     pub fn streams(&self) -> &[StreamPlan] {
         &self.streams
+    }
+}
+
+/// The refusal of `stream`, selected after `earlier`: the same stream selected twice, or two
+/// streams shown alike, as `public."a.b"` and `"public.a".b` are, which a run's report, its
+/// status and a reset by name could not tell apart, since each names a stream as it is shown.
+fn shown_twice(earlier: &StreamName, stream: &StreamName) -> Error {
+    if earlier == stream {
+        return Error::config(format!("stream {stream} is selected twice"))
+            .with_code(codes::PLAN_DUPLICATE_STREAM)
+            .with_stream(stream);
+    }
+    Error::config(format!(
+        "stream {} is shown as another selected stream, {}, is: {stream}; a run's report, its \
+         status and a reset name a stream as it is shown",
+        identity(stream),
+        identity(earlier)
+    ))
+    .with_code(codes::PLAN_STREAMS_SHOWN_ALIKE)
+    .with_stream(stream)
+}
+
+/// `stream` as its parts name it: its name, in quotes, and its namespace's, where it has one.
+fn identity(stream: &StreamName) -> String {
+    let name = nurt_connector::in_quotes(stream.name());
+    match stream.namespace() {
+        Some(namespace) => format!(
+            "{name} of namespace {}",
+            nurt_connector::in_quotes(namespace)
+        ),
+        None => format!("{name} of no namespace"),
     }
 }
 
