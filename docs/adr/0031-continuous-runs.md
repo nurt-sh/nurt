@@ -103,9 +103,11 @@ they are built apart.
 - **`S-STOP` certifies the follow contract.** Beside the read stopped before it starts, it reads
   each unbounded partition following it, reached through the stream's phases as the engine
   reaches them. It drains the read until it goes quiet, as one caught up waiting for data does,
-  then asks it to stop: the read must end within the stop window, cleanly. Where no stream plans
-  an unbounded partition, the clause passes on the stopped reads alone, and its pass is noted
-  `unfollowed`, so a report says the follow contract went unchecked.
+  then asks it to stop: the read must end within the stop window, cleanly. A phase that planning
+  again from every partition of it done shows to be the stream's last is not read, since no
+  phase follows it to reach. Where no unbounded partition is reached in the phases read, the
+  clause passes on the stopped reads alone, and its pass is noted `unfollowed`, so a report says
+  the follow contract went unchecked.
 - **Bounded reports.** An attempt folds each commit into running totals rather than keeping every
   commit record. A run keeps only its latest two attempts unfolded, since a later attempt may
   credit a commit in flight to the one before it. A credit that finds its attempt already folded

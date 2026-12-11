@@ -997,7 +997,7 @@ certification of sh.nurt.generator
   pass S-PLAN
   pass S-RESUME
   pass S-PARTITION
-  pass S-STOP (unfollowed: no stream plans an unbounded partition, so no read following one was asked to stop)
+  pass S-STOP (unfollowed: no unbounded partition was reached in the phases read, so no following read was asked to stop)
   pass S-BARRIER
   n/a  S-ACK: the source does not tell where it stands
   pass K-SOURCE (killed: its connection ended with a process a kill ended)

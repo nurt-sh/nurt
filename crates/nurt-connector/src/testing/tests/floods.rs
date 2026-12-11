@@ -26,7 +26,7 @@ use crate::source::{Partition, ReadStream, SourceConnector, Streams};
 use crate::spec::ConnectContext;
 use crate::state::StreamState;
 use crate::testing::limits::{HELD_BYTES, HELD_ROWS};
-use crate::testing::{Outcome, Verdict, certify_source};
+use crate::testing::{Outcome, SourceOptions, Verdict, certify_source, certify_source_with};
 
 /// The most pushes any one read of a flood had taken, by the flood's name.
 static TAKEN: LazyLock<Mutex<BTreeMap<String, u64>>> = LazyLock::new(Mutex::default);
@@ -189,37 +189,36 @@ async fn a_source_that_sends_more_than_a_clause_holds_is_stopped_and_left_unobse
         let report = certify_source::<Flood>(config).await;
         assert!(failed(&report).is_empty(), "{report}");
         assert_eq!(report.verdict(), Verdict::Incomplete, "{report}");
-        for clause in ["S-RESUME", "S-PARTITION", "S-STOP"] {
+        for clause in ["S-RESUME", "S-PARTITION"] {
             let outcome = report.outcome(clause);
             assert!(
                 matches!(outcome, Some(Outcome::Unobserved(_))),
                 "{clause}: {report}"
             );
         }
+        // Its one phase is its last, so `S-STOP` reads none of it to its end.
+        assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
         // No read was taken past what a clause holds, and what was on its way.
         assert!(taken(&name) <= held + AHEAD, "{}", taken(&name));
     }
 }
 
 #[tokio::test]
-async fn a_clause_holds_one_partition_s_read_at_a_time_however_many_partitions_share_a_stream() {
-    // A quarter of what a clause holds in each partition: `S-STOP` reads each to its end, one
-    // at a time, and four together are as much as a clause holds.
-    let quarter = u64::try_from(HELD_BYTES >> 22).unwrap();
-    for partitions in [1, 4, 5] {
+async fn a_clause_holds_one_partition_and_a_read_resumed_from_it_however_many_share_a_stream() {
+    // Partitions of two pushes of a mebibyte, a checkpoint after each, where a clause holds
+    // 8 MiB: a partition's read and one resumed from it are within it, however many partitions
+    // share the stream, and eight together are twice it.
+    let options = SourceOptions::default().with_clause_memory(8 << 20);
+    for partitions in [1, 4, 8] {
         let name = format!("shared_{partitions}");
         let config = json!({
-            "name": name, "pushes": "wide", "count": quarter, "partitions": partitions,
+            "name": name, "pushes": "wide", "count": 2, "partitions": partitions,
+            "checkpoints": true,
         });
-        let report = certify_source::<Flood>(config).await;
+        let report = certify_source_with::<Flood>(config, options).await;
         assert!(failed(&report).is_empty(), "{report}");
-        let stop = report.outcome("S-STOP");
-        assert_eq!(stop, Some(&Outcome::Passed), "{partitions}: {report}");
-        // Nothing is rendered of a stream no partition of which checkpoints, however large.
-        let unchecked =
-            Outcome::Unobserved("no stream's partitions checkpoint before their end".into());
-        let partition = report.outcome("S-PARTITION");
-        assert_eq!(partition, Some(&unchecked), "{partitions}: {report}");
+        let resumed = report.outcome("S-RESUME");
+        assert_eq!(resumed, Some(&Outcome::Passed), "{partitions}: {report}");
     }
 }
 
@@ -273,7 +272,7 @@ async fn a_json_push_is_charged_for_its_rows_before_it_is_parsed_and_expands_to_
         let config = json!({ "name": pushes, "pushes": pushes, "count": 3 });
         let report = certify_source::<Flood>(config).await;
         assert!(failed(&report).is_empty(), "{pushes}: {report}");
-        for clause in ["S-RESUME", "S-PARTITION", "S-STOP"] {
+        for clause in ["S-RESUME", "S-PARTITION"] {
             let outcome = report.outcome(clause);
             assert!(
                 matches!(outcome, Some(Outcome::Unobserved(_))),

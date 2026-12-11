@@ -46,7 +46,8 @@ async fn a_chosen_clause_memory_bounds_each_source_clause_and_what_the_kill_clau
         "streams": [{ "name": "events", "rows": 4000, "batch_rows": 50 }],
     });
     let report = certify_source(&target, config).await;
-    let read = ["S-RESUME", "S-PARTITION", "S-STOP", "S-BARRIER", "K-SOURCE"];
+    // Its one phase is its last, so `S-STOP` reads none of it to its end, and passes.
+    let read = ["S-RESUME", "S-PARTITION", "S-BARRIER", "K-SOURCE"];
     assert_eq!(crate::unobserved(&report), read, "{report}");
     for clause in read {
         let Some(Outcome::Unobserved(reason)) = report.outcome(clause) else {

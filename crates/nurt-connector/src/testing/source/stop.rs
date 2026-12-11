@@ -19,7 +19,8 @@ use crate::testing::{Outcome, Reason, Violation, bounded, bounded_call, timed};
 enum Stopped {
     /// Reads stopped, and reads following a partition that never ends stopped as they waited.
     Followed,
-    /// Reads stopped alone: no stream plans a partition that never ends, so no read follows one.
+    /// Reads stopped alone: no partition that never ends was reached in the phases read, so no
+    /// read follows one.
     Unfollowed,
 }
 
@@ -34,8 +35,8 @@ impl Stopped {
 }
 
 /// The note of a pass on reads stopped alone, which says what was not checked.
-const UNFOLLOWED: &str = "unfollowed: no stream plans an unbounded partition, so no read \
-                          following one was asked to stop";
+const UNFOLLOWED: &str = "unfollowed: no unbounded partition was reached in the phases read, so \
+                          no following read was asked to stop";
 
 /// `S-STOP`'s outcome, and the note of a pass on reads stopped alone.
 pub(super) async fn stopped(
@@ -80,10 +81,13 @@ async fn stops_are_prompt(
     Ok(stopped)
 }
 
-/// The unbounded partitions of `stream`, with where their phase starts them, the cursors among
-/// them charged to `budget` as what is returned beside them: those of its first phase that has
-/// any, reached as the engine reaches a phase, each partition of the ones before read to its end
-/// and the stream planned again from where they ended.
+/// The unbounded partitions of `stream`, with where their phase starts them, those cursors
+/// charged to `budget` as what is returned beside them: those of its first phase that has any,
+/// reached as the engine reaches a phase, each partition of the ones before read to its end and
+/// the stream planned again from where they ended.
+///
+/// A phase that is the stream's last, as planning again from every partition of it done shows, is
+/// not read: no phase follows it to reach.
 async fn unbounded<'a>(
     source: &dyn Source,
     stream: &StreamSpec,
@@ -100,25 +104,32 @@ async fn unbounded<'a>(
             break;
         }
         let placed = placed(&planned, &state);
-        let unbounded: Vec<_> = placed
-            .iter()
-            .filter(|(partition, _)| partition.is_unbounded())
-            .cloned()
-            .collect();
-        if !unbounded.is_empty() {
-            return Ok((unbounded, ends));
+        if placed.iter().any(|(partition, _)| partition.is_unbounded()) {
+            let unbounded = placed
+                .into_iter()
+                .filter(|(partition, _)| partition.is_unbounded());
+            let unbounded: Vec<_> = unbounded.collect();
+            let mut starts = Held::new(budget);
+            for start in unbounded.iter().filter_map(|(_, start)| start.as_ref()) {
+                starts.keep(start)?;
+            }
+            return Ok((unbounded, starts));
+        }
+        if last(source, stream, &placed, phase).await {
+            break;
         }
         let (mut ended, mut kept) = (BTreeMap::new(), Held::new(budget));
         for (partition, start) in placed {
             let read = record(source, (stream, &partition), start, budget).await?;
             let end = match (read.checkpoints().last(), read.tail().is_empty()) {
                 (_, false) => Some(PartitionState::Done),
-                (Some(last), true) => {
-                    kept.cursor(last)?;
-                    Some(PartitionState::Cursor(last.clone()))
-                }
+                (Some(last), true) => Some(PartitionState::Cursor(last.clone())),
                 (None, true) => None,
             };
+            drop(read);
+            if let Some(PartitionState::Cursor(cursor)) = &end {
+                kept.keep(cursor)?;
+            }
             if let Some(end) = end {
                 ended.insert(partition.id().clone(), end);
             }
@@ -131,6 +142,35 @@ async fn unbounded<'a>(
         ends = kept;
     }
     Ok((Vec::new(), ends))
+}
+
+/// Whether `placed`, the partitions of `phase`, are `stream`'s last: planned again from every
+/// one of them done, as the engine records a partition read to its end, the stream names no other
+/// phase and no partition that never ends.
+///
+/// A plan that fails so says nothing: the phase is read.
+async fn last(
+    source: &dyn Source,
+    stream: &StreamSpec,
+    placed: &[(Partition, Option<Cursor>)],
+    phase: Option<u16>,
+) -> bool {
+    let done = placed
+        .iter()
+        .map(|(partition, _)| (partition.id().clone(), PartitionState::Done))
+        .collect();
+    let state = StreamState {
+        phase,
+        partitions: done,
+        ..StreamState::default()
+    };
+    match bounded_call("plan", source.plan(stream.name(), &state)).await {
+        Ok(again) => {
+            let unbounded = again.partitions.iter().any(Partition::is_unbounded);
+            again.phase.or(phase) == phase && !unbounded
+        }
+        Err(_) => false,
+    }
 }
 
 /// How many phases of a stream the clause reads to reach its unbounded partitions.

@@ -13,7 +13,7 @@ use crate::catalog::{Checkpointing, StreamSpec};
 use crate::emitter::Emitter;
 use crate::error::Result;
 use crate::id::{PartitionId, StreamName};
-use crate::source::{Partition, ReadStream, SourceConnector, Streams};
+use crate::source::{Partition, PartitionPlan, ReadStream, SourceConnector, Streams};
 use crate::spec::ConnectContext;
 use crate::state::StreamState;
 
@@ -23,6 +23,10 @@ struct MarksConfig {
     partitions: u32,
     /// The bytes of the cursor each partition's read checkpoints at.
     cursor_bytes: usize,
+    /// Whether a plan from where the partitions ended begins a phase of no partitions, as a
+    /// stream read in phases does once its first ends.
+    #[serde(default)]
+    phased: bool,
 }
 
 struct Marks(MarksConfig);
@@ -62,6 +66,13 @@ impl ReadStream<Marks> for Marked {
         Ok((0..source.0.partitions).map(named).collect())
     }
 
+    async fn plan(&self, source: &Marks, state: &StreamState) -> Result<PartitionPlan> {
+        if source.0.phased && (state.phase.is_some() || !state.partitions.is_empty()) {
+            return Ok(PartitionPlan::new(Vec::new()).phase(1));
+        }
+        Ok(PartitionPlan::new(self.partitions(source, state).await?))
+    }
+
     async fn read(
         &self,
         source: &Marks,
@@ -83,10 +94,11 @@ impl ReadStream<Marks> for Marked {
 #[tokio::test]
 async fn the_cursors_a_clause_keeps_of_where_partitions_stood_are_charged_to_it() {
     // A clause of 64 KiB: each partition's read, a row and a cursor of 4 KiB, is within it, and
-    // the cursors of where 32 stood are twice it.
+    // the cursors of where 32 stood are twice it. A phase follows the first, so `S-STOP` reads
+    // it to its end to reach the next.
     let held = 64 << 10;
     for (partitions, kept) in [(8, true), (32, false)] {
-        let config = json!({ "partitions": partitions, "cursor_bytes": 4 << 10 });
+        let config = json!({ "partitions": partitions, "cursor_bytes": 4 << 10, "phased": true });
         let options = SourceOptions::default().with_clause_memory(held);
         let report = certify_source_with::<Marks>(config, options).await;
         assert_eq!(report.failures().count(), 0, "{report}");

@@ -197,7 +197,10 @@ async fn a_table_just_over_256_mib_is_certified_once_each_clause_holds_four_time
     // and the 230 MiB of text the table renders as.
     let config = json!({ "range_bytes": 256 << 20 });
     let report = certify_source::<Ranges>(config.clone()).await;
-    for clause in ["S-RESUME", "S-PARTITION", "S-STOP"] {
+    // Its plan names no phase, so `S-STOP` reads none of it: there is nothing to follow.
+    assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
+    assert!(report.note("S-STOP").is_some(), "{report}");
+    for clause in ["S-RESUME", "S-PARTITION"] {
         let Some(Outcome::Unobserved(reason)) = report.outcome(clause) else {
             panic!("{clause}: {report}");
         };
