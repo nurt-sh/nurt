@@ -315,6 +315,18 @@ async fn a_correct_source_passes_every_clause() {
 }
 
 #[tokio::test]
+async fn s_stop_notes_a_pass_on_stopped_reads_alone_where_no_partition_is_followed() {
+    // One partition, which ends: no read of it follows, so no following read is stopped.
+    let report = certify_source::<Pages>(json!({})).await;
+    assert_eq!(report.outcome("S-STOP"), Some(&Outcome::Passed), "{report}");
+    let note = report
+        .note("S-STOP")
+        .expect("a pass on stopped reads alone is noted");
+    assert!(note.starts_with("unfollowed: "), "{report}");
+    assert_eq!(report.noted(), ["S-STOP"], "{report}");
+}
+
+#[tokio::test]
 async fn a_source_with_no_data_is_incomplete_where_nothing_could_be_seen() {
     let empty = certify_source::<Pages>(json!({ "pages": 0 })).await;
     assert_eq!(empty.verdict(), Verdict::Incomplete, "{empty}");

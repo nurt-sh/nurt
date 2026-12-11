@@ -278,6 +278,7 @@ async fn check_all(
     for clause in SOURCE_CLAUSES {
         // What a clause holds of the source's reads, all of them together.
         let budget = Budget::holding(held);
+        let mut note = None;
         let outcome = match (&catalog, clause.id) {
             (_, "S-CHECK") => {
                 outcome(timed(check_agrees_with_read(source, catalog.as_ref())).await)
@@ -296,23 +297,18 @@ async fn check_all(
                 outcome(timed(resumed).await)
             }
             (Ok(catalog), "S-PARTITION") => {
-                within(Box::pin(partition::partitions_cover_exactly_once(
-                    source, catalog, &budget,
-                )))
-                .await
+                let covered = partition::partitions_cover_exactly_once(source, catalog, &budget);
+                within(Box::pin(covered)).await
             }
             (Ok(catalog), "S-STOP") => {
-                outcome(timed(Box::pin(stop::stops_are_prompt(source, catalog, &budget))).await)
+                let stopped;
+                (stopped, note) = stop::stopped(source, catalog, &budget).await;
+                stopped
             }
             (Ok(catalog), "S-ACK") => {
-                // Boxed: its reads' state would otherwise weigh on every certification's future.
-                within(Box::pin(acks::acknowledged_only_when_committed(
-                    source,
-                    told.take(),
-                    catalog,
-                    &budget,
-                )))
-                .await
+                let told = told.take();
+                let acked = acks::acknowledged_only_when_committed(source, told, catalog, &budget);
+                within(Box::pin(acked)).await
             }
             (Ok(catalog), _) => match wired {
                 None => {
@@ -327,7 +323,7 @@ async fn check_all(
         let result = ClauseResult {
             clause: *clause,
             outcome,
-            note: None,
+            note,
         };
         observed.tell(result.clone());
         results.push(result);

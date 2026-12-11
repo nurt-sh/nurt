@@ -13,13 +13,50 @@ use crate::cursor::Cursor;
 use crate::sink::partition_channel;
 use crate::source::{Partition, ReadRequest, Source};
 use crate::state::{PartitionState, StreamState};
-use crate::testing::{Violation, bounded, bounded_call};
+use crate::testing::{Outcome, Reason, Violation, bounded, bounded_call, timed};
 
-pub(super) async fn stops_are_prompt(
+/// What `S-STOP` passed on.
+enum Stopped {
+    /// Reads stopped, and reads following a partition that never ends stopped as they waited.
+    Followed,
+    /// Reads stopped alone: no stream plans a partition that never ends, so no read follows one.
+    Unfollowed,
+}
+
+impl Stopped {
+    /// What a pass on this is noted with: that no following read was stopped, where none was.
+    fn note(&self) -> Option<Reason> {
+        match self {
+            Self::Followed => None,
+            Self::Unfollowed => Some(Reason::new(UNFOLLOWED)),
+        }
+    }
+}
+
+/// The note of a pass on reads stopped alone, which says what was not checked.
+const UNFOLLOWED: &str = "unfollowed: no stream plans an unbounded partition, so no read \
+                          following one was asked to stop";
+
+/// `S-STOP`'s outcome, and the note of a pass on reads stopped alone.
+pub(super) async fn stopped(
     source: &dyn Source,
     catalog: &Catalog,
     budget: &Budget,
-) -> Result<(), Violation> {
+) -> (Outcome, Option<Reason>) {
+    // Boxed, as each clause that reads is: its reads' state would otherwise weigh on every
+    // certification's future.
+    match timed(Box::pin(stops_are_prompt(source, catalog, budget))).await {
+        Ok(stopped) => (Outcome::Passed, stopped.note()),
+        Err(violation) => (violation.outcome(), None),
+    }
+}
+
+async fn stops_are_prompt(
+    source: &dyn Source,
+    catalog: &Catalog,
+    budget: &Budget,
+) -> Result<Stopped, Violation> {
+    let mut stopped = Stopped::Unfollowed;
     for stream in catalog.iter() {
         for (partition, start) in plan(source, stream.name()).await? {
             let (sink, feed) = partition_channel(NonZeroUsize::MIN);
@@ -36,9 +73,10 @@ pub(super) async fn stops_are_prompt(
         }
         for (partition, start) in unbounded(source, stream, budget).await? {
             stops_following(source, stream, &partition, start).await?;
+            stopped = Stopped::Followed;
         }
     }
-    Ok(())
+    Ok(stopped)
 }
 
 /// The unbounded partitions of `stream`, with where their phase starts them: those of its first

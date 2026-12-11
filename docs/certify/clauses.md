@@ -27,6 +27,8 @@ A kill clause that passed says beside its `pass`, and as `note` in JSON, what it
 
 `P-CREDIT`'s pass says beside its `pass`, and as `note` in JSON, the watch it ran under when `--credit-watch` chose one other than a second.
 
+`S-STOP` stops a read of each partition a stream plans, then a read following each unbounded partition as it waits for data. Where no stream plans an unbounded partition, its pass says beside `pass`, and as `note` in JSON, `unfollowed`: no following read was asked to stop.
+
 `D-TABLES` drops a column of a table outside the pipeline, for each write mode a destination declares, only through a probe that alters the store, as an in-process certification's may; the read-back over the wire alters nothing, so its pass says beside `pass`, and as `note` in JSON, that no column was dropped.
 
 The `T` clauses certify a transform rather than a connector: `certify_transform` checks them in process, on the batches a test or a binding gives it, with no protocol or engine run between.

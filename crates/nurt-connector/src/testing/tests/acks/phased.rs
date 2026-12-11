@@ -262,6 +262,8 @@ async fn a_change_log_whose_slot_moves_only_when_committed_passes_s_ack() {
             Some(&Outcome::Passed),
             "{config}: {report}"
         );
+        // Its changes never end, and a read following them was stopped: the pass is plain.
+        assert_eq!(report.note("S-STOP"), None, "{config}: {report}");
     }
 }
 

@@ -54,7 +54,7 @@ pub use source::{
 };
 
 /// Runs a clause for at most [`CLAUSE_TIMEOUT`].
-async fn timed(check: impl Future<Output = Result<(), Violation>>) -> Result<(), Violation> {
+async fn timed<T>(check: impl Future<Output = Result<T, Violation>>) -> Result<T, Violation> {
     tokio::time::timeout(CLAUSE_TIMEOUT, check)
         .await
         .unwrap_or_else(|_| Err(format!("the clause took longer than {CLAUSE_TIMEOUT:?}").into()))
