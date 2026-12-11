@@ -122,8 +122,9 @@ def certify_source(
     `clause_memory` is the bytes each source clause holds at once of what the source sends,
     64 MiB unless given, as nurt_certify's `Target::clause_memory` takes it: every limit and time
     bound of the certification is in proportion. A source whose largest partition is more than
-    about half of it, or a stream's rows render as more than about all of it, leaves the clauses
-    that read it unobserved.
+    about half of it, a stream's rows render as more than about all of it, or the whole source,
+    every stream together, is more than about one to 1.7 times it, as `S-RESUME` reads it up to
+    six times, leaves the clauses that read it unobserved.
 
     Raises:
         TypeError: a reference that names no endpoint, or names what is no part of one, or a

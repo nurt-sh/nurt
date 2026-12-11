@@ -192,8 +192,10 @@ most 100,000 rows and 64 MiB. A \
 read is held until the clause has compared it and dropped it, so a clause holds one partition's \
 read and one read resumed from it, or planned again, and the text of the rows its reads have not \
 read alike, about the whole stream's, and at most as many of those rows as it holds: a source's \
-largest partition may be about half of what a clause holds, and a stream's rendered rows about \
-all of it. `--clause-memory` lets each clause \
+largest partition may be about half of what a clause holds, a stream's rendered rows about \
+all of it, and the whole source, every stream together, about one to 1.7 times it, since what a \
+clause reads in all is across every stream and `S-RESUME` reads a source up to six times. \
+`--clause-memory` lets each clause \
 hold more, and every one of these limits is in proportion to it: certifying then holds up to \
 about three times as much at once. A push is \
 charged as the engine admits it: a batch what it keeps alive, and JSON three times its text and \

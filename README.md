@@ -918,7 +918,10 @@ A source clause holds 64 MiB of what the source sends at once (`testing::HELD_BY
 partition's read and a read resumed from it, and, for `S-PARTITION`, the text of the stream's
 rows. So a source whose largest partition is more than about half of that, as one that reads a
 table in ranges of its size may plan, or a stream whose rows render as more than about all of
-it, leaves the clauses that read it unobserved. `testing::certify_source_with::<C>(config,
+it, leaves the clauses that read it unobserved. What a clause reads in all, six times what it
+holds, is for the clause, across every stream, and `S-RESUME` reads a source about 3.5 to six
+times over, by where its checkpoints fall: so the whole source, every stream together, must be
+within about one to 1.7 times what a clause holds. `testing::certify_source_with::<C>(config,
 SourceOptions::default().with_clause_memory(4 * HELD_BYTES))` lets each clause hold more, and the
 rows it holds and the text it renders to compare in proportion; certifying then holds up to about
 three times as much at once.

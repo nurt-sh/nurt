@@ -64,20 +64,30 @@ falls short four ways:
   role not yet begun. The binary prints each role's report as it ends.
 - **What a connector sends is charged before it is held, expanded or rendered.** The limits live
   in `testing/limits.rs` and `nurt-certify/src/limits.rs`.
-  - A source clause holds 64 MiB and 2^20 rows of its reads at once, charged by
-    `cost::push_charge`, as the engine admits a push, plus a fixed cost per event, and reads six
-    times that in all, which is never given back: as much as `S-RESUME` reads of a stream it
-    holds, read once and again from each of five checkpoints. Beyond either the read is stopped
-    and the clause unobserved, promptly, never left to a time bound: a large table breaks no
-    clause. A read's charge is
-    given back as the recording that holds it is dropped, which is only once the clause has
-    compared it, since a clause compares what it borrows of a recording. A cursor a clause keeps
-    beyond its read is charged as it is kept: where a partition stood or ended to plan from, the
-    starts of a plan it reads from, and where an acknowledging source's partitions stand, which
-    `S-ACK` keeps from before the first clause, in an allowance of its own, to its end.
-    So a clause holds one partition's read and one read resumed from it, or planned again: a
-    source whose largest partition is about half of what a clause holds is certified, however
-    many partitions it plans. `S-PARTITION` renders each read as it is read and drops it,
+  - A source clause holds 64 MiB and 2^20 rows of its reads at once, charged by `cost::push_charge`,
+    as the engine admits a push, plus a fixed cost per event, and reads six times that in all, which
+    is never given back: as much as `S-RESUME` reads of a stream it holds, read once and again from
+    each of five checkpoints. `S-ACK`, which compares no row, holds none, but each it reads is
+    charged to what it reads in all. Beyond either the read is stopped and the clause unobserved,
+    promptly, never left to a time bound: a large table breaks no clause. A read's charge is given
+    back as the recording that holds it is dropped, which is only once the clause has compared it,
+    since a clause compares what it borrows of a recording. A cursor a clause keeps beyond its read
+    is charged as it is kept: where a partition stood or ended to plan from, the starts of a plan it
+    reads from, and where an acknowledging source's partitions stand, which `S-ACK` keeps from
+    before the first clause, in an allowance of its own, to its end. A cursor held already is not
+    charged again: neither a plan's start that is a handle on a cursor the clause keeps, as where a
+    partition stood, nor a position `S-ACK` takes over from where the partitions stood before any
+    clause. Two handles kept for spans of their own may each be charged: where an `S-ACK` read that
+    sent nothing ends, a handle on where it started, and, in process, a position a source hands back
+    as the very cursor it was told. So a clause holds one partition's read and one read resumed from
+    it, or planned again: a source's largest partition may be about half of what a clause holds.
+    What a clause reads in all is for the clause, across every stream: `S-RESUME` reads a source
+    about 3.5 times over where its checkpoints are spread evenly, and nearly six where those it
+    samples fall early, so the whole source, every stream together, may be about one to 1.7 times
+    what a clause holds; `S-PARTITION`, which reads it about twice, about three times; and `S-ACK`,
+    which reads the bounded partitions of its change stream up to five times, that stream about 1.2
+    times.
+    `S-PARTITION` renders each read as it is read and drops it,
     keeping the text of the rows its two reads have not read alike so far: the whole stream's,
     about, once the first plan's partitions are read, so a stream's rendered rows must fit what
     a clause holds too, as text and as rows, each row kept about 72 bytes beside its text. Rows

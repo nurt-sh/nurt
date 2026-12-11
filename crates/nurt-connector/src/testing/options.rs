@@ -45,7 +45,10 @@ impl SourceOptions {
     /// A clause holds a partition's read and one read resumed from it, or planned again, and
     /// `S-PARTITION` the text of every row of a stream its two reads have not read alike so far.
     /// So a source needs more than the default where its largest partition is more than about
-    /// half of [`HELD_BYTES`], or a stream's rows render as more than about all of it. A clause
+    /// half of [`HELD_BYTES`], a stream's rows render as more than about all of it, or the whole
+    /// source, every stream together, is more than about one to 1.7 times it: what a clause reads
+    /// in all is for the clause, across every stream, and `S-RESUME` reads a source about 3.5 to
+    /// six times over, by where its checkpoints fall. A clause
     /// given less than a source sends is unobserved, never failed: with no bytes at all, every
     /// clause that reads is.
     ///

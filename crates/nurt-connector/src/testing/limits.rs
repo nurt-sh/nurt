@@ -67,8 +67,9 @@ pub(super) const PUBLISHED_BYTES: usize = 16 << 20;
 ///
 /// A clause holds a partition's read and one read resumed from it, or planned again, at once,
 /// so its largest partition may be about half of it, and `S-PARTITION` the text of a stream's
-/// rows, which may be about all of it. A source that sends more leaves the clause unobserved, its
-/// read stopped. A certifier that chooses another clause memory
+/// rows, which may be about all of it. It reads six times this in all, across every stream, and
+/// `S-RESUME` reads a source about 3.5 to six times over, so the whole source may be about one to
+/// 1.7 times it. A source that sends more leaves the clause unobserved, its read stopped. A certifier that chooses another clause memory
 /// ([`SourceOptions::with_clause_memory`](super::SourceOptions::with_clause_memory)) has the rows
 /// a clause holds and the text it renders in proportion to it.
 pub const HELD_BYTES: usize = 64 << 20;
