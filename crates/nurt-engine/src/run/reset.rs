@@ -12,7 +12,7 @@ use nurt_connector::{
 use super::Engine;
 use crate::error::{Error, Side, codes};
 use crate::naming::{Naming, recorded};
-use crate::table::superseded;
+use crate::table::stream_tables;
 
 /// What a reset clears of each stream.
 #[non_exhaustive]
@@ -432,7 +432,7 @@ fn positions(state: &PipelineState, stream: &StreamName) -> Vec<StateChange> {
 /// The paths of `stream`'s tables `state` records: its own and its child tables', each in its
 /// namespace with its name the first segment.
 fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    superseded::own(state, stream).cloned().collect()
+    stream_tables::own(state, stream).cloned().collect()
 }
 
 #[cfg(test)]
