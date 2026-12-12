@@ -52,6 +52,30 @@ tracing-opentelemetry = { workspace = true, optional = true }
 tracing-subscriber = { workspace = true, optional = true }
 wildmatch.workspace = true
 
+[dev-dependencies]
+insta.workspace = true
+jsonschema.workspace = true
+metrics-util.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+parking_lot.workspace = true
+proptest.workspace = true
+nurt-connector = { workspace = true, features = ["certify", "serve"] }
+nurt-connector-reference = { workspace = true, features = ["certify"] }
+nurt-testkit.workspace = true
+nurt-wire.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = [
+  "macros",
+  "process",
+  "rt",
+  "rt-multi-thread",
+  "test-util",
+  "time",
+] }
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
+
 [lints]
 workspace = true
 

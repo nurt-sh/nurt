@@ -48,6 +48,33 @@ tokio-util.workspace = true
 tracing.workspace = true
 xxhash-rust.workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+nix = { workspace = true, features = ["signal", "user"] }
+rustix = { workspace = true, features = ["process", "thread", "time"] }
+
+[dev-dependencies]
+chrono.workspace = true
+criterion.workspace = true
+insta.workspace = true
+peak_alloc.workspace = true
+proptest.workspace = true
+nurt-connector = { workspace = true, features = ["merge", "serve", "strategy", "testing"] }
+nurt-connector-reference = { workspace = true, features = ["certify"] }
+nurt-host.workspace = true
+nurt-testkit.workspace = true
+rusqlite.workspace = true
+schemars.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = [
+  "macros",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "test-util",
+  "time",
+] }
+
 [lints]
 workspace = true
 

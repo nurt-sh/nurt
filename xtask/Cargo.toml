@@ -25,5 +25,8 @@ toml.workspace = true
 tonic-prost-build.workspace = true
 walkdir.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

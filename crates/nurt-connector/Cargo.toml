@@ -81,5 +81,16 @@ zeroize.workspace = true
 nix = { workspace = true, optional = true, features = ["process", "resource", "signal"] }
 nurt-fd = { workspace = true, optional = true }
 
+[dev-dependencies]
+anyhow.workspace = true
+http-body.workspace = true
+hyper = { workspace = true, features = ["client", "http2"] }
+proptest.workspace = true
+nurt-testkit.workspace = true
+regex.workspace = true
+prost.workspace = true
+rusqlite = { workspace = true, features = ["window"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
+
 [lints]
 workspace = true
