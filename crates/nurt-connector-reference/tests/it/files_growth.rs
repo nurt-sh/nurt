@@ -363,7 +363,8 @@ async fn a_failed_merge_commit_after_another_publishes_nothing() {
 
 #[tokio::test]
 async fn an_arrow_append_table_of_batches_with_dictionaries_stays_short_and_whole() {
-    use arrow_array::{DictionaryArray, Int8Array, types::Int8Type};
+    use arrow_array::types::Int8Type;
+    use arrow_array::{DictionaryArray, Int8Array};
     let root = crate::fixtures::tempdir().unwrap();
     let (destination, reader) = connect_with(root.path(), json!({ "format": "arrow" })).await;
     let mut opened = open(destination.as_ref()).await;

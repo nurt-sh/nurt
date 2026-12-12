@@ -5,8 +5,10 @@ use nurt_wire::Limits;
 use nurt_wire::tonic::Code;
 
 use super::Probes;
+use crate::ConnectorErrorKind;
+use crate::destination::DestinationFactory;
+use crate::source::SourceFactory;
 use crate::wire::{error, v1};
-use crate::{ConnectorErrorKind, destination::DestinationFactory, source::SourceFactory};
 
 fn offering(feature: &str) -> v1::HandshakeRequest {
     v1::HandshakeRequest {

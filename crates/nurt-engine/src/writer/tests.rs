@@ -20,7 +20,8 @@ use crate::budget::MemoryBudget;
 use crate::env::{Env, InlineEnv};
 use crate::error::ErrorKind;
 use crate::report::{Flushes, Tally, WriterCounters};
-use crate::table::{Model, SharedSession, Tables, testing::resolver};
+use crate::table::testing::resolver;
+use crate::table::{Model, SharedSession, Tables};
 
 type Log = Arc<Mutex<Vec<String>>>;
 

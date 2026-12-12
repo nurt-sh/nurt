@@ -28,6 +28,8 @@ fn each_rule_fires_on_its_violation() {
             "/// Reads until caught up (§9.6).\nfn f() {}\n",
             Rule::TrackerId,
         ),
+        ("// the gap D37 names\n", Rule::TrackerId),
+        ("// left for D106\n", Rule::TrackerId),
         ("// the seat for this check\n", Rule::Jargon),
         ("// pinned by the test below\n", Rule::Jargon),
         ("// we honestly retry\n", Rule::Jargon),
@@ -57,6 +59,15 @@ fn each_rule_fires_on_its_violation() {
             "fn f() -> Result<(), std::string::String> { g() }\n",
             Rule::StringlyError,
         ),
+        (
+            "use crate::{error::Error, table::Model};\n",
+            Rule::UseAcrossModules,
+        ),
+        (
+            "use std::{\n    fs,\n    sync::{Arc, LazyLock},\n};\n",
+            Rule::UseAcrossModules,
+        ),
+        ("pub(crate) use a::{b::C};\n", Rule::UseAcrossModules),
     ];
     for (source, rule) in cases {
         assert_eq!(rules(source), vec![*rule], "source: {source:?}");
@@ -91,6 +102,13 @@ fn allowed_forms_pass() {
         "// A frame on a closed stream is an error (RFC 9113, §5.1 and §6.8)\n",
         "// Pings and their acks (RFC 9113 §6.7, §8.1)\n",
         "let section = \"§8.7\";\n",
+        "// Cloudflare D1 holds the tables of a 3D model, grey as D3D3D3\n",
+        "use std::sync::{Arc, LazyLock};\n",
+        "use std::{fs, mem, ptr};\n",
+        "use std::io::{self, Read as _};\n",
+        "use super::*;\n",
+        "pub(crate) use model::{Creation, Model};\n",
+        "let text = \"use a::{b::C};\";\n",
     ];
     for source in clean {
         assert_eq!(rules(source), Vec::<Rule>::new(), "source: {source:?}");

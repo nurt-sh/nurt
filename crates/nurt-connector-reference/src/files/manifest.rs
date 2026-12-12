@@ -14,9 +14,10 @@ use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use nurt_connector::sqlgen::micros;
 use nurt_connector::{
     CommitKey, ConnectorError, Epoch, Fence, GenerationId, PipelineId, Receipt, Result,
-    StateChange, StateRecord, sqlgen::micros,
+    StateChange, StateRecord,
 };
 use serde::{Deserialize, Serialize};
 

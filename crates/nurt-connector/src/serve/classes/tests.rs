@@ -6,7 +6,8 @@ use bytes::Bytes;
 use http_body::Frame;
 use nurt_wire::Limits;
 use nurt_wire::limits::{Class, HANDSHAKE_BYTES, MIN_FRAME_BYTES};
-use nurt_wire::tonic::{Status, body::Body};
+use nurt_wire::tonic::Status;
+use nurt_wire::tonic::body::Body;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 

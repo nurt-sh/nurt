@@ -38,7 +38,7 @@ fn idle(name: &str, rows: u64) -> ScriptStream {
     stream
 }
 
-/// D5: staging left by a crashed run is discarded when the next run opens.
+/// Staging left by a crashed run is discarded when the next run opens.
 #[tokio::test(start_paused = true)]
 async fn redelivered_segments_are_never_published_twice() {
     // The partition never checkpoints, so its rows stay in one unsealed segment. The first
@@ -69,7 +69,7 @@ async fn redelivered_segments_are_never_published_twice() {
     assert_eq!(published_ids("d5", "events"), ids(1, 20));
 }
 
-/// D6: a report counts committed rows only, never rows merely written.
+/// A report counts committed rows only, never rows merely written.
 #[tokio::test(start_paused = true)]
 async fn report_counts_only_committed_rows() {
     let (script, source) = Script::new(vec![idle("events", 40)]).connect("d6").await;
@@ -87,7 +87,7 @@ async fn report_counts_only_committed_rows() {
     assert!(published > 0);
 }
 
-/// D7: a report's totals cover every attempt, not only the last.
+/// A report's totals cover every attempt, not only the last.
 #[tokio::test(start_paused = true)]
 async fn report_totals_span_all_attempts() {
     let fault = Fault {
@@ -515,7 +515,7 @@ fn column_names(store: &str, table: &str) -> Vec<(String, LogicalType)> {
         .collect()
 }
 
-/// D2: a frozen schema holds against what earlier runs committed, not only within one run.
+/// A frozen schema holds against what earlier runs committed, not only within one run.
 #[tokio::test(start_paused = true)]
 async fn freeze_holds_across_runs() {
     let frozen = || stream("events").schema(SchemaSettings::new().policy(SchemaPolicy::Freeze));
@@ -550,7 +550,7 @@ async fn freeze_holds_across_runs() {
     );
 }
 
-/// D2: a column never narrows; a later run's narrower values load into the wider column.
+/// A column never narrows; a later run's narrower values load into the wider column.
 #[tokio::test(start_paused = true)]
 async fn types_never_narrow_across_runs() {
     let engine = engine(commit_every(10));
@@ -578,7 +578,7 @@ async fn types_never_narrow_across_runs() {
     );
 }
 
-/// D3: a column's identifier does not depend on the order columns arrive in, within a run or
+/// A column's identifier does not depend on the order columns arrive in, within a run or
 /// across runs.
 #[tokio::test(start_paused = true)]
 async fn column_names_are_stable_across_runs_and_batches() {

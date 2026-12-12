@@ -46,8 +46,8 @@ forever, `#[non_exhaustive]` everywhere) are adapted below.
   - `use super::*;` in an inline `mod` inside a test file.
   - Generated code (`nurt-wire/src/generated`).
 - **One module per `use`.** Braces hold items of one module: `use std::sync::{Arc, LazyLock};`,
-  never `use crate::{table::Model, error::Error};`. rustfmt's `imports_granularity = "Module"` is
-  unstable, so reviewers hold it.
+  never `use crate::{table::Model, error::Error};` (`cargo xtask lint`; rustfmt's
+  `imports_granularity = "Module"` is unstable).
 - **Import groups.** `std`, then other crates (workspace crates included), then `crate`/`super`,
   separated by blank lines, each sorted as rustfmt sorts it.
 - **Qualify free functions with their module.** `mem::take`, `fs::read`, `ptr::eq`, after
