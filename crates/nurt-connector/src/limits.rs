@@ -66,7 +66,8 @@ pub const MAX_TABLE_PATH_SEGMENT_BYTES: usize = {
 /// A source that builds its partitions' ids from what it reads, as a range's bounds, keeps each
 /// within it; one past it is refused, and
 /// [`partition_id_invalid`](crate::ConnectorError::partition_id_invalid) refusing it carries this
-/// limit.
+/// limit, in process and to a served source's host, under the protocol's name for it,
+/// [`Limit::PartitionIdBytes`].
 pub const MAX_PARTITION_ID_BYTES: usize = 256;
 
 /// Bytes: bounds a [`StreamName`](crate::StreamName)'s name, and its namespace apart.

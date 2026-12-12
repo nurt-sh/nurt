@@ -644,8 +644,9 @@ impl ConnectorError {
     /// [`partition_id_invalid`](Self::partition_id_invalid) refuses for its length.
     ///
     /// A host keeps it only under a name the protocol gives a limit
-    /// ([`Limit`](crate::limits::Limit)): a served connector's error of a limit its SDK or the
-    /// connector names, as `partition id bytes`, reaches its host without one.
+    /// ([`Limit`](crate::limits::Limit)), as `partition id bytes`: a served connector's error of
+    /// a limit only the connector names, or the length of a stream's name, reaches its host
+    /// without one.
     pub fn limit(&self) -> Option<LimitExceeded> {
         self.limit
     }

@@ -82,8 +82,9 @@ without boxing tricks that leak into author code.
   `Config` error `partition_id_invalid` that `ConnectorError::partition_id_invalid` makes. Each
   identifier's limit is a constant of `nurt_connector::limits`, `MAX_PARTITION_ID_BYTES` and
   `MAX_STREAM_NAME_BYTES` among them, and either refusal of a name past its limit carries it, as
-  `exceeds` carries one; a host keeps a limit only under a name the protocol gives one, so a
-  served source's reaches its host without it.
+  `exceeds` carries one. A host keeps a limit only under a name the protocol gives one: it names
+  a partition id's, `partition id bytes`, so a served source's refusal of one reaches its host
+  with its limit, and names no stream name's, so a refusal of one reaches it without.
 - A read's request names the columns its stream excludes (`ReadRequest::exclude`,
   `Emitter::excluded`). A source may leave them out, as a database source leaves them out of its
   query, and the SDK projects every batch it pushes without them before anything holds it, so a

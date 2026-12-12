@@ -205,11 +205,13 @@ pub enum Limit {
     BatchBytes,
     /// Bytes in a connector's configuration schema, as its handshake answers it.
     ConfigSchemaBytes,
+    /// Bytes in a partition's id, as a source names it, which a source refuses a name past.
+    PartitionIdBytes,
 }
 
 impl Limit {
     /// Every limit.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::FrameBytes,
         Self::BatchRows,
         Self::SchemaColumns,
@@ -228,6 +230,7 @@ impl Limit {
         Self::ControlMessageBytes,
         Self::BatchBytes,
         Self::ConfigSchemaBytes,
+        Self::PartitionIdBytes,
     ];
 
     /// The limit's name, as a refusal carries it on the wire.
@@ -251,6 +254,7 @@ impl Limit {
             Self::ControlMessageBytes => "control message bytes",
             Self::BatchBytes => "batch bytes",
             Self::ConfigSchemaBytes => "config schema bytes",
+            Self::PartitionIdBytes => "partition id bytes",
         }
     }
 
