@@ -50,8 +50,13 @@ pub(crate) use told::{FORMS, quoting};
 /// What the message of a panic the world injects into a connector's call begins with.
 pub(crate) const INJECTED_PANIC: &str = "injected panic at";
 
-/// The code a fault the world injects into a connector's call carries, the connector's own.
-pub(crate) const INJECTED_CODE: &str = "sim.injected";
+/// The code a retryable fault the world injects into a connector's call carries, the
+/// connector's own.
+pub(crate) const INJECTED_RETRYABLE: &str = "sim.injected.retryable";
+
+/// The code a permanent fault the world injects into a connector's call carries, the
+/// connector's own.
+pub(crate) const INJECTED_PERMANENT: &str = "sim.injected.permanent";
 
 /// What the hint a fault the world injects gives begins with, before it quotes what its
 /// connector was told, as the fault's message does.
@@ -468,8 +473,10 @@ impl World {
     /// A failure at `point`, where a test failed it, or when faults are on and the draw says so:
     /// mostly transient or rate-limited, sometimes permanent, and now and then a panic.
     ///
-    /// A drawn failure carries [`INJECTED_CODE`] and a hint, [`INJECTED_HINT`] then its message,
-    /// which quotes what its connector was told, so a host scrubs the hint as it does the message.
+    /// A drawn failure carries [`INJECTED_RETRYABLE`] or [`INJECTED_PERMANENT`], as retrying may
+    /// mend it or not, and a hint, [`INJECTED_HINT`] then its message, which quotes what its
+    /// connector was told, so a host scrubs the hint as it does the message. Now and then a
+    /// connector meets an internal failure it knows a retry mends, and says so by its kind.
     ///
     /// # Panics
     ///
@@ -502,7 +509,7 @@ impl World {
                 drop(rng);
                 panic!("{INJECTED_PANIC} {point:?}");
             }
-            1 | 2 => ConnectorError::new(ConnectorErrorKind::Data, message),
+            1 | 2 => ConnectorError::data(message).with_code(INJECTED_PERMANENT),
             3..=7 => {
                 // Now and then a connector asks for years: the engine waits no longer than its
                 // policy's longest delay, or the run would outlast the simulation's limit.
@@ -511,11 +518,14 @@ impl World {
                 } else {
                     Duration::from_millis(1 + rng.below(500))
                 };
-                ConnectorError::rate_limited(message, Some(after))
+                ConnectorError::rate_limited(message, Some(after)).with_code(INJECTED_RETRYABLE)
             }
-            _ => ConnectorError::new(ConnectorErrorKind::Transient, message),
+            8 | 9 => ConnectorError::internal(message)
+                .with_kind(ConnectorErrorKind::Transient)
+                .with_code(INJECTED_RETRYABLE),
+            _ => ConnectorError::transient(message).with_code(INJECTED_RETRYABLE),
         };
-        let fault = fault.with_code(INJECTED_CODE).with_hint(hint);
+        let fault = fault.with_hint(hint);
         Some(match cause {
             Some(cause) => fault.with_source(std::io::Error::other(cause)),
             None => fault,

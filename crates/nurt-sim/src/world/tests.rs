@@ -6,7 +6,10 @@ use std::time::Duration;
 use nurt_connector::{ConnectorErrorKind, IdentifierChars};
 
 use super::pushes::{Largest, Pushes};
-use super::{Disruption, FaultPoint, World, capabilities};
+use super::{
+    Disruption, FaultPoint, INJECTED_HINT, INJECTED_PERMANENT, INJECTED_RETRYABLE, World,
+    capabilities,
+};
 use crate::rng::SplitMix64;
 use crate::seed::{Seed, run};
 use crate::swarm::Features;
@@ -74,12 +77,22 @@ fn a_fault_is_transient_rate_limited_permanent_or_a_panic() {
         let kind = match catch_unwind(AssertUnwindSafe(|| world.fault(FaultPoint::Writer))) {
             Err(_) => "panic",
             Ok(None) => continue,
-            Ok(Some(error)) => match error.kind() {
-                ConnectorErrorKind::Transient => "transient",
-                ConnectorErrorKind::RateLimited => "rate limited",
-                ConnectorErrorKind::Data => "permanent",
-                other => panic!("an injected fault of kind {other:?}"),
-            },
+            Ok(Some(error)) => {
+                let code = if error.is_retryable() {
+                    INJECTED_RETRYABLE
+                } else {
+                    INJECTED_PERMANENT
+                };
+                assert_eq!(error.code(), Some(code), "{error:?}");
+                let hint = error.hint().unwrap_or_default();
+                assert!(hint.starts_with(INJECTED_HINT), "{error:?}");
+                match error.kind() {
+                    ConnectorErrorKind::Transient => "transient",
+                    ConnectorErrorKind::RateLimited => "rate limited",
+                    ConnectorErrorKind::Data => "permanent",
+                    other => panic!("an injected fault of kind {other:?}"),
+                }
+            }
         };
         kinds.insert(kind);
     }

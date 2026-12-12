@@ -22,7 +22,7 @@ use crate::reached::Reach;
 use crate::workload::{Relaxed, Row, SimStream};
 use crate::world::World;
 pub(super) use failures::{
-    Disrupted, Failure, refused, relax, unexplained, unfaulted, unhinted, unsealed, violation,
+    Disrupted, Failure, misreported, refused, relax, unexplained, unfaulted, unsealed, violation,
 };
 use keys::key_outcome;
 

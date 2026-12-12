@@ -11,7 +11,7 @@ use nurt_engine::{Code, Error, ErrorKind, Origin, codes};
 use super::Prediction;
 use crate::oracle::scenario::Scenario;
 use crate::workload::Relaxed;
-use crate::world::{INJECTED_CODE, INJECTED_HINT, INJECTED_PANIC, World};
+use crate::world::{INJECTED_HINT, INJECTED_PANIC, INJECTED_PERMANENT, INJECTED_RETRYABLE, World};
 
 /// How a run failed.
 #[derive(Clone, Debug)]
@@ -24,6 +24,8 @@ pub(in crate::oracle) struct Failure {
     connector_hint: Option<String>,
     /// The stream it belongs to, as the engine shows it.
     stream: Option<String>,
+    /// Whether a new attempt may succeed.
+    retryable: bool,
     /// The error, printed.
     pub(in crate::oracle) text: String,
 }
@@ -38,6 +40,7 @@ impl Failure {
             connector_code: error.connector_code().map(ToOwned::to_owned),
             connector_hint: error.connector_hint().map(ToOwned::to_owned),
             stream: error.stream().map(ToString::to_string),
+            retryable: error.is_retryable(),
             text: format!("{error:?}"),
         }
     }
@@ -181,14 +184,20 @@ pub(in crate::oracle) fn unfaulted(failures: &[Failure], disrupted: Disrupted) -
     })
 }
 
-/// The first of `failures` that carries the code of a fault the world injected without the hint
-/// that fault gave: a connector's code and hint reach its run's error together, in process and
-/// over the wire, the hint scrubbed of what the connector was told.
-pub(in crate::oracle) fn unhinted(failures: &[Failure]) -> Option<&Failure> {
+/// The first of `failures` that carries the code of a fault the world injected but not as that
+/// fault was: without the hint it gave, or retryable as a permanent fault, or not as a retryable
+/// one. A connector's kind, code and hint reach its run's error together, in process and over the
+/// wire, the hint scrubbed of what the connector was told.
+pub(in crate::oracle) fn misreported(failures: &[Failure]) -> Option<&Failure> {
     failures.iter().find(|failure| {
+        let retryable = match failure.connector_code.as_deref() {
+            Some(INJECTED_RETRYABLE) => true,
+            Some(INJECTED_PERMANENT) => false,
+            _ => return false,
+        };
         let hinted = failure.connector_hint.as_deref();
-        failure.connector_code.as_deref() == Some(INJECTED_CODE)
-            && !hinted.is_some_and(|hint| hint.starts_with(INJECTED_HINT))
+        !hinted.is_some_and(|hint| hint.starts_with(INJECTED_HINT))
+            || failure.retryable != retryable
     })
 }
 

@@ -26,9 +26,12 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   - The simulated connectors fail before and after a schema change applies, when a table writer opens,
     when a session closes and when a stream lists its partitions.
   - Besides transient and rate-limited failures, one fault in ten is permanent and one in twenty
-    is a panic. Each that is not a panic carries a code of the connector's own, `sim.injected`,
-    and a hint that quotes what its connector was told, as its message does: a run whose error
-    carries the code must carry the hint, which its host scrubbed as it scrubs the message.
+    is a panic. Each that is not a panic carries a code of the connector's own,
+    `sim.injected.retryable` or `sim.injected.permanent`, as a retry may mend it or not, and a
+    hint that quotes what its connector was told, as its message does; now and then a retryable
+    one is an internal failure its connector gives the transient kind. A run whose error carries
+    such a code must carry the hint, which its host scrubbed as it scrubs the message, and be
+    retryable as the code says.
   - A run may be stopped at once (`StopMode::Now`).
   - A commit's try the destination answers transiently before it lands may leave its transaction
     running, in three draws of four, drawn from a generator of its own: it lands as its

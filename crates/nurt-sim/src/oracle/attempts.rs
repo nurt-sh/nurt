@@ -286,7 +286,7 @@ fn refused_as_predicted(
 
 /// Checks that each of `failures`, of runs of `scenario` with faults or disruptions, is a refusal
 /// the model judges or what a fault or the scenario causes, a reset racing the runs if `raced`,
-/// and that an injected fault's error keeps the hint it gave.
+/// and that an injected fault's error keeps the hint it gave and whether a retry may mend it.
 pub(super) fn faulted(
     failures: &[refusals::Failure],
     (scenario, raced): (Scenario, bool),
@@ -299,10 +299,10 @@ pub(super) fn faulted(
             failure.text
         );
     }
-    if let Some(failure) = refusals::unhinted(failures) {
+    if let Some(failure) = refusals::misreported(failures) {
         panic!(
-            "seed {seed}: phase {phase}: a run failed with an injected fault's code without its \
-             hint: {}",
+            "seed {seed}: phase {phase}: a run failed with an injected fault's code, but not with \
+             its hint or as retryable as it was: {}",
             failure.text
         );
     }
