@@ -191,38 +191,10 @@ impl Features {
     /// excluded columns, transforms or namespaces or without but for those.
     pub fn draw(rng: &mut SplitMix64) -> Self {
         let next = rng.clone().next_u64();
-        let network = SplitMix64::new(next ^ NETWORK).chance(250);
-        let forgetting = SplitMix64::new(next ^ FORGET).chance(250);
-        let streaming = SplitMix64::new(next ^ STREAMING).chance(250);
-        let churn = streaming && SplitMix64::new(next ^ CHURN).chance(500);
-        let reset = SplitMix64::new(next ^ RESET).chance(250);
-        let fat = SplitMix64::new(next ^ FAT).chance(250);
-        let heavy = SplitMix64::new(next ^ HEAVY).chance(250);
-        let hostile = SplitMix64::new(next ^ HOSTILE).chance(500);
-        let framing = hostile && SplitMix64::new(next ^ FRAMING).chance(500);
-        let process = !network && SplitMix64::new(next ^ PROCESS).chance(250);
-        let exclude = SplitMix64::new(next ^ EXCLUDE).chance(250);
-        let transform = SplitMix64::new(next ^ RESHAPE).chance(250);
-        let namespaces = SplitMix64::new(next ^ NAMESPACE).chance(250);
         if rng.chance(125) {
-            return Self {
-                network,
-                process,
-                forgetting,
-                streaming,
-                churn,
-                reset,
-                fat,
-                heavy,
-                hostile,
-                framing,
-                exclude,
-                transform,
-                namespaces,
-                ..Self::ALL
-            };
+            return Self::ALL.drawn_apart(next);
         }
-        Self {
+        let drawn = Self {
             drift: rng.chance(800),
             depth: u32::try_from(rng.below(4)).unwrap_or(0),
             encodings: rng.chance(500),
@@ -237,19 +209,32 @@ impl Features {
             identifiers: rng.chance(500),
             shared: rng.chance(500),
             perturb: rng.chance(500),
+            ..Self::ALL
+        };
+        drawn.drawn_apart(next)
+    }
+
+    /// These features with those drawn apart from the rest, as [`Features::draw`] says, each from
+    /// `next` mixed with its own constant.
+    fn drawn_apart(self, next: u64) -> Self {
+        let network = SplitMix64::new(next ^ NETWORK).chance(250);
+        let streaming = SplitMix64::new(next ^ STREAMING).chance(250);
+        let hostile = SplitMix64::new(next ^ HOSTILE).chance(500);
+        Self {
             network,
-            process,
-            forgetting,
+            process: !network && SplitMix64::new(next ^ PROCESS).chance(250),
+            forgetting: SplitMix64::new(next ^ FORGET).chance(250),
             streaming,
-            churn,
-            reset,
-            fat,
-            heavy,
+            churn: streaming && SplitMix64::new(next ^ CHURN).chance(500),
+            reset: SplitMix64::new(next ^ RESET).chance(250),
+            fat: SplitMix64::new(next ^ FAT).chance(250),
+            heavy: SplitMix64::new(next ^ HEAVY).chance(250),
             hostile,
-            framing,
-            exclude,
-            transform,
-            namespaces,
+            framing: hostile && SplitMix64::new(next ^ FRAMING).chance(500),
+            exclude: SplitMix64::new(next ^ EXCLUDE).chance(250),
+            transform: SplitMix64::new(next ^ RESHAPE).chance(250),
+            namespaces: SplitMix64::new(next ^ NAMESPACE).chance(250),
+            ..self
         }
     }
 
