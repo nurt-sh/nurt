@@ -23,7 +23,8 @@ pub use error::StateError;
 pub use key::StateKey;
 pub use names::{NameConflict, NameMap};
 
-/// The state value format this crate writes and reads.
+/// The state value format this crate writes and reads, held as the protocol's major is until the
+/// core freezes: a change to what a record holds before then does not move it.
 const STATE_VERSION: u16 = 7;
 
 /// One stored state record, opaque to the destination that keeps it.

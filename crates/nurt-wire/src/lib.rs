@@ -54,9 +54,11 @@ pub use limits::{Limit, Limits, Refusal, Shortfall};
 pub use prost;
 pub use tonic;
 
-/// The protocol's major version: a peer of another major version is refused at the handshake,
-/// since it changes whenever a field comes or goes or a message's layout changes, so no peer
-/// misreads a field or ignores one it does not know.
+/// The protocol's major version: a peer of another major version is refused at the handshake.
+///
+/// It stays as it is until the core freezes, after the initial connectors, and is set then: a
+/// change to the wire before the freeze does not move it, so until then a host and its
+/// connectors are built from one commit, and peers of two may misread each other.
 pub const PROTOCOL_MAJOR: u32 = 9;
 
 /// The handshake's feature a host offers to read back what a destination published, and a

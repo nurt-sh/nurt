@@ -622,10 +622,12 @@ code.
 - A full read reads every row again on each run, so a rerun of a full append appends a second
   copy. Merge, replace or an incremental read keeps one.
 - The destination is the only record of what loaded. Its state carries a format number, and a
-  build of another format refuses it as `state_invalid`. No reader of an older format is kept: a
-  reset of the whole pipeline (`nurt state reset <doc> --all --tables`, `pipeline.reset_all()`)
-  deletes such state and drops every table the pipeline owns, and the next run loads every stream
-  again ([ADR 0041](docs/adr/0041-schemas-and-state-bounded.md)).
+  build of another format refuses it as `state_invalid`. The number stays as it is until the core
+  freezes, as the protocol's major version does, so until then state an earlier build wrote that
+  this one cannot decode is refused alike. No reader of an older format is kept: a reset of the
+  whole pipeline (`nurt state reset <doc> --all --tables`, `pipeline.reset_all()`) deletes such
+  state and drops every table the pipeline owns, and the next run loads every stream again
+  ([ADR 0041](docs/adr/0041-schemas-and-state-bounded.md)).
 - A JSON record the shredder refuses (not JSON, not an object, a repeated key, or past a limit)
   fails the run without a retry. Every later run fails at it again until the record is fixed or
   removed at the source, and no dead-letter table takes it
@@ -1241,13 +1243,15 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
 
 The protocol is gRPC, package `nurt.connector.v1`, defined in
 [`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 9. A host and
-a connector of different major versions refuse each other at the handshake. Arrow batches travel in
-Arrow Flight's layout with each schema sent once, and every frame is checked against limits before
-it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads and writes stay within
-credit the receiver grants, and every call but a started read has a deadline. The host sends a
-heartbeat every 5 s by default and counts a connector lost once 6 go unanswered. A connector says
-who it is before it receives its configuration, and one spawned or dialled again must report the
-same id and version.
+a connector of different major versions refuse each other at the handshake. The major version stays
+as it is until the core freezes, after the initial connectors, so until then a host and its
+connectors are built from one commit ([ADR 0016](docs/adr/0016-serving-and-hosting.md)). Arrow
+batches travel in Arrow Flight's layout with each schema sent once, and every frame is checked
+against limits before it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads
+and writes stay within credit the receiver grants, and every call but a started read has a
+deadline. The host sends a heartbeat every 5 s by default and counts a connector lost once 6 go
+unanswered. A connector says who it is before it receives its configuration, and one spawned or
+dialled again must report the same id and version.
 
 ### Listening connectors
 

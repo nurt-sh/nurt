@@ -136,6 +136,10 @@ socket is.
   error or a cancelled request, so the host classes a failure by the same code. It re-exports
   tonic and prost, and states the protocol's version as `PROTOCOL_MAJOR` (9), which both ends
   must match.
+- **The major version stays as it is until the core freezes.** It is set when the core freezes,
+  after the initial connectors, and a change to the wire before then does not move it. Until
+  then a host and its connectors are built from one commit: peers built from two may misread a
+  field rather than refuse each other at the handshake. State's format is held alike (ADR 0041).
 - **The gates follow the code.** The served end is tested from `nurt-host`, where a client
   exists, so `nurt-host`'s tests run against `nurt-wire`'s mutants (ADR 0003), and coverage runs
   `nurt-host`'s tests with the engine's, connector's and wire's.
