@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use nurt_connector::{ColumnPath, PipelineId, ReadMode, Secret, StreamName};
+use nurt_connector::{ColumnPath, PipelineId, ReadMode, Secret};
 use nurt_engine::{
     Code, Literal, Mask, Op, PipelinePlan, Report, StreamPlan, Transform, Until, WriteMode, codes,
 };
@@ -203,10 +203,10 @@ impl Simulation {
         settled && clean && matches!(scenario, Scenario::Plain) && !until.follows()
     }
 
-    /// Answers a refusal of `stream` coded `code` that `phase`'s runs met, as an operator would:
-    /// relaxes it; reads in full again a stream it read incrementally part way; or resets with its
-    /// tables a stream no position resumes, where its rows still hold as the model has them once
-    /// read again; or it stops the phase short.
+    /// Answers a refusal of `stream`, as the engine shows it, coded `code` that `phase`'s runs
+    /// met, as an operator would: relaxes it; reads in full again a stream it read incrementally
+    /// part way; or resets with its tables a stream no position resumes, where its rows still
+    /// hold as the model has them once read again; or it stops the phase short.
     async fn answer(&mut self, stream: &str, code: Code, phase: usize) -> Answer {
         self.world.reach(Reach::Refused);
         if code == codes::MERGE_KEY_CHANGED {
@@ -215,8 +215,8 @@ impl Simulation {
         let streams = &self.world.workload.streams;
         let index = streams
             .iter()
-            .position(|candidate| candidate.name == stream)
-            .expect("refusals name the workload's streams");
+            .position(|candidate| candidate.shown() == stream)
+            .expect("refusals name the workload's streams as the engine shows them");
         if code == codes::CHECKPOINT_MISSING {
             refusals::relax(&self.world, &mut self.relaxed, (stream, code), phase);
             return Answer::Mended(index % self.world.workload.pipelines);
@@ -229,7 +229,7 @@ impl Simulation {
             return Answer::Relaxed;
         }
         if !rereadable(&self.world.workload.streams[index]) {
-            self.world.reach_combination(stream);
+            self.world.reach_combination(index);
             return Answer::Stopped;
         }
         self.world.reach(Reach::Remedied);
@@ -385,7 +385,7 @@ pub(super) fn plan(
         .enumerate()
         .filter(|(index, _)| index % workload.pipelines == pipeline)
         .map(|(_, (stream, relaxed))| {
-            let name = StreamName::new(&stream.name).expect("valid stream name");
+            let name = stream.stream_name();
             let settings = stream.schema.relaxing(stream.pipeline, *relaxed);
             let incremental = relaxed.incremental.is_some_and(|incremental| {
                 incremental.switch.phase == phase && !incremental.refused

@@ -6,13 +6,14 @@ type Flag = fn(&Features) -> bool;
 
 #[test]
 fn every_feature_is_drawn_on_and_off_and_now_and_then_all_at_once() {
-    // Every feature at once is about one seed in 51 781: 1/8, by 1/4 for each of the network,
+    // Every feature at once is about one seed in 69 042: 1/8, by 1/4 for each of the network,
     // forgetting, streaming and resetting, 3/4 each for no fat values, no heavy values, no excluded
-    // columns and no transforms, and 1/2 for each of a hostile host, churn and broken connectors.
+    // columns, no transforms and no namespaces, and 1/2 for each of a hostile host, churn and
+    // broken connectors.
     let drawn: Vec<Features> = (0..256_000)
         .map(|seed| Features::draw(&mut SplitMix64::new(seed)))
         .collect();
-    let flags: [(&str, Flag); 25] = [
+    let flags: [(&str, Flag); 26] = [
         ("drift", |features| features.drift),
         ("encodings", |features| features.encodings),
         ("json", |features| features.json),
@@ -38,6 +39,7 @@ fn every_feature_is_drawn_on_and_off_and_now_and_then_all_at_once() {
         ("framing", |features| features.framing),
         ("exclude", |features| features.exclude),
         ("transform", |features| features.transform),
+        ("namespaces", |features| features.namespaces),
     ];
     for (name, flag) in flags {
         assert!(drawn.iter().any(flag), "{name} is never on");
@@ -134,6 +136,40 @@ fn heavy_values_change_nothing_else_a_workload_draws() {
         assert_eq!(format!("{heavy:?}"), format!("{plain:?}"), "seed {seed}");
     }
     assert!(any, "some stream has heavy values");
+}
+
+#[test]
+fn namespaces_change_nothing_else_a_workload_draws() {
+    let (mut namespaced, mut beside) = (false, false);
+    for seed in 0..1000 {
+        let mut rng = SplitMix64::new(seed);
+        let features = Features::draw(&mut rng);
+        let lean = Features {
+            namespaces: false,
+            ..features
+        };
+        let mut spaced = crate::workload::Workload::generate(&mut rng.clone(), features);
+        let plain = crate::workload::Workload::generate(&mut rng, lean);
+        let streams = &spaced.streams;
+        let held = streams
+            .iter()
+            .filter(|stream| stream.namespace.is_some())
+            .count();
+        namespaced |= held > 0;
+        beside |= held > 0 && held < streams.len();
+        for stream in &mut spaced.streams {
+            stream.namespace = None;
+        }
+        spaced.features = lean;
+        // Drawn floats include NaN, which is not equal to itself, so the workloads are compared
+        // by what they print.
+        assert_eq!(format!("{spaced:?}"), format!("{plain:?}"), "seed {seed}");
+    }
+    assert!(namespaced, "some stream is in a namespace");
+    assert!(
+        beside,
+        "some workload holds a stream in a namespace beside one in none"
+    );
 }
 
 #[test]

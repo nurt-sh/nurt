@@ -35,7 +35,7 @@ pub(crate) struct Store {
     /// Tries of commits answered transiently whose transactions still run.
     pub(super) running: Vec<Running>,
     /// The rows every commit so far published, by the stream whose table, or child table, took
-    /// them.
+    /// them, as the engine shows the stream.
     pub(super) rows_published: BTreeMap<String, u64>,
 }
 
@@ -126,10 +126,9 @@ impl Store {
     }
 
     /// Whether the table of `stream` exists.
-    pub(crate) fn has_table(&self, stream: &str) -> bool {
-        StreamName::new(stream)
-            .ok()
-            .and_then(|stream| self.names.get(&TablePath::of(&stream)))
+    pub(crate) fn has_table(&self, stream: &StreamName) -> bool {
+        self.names
+            .get(&TablePath::of(stream))
             .is_some_and(|name| self.tables.contains_key(name))
     }
 
@@ -163,10 +162,9 @@ impl Store {
     }
 
     /// The rows published to the table of `stream`.
-    pub(crate) fn published(&self, stream: &str) -> Vec<Stored> {
-        StreamName::new(stream)
-            .ok()
-            .and_then(|stream| self.names.get(&TablePath::of(&stream)))
+    pub(crate) fn published(&self, stream: &StreamName) -> Vec<Stored> {
+        self.names
+            .get(&TablePath::of(stream))
             .and_then(|name| self.tables.get(name))
             .map(|table| table.published.clone())
             .unwrap_or_default()
@@ -268,14 +266,11 @@ impl Store {
         Ok((published, reached))
     }
 
-    /// The stream whose table, or child table, is named `physical`, by its name: the world's
-    /// streams have no namespace, so a table of a stream in one is none of theirs.
+    /// The stream whose table, or child table, is named `physical`, as the engine shows it in a
+    /// run's report: its namespace, where it has one, then its name.
     fn stream_of(&self, physical: &str) -> Option<String> {
         let (path, _) = self.names.iter().find(|(_, named)| *named == physical)?;
-        let stream = path
-            .stream()
-            .filter(|stream| stream.namespace().is_none())?;
-        Some(stream.name().to_owned())
+        Some(path.stream()?.to_string())
     }
 
     /// The merges of `meta`'s segments that `pipeline` staged into their merge tables, and of

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::{PartitionId, StreamName};
+use nurt_connector::PartitionId;
 use nurt_engine::{CommitPolicy, EngineConfig};
 use tokio::time::Instant;
 
@@ -39,7 +39,7 @@ pub(super) fn stalls(
     let streams = &world.workload.streams;
     let follows = |stream: usize| streams[stream].follows;
     let held = |stream: usize, partition: usize| {
-        let name = StreamName::new(&streams[stream].name).expect("simulated names are valid");
+        let name = streams[stream].stream_name();
         let id = PartitionId::parse(format!("p{partition}")).expect("valid partition id");
         committed_next(world, &name, &id)
     };

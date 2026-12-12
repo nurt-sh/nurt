@@ -636,6 +636,7 @@ const NONE: Features = Features {
     framing: false,
     exclude: false,
     transform: false,
+    namespaces: false,
 };
 
 #[test]
@@ -645,6 +646,7 @@ fn features_off_leave_their_parts_of_the_workload_out() {
             assert!(
                 stream.drift.is_empty() && !stream.json && !stream.sliced && !stream.normalized()
             );
+            assert_eq!(stream.namespace, None);
             assert!(!stream.shared_keys && !stream.composite);
             assert_eq!(stream.reshaping, Reshaping::default());
             assert!(

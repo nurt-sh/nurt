@@ -20,6 +20,7 @@ pub(in crate::oracle) struct Failure {
     origin: Origin,
     code: Option<Code>,
     connector_code: Option<String>,
+    /// The stream it belongs to, as the engine shows it.
     stream: Option<String>,
     /// The error, printed.
     pub(in crate::oracle) text: String,
@@ -118,7 +119,7 @@ pub(in crate::oracle) fn unsealed(world: &World, failures: &[Failure]) -> BTreeS
         .collect();
     let streams = world.workload.streams.iter().enumerate();
     streams
-        .filter(|(_, stream)| refused.contains(stream.name.as_str()))
+        .filter(|(_, stream)| refused.contains(stream.shown().as_str()))
         .map(|(index, _)| index)
         .collect()
 }
@@ -188,10 +189,10 @@ pub(in crate::oracle) fn violation(failures: &[Failure]) -> Option<&Failure> {
     })
 }
 
-/// Relaxes what refused `stream`'s runs with `code` in `phase`, as an operator would: a frozen
-/// schema evolves; a source whose read sealed none of its rows is mended to checkpoint after its
-/// reads' last batch; a change the destination cannot apply takes a variant column, and the
-/// destination is granted adding columns.
+/// Relaxes what refused `stream`'s runs, the stream as the engine shows it, with `code` in
+/// `phase`, as an operator would: a frozen schema evolves; a source whose read sealed none of its
+/// rows is mended to checkpoint after its reads' last batch; a change the destination cannot
+/// apply takes a variant column, and the destination is granted adding columns.
 pub(in crate::oracle) fn relax(
     world: &World,
     relaxed: &mut [Relaxed],
@@ -202,8 +203,8 @@ pub(in crate::oracle) fn relax(
         .workload
         .streams
         .iter()
-        .position(|candidate| candidate.name == stream)
-        .expect("refusals name the workload's streams");
+        .position(|candidate| candidate.shown() == stream)
+        .expect("refusals name the workload's streams as the engine shows them");
     if code == codes::SCHEMA_FROZEN {
         relaxed[index].frozen = true;
     } else if code == codes::CHECKPOINT_MISSING {

@@ -11,6 +11,7 @@ use nurt_engine::Report;
 
 use crate::destination::published_rows;
 use crate::seed::Seed;
+use crate::workload::SimStream;
 use crate::world::World;
 
 /// Checks that `reports`, of every run since the destination had published `before` and complete,
@@ -26,12 +27,14 @@ pub(super) fn check_counted(
     reports: &[Report],
     (phase, seed): (usize, Seed),
 ) {
-    let streams: Vec<&str> = world
+    // Reports and the destination's tallies name each stream as the engine shows it.
+    let shown: Vec<String> = world
         .workload
         .streams
         .iter()
-        .map(|stream| stream.name.as_str())
+        .map(SimStream::shown)
         .collect();
+    let streams: Vec<&str> = shown.iter().map(String::as_str).collect();
     let now = published_rows(world);
     if let Some(miscounted) = miscounted(&streams, (before, &now), reports) {
         panic!("seed {seed}: phase {phase}: {miscounted}");

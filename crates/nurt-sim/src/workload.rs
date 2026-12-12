@@ -10,7 +10,7 @@ mod settings;
 mod tests;
 mod values;
 
-use nurt_connector::{Checkpointing, LogicalType, ReadMode};
+use nurt_connector::{Checkpointing, LogicalType, ReadMode, StreamName, TablePath};
 use nurt_engine::{Nested, OnUnsupported, SchemaPolicy, WriteMode};
 use nurt_testkit::draw::{draw, mix};
 use nurt_testkit::drawn::{Scalar, Shape, json, neighbors};
@@ -22,7 +22,7 @@ use settings::resolve;
 pub use settings::{Incremental, Level, Relaxed, Resolved, Rewritten, Switch};
 
 use crate::rng::SplitMix64;
-use crate::swarm::{EXCLUDE, Features, RESHAPE};
+use crate::swarm::{EXCLUDE, Features, NAMESPACE, RESHAPE};
 
 /// How many phases a simulation runs; the source changes between them.
 pub const PHASES: usize = 2;
@@ -52,6 +52,11 @@ const READS: u64 = 0x0072_6561_6473;
 /// for unless it is excluded.
 const EXCLUDED_NAMES: [&str; 3] = ["secret", "blob", "_nurt_loaded_at"];
 
+/// Namespaces streams draw from where a seed puts streams in them: a schema's name, one that
+/// folds to it, another stream's name, one holding the `.` a shown name joins its parts with,
+/// and one holding the `__` a table's name joins its levels with.
+const NAMESPACES: [&str; 5] = ["shop", "Shop", "s0", "a.b", "a__b"];
+
 /// Everything a simulated source serves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Workload {
@@ -75,8 +80,10 @@ pub struct Workload {
     reason = "each is a way the stream differs, drawn independently"
 )]
 pub struct SimStream {
-    /// The stream's name.
+    /// The stream's name, which no other stream of the workload has, whatever its namespace.
     pub name: String,
+    /// The namespace the source names it in, if any.
+    pub namespace: Option<String>,
     /// How the pipeline reads it in each phase.
     pub reads: [ReadMode; PHASES],
     /// How the pipeline writes it.
@@ -258,6 +265,18 @@ fn partition_rows(rng: &mut SplitMix64, reads: [ReadMode; PHASES]) -> Vec<[u64; 
         .collect()
 }
 
+/// The namespace of a stream of a seed with `features`, drawn from `seed` apart from every other
+/// draw: where the seed puts streams in namespaces, one of [`NAMESPACES`] three times in four, so
+/// a pipeline holds streams in namespaces beside streams in none; otherwise none.
+fn namespace(features: Features, seed: u64) -> Option<String> {
+    let mut rng = SplitMix64::new(seed);
+    if !features.namespaces || !rng.chance(750) {
+        return None;
+    }
+    let index = usize::try_from(rng.below(NAMESPACES.len() as u64)).unwrap_or(0);
+    Some(NAMESPACES[index].to_owned())
+}
+
 impl SimStream {
     fn generate(
         index: u64,
@@ -277,6 +296,7 @@ impl SimStream {
         let follows = features.streaming && incremental;
         let mut stream = Self {
             name: format!("s{index}"),
+            namespace: namespace(features, mix(salt ^ NAMESPACE ^ index)),
             reads,
             write,
             checkpointing: if rng.chance(500) {
@@ -356,6 +376,39 @@ impl SimStream {
         } else {
             &self.excluded.columns
         }
+    }
+
+    /// The name the source gives the stream: its name, in its namespace where it has one.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "simulated names and namespaces are valid"
+    )]
+    pub fn stream_name(&self) -> StreamName {
+        let named = match &self.namespace {
+            Some(namespace) => StreamName::with_namespace(namespace, &self.name),
+            None => StreamName::new(&self.name),
+        };
+        named.expect("simulated stream names are valid")
+    }
+
+    /// The stream as the engine shows it, in its reports and errors: its namespace, where it has
+    /// one, a `.`, then its name.
+    pub fn shown(&self) -> String {
+        self.stream_name().to_string()
+    }
+
+    /// The path of the stream's table at `segments`, its name first: in its namespace, where it
+    /// has one.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the model's table paths are valid"
+    )]
+    pub fn table_path<S: AsRef<str>>(&self, segments: impl IntoIterator<Item = S>) -> TablePath {
+        let path = match &self.namespace {
+            Some(namespace) => TablePath::with_namespace(namespace, segments),
+            None => TablePath::new(segments),
+        };
+        path.expect("the model's table paths are valid")
     }
 
     /// Replaces each partition's rows, for a test of what batches holding them arrive as.

@@ -43,6 +43,28 @@ pub(super) fn fits_table(rules: &IdentifierRules, name: &str) -> bool {
             .any(|prefix| fold(rules, name).starts_with(&fold(rules, prefix)))
 }
 
+/// Whether `physical`, the identifier of the table of a stream in `namespace`, begins with the
+/// namespace as `rules` clean it, a `__` inside it written `_x5f_`, then the `__` that joins it to
+/// the stream's name: past the `_` that set it apart from a prefix the destination reserves.
+pub(super) fn namespaced(rules: &IdentifierRules, physical: &str, namespace: &str) -> bool {
+    let level = cleaned(rules, &namespace.replace("__", "_x5f_"));
+    physical
+        .trim_start_matches('_')
+        .starts_with(&format!("{}__", level.trim_start_matches('_')))
+}
+
+/// `text` as `rules` clean an identifier: folded, each character they do not admit written `_`.
+fn cleaned(rules: &IdentifierRules, text: &str) -> String {
+    fold(rules, text)
+        .chars()
+        .map(|c| match rules.chars {
+            IdentifierChars::AsciiWord if c.is_ascii_alphanumeric() || c == '_' => c,
+            IdentifierChars::Any if !c.is_control() => c,
+            _ => '_',
+        })
+        .collect()
+}
+
 /// The columns among `fields`, a stored row's, that `names` does not name, leaving out the last
 /// `meta`, its metadata columns: a value in one would escape every check.
 pub(super) fn unnamed<'a>(fields: &'a [String], names: &NameMap, meta: usize) -> Vec<&'a str> {

@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use nurt_connector::{Capabilities, ConnectorError, ConnectorErrorKind};
+use nurt_connector::{Capabilities, ConnectorError, ConnectorErrorKind, StreamName};
 use parking_lot::Mutex;
 use tokio::sync::Notify;
 
@@ -427,16 +427,23 @@ impl World {
         self.reached.lock().add(reach);
     }
 
-    /// Records that the checks held how the workload's stream `stream` is read and written, as
-    /// each way its first phase's reads ended.
-    pub(crate) fn reach_combination(&self, stream: &str) {
+    /// Records that the checks held how the workload's stream `stream`, by its index, is read
+    /// and written, as each way its first phase's reads ended.
+    pub(crate) fn reach_combination(&self, stream: usize) {
         let streams = &self.workload.streams;
-        let Some(index) = streams.iter().position(|found| found.name == stream) else {
-            return;
-        };
         let mut reached = self.reached.lock();
-        for end in self.ends.of(index) {
-            reached.add_combination(streams[index].combination(end));
+        for end in self.ends.of(stream) {
+            reached.add_combination(streams[stream].combination(end));
+        }
+    }
+
+    /// The name the source gives the stream the simulation names `name`: a workload stream's, in
+    /// its namespace where it has one, and a change stream's, in none.
+    pub(crate) fn stream_name(&self, name: &str) -> StreamName {
+        let streams = &self.workload.streams;
+        match streams.iter().find(|stream| stream.name == name) {
+            Some(stream) => stream.stream_name(),
+            None => StreamName::new(name).expect("simulated stream names are valid"),
         }
     }
 
