@@ -1,4 +1,4 @@
-use super::{ConnectorRef, Digest, accepts};
+use super::{ConnectorRef, Digest, Isolation, ProviderError, accepts};
 
 #[test]
 fn a_digest_shows_as_lowercase_hex() {
@@ -66,4 +66,23 @@ fn a_reference_held_to_a_version_exactly_accepts_that_version_alone() {
         let held = ConnectorRef::new(id.clone()).exactly(partial);
         assert!(held.is_err(), "{partial}");
     }
+}
+
+/// A refused isolation says what the reference requires, which placement does not give it, and
+/// where a connector is given it, as a person reads each.
+#[test]
+fn a_refused_isolation_says_where_a_connector_is_given_it() {
+    let id = nurt_connector::ConnectorId::parse("io.example.sink").expect("a valid id");
+    let refusals: Vec<String> = [Isolation::Process, Isolation::Sandbox, Isolation::Remote]
+        .into_iter()
+        .map(|isolation| {
+            let refused = ProviderError::Unisolated {
+                id: id.clone(),
+                isolation,
+                placement: "in-process",
+            };
+            refused.to_string()
+        })
+        .collect();
+    insta::assert_snapshot!(refusals.join("\n"));
 }
