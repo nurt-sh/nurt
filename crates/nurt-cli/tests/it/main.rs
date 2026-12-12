@@ -7,6 +7,7 @@ mod contract;
 mod guarded;
 mod help;
 mod install;
+mod native;
 mod running;
 mod scaffold;
 mod secrets;
