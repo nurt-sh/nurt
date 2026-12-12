@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use super::{InstallError, Installation, install};
+use super::{InstallError, Installation, install, mended};
 
 /// A wheel of one connector entry point, as the fake interpreter below describes every wheel.
 const DESCRIBED: &str = r#"{"name": "tickets", "sha256": "00", "entry_points": [["io.example.tickets", "tickets:Tickets"]], "requires": []}"#;
@@ -1058,4 +1058,24 @@ async fn a_wheel_whose_metadata_names_no_distribution_is_refused_before_anything
         let refused = refusal(&facts("3, 14, 0", "/usr"), &named, 0).await;
         assert_eq!(refused.code(), "pip_failed", "{name}: {refused}");
     }
+}
+
+/// A directory the host refuses is mended by taking write away where it is its user's or the
+/// superuser's, and by installing elsewhere where it is another user's.
+#[test]
+fn a_refused_directory_is_mended_by_its_owner_alone() {
+    let ours = rustix::process::geteuid().as_raw();
+    let other = if ours == 4_242 { 4_243 } else { 4_242 };
+    let path = Path::new("/srv/connectors");
+    for owner in [ours, 0] {
+        assert_eq!(
+            mended(path, owner),
+            "`chmod go-w /srv/connectors` takes write away from group and others",
+            "{owner}"
+        );
+    }
+    assert_eq!(
+        mended(path, other),
+        "install into a directory of your own with --connectors"
+    );
 }

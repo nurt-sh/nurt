@@ -46,17 +46,12 @@ pub(crate) async fn place(binary: &Path, connectors: &Path) -> Result<Placed, In
     blocking(move || {
         let digest = written(&binary, &into, &at)?;
         drop(locked);
-        match directory::found(&into, &id)? {
-            Some(found) if found == at => Ok(Placed { path: at, digest }),
-            _ => {
-                let unfound =
-                    io::Error::other("the host finds no binary of its user's alone there");
-                Err(io_error(format!(
-                    "finding {} as the host finds it",
-                    at.display()
-                ))(unfound))
-            }
+        if directory::found(&into, &id)?.is_none() {
+            let unfound = io::Error::other("the host finds no binary of its user's alone there");
+            let finding = format!("finding {} as the host finds it", at.display());
+            return Err(io_error(finding)(unfound));
         }
+        Ok(Placed { path: at, digest })
     })
     .await
 }
@@ -133,7 +128,8 @@ impl io::Write for Hashing<'_> {
         Ok(written)
     }
 
+    /// A file holds nothing to flush: what it is given is written.
     fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
+        Ok(())
     }
 }

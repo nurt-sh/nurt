@@ -83,6 +83,26 @@ async fn a_binary_is_placed_privately_in_one_step_and_said_with_its_digest() {
     );
 }
 
+/// A binary the host would refuse, one its group may write, is no refusal of an install of its
+/// name, which replaces it and leaves it its user's alone.
+#[tokio::test]
+async fn a_binary_the_host_would_refuse_is_replaced_by_an_install_of_its_name() {
+    let scratch = Scratch::new();
+    let binary = built(&scratch, "serve_reference", "nurt-connector-memory");
+    let connectors = scratch.path().join("data/nurt/connectors");
+    std::fs::create_dir_all(&connectors).unwrap();
+    let placed = connectors.join("nurt-connector-memory");
+    std::fs::write(&placed, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&placed, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let replaced = installed(&scratch, &binary).await;
+    assert_eq!(replaced.status.code(), Some(0), "{replaced:?}");
+    assert_eq!(mode(&placed), 0o700);
+    assert_eq!(
+        std::fs::read(&placed).unwrap(),
+        std::fs::read(&binary).unwrap()
+    );
+}
+
 #[tokio::test]
 async fn a_directory_the_host_would_refuse_is_named_with_how_to_mend_it() {
     let scratch = Scratch::new();
