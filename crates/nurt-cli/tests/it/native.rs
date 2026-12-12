@@ -49,6 +49,12 @@ async fn a_binary_is_placed_privately_in_one_step_and_said_with_its_digest() {
         .collect();
     assert_eq!(said["sha256"], digest, "{said}");
     assert_eq!(std::fs::read(&placed).unwrap(), bytes);
+    // Its host sandboxes, so it says where no sandbox can be made here, before a run fails.
+    let noted = String::from_utf8_lossy(&first.stderr);
+    match nurt_host::Bubblewrap::new().usable() {
+        Ok(()) => assert!(!noted.contains("sandbox"), "{noted}"),
+        Err(unusable) => assert!(noted.contains(unusable.code()), "{noted}"),
+    }
     // Under a mask that leaves the group write, every directory it made is its user's alone.
     for made in [&data, &data.join("nurt"), &connectors, &placed] {
         assert_eq!(mode(made), 0o700, "{}", made.display());

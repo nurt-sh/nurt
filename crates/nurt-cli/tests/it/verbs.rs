@@ -121,6 +121,79 @@ async fn each_verb_prints_a_plain_result_when_asked() {
     assert!(String::from_utf8_lossy(&made.stdout).contains("nurt-connector-plainly"));
 }
 
+/// `connectors` marks each binary the host would refuse, with why, and says whether a sandbox can
+/// be made here where its policy sandboxes.
+#[tokio::test]
+async fn connectors_marks_what_the_host_would_refuse_and_whether_a_sandbox_can_be_made() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let scratch = reference_connectors();
+    let shared = scratch.path().join("shared");
+    let refused = shared.join("connectors");
+    std::fs::create_dir_all(&refused).unwrap();
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o775)).unwrap();
+    let ours = scratch.path().join("connectors");
+    std::fs::copy(
+        ours.join("nurt-connector-memory"),
+        refused.join("nurt-connector-memory"),
+    )
+    .unwrap();
+    std::fs::copy(
+        ours.join("nurt-connector-memory"),
+        ours.join("nurt-connector-a.b"),
+    )
+    .unwrap();
+    let listing = |trusted: bool, output: &str| {
+        let mut listed = scratch.bare_command(&["connectors", "--output", output]);
+        listed.arg("--connectors").arg(&ours);
+        listed.arg("--connectors").arg(&refused);
+        if trusted {
+            listed.arg("--trust-binaries");
+        }
+        listed
+    };
+    let listed = output_of(&mut listing(true, "json")).await;
+    assert_eq!(listed.status.code(), Some(0), "{listed:?}");
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let marked = |path: &std::path::Path| {
+        let entries = listed["local"].as_array().expect("a list");
+        let entry = entries
+            .iter()
+            .find(|entry| entry["path"] == path.display().to_string());
+        entry.expect("the binary is listed")["refused"].clone()
+    };
+    assert_eq!(
+        marked(&ours.join("nurt-connector-memory")),
+        serde_json::Value::Null
+    );
+    let beneath = marked(&refused.join("nurt-connector-memory"));
+    assert_eq!(beneath["code"], "binary_shared", "{listed}");
+    let why = beneath["message"].as_str().expect("text");
+    assert!(why.contains(&shared.display().to_string()), "{why}");
+    let unnamed = marked(&ours.join("nurt-connector-a.b"));
+    assert_eq!(unnamed["code"], "binary_name", "{listed}");
+    assert_eq!(listed["sandbox"], serde_json::Value::Null, "{listed}");
+    // Sandboxed, it says what this machine can do, as the sandbox itself answers.
+    let sandboxed = output_of(&mut listing(false, "json")).await;
+    assert_eq!(sandboxed.status.code(), Some(0), "{sandboxed:?}");
+    let sandboxed: serde_json::Value = serde_json::from_slice(&sandboxed.stdout).unwrap();
+    let sandbox = &sandboxed["sandbox"];
+    match nurt_host::Bubblewrap::new().usable() {
+        Ok(()) => assert_eq!(sandbox["usable"], true, "{sandboxed}"),
+        Err(unusable) => {
+            assert_eq!(sandbox["usable"], false, "{sandboxed}");
+            assert_eq!(sandbox["code"], unusable.code(), "{sandboxed}");
+        }
+    }
+    let plain = output_of(&mut listing(false, "plain")).await;
+    let said = String::from_utf8_lossy(&plain.stdout);
+    assert!(
+        said.contains("local connectors run in the sandbox, which "),
+        "{said}"
+    );
+    assert!(said.contains("refused: "), "{said}");
+}
+
 /// The starter, sandboxed as a host is by default: its first run leaves the database where it
 /// says it does.
 #[cfg(target_os = "linux")]
