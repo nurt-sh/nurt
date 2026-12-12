@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use nurt_connector::{
@@ -58,7 +59,7 @@ fn a_side_names_its_connector_s_requirements_and_access() {
         .endpoint("grpcs://db.example:7443");
     let access = Access::new().read("/in").write("/out").network();
     let side = Side::new(connector).access(access);
-    let named = reference(&side, Role::Destination).expect("a reference");
+    let named = reference(&side, Role::Destination, None).expect("a reference");
     let expected = ConnectorRef::new(ConnectorId::parse("sh.nurt.sqlite").unwrap())
         .version(semver::VersionReq::parse("^1.2").unwrap())
         .digest(Digest([0x0a; 32]))
@@ -67,9 +68,58 @@ fn a_side_names_its_connector_s_requirements_and_access() {
         .write("/out")
         .network();
     assert_eq!(named, expected);
-    let bare = reference(&Side::new(Connector::new("sh.nurt.memory")), Role::Source);
+    let bare = reference(
+        &Side::new(Connector::new("sh.nurt.memory")),
+        Role::Source,
+        None,
+    );
     let id = ConnectorId::parse("sh.nurt.memory").unwrap();
     assert_eq!(bare.expect("a reference"), ConnectorRef::new(id));
+}
+
+/// A relative path in `access` is taken from the directory of the document's file, wherever the
+/// program runs from, and refused before anything is placed where the document has none.
+#[tokio::test(start_paused = true)]
+async fn a_relative_access_path_is_taken_from_the_document_s_directory_or_refused() {
+    let access = Access::new()
+        .read("in/./given")
+        .read("/data/rooted")
+        .write(".")
+        .write("../shared/");
+    let side = Side::new(Connector::new("sh.nurt.sqlite")).access(access);
+    let dir = Path::new("/work/pipeline");
+    let named = reference(&side, Role::Destination, Some(dir)).expect("a reference");
+    let expected = ConnectorRef::new(ConnectorId::parse("sh.nurt.sqlite").unwrap())
+        .read("/work/pipeline/in/given")
+        .read("/data/rooted")
+        .write("/work/pipeline")
+        .write("/work/pipeline/../shared");
+    assert_eq!(named, expected);
+    let written: Vec<&std::ffi::OsStr> = named
+        .access
+        .read
+        .iter()
+        .chain(&named.access.write)
+        .map(|path| path.as_os_str())
+        .collect();
+    assert_eq!(
+        written,
+        [
+            "/work/pipeline/in/given",
+            "/data/rooted",
+            "/work/pipeline",
+            "/work/pipeline/../shared"
+        ]
+    );
+    let mut unfiled = document(vec![Stream::new("a")]);
+    unfiled.destination = side;
+    let refused = prepare(&unfiled, &Host::new()).await.err();
+    let refused = refused.expect("a document read from no file has no directory");
+    assert_eq!(refused.code(), Some(Code::new("access_relative")));
+    assert_eq!(refused.kind(), ErrorKind::Config);
+    assert!(refused.to_string().contains("in/./given"), "{refused}");
+    unfiled.dir = Some(dir.to_owned());
+    assert!(prepare(&unfiled, &Host::new()).await.is_ok());
 }
 
 #[test]
@@ -78,6 +128,7 @@ fn a_digest_is_sixty_four_hex_digits() {
     let named = reference(
         &Side::new(Connector::new("a.b").digest(&upper)),
         Role::Source,
+        None,
     );
     assert_eq!(
         named.expect("upper-case hex reads").digest,
@@ -94,6 +145,7 @@ fn a_digest_is_sixty_four_hex_digits() {
         let refused = reference(
             &Side::new(Connector::new("a.b").digest(wrong.clone())),
             Role::Source,
+            None,
         );
         let refused = refused.expect_err("not a digest");
         assert_eq!(
@@ -110,7 +162,7 @@ fn a_reference_that_is_not_one_is_refused_as_a_mistake_of_its_author() {
         Side::new(Connector::new("not an id")),
         Side::new(Connector::new("a.b").version("one point two")),
     ] {
-        let refused = reference(&side, Role::Destination).expect_err("refused");
+        let refused = reference(&side, Role::Destination, None).expect_err("refused");
         assert_eq!(refused.code(), Some(Code::new("reference_invalid")));
         assert_eq!(refused.kind(), ErrorKind::Config);
         assert!(refused.to_string().contains("destination"), "{refused}");

@@ -8,9 +8,7 @@ mod tls;
 
 use std::collections::BTreeMap;
 use std::fmt;
-#[cfg(feature = "local")]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -306,8 +304,8 @@ impl Host {
     ///
     /// The placement's error, as building a pipeline reports it.
     pub async fn spec(&self, connector: &Connector, role: Role) -> Result<ConnectorSpec, Error> {
-        let reference = crate::lower::reference(&Side::new(connector.clone()), role)?;
-        self.provider(&EngineConfig::default())
+        let reference = crate::lower::reference(&Side::new(connector.clone()), role, None)?;
+        self.provider(&EngineConfig::default(), None)
             .spec(&reference, role)
             .await
             .map_err(|error| Error::placement(role, error))
@@ -341,7 +339,8 @@ impl Host {
 
     /// The registry a pipeline of an engine configured as `config` is placed by: the compiled-in
     /// connectors, then remote and local placement as this host allows them, each connector they
-    /// place told and held to the limits `config` admits within.
+    /// place told and held to the limits `config` admits within, and each local one started in
+    /// `dir`, the directory of the pipeline's document, where it has one.
     pub(crate) fn provider(
         &self,
         #[cfg_attr(
@@ -349,6 +348,14 @@ impl Host {
             expect(unused_variables, reason = "only a placed connector is told limits")
         )]
         config: &EngineConfig,
+        #[cfg_attr(
+            not(feature = "local"),
+            expect(
+                unused_variables,
+                reason = "only a local connector starts in a directory"
+            )
+        )]
+        dir: Option<&Path>,
     ) -> Registry {
         let mut registry = Registry::trusted().secrets(self.secrets.clone());
         for factory in &self.sources {
@@ -367,7 +374,11 @@ impl Host {
         }
         #[cfg(feature = "local")]
         {
-            registry = registry.local(self.local(config));
+            let local = self.local(config);
+            registry = registry.local(match dir {
+                Some(dir) => local.working_dir(dir),
+                None => local,
+            });
         }
         registry
     }

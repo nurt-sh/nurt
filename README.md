@@ -507,6 +507,15 @@ A document is read as hostile input, at most 1 MiB, with its nesting and nodes b
 anchor, alias, tag, merge key, repeated key or second document. An error gives `file:line:col`,
 the key path and the nearest valid key, and never quotes a value, which may be a secret.
 
+A document read from a file (`Pipeline::from_path`, `nurt run`) means the same wherever it is run
+from. A relative path in `access` is taken from the file's directory, `Document::dir`, and each
+local connector starts in that directory, so a relative path in its configuration, as SQLite's
+`path: data/out.db` beside `access: { write: [data] }`, names the file the grant holds. A
+document read from text or made in code has no directory, and refuses a relative path in
+`access` as it is built (`access_relative`). A connector compiled in shares its program's working
+directory, so a relative path in its configuration is taken from wherever the program runs. A
+secret's file is named from the root, `${file:/path}`, beneath a directory the operator allows.
+
 `build(&host)` then does every check that needs no data: names and modes against the connectors'
 capabilities, policies, transforms (SQL parsed and planned, a mask's key resolved), limits, secret
 references, placement and the handshake. The same checks run for `nurt check`. Once a pipeline is

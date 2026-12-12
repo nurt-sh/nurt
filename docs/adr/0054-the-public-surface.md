@@ -35,6 +35,18 @@ operates its host.
   (`placement_refused`, naming the setting) unless the host calls `allow_network`, as its paths
   lie within the roots the host names. A trusted binary has the host's access already, and a
   remote connector its own network.
+- **A document read from a file means the same wherever it is run from.** A relative path in
+  a side's `access` is taken from the directory of the document's file (`Document::dir`, which
+  `from_path` records as an absolute path), and each local connector starts in that directory
+  (`Local::working_dir`), so a relative path in its configuration names a file there, the file
+  its `access` grants. A document read from text, or made in code, has no directory, and a
+  relative path in its `access` is refused as it is built (`access_relative`), never taken from
+  the program's working directory. A connector compiled in shares its program's working
+  directory, which the host cannot change for one connector. `access` holds the document's
+  only paths: a secret's file stays named from the root (`${file:/path}`), as the host resolves
+  it beneath the operator's directories, through no link, and a document is often kept where
+  others read it, which a secret beside it would join. A connector's configuration is its own,
+  and its paths are its own to read, from the directory it starts in.
 - **Code is named, never embedded.** A document refers to in-process connectors and code
   transforms by the names the host registered.
 - **A mask key is a secret reference.** It is one `${env:NAME}`, `${file:/path}` or

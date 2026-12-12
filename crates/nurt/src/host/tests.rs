@@ -36,15 +36,15 @@ async fn a_registered_connector_is_placed_in_process() {
         .source::<MemorySource>()
         .destination::<MemoryDestination>();
     let side = Side::new(Connector::new("sh.nurt.memory"));
-    let reference = crate::lower::reference(&side, Role::Source).unwrap();
+    let reference = crate::lower::reference(&side, Role::Source, None).unwrap();
     let placed = host
-        .provider(&EngineConfig::default())
+        .provider(&EngineConfig::default(), None)
         .source(&reference, &serde_json::json!({ "streams": {} }))
         .await
         .expect("placed");
     assert_eq!(placed.placement, Placement::InProcess);
     let placed = host
-        .provider(&EngineConfig::default())
+        .provider(&EngineConfig::default(), None)
         .destination(&reference, &serde_json::json!({ "store": "host-placed" }))
         .await
         .expect("placed");
@@ -90,9 +90,9 @@ async fn a_registered_connector_refuses_what_running_in_process_cannot_honour() 
     let refused = versioned.expect_err("no such version");
     assert_eq!(refused.code(), Some(Code::new("version_mismatch")));
     let side = Side::new(memory).access(Access::new().write("/data"));
-    let reference = crate::lower::reference(&side, Role::Source).unwrap();
+    let reference = crate::lower::reference(&side, Role::Source, None).unwrap();
     let placing = host
-        .provider(&EngineConfig::default())
+        .provider(&EngineConfig::default(), None)
         .source(&reference, &serde_json::json!({ "streams": {} }))
         .await;
     let refused =
@@ -243,18 +243,18 @@ async fn a_configuration_reaches_a_private_file_only_beneath_a_directory_the_hos
     let rows = serde_json::json!([{ "token": format!("${{file:{}}}", file.display()) }]);
     let config = serde_json::json!({ "streams": { "users": rows } });
     let side = Side::new(Connector::new("sh.nurt.memory"));
-    let reference = crate::lower::reference(&side, Role::Source).unwrap();
+    let reference = crate::lower::reference(&side, Role::Source, None).unwrap();
     let allowed = Host::new()
         .allow_files([directory.path()])
         .source::<MemorySource>();
     let placed = allowed
-        .provider(&EngineConfig::default())
+        .provider(&EngineConfig::default(), None)
         .source(&reference, &config)
         .await;
     assert!(placed.is_ok(), "the file is beneath an allowed directory");
     let unallowed = Host::new().source::<MemorySource>();
     let placing = unallowed
-        .provider(&EngineConfig::default())
+        .provider(&EngineConfig::default(), None)
         .source(&reference, &config)
         .await;
     let refused = crate::Error::placement(Role::Source, placing.err().expect("refused"));

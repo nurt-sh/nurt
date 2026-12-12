@@ -81,14 +81,16 @@ impl Side {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Access {
-    /// Paths it may read, each absolute and within a root the host made readable or writable.
+    /// Paths it may read, each within a root the host made readable or writable, and each
+    /// relative one taken from the directory of the document's file.
     #[serde(
         default,
         deserialize_with = "read::paths",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub read: Vec<PathBuf>,
-    /// Paths it may read and write, each absolute and within a root the host made writable.
+    /// Paths it may read and write, each within a root the host made writable, and each relative
+    /// one taken from the directory of the document's file.
     #[serde(
         default,
         deserialize_with = "read::paths",

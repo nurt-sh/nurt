@@ -1112,12 +1112,22 @@ proptest! {
     }
 }
 
+/// `document` as though it was read from no file.
+fn unfiled(document: Document) -> Document {
+    Document {
+        dir: None,
+        ..document
+    }
+}
+
 #[tokio::test]
 async fn a_document_reads_from_its_file_and_errors_name_the_file() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("orders.yaml");
     std::fs::write(&path, example().to_yaml().unwrap()).unwrap();
-    assert_eq!(Document::from_path(&path).await.unwrap(), example());
+    let read = Document::from_path(&path).await.unwrap();
+    assert_eq!(read.dir(), Some(directory.path()));
+    assert_eq!(unfiled(read), example());
     std::fs::write(&path, "version: 1\nwhat: 1\n").unwrap();
     let error = Document::from_path(&path).await.unwrap_err();
     assert!(
@@ -1142,6 +1152,31 @@ async fn a_document_reads_from_its_file_and_errors_name_the_file() {
     );
 }
 
+/// A document read from its file by a relative path knows the file's directory from the root,
+/// so what is relative to it stays so wherever the program goes on to run from; one read from
+/// text has no directory.
+#[tokio::test]
+async fn a_document_knows_its_file_s_directory_from_the_root_and_one_from_text_none() {
+    let directory = tempfile::tempdir().unwrap();
+    let pipelines = directory.path().join("pipelines");
+    std::fs::create_dir(&pipelines).unwrap();
+    let path = pipelines.join("orders.yaml");
+    std::fs::write(&path, example().to_yaml().unwrap()).unwrap();
+    let here = std::env::current_dir().unwrap();
+    let up: std::path::PathBuf = here.components().skip(1).map(|_| "..").collect();
+    let relative = up.join(path.strip_prefix("/").unwrap());
+    let read = Document::from_path(&relative).await.unwrap();
+    let dir = read.dir().expect("read from a file");
+    assert!(dir.is_absolute(), "{}", dir.display());
+    assert_eq!(
+        std::fs::canonicalize(dir).unwrap(),
+        std::fs::canonicalize(&pipelines).unwrap()
+    );
+    let text = example().to_yaml().unwrap();
+    assert_eq!(Document::parse(&text).unwrap().dir(), None);
+    assert_eq!(Document::from_text(&text, "<text>").unwrap().dir(), None);
+}
+
 #[tokio::test]
 async fn a_file_past_the_limit_is_refused_at_any_byte_and_one_at_it_reads() {
     let directory = tempfile::tempdir().unwrap();
@@ -1150,7 +1185,10 @@ async fn a_file_past_the_limit_is_refused_at_any_byte_and_one_at_it_reads() {
     let limit = crate::limits::DOCUMENT_BYTES;
     let padded = |bytes: usize| format!("{text}# {}\n", "x".repeat(bytes - text.len() - 3));
     std::fs::write(&path, padded(limit)).unwrap();
-    assert_eq!(Document::from_path(&path).await.unwrap(), example());
+    assert_eq!(
+        unfiled(Document::from_path(&path).await.unwrap()),
+        example()
+    );
     std::fs::write(&path, padded(limit + 1)).unwrap();
     let error = Document::from_path(&path).await.unwrap_err();
     assert_eq!(
@@ -1232,7 +1270,8 @@ async fn a_pipeline_reads_from_its_file() {
     let path = directory.path().join("orders.yaml");
     std::fs::write(&path, example().to_yaml().unwrap()).unwrap();
     let read = crate::Pipeline::from_path(&path).await.expect("it reads");
-    assert_eq!(read.document(), &example());
+    assert_eq!(read.document().dir(), Some(directory.path()));
+    assert_eq!(unfiled(read.document().clone()), example());
     let refused = crate::Pipeline::from_path(directory.path().join("absent.yaml"))
         .await
         .unwrap_err();

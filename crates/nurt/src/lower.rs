@@ -13,6 +13,7 @@ mod transforms;
 
 pub(crate) use streams::{resolved, unlisted};
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use nurt_connector::{Catalog, ConnectorId, PipelineId, Role};
@@ -56,8 +57,8 @@ pub(crate) async fn prepare<'a>(
         Error::config_caused(codes::REFERENCE_INVALID, message, error)
     })?;
     let config = engine_config(document)?;
-    reference(&document.source, Role::Source)?;
-    reference(&document.destination, Role::Destination)?;
+    reference(&document.source, Role::Source, document.dir())?;
+    reference(&document.destination, Role::Destination, document.dir())?;
     #[cfg(feature = "local")]
     {
         host.admits_network(&document.source, Role::Source)?;
@@ -150,8 +151,13 @@ pub(crate) fn engine_config(document: &Document) -> Result<EngineConfig, Error> 
 }
 
 /// The reference `side`, the pipeline's `role`, names: its connector, what its placement must
-/// honour, and what it may reach.
-pub(crate) fn reference(side: &Side, role: Role) -> Result<ConnectorRef, Error> {
+/// honour, and what it may reach, each relative path of its access taken from `dir`, the
+/// directory of the document's file.
+pub(crate) fn reference(
+    side: &Side,
+    role: Role,
+    dir: Option<&Path>,
+) -> Result<ConnectorRef, Error> {
     let noun = noun(role);
     let id = ConnectorId::parse(side.connector.id()).map_err(|error| {
         let message = format!("the {noun} connector's id is not one: {error}");
@@ -185,15 +191,37 @@ pub(crate) fn reference(side: &Side, role: Role) -> Result<ConnectorRef, Error> 
         }
     }
     for path in &side.access.read {
-        connector = connector.read(path);
+        connector = connector.read(located(path, dir, role)?);
     }
     for path in &side.access.write {
-        connector = connector.write(path);
+        connector = connector.write(located(path, dir, role)?);
     }
     if side.access.network {
         connector = connector.network();
     }
     Ok(connector)
+}
+
+/// `path`, which the access of the pipeline's `role` names, from the root: as it is where it is
+/// absolute, else taken from `dir`, the directory of the document's file, and refused where the
+/// document was read from none.
+fn located(path: &Path, dir: Option<&Path>, role: Role) -> Result<PathBuf, Error> {
+    if path.is_absolute() {
+        return Ok(path.to_owned());
+    }
+    let Some(dir) = dir else {
+        let message = format!(
+            "the {} connector's access names `{}`, a relative path, but the document was read \
+             from no file for it to be relative to: name the path from the root, or read the \
+             document from its file",
+            noun(role),
+            path.display()
+        );
+        return Err(Error::config(codes::ACCESS_RELATIVE, message));
+    };
+    // Its `.` steps name nothing and are dropped; a `..` is kept, as the links before it decide
+    // where it leads.
+    Ok(dir.join(path).components().collect())
 }
 
 /// The SHA-256 `hex` writes as 64 hex digits.

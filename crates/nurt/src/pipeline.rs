@@ -96,10 +96,11 @@ impl PipelineBuilder {
     /// error, or its failure to discover, as building the pipeline reports them.
     pub async fn discover(&self, host: &Host) -> Result<Catalog, Error> {
         let config = lower::engine_config(&self.document)?;
-        let source = lower::reference(&self.document.source, Role::Source)?;
+        let dir = self.document.dir();
+        let source = lower::reference(&self.document.source, Role::Source, dir)?;
         #[cfg(feature = "local")]
         host.admits_network(&self.document.source, Role::Source)?;
-        let provider = host.provider(&config);
+        let provider = host.provider(&config, dir);
         let placing = provider.source(&source, &self.document.source.config);
         let placed = placed(Role::Source, host.wait(), placing).await?;
         discovered(placed.connector.as_ref(), host.wait()).await
@@ -117,6 +118,10 @@ impl PipelineBuilder {
     /// and each checked against the catalog and the destination's capabilities, as a run's
     /// start checks it.
     ///
+    /// A relative path in either side's `access` is taken from the directory of the document's
+    /// file ([`Document::dir`]), and each local connector starts in that directory, so a
+    /// relative path in its configuration names a file there too.
+    ///
     /// A connector not placed within the host's wait fails as `deadline_exceeded`, retryable.
     ///
     /// Nothing is read and no session opens. A run of the built pipeline can still refuse its
@@ -129,9 +134,10 @@ impl PipelineBuilder {
     pub async fn build(self, host: &Host) -> Result<Pipeline, Error> {
         let document = self.document;
         let prepared = lower::prepare(&document, host).await?;
-        let source = lower::reference(&document.source, Role::Source)?;
-        let destination = lower::reference(&document.destination, Role::Destination)?;
-        let provider = host.provider(prepared.config());
+        let dir = document.dir();
+        let source = lower::reference(&document.source, Role::Source, dir)?;
+        let destination = lower::reference(&document.destination, Role::Destination, dir)?;
+        let provider = host.provider(prepared.config(), dir);
         let wait = host.wait();
         let placing_source = provider.source(&source, &document.source.config);
         let source = placed(Role::Source, wait, placing_source).await?;

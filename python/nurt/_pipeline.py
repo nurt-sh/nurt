@@ -75,9 +75,10 @@ class Access:
     """What a pipeline lets its connector reach, within the host's roots."""
 
     read: StrPath | Sequence[StrPath] = ()
-    """Paths it may read."""
+    """Paths it may read; a relative one is taken from the directory of the document's file."""
     write: StrPath | Sequence[StrPath] = ()
-    """Paths it may read and write."""
+    """Paths it may read and write; a relative one is taken from the directory of the document's
+    file."""
     network: bool = False
     """Whether it shares the host's network, where the host allows it."""
 
@@ -613,7 +614,12 @@ class Pipeline:
 
     @staticmethod
     def from_path(path: StrPath) -> PipelineBuilder:
-        """The pipeline the YAML or JSON document at `path` describes."""
+        """The pipeline the YAML or JSON document at `path` describes.
+
+        A relative path in its `access` is taken from the file's directory, wherever the program
+        runs from, and each local connector starts there; a document from a mapping has no
+        directory, and refuses a relative path in its `access` as it is built.
+        """
         return PipelineBuilder(path=Path(path))
 
     @staticmethod
