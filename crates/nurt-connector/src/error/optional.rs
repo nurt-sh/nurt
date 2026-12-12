@@ -30,11 +30,19 @@ mod sealed {
     pub trait Text {
         /// The text, or none.
         fn into_text(self) -> Option<String>;
+
+        /// The text as a shared string, or none: an `Arc<str>` as it was given, any other text
+        /// copied once.
+        fn into_shared(self) -> Option<Arc<str>>;
     }
 
     impl Text for &str {
         fn into_text(self) -> Option<String> {
             Some(self.to_owned())
+        }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            Some(Arc::from(self))
         }
     }
 
@@ -42,11 +50,19 @@ mod sealed {
         fn into_text(self) -> Option<String> {
             Some(self)
         }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            Some(Arc::from(self))
+        }
     }
 
     impl Text for &String {
         fn into_text(self) -> Option<String> {
             Some(self.clone())
+        }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            Some(Arc::from(self.as_str()))
         }
     }
 
@@ -54,11 +70,19 @@ mod sealed {
         fn into_text(self) -> Option<String> {
             Some(self.into_string())
         }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            Some(Arc::from(self))
+        }
     }
 
     impl Text for Arc<str> {
         fn into_text(self) -> Option<String> {
             Some(self.as_ref().to_owned())
+        }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            Some(self)
         }
     }
 
@@ -66,11 +90,19 @@ mod sealed {
         fn into_text(self) -> Option<String> {
             Some(self.into_owned())
         }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            Some(Arc::from(self))
+        }
     }
 
     impl<T: Text> Text for Option<T> {
         fn into_text(self) -> Option<String> {
             self.and_then(Text::into_text)
+        }
+
+        fn into_shared(self) -> Option<Arc<str>> {
+            self.and_then(Text::into_shared)
         }
     }
 }
@@ -84,5 +116,5 @@ pub(super) fn hint(hint: impl IntoHint) -> Option<Box<str>> {
 
 /// The text of `code`, none where it is none.
 pub(super) fn code(code: impl IntoCode) -> Option<Arc<str>> {
-    code.into_text().map(Arc::from)
+    code.into_shared()
 }

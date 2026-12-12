@@ -1,4 +1,5 @@
 use std::error::Error as _;
+use std::ptr;
 use std::time::Duration;
 
 use proptest::prelude::*;
@@ -298,6 +299,20 @@ fn an_optional_code_is_given_in_one_call_and_none_keeps_one_given_before() {
     ];
     for code in forms {
         assert_eq!(code.as_deref(), Some(PERMISSION_DENIED));
+    }
+}
+
+#[test]
+fn a_shared_code_is_kept_as_it_was_given_and_never_copied() {
+    use std::sync::Arc;
+    let code: Arc<str> = Arc::from("pg.login_failed");
+    let given = [
+        ConnectorError::auth("refused").with_code(Arc::clone(&code)),
+        ConnectorError::auth("refused").with_code(Some(Arc::clone(&code))),
+    ];
+    for error in given {
+        let kept = error.code().expect("the code given");
+        assert!(ptr::eq(kept, code.as_ref()), "{kept} was copied");
     }
 }
 
