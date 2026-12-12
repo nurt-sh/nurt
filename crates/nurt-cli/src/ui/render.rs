@@ -61,11 +61,7 @@ pub(crate) fn check(checked: &nurt::Checked, ui: &Ui) -> String {
         marks.arrow,
         short_id(&checked.destination.id),
         marks.dot,
-        counted(
-            checked.streams.len().try_into().unwrap_or(u64::MAX),
-            "stream",
-            "streams"
-        ),
+        counted(checked.streams.len(), "stream", "streams"),
         names.join(", ")
     );
     wrapped_block(&[line])

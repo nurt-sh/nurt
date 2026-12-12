@@ -287,8 +287,10 @@ fn one_line(report: &nurt::Report, ui: &Ui) -> String {
         nurt::RunStatus::Running => None,
     };
     let line = format!(
-        "{:?}: committed {} rows in {} commits",
-        report.status, report.rows, report.commits
+        "{:?}: committed {} in {}",
+        report.status,
+        ui::counted(report.rows, "row", "rows"),
+        ui::counted(report.commits, "commit", "commits")
     );
     format!("{}\n", ui::plain_line(ui, tone, &line))
 }
@@ -400,13 +402,18 @@ fn json_of(item: &Result<Event, Lagged>) -> serde_json::Value {
 fn line(item: &Result<Event, Lagged>) -> String {
     let event = match item {
         Ok(event) => event,
-        Err(lagged) => return format!("missed {} events", lagged.dropped),
+        Err(lagged) => {
+            return format!("missed {}", ui::counted(lagged.dropped, "event", "events"));
+        }
     };
+    let rows = |rows: u64| ui::counted(rows, "row", "rows");
     let what = match &event.kind {
         EventKind::AttemptStarted => "started".to_owned(),
-        EventKind::Committed { rows, took, .. } => format!("committed {rows} rows in {took:?}"),
-        EventKind::Credited { rows, .. } => {
-            format!("found {rows} rows of an earlier attempt committed")
+        EventKind::Committed { rows: count, took, .. } => {
+            format!("committed {} in {took:?}", rows(*count))
+        }
+        EventKind::Credited { rows: count, .. } => {
+            format!("found {} of an earlier attempt committed", rows(*count))
         }
         EventKind::SchemaChanged { table, version, .. } => {
             format!("table {table} changed to schema version {version}")

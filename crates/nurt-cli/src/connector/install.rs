@@ -25,6 +25,8 @@ use std::path::PathBuf;
 
 use nurt_host::Bubblewrap;
 
+use crate::ui;
+
 /// What to install, and where.
 #[derive(Clone, Debug)]
 pub(crate) struct Installation {
@@ -97,7 +99,10 @@ pub(crate) enum InstallError {
         path.display()
     )]
     ReplacesEnvironment { path: PathBuf },
-    #[error("the wheel names {found} nurt.connectors entry points; a connector's wheel names one")]
+    #[error(
+        "the wheel names {}; a connector's wheel names one",
+        ui::counted(*found, "nurt.connectors entry point", "nurt.connectors entry points")
+    )]
     EntryPoints { found: usize },
     #[error("the entry point {target:?} names no attribute of a module")]
     EntryPointTarget { target: String },
@@ -107,7 +112,10 @@ pub(crate) enum InstallError {
         #[source]
         source: nurt_connector::IdError,
     },
-    #[error("the launcher's first line would be {length} bytes, more than the kernel reads")]
+    #[error(
+        "the launcher's first line would be {}, more than the kernel reads",
+        ui::counted(*length, "byte", "bytes")
+    )]
     ShebangTooLong { length: usize },
     #[error(
         "the launcher's interpreter, {}, holds whitespace, where the kernel ends its first line's \

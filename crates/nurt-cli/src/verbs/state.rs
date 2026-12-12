@@ -71,10 +71,10 @@ pub(crate) async fn reset_all(
     });
     let plain = || {
         vec![format!(
-            "reset the pipeline at epoch {}: {} tables dropped, {} records deleted",
+            "reset the pipeline at epoch {}: {}, {}",
             reset.epoch.0,
-            dropped.len(),
-            reset.deleted
+            ui::counted(dropped.len(), "table dropped", "tables dropped"),
+            ui::counted(reset.deleted, "record deleted", "records deleted")
         )]
     };
     let rich = || ui::reset(&[], &dropped, reset.epoch.0, ui);

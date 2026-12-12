@@ -499,8 +499,10 @@ fn pieces(word: &str, width: usize, first: usize) -> Vec<String> {
     pieces
 }
 
-/// `count` and its noun, `one` where it is one and `many` otherwise.
-pub(crate) fn counted(count: u64, one: &str, many: &str) -> String {
+/// `count` and its noun, `one` where it is one and `many` otherwise, its digits grouped by
+/// commas: every count the command line prints is written so.
+pub(crate) fn counted(count: impl TryInto<u64>, one: &str, many: &str) -> String {
+    let count = count.try_into().unwrap_or(u64::MAX);
     if count == 1 {
         format!("1 {one}")
     } else {
