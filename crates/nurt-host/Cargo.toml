@@ -48,34 +48,6 @@ tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 zeroize.workspace = true
 
-[dev-dependencies]
-bytes.workspace = true
-criterion.workspace = true
-http.workspace = true
-http-body.workspace = true
-hyper = { workspace = true, features = ["client", "http2", "server"] }
-hyper-util = { workspace = true, features = ["service", "tokio"] }
-insta.workspace = true
-nix = { workspace = true, features = ["process", "resource", "sched", "signal", "time"] }
-peak_alloc.workspace = true
-proptest.workspace = true
-nurt-connector = { workspace = true, features = ["certify", "serve"] }
-nurt-connector-reference = { workspace = true, features = ["certify"] }
-nurt-engine = { workspace = true, features = ["bench"] }
-nurt-testkit = { workspace = true, features = ["fake"] }
-nurt-wire = { workspace = true, features = ["serve"] }
-schemars.workspace = true
-serde.workspace = true
-tempfile.workspace = true
-tokio = { workspace = true, features = [
-  "io-std",
-  "process",
-  "rt-multi-thread",
-  "signal",
-  "test-util",
-] }
-tonic = { workspace = true, features = ["server"] }
-
 [lints]
 workspace = true
 

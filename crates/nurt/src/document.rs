@@ -131,9 +131,10 @@ impl Document {
     }
 
     /// The directory of the file the document was read from, as an absolute path: a relative
-    /// path in its `access` is taken from it, and its local connectors start in it. None for a
-    /// document made in code or read from text, which refuses a relative path in its `access`
-    /// as it is built (`access_relative`).
+    /// path in its `access` is taken from it, and its local connectors start in it.
+    ///
+    /// A document made in code or read from text has none, and refuses a relative path in its
+    /// `access` as it is built (`access_relative`).
     pub fn dir(&self) -> Option<&Path> {
         self.dir.as_deref()
     }

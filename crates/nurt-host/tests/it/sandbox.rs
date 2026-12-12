@@ -246,8 +246,8 @@ pub(crate) mod bubblewrap {
     }
 
     /// A connector starts in the directory its provider names, though nothing it is granted
-    /// holds that directory or the one above it: there, empty and read only, with no grant; a
-    /// grant beneath it reached by a relative path; and no relative path written but a grant.
+    /// holds that directory or its parent: there, empty and read only, with no grant; a grant
+    /// beneath it reached by a relative path; and no relative path written but a grant.
     #[tokio::test]
     async fn a_sandboxed_connector_starts_in_its_directory_though_nothing_above_it_is_bound() {
         let Some(local) = sandboxed() else {

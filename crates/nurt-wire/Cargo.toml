@@ -32,14 +32,6 @@ serve = ["tonic/server"]
 # The protocol's TLS, for connectors reached over the network.
 tls = ["dep:nix", "dep:rustls", "dep:webpki"]
 
-[dev-dependencies]
-parking_lot.workspace = true
-peak_alloc.workspace = true
-proptest.workspace = true
-nurt-testkit.workspace = true
-# A host or connector speaking TLS 1.2, which both ends refuse.
-rustls = { workspace = true, features = ["tls12"] }
-
 [lints]
 workspace = true
 

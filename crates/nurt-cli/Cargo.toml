@@ -41,19 +41,6 @@ tokio-stream.workspace = true
 tracing-subscriber.workspace = true
 walkdir.workspace = true
 
-[dev-dependencies]
-insta.workspace = true
-nix = { workspace = true, features = ["fs", "signal", "term"] }
-parking_lot.workspace = true
-nurt-connector = { workspace = true, features = ["certify", "serve", "testing"] }
-nurt-connector-reference = { workspace = true, features = ["certify", "test-connectors"] }
-regex.workspace = true
-nurt-testkit.workspace = true
-rusqlite.workspace = true
-schemars.workspace = true
-tokio = { workspace = true, features = ["net", "test-util"] }
-vt100.workspace = true
-
 [lints]
 workspace = true
 

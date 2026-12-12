@@ -175,8 +175,10 @@ impl Local {
 
     /// Starts each connector in `dir` as its working directory, so a relative path in its
     /// configuration names a file there: in a sandbox, one it reaches only where its reference's
-    /// access grants it. Each starts in this process's working directory where none is named, or
-    /// in its sandbox's root.
+    /// access grants it.
+    ///
+    /// Where none is named, each starts in this process's working directory, or in its
+    /// sandbox's root.
     #[must_use]
     pub fn working_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();

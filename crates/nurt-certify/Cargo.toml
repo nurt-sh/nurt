@@ -21,18 +21,5 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-stream.workspace = true
 
-[dev-dependencies]
-http.workspace = true
-hyper = { workspace = true, features = ["http2", "server"] }
-hyper-util = { workspace = true, features = ["service", "tokio"] }
-nix = { workspace = true, features = ["signal"] }
-nurt-connector-reference = { workspace = true, features = ["certify"] }
-nurt-testkit.workspace = true
-nurt-wire = { workspace = true, features = ["serve"] }
-tempfile.workspace = true
-tokio = { workspace = true, features = ["test-util"] }
-tonic = { workspace = true, features = ["server"] }
-tower.workspace = true
-
 [lints]
 workspace = true

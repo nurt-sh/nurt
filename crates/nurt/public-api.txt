@@ -782,8 +782,8 @@ pub nurt::Document::streams: alloc::vec::Vec<nurt::Stream>
 pub nurt::Document::until: nurt::Until
 pub nurt::Document::version: u8
 impl nurt::Document
-pub async fn nurt::Document::from_path(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, nurt::Error>
 pub fn nurt::Document::dir(&self) -> core::option::Option<&std::path::Path>
+pub async fn nurt::Document::from_path(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, nurt::Error>
 pub fn nurt::Document::from_text(&str, &str) -> core::result::Result<Self, nurt::Error>
 pub fn nurt::Document::json_schema() -> serde_json::value::Value
 pub fn nurt::Document::new(impl core::convert::Into<alloc::string::String>, nurt::Side, nurt::Side) -> Self

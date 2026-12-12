@@ -49,9 +49,5 @@ tokio = { workspace = true, features = [
   "time",
 ] }
 
-[dev-dependencies]
-nurt-connector = { workspace = true, features = ["serve", "merge", "testing"] }
-nurt-engine = { workspace = true, features = ["sim", "bench"] }
-
 [lints]
 workspace = true

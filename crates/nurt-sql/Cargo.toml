@@ -30,21 +30,6 @@ sqlparser.workspace = true
 stacker.workspace = true
 thiserror.workspace = true
 
-[dev-dependencies]
-datafusion.workspace = true
-insta.workspace = true
-peak_alloc.workspace = true
-proptest.workspace = true
-nurt-certify.workspace = true
-nurt-connector-reference.workspace = true
-nurt-engine = { workspace = true, features = ["bench"] }
-nurt-testkit.workspace = true
-schemars.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-stats_alloc.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-
 [lints]
 workspace = true
 
