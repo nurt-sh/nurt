@@ -385,9 +385,9 @@ or `False` where `None` is, fails the call, naming the method.
 - **Errors.** `ConnectorError` and its kinds, such as `Transient` and `RateLimited(retry_after=)`,
   say what kind of failure the connector met. `InvalidConfig`, `Unauthorized` and `InvalidData`
   are Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its
-  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, and of what a connector
-  cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
-  them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
+  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, of what a connector
+  cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, and of
+  a connection, `CONNECTION_LOST`, `LOCK_TIMEOUT` and the rest, among them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
   `with_hint` does, and `error.context(subject)` names where it arose, keeping its class, code,
   hint and wait, as Rust's `ConnectorError::context` does; `error.with_kind(Transient)` makes it
   another kind, keeping the same, as Rust's `with_kind` does. `in_quotes(name)` names a column, a
@@ -881,7 +881,10 @@ keeps the rest, where writing it into a new error's message would keep its words
 destination does not store, or a source reads that its column's Arrow type does not hold, is a
 `Data` error coded with the SDK's names for refused values, which every connector shares, the first
 that fits winning: `LIMIT_EXCEEDED`, `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE`
-or `VALUE_UNREPRESENTABLE`, each defined on `ConnectorError`. A schema, a table or a column the
+or `VALUE_UNREPRESENTABLE`, each a constant of `nurt_connector::codes`, which documents every code
+the SDK gives or names, a connection's among them (`CONNECTION_LOST`, `LOGIN_FAILED`,
+`LOCK_TIMEOUT` and the rest), and lists them in `codes::ALL` with who gives each:
+`codes::given_by` answers which reach a connector. A schema, a table or a column the
 connector was told of that its system does not hold is a `Config` error coded `SCHEMA_MISSING`,
 `TABLE_MISSING` or `COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
 `PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no `StreamName`

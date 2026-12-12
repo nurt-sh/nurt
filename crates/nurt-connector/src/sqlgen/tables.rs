@@ -7,8 +7,9 @@ use sha2::{Digest as _, Sha256};
 
 use super::{Column, Owned, SqlDialect, SqlPlanner, Statement};
 use crate::RESERVED_PREFIX;
+use crate::codes;
 use crate::destination::{TableChange, TableRef};
-use crate::error::{ConnectorError, ConnectorErrorKind, Result, SCHEMA_CONFLICT};
+use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 use crate::id::GenerationId;
 use crate::types::{Field, LogicalType};
 
@@ -148,7 +149,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 "tables {name} and {other} would share the tables derived from their names, which \
                  the destination cuts to its longest identifier"
             ))
-            .with_code("table_name_clash")),
+            .with_code(codes::TABLE_NAME_CLASH)),
             None => Ok(()),
         }
     }
@@ -306,7 +307,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 return Err(ConnectorError::config(format!(
                     "column {name}: the name of a column the destination keeps beside a table's own"
                 ))
-                .with_code("column_name_reserved"));
+                .with_code(codes::COLUMN_NAME_RESERVED));
             }
         }
         Ok(())
@@ -407,7 +408,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 "table {table} has column {} of a type the destination does not declare",
                 column.name
             ))
-            .with_code(SCHEMA_CONFLICT)
+            .with_code(codes::SCHEMA_CONFLICT)
         })
     }
 
@@ -470,7 +471,7 @@ fn conflict(table: &str, existing: &Column, logical: &LogicalType) -> ConnectorE
         "table {table} already has column {} as {}, which does not hold {logical:?}",
         existing.name, existing.declared
     ))
-    .with_code(SCHEMA_CONFLICT)
+    .with_code(codes::SCHEMA_CONFLICT)
 }
 
 /// `bytes` in base 32, lower case, without padding: every character one any database keeps in an

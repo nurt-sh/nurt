@@ -13,8 +13,8 @@ use nurt_wire::{
     Cut, Decoder, Encoder, Limit, Limits, Problem, Refusal, Weigher, WireError, schema_held_bytes,
 };
 
+use crate::codes::{UNENCODABLE_BATCH, UNSENDABLE_TYPE};
 use crate::cost::dictionary_copies;
-use crate::error::codes::{UNENCODABLE_BATCH, UNSENDABLE_TYPE};
 use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 
 /// A batch beyond a frame, and the rows of it cut so far.

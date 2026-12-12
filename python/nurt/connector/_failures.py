@@ -64,6 +64,49 @@ Where more than one of the codes of refused values fits, the first of `LIMIT_EXC
 `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` and this one wins, as in Rust.
 """
 
+# A connection's codes and the configuration's, as Rust's `nurt_connector::codes` names them: a
+# connector classifies its system's failure as one of these, of the kind each docstring says.
+CONFIG_INVALID = _native.CONFIG_INVALID
+"""The code of `InvalidConfig` refusing a configuration, naming the field and never its value."""
+DATABASE_MISSING = _native.DATABASE_MISSING
+"""The code of `InvalidConfig` naming a database the connector was told of that its server lacks."""
+VALUE_REFUSED = _native.VALUE_REFUSED
+"""The code of `InvalidData` for a value its server refused, where no code above tells which."""
+CONNECTION_LOST = _native.CONNECTION_LOST
+"""The code of `Transient` for a connection lost, never made within its timeout, or ended."""
+LOGIN_FAILED = _native.LOGIN_FAILED
+"""The code of `Unauthorized` for a login its server refused."""
+LOGIN_METHOD_REFUSED = _native.LOGIN_METHOD_REFUSED
+"""The code of `Unauthorized` where a server asks for a login the configuration does not allow."""
+TLS_UNTRUSTED = _native.TLS_UNTRUSTED
+"""The code of `InvalidConfig` for a server whose certificate does not verify."""
+TLS_UNAVAILABLE = _native.TLS_UNAVAILABLE
+"""The code of `InvalidConfig` for a server that offers no TLS where it is required."""
+TLS_HANDSHAKE_FAILED = _native.TLS_HANDSHAKE_FAILED
+"""The code of `InvalidConfig` for a TLS handshake failed other than by the certificate."""
+TOO_MANY_CONNECTIONS = _native.TOO_MANY_CONNECTIONS
+"""The code of `Transient`, or `RateLimited`, for a server at its limit of connections."""
+OUT_OF_RESOURCES = _native.OUT_OF_RESOURCES
+"""The code of `Transient` for a server out of memory or another resource it limits."""
+DISK_FULL = _native.DISK_FULL
+"""The code of `Transient` for a server whose disk is full."""
+SERVER_ENCODING_UNSUPPORTED = _native.SERVER_ENCODING_UNSUPPORTED
+"""The code of `InvalidConfig` for a database that stores text in an encoding not read."""
+SERVER_READ_ONLY = _native.SERVER_READ_ONLY
+"""The code of `Transient` for a server that takes no write, as a standby until promoted."""
+LOCK_TIMEOUT = _native.LOCK_TIMEOUT
+"""The code of `Transient` for a statement that waited for a lock past its timeout."""
+STATEMENT_TIMEOUT = _native.STATEMENT_TIMEOUT
+"""The code of `Transient` for a statement that ran past its timeout, or was cancelled."""
+TRANSACTION_TIMEOUT = _native.TRANSACTION_TIMEOUT
+"""The code of `Transient` for a transaction that ran past its server's timeout."""
+DEADLOCK = _native.DEADLOCK
+"""The code of `Transient` for a transaction its server aborted to break a deadlock."""
+SERIALIZATION_FAILED = _native.SERIALIZATION_FAILED
+"""The code of `Transient` for a transaction aborted so that another could go on."""
+STATEMENT_STALE = _native.STATEMENT_STALE
+"""The code of `Transient` for a statement kept prepared that no longer fits its table."""
+
 
 def in_quotes(text: object) -> str:
     """`text`, as `str()` says it, in double quotes as a reader may be shown it, naming it alone.

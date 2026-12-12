@@ -101,7 +101,7 @@ fn every_type_of_values_two_fields_share_is_cut_into_pieces_within_the_frame() {
             let mut pieces = match Pieces::new(given.clone(), &limits) {
                 Ok(pieces) => pieces,
                 // A dictionary among a dictionary's values, which the wire does not send.
-                Err(error) if error.code() == Some(crate::error::codes::UNSENDABLE_TYPE) => {
+                Err(error) if error.code() == Some(crate::codes::UNSENDABLE_TYPE) => {
                     continue;
                 }
                 Err(error) => panic!("{name}: {error}"),

@@ -22,12 +22,13 @@ use super::probes::Probes;
 use super::sessions::{SessionSlot, Sessions, closed};
 use super::until::Until;
 use super::{Served, read, write};
+use crate::codes;
 use crate::destination::{Destination, OpenContext, TableChange, TableRef};
 use crate::error::{ConnectorError, ConnectorErrorKind};
 use crate::id::{PartitionId, PipelineId, StreamName};
 use crate::source::Source;
 use crate::state::StreamState;
-use crate::wire::{INVALID_MESSAGE, Invalid, status, v1};
+use crate::wire::{Invalid, status, v1};
 use crate::{CommitMeta, Cursor};
 
 /// The connector a handshake connected, for its role.
@@ -128,7 +129,7 @@ impl Service {
 fn wrong_role(role: &str) -> Status {
     status(&unsupported(
         format!("the connection's role is not {role}"),
-        "role",
+        codes::ROLE,
     ))
 }
 
@@ -136,7 +137,7 @@ fn wrong_role(role: &str) -> Status {
 pub(super) fn invalid(invalid: &Invalid) -> Status {
     status(
         &ConnectorError::new(ConnectorErrorKind::Internal, invalid.to_string())
-            .with_code(INVALID_MESSAGE),
+            .with_code(codes::INVALID_MESSAGE),
     )
 }
 

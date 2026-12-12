@@ -15,7 +15,8 @@ use crate::commit::CommitMeta;
 use crate::destination::{
     Destination, DestinationSession, DestinationWriter, MergeKey, TableChange, TableRef,
 };
-use crate::error::{ConnectorErrorKind, SCHEMA_CONFLICT};
+use crate::codes::SCHEMA_CONFLICT;
+use crate::error::ConnectorErrorKind;
 use crate::id::{GenerationId, SegmentId};
 use crate::schema::TableSchema;
 use crate::testing::reason::Listed;

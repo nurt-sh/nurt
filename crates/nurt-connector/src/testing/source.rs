@@ -22,12 +22,13 @@ use super::{
     bounded_call, outcome, timed, timed_by,
 };
 use crate::catalog::Catalog;
+use crate::codes;
 use crate::cursor::Cursor;
 use crate::id::StreamName;
 use crate::sink::partition_channel;
 use crate::source::{
-    ACKNOWLEDGED_CODE, AcknowledgedReader, Partition, PartitionPlan, ReadRequest, Source,
-    SourceConnector, SourceFactory, acknowledging_source_factory,
+    AcknowledgedReader, Partition, PartitionPlan, ReadRequest, Source, SourceConnector,
+    SourceFactory, acknowledging_source_factory,
 };
 use crate::spec::ConnectContext;
 use crate::state::{PartitionState, StreamState};
@@ -251,7 +252,7 @@ async fn connected(
                 .connect_acknowledging(config.clone(), context.clone())
                 .await
             {
-                Err(error) if error.code() == Some(ACKNOWLEDGED_CODE) => Ok(None),
+                Err(error) if error.code() == Some(codes::ACKNOWLEDGED) => Ok(None),
                 connected => connected.map(Some),
             }
         };

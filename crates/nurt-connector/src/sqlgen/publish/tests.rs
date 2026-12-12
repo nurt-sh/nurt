@@ -8,7 +8,8 @@ use super::super::{
 };
 use crate::commit::ChildTable;
 use crate::destination::{ChangeColumns, Deletion, HistoryColumns, MergeKey, RootKey};
-use crate::error::{COLUMN_MISSING, ConnectorErrorKind, Result, SCHEMA_CONFLICT};
+use crate::codes::{COLUMN_MISSING, SCHEMA_CONFLICT};
+use crate::error::{ConnectorErrorKind, Result};
 use crate::id::{Epoch, GenerationId, SegmentId};
 use crate::types::LogicalType;
 

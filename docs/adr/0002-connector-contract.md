@@ -64,6 +64,20 @@ without boxing tricks that leak into author code.
   lowers a column of it before a table or a batch holds it; a schema change asking for one
   anyway is `Unsupported`. A message naming a column, or a row by its key, quotes it with
   `in_quotes`, in the prelude (ADR 0043).
+- Every code the SDK gives a connector's error, and every code it names for a connector to
+  give, is a documented constant of `nurt_connector::codes`, named after its text, saying its
+  kind, what it means and what its user does. `codes::ALL` lists each once with the kinds of
+  error that carry it and who gives it (`codes::By`): the connector itself, or a part of the SDK
+  on its behalf, as its configuration's parse (`config_invalid`), every source's adapter
+  (`cursor_version`, `unknown_stream`), `sqlgen` or the merge; the protocol's and the host's
+  codes are listed apart, as given by `Serve` and `Host`. `codes::given_by(parts)` answers which
+  reach a connector that uses those parts, so a connector's guide is held to the SDK's answer
+  rather than a list of its own. A host keeps every listed code as it is, since a code is a name
+  that says nothing of what a connector was sent. The codes of a connection to a database or a
+  service, as `connection_lost`, `login_failed`, the TLS codes, the timeouts, `deadlock` and
+  `too_many_connections`, are named once there, each of the kind a retry or the user mends, so
+  a second connector refuses as the first does; a code only one system has stays its
+  connector's own.
 - What a connector was told to reach and cannot is coded with the SDK's names for it too, each
   defined by what it means rather than by where a connector first met it, so every database
   connector says it alike: `schema_missing`, `table_missing` and `column_missing`, `Config`

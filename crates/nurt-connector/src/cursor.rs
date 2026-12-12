@@ -10,6 +10,7 @@ use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::codes;
 use crate::error::{ConnectorError, Result, ResultExt};
 use nurt_wire::limits::{CURSOR_BYTES, count};
 use nurt_wire::{Limit, Refusal};
@@ -60,14 +61,14 @@ impl Cursor {
     /// Decodes a cursor written by [`Cursor::encode`] in format `version`.
     ///
     /// A cursor in another format is a [`Config`](crate::ConnectorErrorKind::Config) error with
-    /// code `cursor_version`, never a silent restart.
+    /// code [`codes::CURSOR_VERSION`], never a silent restart.
     pub fn decode<T: DeserializeOwned>(&self, version: u16) -> Result<T> {
         if self.version != version {
             let message = format!(
                 "cursor is format {}; this connector reads format {version}",
                 self.version
             );
-            return Err(ConnectorError::config(message).with_code("cursor_version"));
+            return Err(ConnectorError::config(message).with_code(codes::CURSOR_VERSION));
         }
         serde_json::from_slice(&self.bytes).data("decoding a cursor")
     }

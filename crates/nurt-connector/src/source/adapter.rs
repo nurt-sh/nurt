@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use super::{PartitionPlan, ReadRequest, ReadStream, Source, SourceConnector, SourceFactory};
 use crate::catalog::{Catalog, InvalidCatalog, StreamSpec};
+use crate::codes;
 use crate::config;
 use crate::cursor::Cursor;
 use crate::emitter::Emitter;
@@ -163,7 +164,7 @@ impl<C: SourceConnector> SourceAdapter<C> {
     pub(super) fn stream(&self, name: &StreamName) -> Result<&Versioned<C>> {
         self.streams.get(name).ok_or_else(|| {
             ConnectorError::config(format!("stream {name} is not in this source's catalog"))
-                .with_code("unknown_stream")
+                .with_code(codes::UNKNOWN_STREAM)
         })
     }
 }

@@ -21,7 +21,8 @@ use serde_json::value::RawValue;
 use super::Emitter;
 use crate::cost::Allocations;
 use crate::cursor::Cursor;
-use crate::error::{ConnectorErrorKind, LIMIT_EXCEEDED, LimitExceeded};
+use crate::codes::LIMIT_EXCEEDED;
+use crate::error::{ConnectorErrorKind, LimitExceeded};
 use crate::sink::{
     Admission, Headroom, PartitionFeed, Permit, Push, SourceEvent, admitted_partition_channel,
     partition_channel,

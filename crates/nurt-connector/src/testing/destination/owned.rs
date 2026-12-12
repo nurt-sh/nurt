@@ -1,7 +1,8 @@
 //! `D-OWNED`: a table belongs to the pipeline that created it.
 
 use super::{Bench, commit, expect_rows, meta, try_commit};
-use crate::error::{ConnectorError, ConnectorErrorKind, TABLE_OWNED};
+use crate::codes::TABLE_OWNED;
+use crate::error::{ConnectorError, ConnectorErrorKind};
 use crate::id::{GenerationId, PipelineId};
 use crate::testing::{Violation, bounded};
 use crate::{CommitMeta, OpenContext, TableChange};

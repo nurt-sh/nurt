@@ -4,7 +4,7 @@ use super::types::{duration, std_duration};
 use super::{Invalid, v1};
 use crate::error::{ConnectorError, ConnectorErrorKind, LimitExceeded};
 
-pub use crate::error::codes::{
+pub use crate::codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, PROTOCOL_VERSION,
 };
 

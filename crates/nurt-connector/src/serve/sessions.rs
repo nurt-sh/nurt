@@ -16,6 +16,7 @@ use std::sync::Arc;
 use nurt_wire::tonic::Status;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
+use crate::codes;
 use crate::destination::DestinationSession;
 use crate::error::{ConnectorError, ConnectorErrorKind};
 use crate::wire::status;
@@ -109,5 +110,6 @@ impl Sessions {
 /// The status of a call on a session that is not open: closed, or never opened.
 pub(super) fn closed(id: u64) -> Status {
     let message = format!("session {id} is not open");
-    status(&ConnectorError::new(ConnectorErrorKind::Internal, message).with_code("no_session"))
+    let closed = ConnectorError::new(ConnectorErrorKind::Internal, message);
+    status(&closed.with_code(codes::NO_SESSION))
 }

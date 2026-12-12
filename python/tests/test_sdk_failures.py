@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import nurt
+from nurt import connector
 from nurt.connector import (
     COLUMN_MISSING,
     LIMIT_EXCEEDED,
@@ -266,6 +267,35 @@ def test_the_codes_of_what_a_connector_cannot_reach_are_the_rust_sdk_s() -> None
         "stream_name_invalid",
         "partition_id_invalid",
     )
+
+
+def test_the_codes_of_a_connection_and_a_configuration_are_the_rust_sdk_s() -> None:
+    texts = (
+        "config_invalid",
+        "database_missing",
+        "value_refused",
+        "connection_lost",
+        "login_failed",
+        "login_method_refused",
+        "tls_untrusted",
+        "tls_unavailable",
+        "tls_handshake_failed",
+        "too_many_connections",
+        "out_of_resources",
+        "disk_full",
+        "server_encoding_unsupported",
+        "server_read_only",
+        "lock_timeout",
+        "statement_timeout",
+        "transaction_timeout",
+        "deadlock",
+        "serialization_failed",
+        "statement_stale",
+    )
+    for text in texts:
+        name = text.upper()
+        assert getattr(connector, name) == text, name
+        assert name in connector.__all__, name
 
 
 def test_in_quotes_names_a_value_as_the_rust_sdk_does() -> None:

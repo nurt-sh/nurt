@@ -525,7 +525,7 @@ pub trait DestinationFactory: Send + Sync {
                 crate::error::ConnectorErrorKind::Unsupported,
                 "this destination cannot read back what it published",
             )
-            .with_code(crate::error::PUBLISHED_CODE))
+            .with_code(crate::codes::PUBLISHED))
         })
     }
 }

@@ -15,23 +15,23 @@ use nurt_wire::plane::Answers;
 use nurt_wire::tonic::Status;
 
 use super::handshake::unsupported;
+use crate::codes;
 use crate::destination::{Destination, DestinationFactory};
 use crate::error::ConnectorError;
-use crate::error::PUBLISHED_CODE;
-use crate::source::{ACKNOWLEDGED_CODE, Source, SourceFactory};
+use crate::source::{Source, SourceFactory};
 use crate::spec::ConnectContext;
 use crate::wire::{status, v1};
 
 /// The status of a read-back the connection does not serve.
 fn no_read_back() -> Status {
     let message = "reading back what was published needs its feature in the handshake";
-    status(&unsupported(message, PUBLISHED_CODE))
+    status(&unsupported(message, codes::PUBLISHED))
 }
 
 /// The status of a question where the source stands that the connection does not answer.
 fn no_standing() -> Status {
     let message = "telling where the source stands needs its feature in the handshake";
-    status(&unsupported(message, ACKNOWLEDGED_CODE))
+    status(&unsupported(message, codes::ACKNOWLEDGED))
 }
 
 /// The probes a connection serves, once its configuration connected them: none in a build

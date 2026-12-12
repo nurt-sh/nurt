@@ -38,7 +38,8 @@ use crate::destination::{
     TableRef, TableWriter, WriteStats,
 };
 use crate::emitter::Emitter;
-use crate::error::{COLUMN_MISSING, COMMIT_STALE, ConnectorError, ConnectorErrorKind, Result};
+use crate::codes::{COLUMN_MISSING, COMMIT_STALE};
+use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 use crate::id::{
     Epoch, GenerationId, PartitionId, PipelineId, SchemaVersion, SegmentId, StreamName, TablePath,
 };

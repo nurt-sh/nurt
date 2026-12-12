@@ -7,7 +7,8 @@ mod proofs;
 mod tests;
 
 use crate::commit::{CommitKey, CommitMeta, Receipt};
-use crate::error::{COMMIT_STALE, ConnectorError, Result};
+use crate::codes::COMMIT_STALE;
+use crate::error::{ConnectorError, Result};
 use crate::id::Epoch;
 
 /// A pipeline's fence row: the epoch of its newest session and the receipt of the last commit

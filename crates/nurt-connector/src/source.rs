@@ -387,13 +387,10 @@ pub trait SourceFactory: Send + Sync {
                 ConnectorErrorKind::Unsupported,
                 "this source does not tell where it stands outside the engine",
             )
-            .with_code(ACKNOWLEDGED_CODE))
+            .with_code(crate::codes::ACKNOWLEDGED))
         })
     }
 }
-
-/// The code of the error a source refuses to tell where it stands with, where it does not.
-pub const ACKNOWLEDGED_CODE: &str = "acknowledged";
 
 fn invalid_catalog(error: &InvalidCatalog) -> ConnectorError {
     ConnectorError::new(ConnectorErrorKind::Internal, error.to_string())
