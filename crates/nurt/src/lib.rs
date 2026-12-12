@@ -84,16 +84,15 @@ pub use nurt_engine::{
     Discard, DiscardReason, Discards, ErrorKind, ErrorReport, Event, EventKind, FilteredRows,
     Flushes, Forgotten, Listed, Literal, Mask, MemoryHeld, Op, OpenWaits, Origin, Partitions,
     Phase, PoolCounters, Quiet, Report, ResetAllReport, ResetReport, ResetScope, RunControl,
-    RunStatus, Said, Scope, ShredCounts, Status, Step, StopMode, StreamReport, StreamStatus,
-    Transform, TransformError, Trigger, Waited, Waits, WriterCall, WriterCounters, WriterStatus,
+    RunStatus, Said, Scope, ShredCounts, Status, Step, StopMode, StreamReport, StreamSelector,
+    StreamStatus, Transform, TransformError, Trigger, Waited, Waits, WriterCall, WriterCounters,
+    WriterStatus,
 };
 #[cfg(any(feature = "local", feature = "remote"))]
 pub use nurt_host::Kills;
 #[cfg(feature = "local")]
 pub use nurt_host::{Interrupts, StopsSpawned};
 pub use nurt_host::{SecretFault, SecretKind, SecretReference, SecretResolver};
-pub use pipeline::{
-    Checked, Pipeline, PipelineBuilder, PlacedConnector, Placement, StreamSelector,
-};
+pub use pipeline::{Checked, Pipeline, PipelineBuilder, PlacedConnector, Placement};
 pub use run::{Outcome, Run};
 pub use serde_json::{Value, json};

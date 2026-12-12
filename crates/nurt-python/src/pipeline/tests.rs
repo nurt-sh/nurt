@@ -6,7 +6,8 @@ use nurt_connector::prelude::*;
 use nurt_connector_reference::{MemoryDestination, MemorySource};
 use pyo3::types::{PyAnyMethods as _, PyTypeMethods as _};
 
-use super::{NativePipeline, ResetStream};
+use super::builder::ResetStream;
+use super::{NativePipeline, NativePipelineBuilder};
 use crate::{embedded, runtime};
 
 /// A document that loads `rows` rows from the memory source into the memory store `name`.
@@ -132,25 +133,34 @@ fn a_check_fails_where_the_connector_fails_after_the_build_passed() {
 }
 
 #[test]
-fn a_built_pipeline_discovers_its_catalog_resets_its_streams_and_refuses_a_whole_reset() {
+fn a_built_pipeline_discovers_its_catalog_and_its_builder_resets_its_streams() {
     embedded::with(|py| {
         let builder = nurt::Pipeline::from_text(&memory_document("discovered", 2), "test").unwrap();
-        let pipeline = NativePipeline::built(py, builder, memory_host()).unwrap();
+        let pipeline = NativePipeline::built(py, builder.clone(), memory_host()).unwrap();
         let catalog: serde_json::Value =
             serde_json::from_str(&pipeline.discover(py).unwrap()).unwrap();
         assert_eq!(catalog.as_array().map(Vec::len), Some(1), "{catalog}");
         let running = Arc::clone(&pipeline.pipeline);
         let outcome = runtime::wait(py, async move { running.start().await }).unwrap();
         assert!(outcome.error.is_none(), "{:?}", outcome.error);
+        // The destination alone resets: a host holding no source.
+        let host = Arc::new(nurt::Host::new().destination::<MemoryDestination>());
         let streams = vec![ResetStream::Shown("rows".to_owned())];
-        let reset: serde_json::Value =
-            serde_json::from_str(&pipeline.reset(py, streams, false).unwrap()).unwrap();
+        let reset = NativePipelineBuilder::resetting(
+            py,
+            builder.clone(),
+            Arc::clone(&host),
+            streams,
+            false,
+        )
+        .unwrap();
+        let reset: serde_json::Value = serde_json::from_str(&reset).unwrap();
         let rows = serde_json::json!([{ "namespace": null, "name": "rows" }]);
         assert_eq!(reset["streams"], rows);
         assert_eq!(reset["dropped"], serde_json::json!([]));
         assert!(reset["epoch"].is_u64(), "{reset}");
         // State a run reads is reset stream by stream.
-        let raised = pipeline.reset_all(py).unwrap_err();
+        let raised = NativePipelineBuilder::resetting_all(py, builder, host).unwrap_err();
         assert_eq!(
             raised.get_type(py).name().unwrap().to_string(),
             "ConfigError"
@@ -164,12 +174,12 @@ fn a_built_pipeline_discovers_its_catalog_resets_its_streams_and_refuses_a_whole
 fn a_reset_refuses_an_identity_that_is_no_stream_and_quotes_nothing() {
     embedded::with(|py| {
         let builder = nurt::Pipeline::from_text(&memory_document("identity", 1), "test").unwrap();
-        let pipeline = NativePipeline::built(py, builder, memory_host()).unwrap();
         let streams = vec![ResetStream::Identity {
             namespace: Some("hunter2\u{1}".to_owned()),
             name: "rows".to_owned(),
         }];
-        let raised = pipeline.reset(py, streams, false).unwrap_err();
+        let raised = NativePipelineBuilder::resetting(py, builder, memory_host(), streams, false)
+            .unwrap_err();
         assert_eq!(
             raised.get_type(py).name().unwrap().to_string(),
             "ConfigError"

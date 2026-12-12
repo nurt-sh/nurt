@@ -59,67 +59,52 @@ fn a_builder_sets_each_part_of_its_document() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_reset_refuses_a_name_that_splits_more_than_one_way_where_nothing_says_which() {
-    use nurt_connector_reference::{MemoryDestination, MemorySource};
+async fn a_reset_refuses_text_no_stream_shows_as_before_it_places_anything() {
+    use crate::{Code, Connector, Host, ResetScope, Side};
 
-    use crate::{Code, Connector, Host, ResetScope, Side, Stream, StreamName};
-
-    let memory = || Connector::new("sh.nurt.memory");
-    let source = Side::new(memory()).config(serde_json::json!({ "streams": { "users": [] } }));
-    let destination = Side::new(memory()).config(serde_json::json!({ "store": "splits" }));
-    let host = Host::new()
-        .source::<MemorySource>()
-        .destination::<MemoryDestination>();
-    let pipeline = super::Pipeline::builder("splits", source, destination)
-        .stream(Stream::new("users"))
-        .build(&host)
+    // No host places a connector of this id: the refusal comes first.
+    let side = || Side::new(Connector::new("io.test.unplaced"));
+    let builder = super::Pipeline::builder("unnamed", side(), side());
+    let host = Host::new();
+    let long = "n".repeat(300);
+    for unnamed in ["", "bad\u{7}", long.as_str()] {
+        let refused = builder
+            .reset(&host, [unnamed], ResetScope::Tables)
+            .await
+            .expect_err("no stream shows as it");
+        assert_eq!(
+            refused.code().map(Code::as_str),
+            Some("stream_invalid"),
+            "{unnamed:?}"
+        );
+    }
+    let refused = builder
+        .reset(&host, ["users"], ResetScope::Tables)
         .await
-        .expect("built");
-    let code = |refused: &crate::Error| refused.code().map(Code::as_str).map(str::to_owned);
-    let reset = pipeline.reset(["a.b.c"], ResetScope::Tables).await;
-    let refused = reset.expect_err("a + b.c or a.b + c");
-    assert_eq!(code(&refused).as_deref(), Some("stream_ambiguous"));
-    assert_eq!(refused.stream(), Some("a.b.c"));
-    let exact = StreamName::with_namespace("a", "b.c").expect("a stream's name");
-    let reset = pipeline.reset([exact], ResetScope::Tables).await;
-    let refused = reset.expect_err("never committed");
-    assert_eq!(code(&refused).as_deref(), Some("stream_not_found"));
-    let reset = pipeline.reset(["a.b"], ResetScope::Tables).await;
-    let refused = reset.expect_err("never committed");
-    assert_eq!(code(&refused).as_deref(), Some("stream_not_found"));
+        .expect_err("the destination is placed");
+    assert_ne!(refused.code().map(Code::as_str), Some("stream_invalid"));
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_reset_reaches_a_stream_gone_from_plan_and_catalog_by_its_identity() {
-    use nurt_connector_reference::{MemoryDestination, MemorySource};
+async fn a_reset_names_a_stream_it_finds_nothing_of_as_it_was_named() {
+    use nurt_connector_reference::MemoryDestination;
 
-    use crate::{Code, Connector, Host, ResetScope, Side, Stream, StreamName};
+    use crate::{Code, Connector, Host, ResetScope, Side, StreamName, StreamSelector};
 
-    let memory = || Connector::new("sh.nurt.memory");
-    let source = Side::new(memory()).config(serde_json::json!({ "streams": { "users": [] } }));
-    let destination = Side::new(memory()).config(serde_json::json!({ "store": "identity" }));
-    let host = Host::new()
-        .source::<MemorySource>()
-        .destination::<MemoryDestination>();
-    let pipeline = super::Pipeline::builder("identity", source, destination)
-        .stream(Stream::new("users"))
-        .build(&host)
-        .await
-        .expect("built");
+    let destination = Side::new(Connector::new("sh.nurt.memory"))
+        .config(serde_json::json!({ "store": "identity" }));
+    let source = Side::new(Connector::new("io.test.unplaced"));
+    let builder = super::Pipeline::builder("identity", source, destination);
+    let host = Host::new().destination::<MemoryDestination>();
     let identity = StreamName::with_namespace("sales", "orders").expect("a stream's name");
-    let mut catalog = None;
-    let chosen = pipeline
-        .selected(identity.clone().into(), &mut catalog)
-        .await;
-    assert_eq!(chosen.expect("its own name"), identity);
-    let guessed = pipeline.selected("sales.orders".into(), &mut catalog).await;
-    assert_eq!(
-        guessed.expect("a name").namespace(),
-        None,
-        "a shown name says no namespace"
-    );
-    let reset = pipeline.reset([identity], ResetScope::Positions).await;
-    let refused = reset.expect_err("never committed");
-    assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
-    assert_eq!(refused.stream(), Some("sales.orders"));
+    let named: [StreamSelector; 3] = [identity.into(), "sales.orders".into(), "a.b.c".into()];
+    for selector in named {
+        let shown = selector.to_string();
+        let refused = builder
+            .reset(&host, [selector], ResetScope::Positions)
+            .await
+            .expect_err("never committed");
+        assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
+        assert_eq!(refused.stream(), Some(shown.as_str()));
+    }
 }

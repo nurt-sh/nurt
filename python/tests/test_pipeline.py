@@ -142,9 +142,9 @@ def test_a_built_pipeline_discovers_its_source_s_streams(tmp_path: Path, connect
 
 def test_a_reset_of_a_stream_never_committed_is_refused(tmp_path: Path, connectors: Path) -> None:
     host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
-    pipeline = built_in_code(tmp_path).build(host)
-    with pytest.raises(nurt.ConfigError):
-        pipeline.reset(["rows"])
+    with pytest.raises(nurt.ConfigError) as refused:
+        built_in_code(tmp_path).reset(host, ["rows"])
+    assert refused.value.code == "stream_not_found"
 
 
 def test_an_unknown_stream_in_the_builder_fails_the_build(tmp_path: Path, connectors: Path) -> None:
