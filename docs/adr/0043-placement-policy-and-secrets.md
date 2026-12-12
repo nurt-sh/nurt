@@ -23,10 +23,16 @@ given. A host enforces that only where it closes each of these:
   `ConnectorRef` names an id and may name a version, a path, an endpoint, a digest, an
   `Isolation` (`Process`, `Sandbox`, `Remote`) and the access its pipeline asks for its
   connector in a sandbox (`Access`). `ProviderError::Unsupported`
-  (`placement_unsupported`) refuses a requirement the placement does not implement, before
-  anything is spawned, dialed or connected, on a raw wire too.
-  - In process honours none of them, and its names say what it is: `Registry::trusted`,
-    `trusted_source`, `trusted_destination`.
+  (`placement_unsupported`) refuses a requirement the placement does not implement, and
+  `ProviderError::Unisolated` (`isolation_unsupported`) an isolation it does not give, saying
+  where a connector is given it, before anything is spawned, dialed or connected, on a raw wire
+  too.
+  - In process honours access and none of the others, and its names say what it is:
+    `Registry::trusted`, `trusted_source`, `trusted_destination`. A connector compiled in runs
+    with the host's own rights, so it holds every grant a reference's access makes, and one
+    document places it in process or as a local binary alike. What it cannot have is
+    isolation: a reference that requires one is refused, as a connector is isolated only as a
+    local binary or a remote one.
   - Remote honours an endpoint and `Isolation::Remote`. The name a connector's certificate
     must carry is the endpoint's host: a reference has no second name for it.
   - Local honours a path, a digest where the platform executes an open file, access, and
@@ -42,11 +48,11 @@ given. A host enforces that only where it closes each of these:
   `Local::sandboxed(sandbox)` and `Local::trusting_binaries()` are the only constructors.
   - `Sandbox` is a trait: given the descriptor the program is open at, its arguments, its
     whole environment, the descriptor of its socket, each path it is granted as a descriptor
-    open at a number and the path it is to be found at (`Bind`, the reads first), and the
-    network or not, it answers the command to run, the descriptors that command is given,
-    and how the connector is asked to stop; and it lists the files that decide how it
-    confines (`Sandbox::programs`, the launcher). It puts no value of the environment where
-    another user may read it, as a command line.
+    open at a number and the path it is to be found at (`Bind`, the reads first), the
+    network or not, and the directory it starts in, it answers the command to run, the
+    descriptors that command is given, and how the connector is asked to stop; and it lists
+    the files that decide how it confines (`Sandbox::programs`, the launcher). It puts no
+    value of the environment where another user may read it, as a command line.
   - **Access belongs to a pipeline, within roots its operator names.** A provider gives only
     paths every connector it spawns may read, as system directories are
     (`Local::always_readable`). What one connector may write, read beyond those, or reach on
@@ -126,18 +132,23 @@ given. A host enforces that only where it closes each of these:
     no home directory, no network unless granted, its own user, process, IPC, host-name and
     control-group namespaces and no further user namespace (`--disable-userns`, bubblewrap
     0.8 or later on a kernel with per-namespace limits); the environment the host states and
-    the `PWD` the launcher sets; a session of its own; and it ends with its host. Every
-    argument, the environment among them, reaches the launcher through a file only the host
-    holds (`--args`), so none is on a command line. The launcher is found at an absolute path,
-    `/usr/bin/bwrap` or one configured, never by name; it must be no other user's to change,
-    as a connector's binary must (`sandbox_launcher_shared`), and is executed from a file it is
-    opened as. Whether it makes a sandbox is tried by confining the launcher itself, whenever a
-    sandbox is asked for: each try opens it again, until one makes a sandbox, and that open file
-    is then kept and not tried again. A launcher that is not there (`sandbox_missing`) or makes
-    none, as where unprivileged user namespaces are off (`sandbox_unavailable`), refuses the
-    placement, and so does a step of opening or running it that the operating system refuses
-    (`sandbox_failed`, the system's error kept as its cause), as a host out of descriptors
-    meets; the next placement or spawn tries it again.
+    the `PWD` the launcher sets; a session of its own; and it ends with its host. It starts in
+    the directory its provider names (`Local::working_dir`), or in its root. Bubblewrap enters
+    no directory the sandbox lacks, and one no grant holds, or no grant lies beneath, would be
+    missing; so the directory is made, empty, in the sandbox's root before the grants are bound
+    (`--dir`), read only as the root is, and a grant of it or above it mounts over it. A
+    relative path the connector names then resolves there, and reaches the host only through a
+    grant. Every argument, the environment among them, reaches the launcher through a file only
+    the host holds (`--args`), so none is on a command line. The launcher is found at an
+    absolute path, `/usr/bin/bwrap` or one configured, never by name; it must be no other user's
+    to change, as a connector's binary must (`sandbox_launcher_shared`), and is executed from a
+    file it is opened as. Whether it makes a sandbox is tried by confining the launcher itself,
+    whenever a sandbox is asked for: each try opens it again, until one makes a sandbox, and
+    that open file is then kept and not tried again. A launcher that is not there
+    (`sandbox_missing`) or makes none, as where unprivileged user namespaces are off
+    (`sandbox_unavailable`), refuses the placement, and so does a step of opening or running it
+    that the operating system refuses (`sandbox_failed`, the system's error kept as its cause),
+    as a host out of descriptors meets; the next placement or spawn tries it again.
   - The network grant shares the host's network namespace: every interface and route, the
     host's loopback services and the abstract Unix sockets of that namespace. It gives the
     connector, read only, the host's files that resolve names and its stores of trusted

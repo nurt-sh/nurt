@@ -8,9 +8,7 @@ mod tls;
 
 use std::collections::BTreeMap;
 use std::fmt;
-#[cfg(feature = "local")]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -306,8 +304,8 @@ impl Host {
     ///
     /// The placement's error, as building a pipeline reports it.
     pub async fn spec(&self, connector: &Connector, role: Role) -> Result<ConnectorSpec, Error> {
-        let reference = crate::lower::reference(&Side::new(connector.clone()), role)?;
-        self.provider(&EngineConfig::default())
+        let reference = crate::lower::reference(&Side::new(connector.clone()), role, None)?;
+        self.provider(&EngineConfig::default(), None)
             .spec(&reference, role)
             .await
             .map_err(|error| Error::placement(role, error))
@@ -341,7 +339,8 @@ impl Host {
 
     /// The registry a pipeline of an engine configured as `config` is placed by: the compiled-in
     /// connectors, then remote and local placement as this host allows them, each connector they
-    /// place told and held to the limits `config` admits within.
+    /// place told and held to the limits `config` admits within, and each local one started in
+    /// `dir`, the directory of the pipeline's document, where it has one.
     pub(crate) fn provider(
         &self,
         #[cfg_attr(
@@ -349,6 +348,14 @@ impl Host {
             expect(unused_variables, reason = "only a placed connector is told limits")
         )]
         config: &EngineConfig,
+        #[cfg_attr(
+            not(feature = "local"),
+            expect(
+                unused_variables,
+                reason = "only a local connector starts in a directory"
+            )
+        )]
+        dir: Option<&Path>,
     ) -> Registry {
         let mut registry = Registry::trusted().secrets(self.secrets.clone());
         for factory in &self.sources {
@@ -367,7 +374,11 @@ impl Host {
         }
         #[cfg(feature = "local")]
         {
-            registry = registry.local(self.local(config));
+            let local = self.local(config);
+            registry = registry.local(match dir {
+                Some(dir) => local.working_dir(dir),
+                None => local,
+            });
         }
         registry
     }
@@ -397,23 +408,31 @@ impl Host {
     /// Refuses `side`, the pipeline's `role`, asking to share this host's network where its
     /// connector would run in the sandbox and the host has not allowed that: nothing a document
     /// says widens what its host allows.
-    ///
-    /// A trusted binary has the host's access and a remote connector its own network; a
-    /// compiled-in connector honours no access, as placing it says.
     #[cfg(feature = "local")]
     pub(crate) fn admits_network(&self, side: &Side, role: Role) -> Result<(), Error> {
-        let remote = matches!(
-            &side.connector,
-            Connector::Reference(reference) if reference.endpoint.is_some()
-        );
-        let allowed = self.local.trusted || self.local.network;
-        if !side.access.network || allowed || remote || self.compiled_in(&side.connector, role) {
+        if !side.access.network || self.local.network || !self.confines(&side.connector, role) {
             return Ok(());
         }
         Err(Error::refused(
             role,
             "shares the host's network only where the host allows it, with `allow_network`",
         ))
+    }
+
+    /// Whether this host runs `connector`, as `role`, in its sandbox, placed as its registry
+    /// places it: in process where it is compiled in, remotely where its reference names an
+    /// endpoint, else as a local binary, in the sandbox unless the host trusts its binaries.
+    ///
+    /// A connector compiled in, or a trusted binary, runs with the host's own rights, and a
+    /// remote one on a machine of its own, so each holds every grant its access makes already:
+    /// only a sandboxed connector is held to what the host allows.
+    #[cfg(feature = "local")]
+    fn confines(&self, connector: &Connector, role: Role) -> bool {
+        let remote = matches!(
+            connector,
+            Connector::Reference(reference) if reference.endpoint.is_some()
+        );
+        !self.compiled_in(connector, role) && !remote && !self.local.trusted
     }
 
     /// Whether `connector`, as `role`, is one compiled into this host.

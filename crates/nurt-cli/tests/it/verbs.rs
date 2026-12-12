@@ -226,8 +226,8 @@ async fn connectors_says_whether_a_sandbox_can_be_made_where_its_policy_sandboxe
     assert!(said.contains("refused: "), "{said}");
 }
 
-/// The starter, sandboxed as a host is by default: its first run leaves the database where it
-/// says it does.
+/// The starter, sandboxed as a host is by default, written into a directory and run from
+/// another: its first run leaves the database beside it, where it says it does.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_starter_loads_for_real_in_the_sandbox() {
@@ -241,20 +241,19 @@ async fn the_starter_loads_for_real_in_the_sandbox() {
         .connector("serve_source", "generator");
     let work = scratch.path().join("work");
     std::fs::create_dir(&work).unwrap();
-    let mut init = scratch.bare_command(&["init"]);
-    init.current_dir(&work);
+    // Both from the scratch directory, which is not the document's.
+    let mut init = scratch.bare_command(&["init", "work/nurt.yaml"]);
     let output = output_of(&mut init).await;
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let connectors = scratch.path().join("connectors");
     let mut run = scratch.bare_command(&[
         "run",
-        "nurt.yaml",
+        "work/nurt.yaml",
         "--connectors",
         connectors.to_str().unwrap(),
         "--writable",
         work.to_str().unwrap(),
     ]);
-    run.current_dir(&work);
     let output = output_of(&mut run).await;
     assert_eq!(
         output.status.code(),
@@ -334,6 +333,47 @@ async fn a_destination_beneath_tmp_fails_in_the_sandbox_unless_it_is_granted() {
         .query_row("SELECT count(*) FROM users", [], |row| row.get(0))
         .unwrap();
     assert_eq!(rows, 1, "a grant beneath /tmp holds what was committed");
+}
+
+/// A document's relative paths are its directory's, wherever `nurt run` runs from: its `access`
+/// grants `data` beside it, and its destination, started there, writes `data/kept.db`, a path
+/// of its own configuration, into that grant.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_document_s_relative_paths_are_its_directory_s_wherever_it_runs_from() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let usable = nurt_host::Bubblewrap::new().usable();
+    if let Err(unusable) = &usable {
+        nurt_testkit::process::without_sandbox(unusable);
+        return;
+    }
+    let scratch = reference_connectors();
+    let pipeline = scratch.path().join("pipeline");
+    let data = pipeline.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    // The destination refuses a directory its group may write, whatever the umask made.
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let access = "  access: { write: [data] }\n";
+    let body = format!(
+        "version: 1\npipeline: relative\nsource:\n  connector: sh.nurt.memory\n  config: {{ streams: {{ users: [{{ id: 1 }}] }} }}\ndestination:\n  connector: sh.nurt.sqlite\n  config: {{ path: data/kept.db }}\n{access}streams:\n  - name: users\n"
+    );
+    std::fs::write(pipeline.join("nurt.yaml"), body).unwrap();
+    // From the scratch directory, which is not the document's.
+    let mut run = run_sandboxed(&scratch, std::path::Path::new("pipeline/nurt.yaml"));
+    run.args(["--writable", data.to_str().unwrap()]);
+    let output = output_of(&mut run).await;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    let rows: i64 = rusqlite::Connection::open(data.join("kept.db"))
+        .unwrap()
+        .query_row("SELECT count(*) FROM users", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        rows, 1,
+        "the grant beside the document holds what was committed"
+    );
+    assert!(!scratch.path().join("data").exists(), "{stderr}");
 }
 
 /// A path holding bytes that are no text is reported, where a file system takes such a name, as

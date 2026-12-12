@@ -79,6 +79,7 @@ pub use nurt::WriterStatus
 pub use nurt::arrow
 pub use nurt::json
 pub mod nurt::codes
+pub const nurt::codes::ACCESS_RELATIVE: nurt_engine::error::codes::Code
 pub const nurt::codes::CONNECTOR_FAILED: nurt_engine::error::codes::Code
 pub const nurt::codes::DOCUMENT_DUPLICATE_KEY: nurt_engine::error::codes::Code
 pub const nurt::codes::DOCUMENT_INVALID: nurt_engine::error::codes::Code
@@ -781,6 +782,7 @@ pub nurt::Document::streams: alloc::vec::Vec<nurt::Stream>
 pub nurt::Document::until: nurt::Until
 pub nurt::Document::version: u8
 impl nurt::Document
+pub fn nurt::Document::dir(&self) -> core::option::Option<&std::path::Path>
 pub async fn nurt::Document::from_path(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, nurt::Error>
 pub fn nurt::Document::from_text(&str, &str) -> core::result::Result<Self, nurt::Error>
 pub fn nurt::Document::json_schema() -> serde_json::value::Value

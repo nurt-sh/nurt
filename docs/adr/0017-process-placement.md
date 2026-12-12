@@ -53,9 +53,9 @@ over a network ADR 0019's.
   - `ProviderError` says why a connector was not placed, with a stable code and the cause as its
     source where there is one: `NotFound`, `VersionMismatch`, `SpawnFailed` and
     `HandshakeFailed` for any placement; `Endpoint`, `Unreachable` and `Tls` for one over the
-    network (ADR 0018); `Unsupported`, `Refused`, `Secret`, `Shared`, `Sandbox`, `DigestMismatch`
-    and `Replaced` where a reference's requirement, its secrets, its binary or its sandbox refuse it
-    (ADR 0043).
+    network (ADR 0018); `Unsupported`, `Unisolated`, `Refused`, `Secret`, `Shared`, `Sandbox`,
+    `DigestMismatch` and `Replaced` where a reference's requirement, its secrets, its binary or its
+    sandbox refuse it (ADR 0043).
   - A version that is not semver matches only a reference that accepts any version.
 - **The registry** places connectors linked into the binary in process, and every other where its
   reference says: remotely for an endpoint, as a local binary otherwise, else

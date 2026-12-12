@@ -18,6 +18,7 @@ fn confined<'a>(
         socket: SOCKET_FD,
         binds,
         network,
+        dir: None,
     }
 }
 
@@ -152,6 +153,53 @@ fn what_is_granted_is_bound_from_its_descriptor_and_nothing_else_of_the_hosts() 
         );
     }
     assert!(holds(&arguments, &["--unshare-all", "--share-net"]));
+}
+
+/// Where `sequence` starts in `arguments`, in order and adjacent.
+fn position(arguments: &[String], sequence: &[&str]) -> Option<usize> {
+    arguments.windows(sequence.len()).position(|window| {
+        window
+            .iter()
+            .map(String::as_str)
+            .eq(sequence.iter().copied())
+    })
+}
+
+/// A connector starts in the directory it is given, made before any grant mounts over it or
+/// beneath it, or in its root where it is given none.
+#[test]
+fn a_connector_starts_in_the_directory_it_is_given_made_before_its_grants() {
+    let rooted = arguments(&[], NetworkAccess::Denied);
+    assert!(rooted.ends_with(&["--chdir".to_owned(), "/".to_owned()]));
+    assert_eq!(
+        rooted
+            .iter()
+            .filter(|argument| *argument == "--dir")
+            .count(),
+        1,
+        "only /tmp is made: {rooted:?}"
+    );
+    let binds = [Bind {
+        fd: GRANTS_FD,
+        at: Path::new("/work/pipeline/data"),
+        write: true,
+    }];
+    let given = Confined {
+        dir: Some(Path::new("/work/pipeline")),
+        ..confined(&binds, NetworkAccess::Denied, &[], &[])
+    };
+    let arguments: Vec<String> = Bubblewrap::confinement(&given)
+        .into_iter()
+        .map(|argument| argument.into_string().expect("text"))
+        .collect();
+    let entered = ["--chdir".to_owned(), "/work/pipeline".to_owned()];
+    assert!(arguments.ends_with(&entered), "{arguments:?}");
+    let made = position(&arguments, &["--dir", "/work/pipeline"]).expect("it is made");
+    let fd = GRANTS_FD.to_string();
+    let bound = position(&arguments, &["--bind-fd", &fd, "/work/pipeline/data"]);
+    assert!(Some(made) < bound, "{arguments:?}");
+    let read_only = position(&arguments, &["--remount-ro", "/"]);
+    assert!(Some(made) < read_only, "{arguments:?}");
 }
 
 #[test]

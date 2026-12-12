@@ -34,13 +34,14 @@ pub struct Registry {
 }
 
 /// What in-process placement honours of a reference: its id and version, which the registry
-/// itself knows, and no isolation.
+/// itself knows, and its access, every grant of which a connector running with the host's own
+/// rights holds already; no isolation, which needs a process of its own.
 const HONOURS: Honours = Honours {
     placement: "in-process",
     path: false,
     endpoint: false,
     digest: false,
-    access: false,
+    access: true,
     isolation: &[],
 };
 

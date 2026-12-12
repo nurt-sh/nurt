@@ -1,0 +1,7 @@
+---
+source: crates/nurt-host/src/provider/tests.rs
+expression: "refusals.join(\"\\n\")"
+---
+connector `io.example.sink` requires a process of its own, which in-process placement does not give: a connector runs in a process of its own only as a local binary
+connector `io.example.sink` requires a sandbox, which in-process placement does not give: a connector is sandboxed only as a local binary, placed by a provider that has a sandbox
+connector `io.example.sink` requires another machine, which in-process placement does not give: a connector runs on another machine only where its reference names an endpoint

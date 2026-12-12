@@ -27,6 +27,9 @@ pub const DOCUMENT_UNKNOWN_KEY: Code = Code::new("document_unknown_key");
 pub const DOCUMENT_VERSION: Code = Code::new("document_version");
 /// A connector's id, version requirement or digest, or the pipeline's name, is not one.
 pub const REFERENCE_INVALID: Code = Code::new("reference_invalid");
+/// A side's `access` names a relative path, and the document was read from no file for it to be
+/// relative to.
+pub const ACCESS_RELATIVE: Code = Code::new("access_relative");
 /// A stream's name is not one.
 pub const STREAM_INVALID: Code = Code::new("stream_invalid");
 /// A stream pattern matches no stream of the source's catalog.

@@ -67,6 +67,10 @@ pub struct Confined<'a> {
     pub binds: &'a [Bind<'a>],
     /// Whether it may reach the network.
     pub network: NetworkAccess,
+    /// The directory it starts in, an absolute path, which is there for it though nothing it is
+    /// granted holds it, and written only where a grant is; the sandbox's root where none is
+    /// named.
+    pub dir: Option<&'a std::path::Path>,
 }
 
 /// A path a connector is granted, open at a descriptor the launcher finds it at: what was

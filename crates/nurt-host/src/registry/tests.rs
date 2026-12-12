@@ -406,11 +406,6 @@ fn unplaced() -> Vec<(ProviderError, &'static str)> {
 fn refused_references() -> Vec<(ProviderError, &'static str)> {
     let id = || memory().id;
     let (required, found) = (semver::VersionReq::STAR, "1".to_owned());
-    let unsupported = ProviderError::Unsupported {
-        id: id(),
-        requirement: "a path",
-        placement: "remote",
-    };
     let shared = ProviderError::Shared {
         id: id(),
         path: "/x".into(),
@@ -435,7 +430,6 @@ fn refused_references() -> Vec<(ProviderError, &'static str)> {
             },
             "connector_not_found",
         ),
-        (unsupported, "placement_unsupported"),
         (
             ProviderError::VersionMismatch {
                 id: id(),
@@ -462,10 +456,30 @@ fn refused_references() -> Vec<(ProviderError, &'static str)> {
     ]
 }
 
+/// An error of each requirement a placement refuses, and its code.
+fn unhonoured() -> Vec<(ProviderError, &'static str)> {
+    let id = || memory().id;
+    let unsupported = ProviderError::Unsupported {
+        id: id(),
+        requirement: "a path",
+        placement: "remote",
+    };
+    let unisolated = ProviderError::Unisolated {
+        id: id(),
+        isolation: crate::Isolation::Sandbox,
+        placement: "in-process",
+    };
+    vec![
+        (unsupported, "placement_unsupported"),
+        (unisolated, "isolation_unsupported"),
+    ]
+}
+
 #[test]
 fn every_provider_error_has_a_code_of_its_own_kind() {
     let mut errors = unplaced();
     errors.append(&mut refused_references());
+    errors.append(&mut unhonoured());
     let mut codes: Vec<&str> = errors.iter().map(|(error, _)| error.code()).collect();
     for (error, code) in &errors {
         assert_eq!(error.code(), *code, "{error}");

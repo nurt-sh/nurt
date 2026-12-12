@@ -61,6 +61,8 @@ struct Script {
     /// Paths its check requires not to exist for it.
     #[serde(default)]
     absent: Vec<PathBuf>,
+    /// The directory its check requires to be its working directory.
+    works_in: Option<PathBuf>,
     /// Files its check requires to read.
     #[serde(default)]
     readable: Vec<PathBuf>,
@@ -166,6 +168,7 @@ impl Script {
                 return Err(format!("{} is there", path.display()));
             }
         }
+        self.works_in.as_deref().map_or(Ok(()), works_in)?;
         for path in &self.readable {
             std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         }
@@ -200,6 +203,16 @@ impl Script {
             }
         }
         Ok(())
+    }
+}
+
+/// Refuses a working directory that is not `expected`.
+fn works_in(expected: &std::path::Path) -> std::result::Result<(), String> {
+    let found = std::env::current_dir().map_err(|error| format!("its directory: {error}"))?;
+    if found == expected {
+        Ok(())
+    } else {
+        Err(format!("it works in {}", found.display()))
     }
 }
 

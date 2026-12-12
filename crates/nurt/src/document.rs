@@ -16,7 +16,7 @@ mod until;
 
 use std::fs::File;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{Mode, OFlags};
 use schemars::JsonSchema;
@@ -106,6 +106,10 @@ pub struct Document {
     /// How long a run reads.
     #[serde(default, skip_serializing_if = "Until::is_exhausted")]
     pub until: Until,
+    /// The directory of the file the document was read from, absolute: what a relative path in
+    /// its `access` is taken from, and where its local connectors start.
+    #[serde(skip)]
+    pub(crate) dir: Option<PathBuf>,
 }
 
 impl Document {
@@ -122,7 +126,17 @@ impl Document {
             resources: Resources::default(),
             retry: None,
             until: Until::default(),
+            dir: None,
         }
+    }
+
+    /// The directory of the file the document was read from, as an absolute path: a relative
+    /// path in its `access` is taken from it, and its local connectors start in it.
+    ///
+    /// A document made in code or read from text has none, and refuses a relative path in its
+    /// `access` as it is built (`access_relative`).
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
     }
 
     /// The document `text` holds, YAML or JSON, read as hostile input: at most
@@ -152,6 +166,10 @@ impl Document {
     /// The document `text` holds, read as [`parse`](Self::parse) reads it; its errors start with
     /// `origin`, where a file's path would stand.
     ///
+    /// It has no [`dir`](Self::dir), so a relative path in its `access` is refused as it is
+    /// built: [`from_path`](Self::from_path) reads a document whose paths are relative to its
+    /// file.
+    ///
     /// # Errors
     ///
     /// As `parse`.
@@ -163,7 +181,9 @@ impl Document {
     /// blocking task, so a stalled path holds up no runtime worker.
     ///
     /// A fault in its text starts with the file's name, and a file that cannot be read is named
-    /// in its error.
+    /// in its error. The file's directory is the document's [`dir`](Self::dir): a relative path
+    /// in its `access` is taken from it, wherever the program runs from, and its local
+    /// connectors start in it.
     ///
     /// # Errors
     ///
@@ -173,7 +193,12 @@ impl Document {
     pub async fn from_path(path: impl AsRef<Path>) -> Result<Self, Error> {
         let path = path.as_ref();
         let text = file_text(path, DOCUMENT).await?;
-        Self::from_text(&text, &path.display().to_string())
+        let mut document = Self::from_text(&text, &path.display().to_string())?;
+        // Taken now, whatever the working directory is by the time the document is built.
+        let absolute =
+            std::path::absolute(path).map_err(|cause| Error::unreadable(DOCUMENT, path, cause))?;
+        document.dir = absolute.parent().map(Path::to_owned);
+        Ok(document)
     }
 
     /// The document as YAML, every secret still a reference.

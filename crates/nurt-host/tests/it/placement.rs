@@ -31,35 +31,37 @@ fn requiring(reference: &ConnectorRef) -> [(&'static str, ConnectorRef); 9] {
     ]
 }
 
-/// Whether `placed` was refused for requiring `requirement` of `placement`.
+/// Whether `placed` was refused for requiring `requirement` of `placement`: an isolation under
+/// a code of its own, saying where a connector is given it.
 fn unsupported<T>(
     placed: Result<T, ProviderError>,
     requirement: &str,
     placement: &str,
 ) -> Result<(), String> {
-    match placed {
-        Err(error @ ProviderError::Unsupported { .. }) => {
-            let ProviderError::Unsupported {
-                requirement: found,
-                placement: by,
-                ..
-            } = &error
-            else {
-                unreachable!("matched above");
-            };
-            if (*found, *by) != (requirement, placement) || error.code() != "placement_unsupported"
-            {
-                return Err(format!("refused for {found} by {by}"));
-            }
-            Ok(())
+    let (found, by, code) = match &placed {
+        Err(ProviderError::Unsupported {
+            requirement: found,
+            placement: by,
+            ..
+        }) => (*found, *by, "placement_unsupported"),
+        Err(ProviderError::Unisolated { placement: by, .. }) => {
+            ("an isolation", *by, "isolation_unsupported")
         }
-        Err(other) => Err(format!("failed otherwise: {other}")),
-        Ok(_) => Err("placed".to_owned()),
+        Err(other) => return Err(format!("failed otherwise: {other}")),
+        Ok(_) => return Err("placed".to_owned()),
+    };
+    let error = placed.err().expect("refused");
+    if (found, by) != (requirement, placement) || error.code() != code {
+        return Err(format!(
+            "refused for {found} by {by}, coded {}",
+            error.code()
+        ));
     }
+    Ok(())
 }
 
 #[tokio::test]
-async fn in_process_placement_refuses_every_requirement_it_cannot_honour() {
+async fn in_process_placement_takes_access_and_refuses_every_requirement_it_cannot_honour() {
     let registry = Registry::trusted().trusted_source::<MemorySource>();
     let memory = ConnectorRef::new(ConnectorId::parse("sh.nurt.memory").expect("a valid id"));
     let config = serde_json::json!({ "streams": {} });
@@ -69,6 +71,11 @@ async fn in_process_placement_refuses_every_requirement_it_cannot_honour() {
         .expect("a bare reference is placed");
     for (requirement, reference) in requiring(&memory) {
         let placed = registry.source(&reference, &config).await;
+        if requirement == "access" {
+            // It runs with the host's own rights, so it holds every grant already.
+            placed.unwrap_or_else(|error| panic!("{requirement}: {error}"));
+            continue;
+        }
         unsupported(placed, requirement, "in-process")
             .unwrap_or_else(|why| panic!("{requirement}: {why}"));
     }

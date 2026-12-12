@@ -8,46 +8,33 @@ use crate::Exit;
 use crate::output::{self, Failure, Mode};
 use crate::ui::{self, Ui};
 
-/// A pipeline of the reference connectors: the generator's rows loaded into SQLite in `directory`,
-/// which the destination is let write.
+/// A pipeline of the reference connectors: the generator's rows loaded into SQLite in the
+/// document's directory, which the destination is let write.
 ///
-/// Both paths are absolute and quoted as JSON is, so a document holds any directory's name.
-fn starter(directory: &str) -> String {
-    let path = serde_json::Value::from(format!("{directory}/starter.db"));
-    let directory = serde_json::Value::from(directory);
-    format!(
-        "# A starter pipeline: rows the generator makes, loaded into SQLite here.\n\
-         # `nurt check nurt.yaml` builds it; `nurt run nurt.yaml` loads it, with the generator and\n\
-         # SQLite connectors where your host finds them (`nurt connectors`). A sandboxed connector\n\
-         # writes only where its host lets it: pass `--writable` naming this directory, or\n\
-         # `--trust-binaries`.\n\
-         version: 1\n\
-         pipeline: starter\n\
-         source:\n  \
-         connector: sh.nurt.generator\n  \
-         config: {{ seed: 7, streams: [{{ name: events, rows: 1000 }}] }}\n\
-         destination:\n  \
-         connector: sh.nurt.sqlite\n  \
-         config: {{ path: {path} }}\n  \
-         access: {{ write: [{directory}] }}\n\
-         streams:\n  \
-         - name: events\n"
-    )
-}
-
-/// The working directory, as the text a document holds.
-fn working_directory() -> Result<String, Failure> {
-    let reading = "reading the working directory";
-    let directory = std::env::current_dir().map_err(|error| Failure::io(reading, &error))?;
-    directory.to_str().map(ToOwned::to_owned).ok_or_else(|| {
-        let error = std::io::Error::new(std::io::ErrorKind::InvalidData, "its path is not text");
-        Failure::io(reading, &error)
-    })
-}
+/// Both paths are relative, so they are the document's directory's wherever it is run from: the
+/// grant is taken from the directory, and the destination starts in it.
+const STARTER: &str = "\
+# A starter pipeline: rows the generator makes, loaded into SQLite beside this file.
+# `nurt check nurt.yaml` builds it; `nurt run nurt.yaml` loads it, with the generator and
+# SQLite connectors where your host finds them (`nurt connectors`). Its paths are relative to
+# this file's directory, wherever you run it from. A sandboxed connector writes only where its
+# host lets it: pass `--writable` naming this directory, or `--trust-binaries`.
+version: 1
+pipeline: starter
+source:
+  connector: sh.nurt.generator
+  config: { seed: 7, streams: [{ name: events, rows: 1000 }] }
+destination:
+  connector: sh.nurt.sqlite
+  config: { path: starter.db }
+  access: { write: [.] }
+streams:
+  - name: events
+";
 
 /// Writes the starter document at `path`, which must not exist.
 pub(crate) async fn init(path: &Path, mode: Mode, ui: &Ui) -> Result<Exit, Failure> {
-    let text = starter(&working_directory()?);
+    let text = STARTER;
     let creating =
         |error: std::io::Error| Failure::io(&format!("creating {}", path.display()), &error);
     let mut file = tokio::fs::OpenOptions::new()

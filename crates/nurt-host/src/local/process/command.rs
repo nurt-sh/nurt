@@ -89,8 +89,9 @@ pub(crate) fn checked(launch: &Launch) -> Result<u64, Unspawned> {
 }
 
 /// The command that starts `launch`'s binary serving `socket` at file descriptor 3, with the
-/// environment `launch` keeps and glibc's malloc tunables, in a process group of its own,
-/// inheriting no other descriptor of this process; and how the connector is asked to stop.
+/// environment `launch` keeps and glibc's malloc tunables, in the working directory it names, in
+/// a process group of its own, inheriting no other descriptor of this process; and how the
+/// connector is asked to stop.
 ///
 /// A sandboxed connector is spawned only where `marks_at_once` says the kernel marks every
 /// other descriptor close-on-exec in one call.
@@ -127,6 +128,7 @@ pub(crate) fn command(
             socket: SOCKET_FD,
             binds: &binds,
             network: confinement.network,
+            dir: launch.working_dir.as_deref(),
         };
         let launcher = confinement.sandbox.launcher(&confined)?;
         given.extend(launcher.given);
@@ -135,6 +137,9 @@ pub(crate) fn command(
     } else {
         let (mut command, held) = trusted(&launch.binary, &mut given)?;
         command.args(&args).env_clear().envs(env);
+        if let Some(dir) = &launch.working_dir {
+            command.current_dir(dir);
+        }
         (command, Stops::BySignal, held, Marking::OrOneByOne)
     };
     command

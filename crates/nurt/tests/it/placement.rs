@@ -42,6 +42,8 @@ async fn loaded(
     published.iter().map(RecordBatch::num_rows).sum()
 }
 
+/// The connectors compiled in, the destination's access what the sandboxed one is granted: one
+/// running with the host's own rights holds it already.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn in_process() {
     let out = tempfile::tempdir().unwrap();
@@ -50,8 +52,9 @@ async fn in_process() {
         .source::<MemorySource>()
         .destination::<SqliteDestination>();
     let source = rows(Connector::new("sh.nurt.memory"));
-    let destination =
-        Side::new(Connector::new("sh.nurt.sqlite")).config(serde_json::json!({ "path": database }));
+    let destination = Side::new(Connector::new("sh.nurt.sqlite"))
+        .config(serde_json::json!({ "path": database }))
+        .access(nurt::Access::new().write(out.path()));
     let in_process = |placement: &Placement| *placement == Placement::InProcess;
     let rows = loaded(&host, (source, destination), in_process, &database).await;
     assert_eq!(rows, ROWS);

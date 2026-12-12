@@ -13,14 +13,14 @@ expression: schema
           "type": "boolean"
         },
         "read": {
-          "description": "Paths it may read, each absolute and within a root the host made readable or writable.",
+          "description": "Paths it may read, each within a root the host made readable or writable, and each\nrelative one taken from the directory of the document's file.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "write": {
-          "description": "Paths it may read and write, each absolute and within a root the host made writable.",
+          "description": "Paths it may read and write, each within a root the host made writable, and each relative\none taken from the directory of the document's file.",
           "items": {
             "type": "string"
           },
