@@ -108,14 +108,16 @@ impl Coordinator {
             .collect()
     }
 
-    /// The state changes recording how each stream's table sequences and matches its rows, where
-    /// state records otherwise: the next commit takes them.
-    pub(super) fn sequences_delta(&mut self) -> Vec<StateChange> {
-        self.parts
-            .streams
-            .iter_mut()
-            .filter_map(|stream| stream.sequences.take())
-            .map(|(table, keying)| {
+    /// The state changes the attempt's plans leave to the next commit, each where state records
+    /// otherwise: how each stream's table sequences and matches its rows, and whether its source
+    /// can read again what it acknowledged.
+    ///
+    /// The commit that takes a stream's mark comes before or carries its first position, which
+    /// every later commit follows, so state never records such a stream's position unmarked.
+    pub(super) fn planned_delta(&mut self) -> Vec<StateChange> {
+        let mut delta = Vec::new();
+        for stream in &mut self.parts.streams {
+            if let Some((table, keying)) = stream.sequences.take() {
                 let entry = StateEntry::Sequences {
                     table,
                     sequences: keying.sequences,
@@ -124,20 +126,11 @@ impl Coordinator {
                     change_time: keying.change_time,
                     identity: keying.identity,
                 };
-                StateChange::Put(entry.to_record())
-            })
-            .collect()
-    }
-
-    /// The state changes marking whether each stream's source can read again what it
-    /// acknowledged, where state marks otherwise: the next commit takes them, before or beside
-    /// any position of the stream, which every later commit follows.
-    pub(super) fn replay_delta(&mut self) -> Vec<StateChange> {
-        self.parts
-            .streams
-            .iter_mut()
-            .filter_map(|stream| stream.replay.take())
-            .collect()
+                delta.push(StateChange::Put(entry.to_record()));
+            }
+            delta.extend(stream.replay.take());
+        }
+        delta
     }
 
     /// The stream state changes of a commit that publishes `positions` and ends the cycles of

@@ -494,7 +494,7 @@ async fn a_replace_run_retried_after_a_reset_of_tables_it_raced_fills_a_new_gene
 async fn a_reset_of_no_streams_is_refused_before_it_fences_anything() {
     let destination = memory("reset_nothing").await;
     let context = OpenContext {
-        pipeline: nurt_connector::PipelineId::parse("nothing").expect("a valid id"),
+        pipeline: PipelineId::parse("nothing").expect("a valid id"),
     };
     let mut running = destination.open(&context).await.expect("a session opens");
     let refused = engine(commit_every(16))
@@ -841,7 +841,7 @@ fn ungiven_name() -> StateRecord {
 async fn planted(target: Target, name: &str, store: &str, record: StateRecord) {
     let destination = target.destination(store).await;
     let context = OpenContext {
-        pipeline: nurt_connector::PipelineId::parse(name).expect("a valid pipeline id"),
+        pipeline: PipelineId::parse(name).expect("a valid pipeline id"),
     };
     let mut opened = destination.open(&context).await.expect("the open succeeds");
     let meta = CommitMeta {

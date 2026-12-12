@@ -38,8 +38,7 @@ impl Coordinator {
             .filter(|index| self.parts.streams[*index].completes())
             .collect();
         let mut tables = self.parts.tables.delta();
-        delta.extend(self.sequences_delta());
-        delta.extend(self.replay_delta());
+        delta.extend(self.planned_delta());
         delta.extend(self.state_delta(&collected.positions, &completing));
         delta.append(&mut tables.changes);
         let finish_generations = self.finish_generations(&completing);

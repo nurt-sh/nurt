@@ -33,12 +33,8 @@ impl PipelineState {
             } => {
                 self.streams.entry(stream).or_default().completed = generations;
             }
-            StateEntry::Reset { stream } => {
-                self.resets.insert(stream);
-            }
-            StateEntry::Unreplayable { stream } => {
-                self.unreplayable.insert(stream);
-            }
+            StateEntry::Reset { stream } => self.resets.extend([stream]),
+            StateEntry::Unreplayable { stream } => self.unreplayable.extend([stream]),
             StateEntry::Schema {
                 table,
                 version,
