@@ -226,8 +226,8 @@ async fn connectors_says_whether_a_sandbox_can_be_made_where_its_policy_sandboxe
     assert!(said.contains("refused: "), "{said}");
 }
 
-/// The starter, sandboxed as a host is by default: its first run leaves the database where it
-/// says it does.
+/// The starter, sandboxed as a host is by default, written into a directory and run from
+/// another: its first run leaves the database beside it, where it says it does.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_starter_loads_for_real_in_the_sandbox() {
@@ -241,20 +241,19 @@ async fn the_starter_loads_for_real_in_the_sandbox() {
         .connector("serve_source", "generator");
     let work = scratch.path().join("work");
     std::fs::create_dir(&work).unwrap();
-    let mut init = scratch.bare_command(&["init"]);
-    init.current_dir(&work);
+    // Both from the scratch directory, which is not the document's.
+    let mut init = scratch.bare_command(&["init", "work/nurt.yaml"]);
     let output = output_of(&mut init).await;
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let connectors = scratch.path().join("connectors");
     let mut run = scratch.bare_command(&[
         "run",
-        "nurt.yaml",
+        "work/nurt.yaml",
         "--connectors",
         connectors.to_str().unwrap(),
         "--writable",
         work.to_str().unwrap(),
     ]);
-    run.current_dir(&work);
     let output = output_of(&mut run).await;
     assert_eq!(
         output.status.code(),
