@@ -523,8 +523,12 @@ secret's file is named from the root, `${file:/path}`, beneath a directory the o
 capabilities, policies, transforms (SQL parsed and planned, a mask's key resolved), limits, secret
 references, placement and the handshake. The same checks run for `nurt check`. Once a pipeline is
 built, no configuration error remains but one against what earlier runs committed, as a stream
-whose key differs from the key its table was created with. `pipeline.check()`, `discover()` and
-`reset(streams, scope)` and `reset_all()` are the administrative calls.
+whose key differs from the key its table was created with. `pipeline.check()` and `discover()`
+are the administrative calls of a built pipeline. A reset needs no build:
+`builder.reset(&host, streams, scope)` and `builder.reset_all(&host)` place the destination
+alone, since what a reset reads, the streams the pipeline recorded and whether each one's source
+can read it again, is in the destination's state; a pipeline whose source is not installed, or
+does not answer, resets all the same.
 
 `pipeline.start()` returns a `Run`, a future of an `Outcome`; awaiting it runs the pipeline, and
 dropping it cancels the run. `run.events()` gives each subscriber its own stream of `Event`s
@@ -556,8 +560,8 @@ stops the run.
 | Reshape with your own code | `transform: [{ code: pseudonymize }]`, with `.transform("pseudonymize", t)` on the host | `.transform(TransformStep::Code("pseudonymize".to_owned()))` |
 | Follow the source until stopped, or for a set time | `until: forever` or `until: 10m` | `.until(Until::Forever)` or `.until(Until::For(duration))` on the pipeline |
 | Read on from the earliest data a source kept, rather than fail, when its retention dropped a read's place | `on_retention_loss: reset` | `.on_retention_loss(RetentionLoss::Reset)`, beside an incremental read |
-| Read a stream again from its beginning, or drop its tables | `nurt state reset <doc> <streams…>` (with `--tables` to drop them) | `pipeline.reset(streams, ResetScope::Positions)` or `ResetScope::Tables` |
-| Start a whole pipeline again whose state no run reads | `nurt state reset <doc> --all --tables` | `pipeline.reset_all()` |
+| Read a stream again from its beginning, or drop its tables | `nurt state reset <doc> <streams…>` (with `--tables` to drop them) | `builder.reset(&host, streams, ResetScope::Positions)` or `ResetScope::Tables` |
+| Start a whole pipeline again whose state no run reads | `nurt state reset <doc> --all --tables` | `builder.reset_all(&host)` |
 
 Every type here is at the root of `nurt`. A column's setting overrides its stream's, a stream's
 overrides the pipeline's `defaults`.
@@ -648,8 +652,8 @@ code.
   build of another format refuses it as `state_invalid`. The number stays as it is until the core
   freezes, as the protocol's major version does, so until then state an earlier build wrote that
   this one cannot decode is refused alike. No reader of an older format is kept: a reset of the
-  whole pipeline (`nurt state reset <doc> --all --tables`, `pipeline.reset_all()`) deletes such
-  state and drops every table the pipeline owns, and the next run loads every stream again
+  whole pipeline (`nurt state reset <doc> --all --tables`, `builder.reset_all(&host)`) deletes
+  such state and drops every table the pipeline owns, and the next run loads every stream again
   ([ADR 0041](docs/adr/0041-schemas-and-state-bounded.md)).
 - A JSON record the shredder refuses (not JSON, not an object, a repeated key, or past a limit)
   fails the run without a retry. Every later run fails at it again until the record is fixed or
@@ -663,11 +667,11 @@ code.
   no position resumes it, and the incremental read fails as `cursor_missing`. Keep reading it in
   full. Where its source ends each incremental read on a checkpoint, a reset with its tables also
   mends it, so that incremental reads start from its beginning:
-  `nurt state reset <document> <stream> --tables`, `Pipeline::reset` with `ResetScope::Tables`,
-  or `pipeline.reset(stream, tables=True)` in Python; for any other source the reset drops the
-  table and the next incremental read lands only the rows before its last checkpoint, or fails as
-  `checkpoint_missing` where it never checkpoints. A source whose reads end on a checkpoint never
-  meets it ([ADR 0004](docs/adr/0004-engine-core.md)).
+  `nurt state reset <document> <stream> --tables`, `PipelineBuilder::reset` with
+  `ResetScope::Tables`, or `builder.reset(host, stream, tables=True)` in Python; for any other
+  source the reset drops the table and the next incremental read lands only the rows before its
+  last checkpoint, or fails as `checkpoint_missing` where it never checkpoints. A source whose
+  reads end on a checkpoint never meets it ([ADR 0004](docs/adr/0004-engine-core.md)).
 - A full read left part way is resumed by the next full read only where both fill the same place,
   a `replace` read its hidden generation and any other the table; otherwise the next full read
   starts again from the beginning. An incremental read resumes one that filled the table and ends

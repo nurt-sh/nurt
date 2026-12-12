@@ -44,4 +44,5 @@ snapshot and then its changes exactly once through crashes, failed commits and r
   changes exactly once through crashes and failed commits.
 - Its source is told one destination commit later than the rows were read, and a slot keeps that
   much more of its database's log.
-- Such a stream cannot be reset (ADR 0033): what its source was told is gone.
+- Such a stream cannot be reset (ADR 0033): what its source was told is gone. The pipeline's state
+  marks it so, and a reset refuses it from that mark, without its source.
