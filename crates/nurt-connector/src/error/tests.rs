@@ -247,6 +247,7 @@ fn an_empty_hint_is_no_hint_and_keeps_one_given_before() {
 #[test]
 fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
     use std::borrow::Cow;
+    use std::sync::Arc;
     let text = "list fewer schemas";
     let owned = text.to_owned();
     let hinted = |error: ConnectorError| error.hint().map(str::to_owned);
@@ -258,9 +259,11 @@ fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
         hinted(refused().with_hint(Box::<str>::from(text))),
         hinted(refused().with_hint(Cow::Borrowed(text))),
         hinted(refused().with_hint(Cow::<str>::Owned(owned.clone()))),
+        hinted(refused().with_hint(Arc::<str>::from(text))),
         hinted(refused().with_hint(Some(&owned))),
         hinted(refused().with_hint(Some(Box::<str>::from(text)))),
         hinted(refused().with_hint(Some(Cow::Borrowed(text)))),
+        hinted(refused().with_hint(Some(Arc::<str>::from(text)))),
     ];
     for hint in given {
         assert_eq!(hint.as_deref(), Some(text));
