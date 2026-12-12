@@ -190,7 +190,10 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   proves the credit's and the budget's arithmetic, and property tests hold the budget's ledger
   (ADR 0052).
 - Turmoil simulates the network the host speaks over (ADR 0019).
-- The simulation reaches least of JSON shredding's rarer paths, temporal text, plan validation
-  and state records other than cursors.
+- The simulation reaches least of JSON shredding's rarer paths, temporal text and state records
+  other than cursors. Of plan validation it reaches the refusals: once each phase converges, the
+  engine must refuse, by the code the model names, a plan of no stream, one selecting a stream
+  twice or beside another shown as it is, and its first stream planned with modes, keys,
+  settings, hints or exclusions that contradict one another.
 - The nightly workflow runs the stress seeds, the replay's thousand seeds and the coverage run
   beside the shards; [docs/perf/sim.md](../perf/sim.md) records how long each takes.

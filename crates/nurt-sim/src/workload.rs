@@ -54,8 +54,9 @@ const EXCLUDED_NAMES: [&str; 3] = ["secret", "blob", "_nurt_loaded_at"];
 
 /// Namespaces streams draw from where a seed puts streams in them: a schema's name, one that
 /// folds to it, another stream's name, one holding the `.` a shown name joins its parts with,
-/// and one holding the `__` a table's name joins its levels with.
-const NAMESPACES: [&str; 5] = ["shop", "Shop", "s0", "a.b", "a__b"];
+/// one holding the `__` a table's name joins its levels with, and one beginning with a digit,
+/// which no identifier of ASCII words may.
+const NAMESPACES: [&str; 6] = ["shop", "Shop", "s0", "a.b", "a__b", "2026"];
 
 /// Everything a simulated source serves.
 #[derive(Clone, Debug, PartialEq)]

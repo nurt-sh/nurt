@@ -67,9 +67,11 @@ behind. The engine names a table from its path (ADR 0009) and records that name 
   63 bytes cut a longer pair, and of two cut alike, the later takes a hash.
 - The simulation puts streams in namespaces in one seed in four, three streams in four of such a
   seed, beside streams in none: a namespace that folds to another, one that is another stream's
-  name, and ones holding a `.` or a `__`. Its oracle finds every table at its path in its stream's
-  namespace, resets drop a stream's tables alone, and the identifier of a stream's own table
-  begins with its namespace as the destination's rules clean it (ADR 0012).
+  name, ones holding a `.` or a `__`, and one beginning with a digit. Its oracle finds every
+  table at its path in its stream's namespace, resets drop a stream's tables alone, and the
+  identifier of a stream's own table begins with its namespace as the destination's rules clean
+  it (ADR 0012). It holds the engine to refuse a plan that selects beside a stream in a
+  namespace a stream in none named as the first is shown (ADR 0014).
 - The name a table records never moves (ADR 0005), so this rule is final for every table it has
   named. A schema per namespace and a table name per stream apply, when they come, only to
   tables not yet recorded.

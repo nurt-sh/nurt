@@ -78,6 +78,7 @@ fn a_namespaced_tables_identifier_begins_with_its_namespace_as_the_rules_clean_i
         (&lower, "a_b__s1", "a.b", true),
         (&lower, "a_x5f_b__s1", "a__b", true),
         (&any, "a.b__s1", "a.b", true),
+        (&lower, "_2026__s1", "2026", true),
         (&any, "Shop__s1", "shop", false),
         (&lower, "s1", "shop", false),
         (&lower, "s1__shop", "shop", false),

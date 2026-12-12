@@ -15,6 +15,7 @@ mod incremental;
 mod intruder;
 mod ledger;
 mod memory;
+mod misplanned;
 mod names;
 mod pressure;
 mod refusals;
@@ -311,6 +312,7 @@ impl Simulation {
                 break;
             }
             self.intrude(seed, phase).await;
+            misplanned::check_misplanned(&self.world.workload, &self.relaxed, phase, seed);
             settled(seed, &self.world, self.placing.as_ref()).await;
         }
         let last = PHASES - 1;
