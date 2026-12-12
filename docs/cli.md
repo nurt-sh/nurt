@@ -544,7 +544,7 @@ Options:
           Prints only results and failures: no progress, notes or event lines
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
 ```
 
