@@ -532,7 +532,8 @@ impl ConnectorError {
     /// [`codes::INVALID_CODE`].
     ///
     /// At most [`MAX_ERROR_CAUSES`](crate::limits::MAX_ERROR_CAUSES) causes are kept, as text:
-    /// the errors they were are not.
+    /// the errors they were are not. Its [`subject`](Self::subject) is kept where the message
+    /// kept still starts with it, passed through `scrubbed` and shown alike.
     #[must_use]
     pub fn received(&self, scrubbed: &dyn Fn(String) -> String) -> Self {
         use crate::limits::{MAX_ERROR_CODE_BYTES, MAX_ERROR_TEXT_BYTES};

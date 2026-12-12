@@ -91,7 +91,7 @@ fn given_by_answers_the_codes_its_parts_give_and_no_other() {
 #[test]
 fn the_sdk_gives_each_code_of_its_own_as_a_kind_the_code_lists() {
     let refused_name = StreamName::new("a\u{202e}").unwrap_err();
-    let refused_id = PartitionId::parse(&"p".repeat(300)).unwrap_err();
+    let refused_id = PartitionId::parse("p".repeat(300)).unwrap_err();
     let limit = LimitExceeded::new("rows", 1_u64, 2_u64);
     let given = [
         crate::config::parse::<u16>(&serde_json::json!("x")).unwrap_err(),
