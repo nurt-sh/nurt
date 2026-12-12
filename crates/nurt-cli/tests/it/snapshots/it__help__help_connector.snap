@@ -8,7 +8,7 @@ Usage: nurt connector [OPTIONS] <COMMAND>
 
 Commands:
   new      Writes a connector project whose certify test passes on its first run
-  install  Installs a Python connector's wheel as a directory connector, an environment of its own
+  install  Installs a connector in the first connector directory: a native binary, or a Python connector's wheel as a directory connector, an environment of its own
   help     Print this message or the help of the given subcommand(s)
 
 Options:

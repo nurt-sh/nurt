@@ -2,7 +2,7 @@
 //! it: never run, its user's alone, and put in place in one step.
 
 use std::fs::{File, Permissions};
-use std::io::{self, Write as _};
+use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
