@@ -1,5 +1,6 @@
 //! `nurt connector new` and `install`: a connector project whose certify test passes on its
-//! first run, and a Python connector's wheel installed as a directory connector.
+//! first run, and a native connector's binary placed, or a Python connector's wheel installed as
+//! a directory connector.
 
 mod install;
 
@@ -169,7 +170,8 @@ pub(crate) async fn new(
     Ok(Exit::Success)
 }
 
-/// Installs the wheel `args` names in the first connector directory the host's policy names.
+/// Installs the connector `args` names in the first connector directory the host's policy names:
+/// a wheel, by its `.whl` name, and any other file as a native binary.
 pub(crate) async fn install(
     args: InstallArgs,
     host: &HostArgs,
@@ -182,8 +184,22 @@ pub(crate) async fn install(
             "there is no connector directory to install into: name one with --connectors",
         ));
     };
+    if args
+        .path
+        .extension()
+        .is_none_or(|extension| extension != "whl")
+    {
+        if args.python.is_some() || args.requirements.is_some() {
+            return Err(Failure::usage(format!(
+                "--python and --requirements are a wheel's, and {} is a native binary, its name \
+                 not ending in .whl",
+                args.path.display()
+            )));
+        }
+        return binary(&args.path, connectors, mode, ui).await;
+    }
     let installation = Installation {
-        wheel: args.wheel,
+        wheel: args.path,
         python: args.python,
         requirements: args.requirements,
         connectors: connectors.clone(),
@@ -196,6 +212,18 @@ pub(crate) async fn install(
     let plain = || vec![format!("installed {}", tree.display())];
     let rich = || ui::created(&tree, &[], ui);
     let json = serde_json::json!({ "installed": tree.display().to_string() });
+    output::result(ui, mode, None, plain, rich, &json).await?;
+    Ok(Exit::Success)
+}
+
+/// Places the native binary at `path` in the connector directory `connectors`, and says where
+/// it lies and its digest.
+async fn binary(path: &Path, connectors: &Path, mode: Mode, ui: &Ui) -> Result<Exit, Failure> {
+    let placed = install::place(path, connectors).await?;
+    let (at, digest) = (placed.path.display().to_string(), placed.digest.to_string());
+    let plain = || vec![format!("installed {at} sha256 {digest}")];
+    let rich = || ui::installed(&placed.path, &digest, ui);
+    let json = serde_json::json!({ "installed": at, "sha256": digest });
     output::result(ui, mode, None, plain, rich, &json).await?;
     Ok(Exit::Success)
 }

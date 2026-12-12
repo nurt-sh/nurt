@@ -241,35 +241,53 @@ pub(crate) enum ConnectorAction {
         #[arg(long, value_name = "DIR", default_value = ".")]
         into: PathBuf,
     },
-    /// Installs a Python connector's wheel as a directory connector, an environment of its own.
+    /// Installs a connector in the first connector directory: a native binary, or a Python
+    /// connector's wheel as a directory connector, an environment of its own.
     ///
-    /// The environment is made in the first connector directory with Python 3.11 or later, and
-    /// holds the connector's packages and its launcher, `bin/nurt-connector`; none of the
-    /// connector's code runs while it is installed, since pip runs from an environment of its own,
-    /// reads none of its configuration and installs wheels alone, refusing a wheel that needs a
-    /// package by a URL. Installing a connector again replaces its tree, in one step, and only a
-    /// tree an install of that connector made: a pipeline running it then fails, its files gone
-    /// with the tree replaced, and is run again once the install is done. The tree holds no pip,
-    /// and anything run from it by hand, its interpreter included, runs the connector's code with
-    /// your access, outside any sandbox: its packages are read as files,
-    /// `lib/python3.N/site-packages/*.dist-info`. While it runs, an install holds
-    /// `.nurt-install.lock` in the connector directory, a file of its own, and it records the
-    /// connector's id in the tree as `nurt-connector.id`.
+    /// A file whose name ends in `.whl` is a wheel, and any other a native binary, which is not
+    /// run: it is placed by its name, `nurt-connector-<name>`, by which the host finds the
+    /// connector whose id's last segment is `<name>`, and a binary that serves another id is
+    /// refused at its handshake as the host places it, which names both. The connector directory,
+    /// and each directory made on the way to it, is made mode 0700, and nothing is installed
+    /// where a directory on the way is one the host refuses every connector beneath, as one
+    /// another user may write: the refusal names it and how to mend it. The binary is copied to a
+    /// file of its own beside its place, mode 0700, and renamed over what is there in one step: a
+    /// pipeline that starts it starts the old binary or the new one, whole, and one running it
+    /// goes on with the binary it started, but where it starts it again in the sandbox it fails as
+    /// `binary_replaced`, and is run again. The install says where the binary lies and its
+    /// SHA-256, which a document's `digest` takes.
+    ///
+    /// A wheel's environment is made with Python 3.11 or later, and holds the connector's
+    /// packages and its launcher, `bin/nurt-connector`; none of the connector's code runs while
+    /// it is installed, since pip runs from an environment of its own, reads none of its
+    /// configuration and installs wheels alone, refusing a wheel that needs a package by a URL.
+    /// Installing a connector again replaces its tree, in one step, and only a tree an install of
+    /// that connector made: a pipeline running it then fails, its files gone with the tree
+    /// replaced, and is run again once the install is done. The tree holds no pip, and anything
+    /// run from it by hand, its interpreter included, runs the connector's code with your access,
+    /// outside any sandbox: its packages are read as files,
+    /// `lib/python3.N/site-packages/*.dist-info`. The install records the connector's id in the
+    /// tree as `nurt-connector.id`.
+    ///
+    /// While it runs, an install holds `.nurt-install.lock` in the connector directory, a file of
+    /// its own.
     Install(InstallArgs),
 }
 
 /// What `connector install` installs, and with what.
 #[derive(Debug, Args)]
 pub(crate) struct InstallArgs {
-    /// The connector's wheel, naming one `nurt.connectors` entry point: its connector's id and
-    /// what its launcher serves, a class, or a tuple of a source class and a destination class.
-    pub(crate) wheel: PathBuf,
-    /// The interpreter the environment is made with, by default `python3` on the path; on Linux
-    /// one in the system's directories, which the sandbox shows.
+    /// The connector: a native binary, `nurt-connector-<name>`, or a wheel, by its `.whl` name,
+    /// naming one `nurt.connectors` entry point: its connector's id and what its launcher serves,
+    /// a class, or a tuple of a source class and a destination class.
+    #[arg(value_name = "PATH")]
+    pub(crate) path: PathBuf,
+    /// The interpreter a wheel's environment is made with, by default `python3` on the path; on
+    /// Linux one in the system's directories, which the sandbox shows.
     #[arg(long, value_name = "PATH")]
     pub(crate) python: Option<PathBuf>,
-    /// A requirements file holding, each with its hash, every package the wheel needs: only
-    /// those are installed.
+    /// A requirements file holding, each with its hash, every package a wheel needs: only those
+    /// are installed.
     ///
     /// Each line names a wheel, `name==version` with its `--hash`, or where wheels are found,
     /// `--index-url`, `--extra-index-url`, `--find-links` or `--no-index`, since pip reads none of

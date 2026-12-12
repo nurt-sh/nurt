@@ -268,6 +268,21 @@ pub(crate) fn created(path: &Path, next: &[String], ui: &Ui) -> String {
     text
 }
 
+/// `✓ Installed <path>`, then the binary's SHA-256 digest, unwrapped so that it can be copied.
+pub(crate) fn installed(path: &Path, digest: &str, ui: &Ui) -> String {
+    let brush = ui.looks().out();
+    let head = format!(
+        "{} Installed {}",
+        brush.paint(Tone::Good, ui.looks().marks().ok),
+        shown(path.display())
+    );
+    let mut text = wrapped_block(&[head]);
+    text.push_str("  sha256 ");
+    text.push_str(digest);
+    text.push('\n');
+    text
+}
+
 /// `elapsed` as a summary shows it: to the tenth of a second under a minute.
 pub(super) fn took(elapsed: Duration) -> String {
     if elapsed < Duration::from_secs(60) {

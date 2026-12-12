@@ -7,13 +7,14 @@ mod tests;
 use std::fs::File;
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use nurt::ConnectorId;
 use rustix::fs::{FlockOperation, RenameFlags};
 use rustix::io::Errno;
 
-use super::{InstallError, blocking, io_error};
+use super::{InstallError, blocking, directory, io_error};
 
 /// Bytes of a script's first line the kernel reads, its newline among them.
 const SHEBANG_BYTES: usize = 256;
@@ -21,8 +22,9 @@ const SHEBANG_BYTES: usize = 256;
 /// The file in a tree that names the connector installed there.
 const ID_FILE: &str = "nurt-connector.id";
 
-/// The beginning of the name of what an install makes beside its trees while it runs.
-const STAGED: &str = ".nurt-install-";
+/// The beginning of the name of what an install makes beside the connectors while it runs, a
+/// binary's or a tree's.
+pub(super) const STAGED: &str = ".nurt-install-";
 
 /// The file an install holds locked in the connector directory while it runs.
 const LOCK_FILE: &str = ".nurt-install.lock";
@@ -93,22 +95,18 @@ pub(super) fn serving(module: &str, attribute: &str) -> String {
     )
 }
 
-/// The connector directory `connectors`, made where it is not there, where it lies: the launcher
-/// names its interpreter by this path, which the host binds a tree at.
-pub(super) async fn made(connectors: &Path) -> Result<PathBuf, InstallError> {
-    let connectors = connectors.to_owned();
-    blocking(move || made_now(&connectors)).await
+/// The connector directory `connectors`, made where it is not there and refused where the host
+/// would refuse `id`'s connector beneath it, as [`directory::made`] says, where it lies: the
+/// launcher names its interpreter by this path, which the host binds a tree at.
+pub(super) async fn made(connectors: &Path, id: &ConnectorId) -> Result<PathBuf, InstallError> {
+    let (connectors, id) = (connectors.to_owned(), id.clone());
+    blocking(move || made_now(&connectors, &id)).await
 }
 
 /// [`made`], on a thread that may block.
-fn made_now(connectors: &Path) -> Result<PathBuf, InstallError> {
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o755)
-        .create(connectors)
-        .map_err(io_error(format!("making {}", connectors.display())))?;
-    std::fs::canonicalize(connectors)
-        .map_err(io_error(format!("resolving {}", connectors.display())))
+fn made_now(connectors: &Path, id: &ConnectorId) -> Result<PathBuf, InstallError> {
+    let made = directory::made(connectors, id)?;
+    std::fs::canonicalize(&made).map_err(io_error(format!("resolving {}", made.display())))
 }
 
 /// The lock of `connectors`, held while the returned file is open: one install at a time makes

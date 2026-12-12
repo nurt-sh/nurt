@@ -71,7 +71,8 @@ standard error holds notes.
 
 - A verb that succeeds prints one JSON value, its result: `check`'s report, `discover`'s
   catalog, `schema`'s schema, `connectors` as `{\"local\", \"sandboxed\", \"remote\"}`, `init` and
-  `connector new` as `{\"wrote\": <path>}`, `connector install` as `{\"installed\": <path>}`,
+  `connector new` as `{\"wrote\": <path>}`, `connector install` as `{\"installed\": <path>}`, with
+  `\"sha256\"` beside it for a native binary,
   `state reset` as `{\"streams\", \"dropped\", \"epoch\"}`, each stream by its identity
   (`{\"namespace\": null, \"name\": \"orders\"}`) and each table dropped by its path as state records it
   (`[\"orders\"]`, or `{\"namespace\": \"shop\", \"segments\": [\"items\"]}` for a stream in a namespace),

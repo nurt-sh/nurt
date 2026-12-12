@@ -123,7 +123,17 @@ operates its host.
   own, so a reader that stops reading holds up neither the run nor its signals, and the process
   ends without waiting on the runtime's blocking pool, so a hung read cannot hold its exit.
   `nurt state reset` opens a session and so fences a run in progress, as a write should; no verb
-  reads state back until the destination contract has a read that fences nothing. The binary
+  reads state back until the destination contract has a read that fences nothing.
+  `nurt connector install` installs by file name and runs nothing: a `.whl` as a directory
+  connector (ADR 0055), any other file as a native binary, placed under its own name,
+  `nurt-connector-<name>`, which is how the host finds the connector whose id's last segment is
+  `<name>`; a binary that serves another id is refused at its handshake, as any is. Either way it
+  makes the connector directory, and each directory on the way, mode 0700, and refuses where the
+  host, asked as it finds a connector there, refuses a directory on the way, naming it and how to
+  mend it, since a `mkdir -p` or `cargo install --root` under `umask 0002` makes exactly such a
+  directory. A binary is copied beside its place, under the directory's install lock, made mode
+  0700 and renamed over it, so a pipeline meets the old binary or the new one whole, and the
+  install prints its SHA-256, which a document's `digest` takes. The binary
   links the certifier and the reference connectors it certifies with; it serves no connector and
   places none compiled in, so `cargo xtask shipped`, which holds connector binaries to no test
   surface, does not list it.

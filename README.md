@@ -98,17 +98,23 @@ switching. nurt builds on Linux and macOS.
 ### From the command line
 
 No crate is published yet, so install the `nurt` binary and the reference connectors from the
-repository. The last two commands put the connectors in the directory `nurt` looks in by
-default, `$XDG_DATA_HOME/nurt/connectors` (`~/.local/share/nurt/connectors` where it is unset),
-and run again as they are to update them:
+repository. The last three commands build the connectors in a directory of their own and install
+each in the directory `nurt` looks in by default, `$XDG_DATA_HOME/nurt/connectors`
+(`~/.local/share/nurt/connectors` where it is unset), and run again as they are to update them:
 
 ```sh
 cargo install --locked --git https://github.com/nurt-sh/nurt nurt-cli
-data="${XDG_DATA_HOME:-$HOME/.local/share}/nurt"
-cargo install --locked --force --git https://github.com/nurt-sh/nurt nurt-connector-reference \
-    --bins --features test-connectors --root "$data"
-mkdir -p "$data/connectors" && mv -f "$data"/bin/nurt-connector-* "$data/connectors/"
+built="$(mktemp -d)"
+cargo install --locked --git https://github.com/nurt-sh/nurt nurt-connector-reference \
+    --bins --features test-connectors --root "$built"
+for connector in "$built"/bin/nurt-connector-*; do nurt connector install "$connector"; done
 ```
+
+`nurt connector install` places a binary by its name, `nurt-connector-<name>`, which is how the
+host finds a connector, without running it. It makes the connector directory, and each directory
+on the way to it, its user's alone, so whatever the shell's `umask`, the host accepts it, and it
+replaces a binary already there in one step. It prints where the binary lies and its SHA-256,
+which a document's `digest` can require.
 
 `nurt init` writes a starter document, `nurt.yaml`, that loads the seeded rows of the reference
 generator into a SQLite file beside it. `nurt check` does everything a run does before moving
