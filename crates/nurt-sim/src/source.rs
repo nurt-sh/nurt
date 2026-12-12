@@ -332,7 +332,13 @@ impl SimStreamReader {
         }
         let encoded = aside(|| serde_json::to_vec(&cursor).map_or(0, |bytes| bytes.len()));
         source.world.pushes.cursor(encoded);
-        out.checkpoint(&cursor).await?;
+        // Its padding is drawn within what a read admits, so no checkpoint is passed over.
+        if !out.try_checkpoint(&cursor).await? {
+            source.world.violation(format!(
+                "stream {} partition {id}: a cursor of {encoded} bytes was passed over",
+                self.name
+            ));
+        }
         reading.took(cursor.next);
         Ok(())
     }
