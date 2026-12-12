@@ -57,8 +57,9 @@ pub use tonic;
 /// The protocol's major version: a peer of another major version is refused at the handshake.
 ///
 /// It stays as it is until the core freezes, after the initial connectors, and is set then: a
-/// change to the wire before the freeze does not move it, so until then a host and its
-/// connectors are built from one commit, and peers of two may misread each other.
+/// change to the wire before the freeze does not move it. While it is held, a host and a
+/// connector built from different commits may differ on the wire with no version to tell them
+/// apart, so both are built from one commit.
 pub const PROTOCOL_MAJOR: u32 = 9;
 
 /// The handshake's feature a host offers to read back what a destination published, and a

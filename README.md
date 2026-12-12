@@ -1243,14 +1243,15 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
 The protocol is gRPC, package `nurt.connector.v1`, defined in
 [`crates/nurt-wire/proto`](crates/nurt-wire/proto/nurt/connector/v1) at major version 9. A host and
 a connector of different major versions refuse each other at the handshake. The major version stays
-as it is until the core freezes, after the initial connectors, so until then a host and its
-connectors are built from one commit ([ADR 0016](docs/adr/0016-serving-and-hosting.md)). Arrow
-batches travel in Arrow Flight's layout with each schema sent once, and every frame is checked
-against limits before it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads
-and writes stay within credit the receiver grants, and every call but a started read has a
-deadline. The host sends a heartbeat every 5 s by default and counts a connector lost once 6 go
-unanswered. A connector says who it is before it receives its configuration, and one spawned or
-dialled again must report the same id and version.
+as it is until the core freezes, after the initial connectors: until then a host and a connector
+built from different commits may differ on the wire with no version to tell them apart, so build
+both from one commit ([ADR 0016](docs/adr/0016-serving-and-hosting.md)). Arrow batches travel in
+Arrow Flight's layout with each schema sent once, and every frame is checked against limits before
+it is decoded ([ADR 0038](docs/adr/0038-frames-bounded-as-a-whole.md)). Reads and writes stay within
+credit the receiver grants, and every call but a started read has a deadline. The host sends a
+heartbeat every 5 s by default and counts a connector lost once 6 go unanswered. A connector says
+who it is before it receives its configuration, and one spawned or dialled again must report the
+same id and version.
 
 ### Listening connectors
 

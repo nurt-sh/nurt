@@ -138,9 +138,10 @@ socket is.
   must match.
 - **The major version stays as it is until the core freezes.** It is set when the core freezes,
   after the initial connectors, and a change to the wire before then does not move it: nothing
-  is live, so no peer of an earlier build waits to be refused. Until then a host and its
-  connectors are built from one commit, and peers built from two may misread a field rather than
-  refuse each other at the handshake. State's format is held alike (ADR 0041).
+  is live, so no peer of an earlier build waits to be refused. While it is held, a host and a
+  connector built from different commits may differ on the wire with no version to tell them
+  apart, and misread a field rather than refuse each other at the handshake, so both are built
+  from one commit. State's format is held alike (ADR 0041).
 - **The gates follow the code.** The served end is tested from `nurt-host`, where a client
   exists, so `nurt-host`'s tests run against `nurt-wire`'s mutants (ADR 0003), and coverage runs
   `nurt-host`'s tests with the engine's, connector's and wire's.
