@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nurt_connector::{
     Capabilities, Catalog, Checkpointing, ColumnKey, ColumnPath, GenerationId, PipelineState,
-    ReadMode, SchemaVersion, StreamSpec, TablePath, TableRef,
+    ReadMode, SchemaVersion, StateChange, StateEntry, StateKey, StreamSpec, TablePath, TableRef,
 };
 
 #[cfg(test)]
@@ -80,6 +80,10 @@ impl<'a> Planning<'a> {
             let (capabilities, pipeline) = (&self.capabilities, &self.context.plan);
             accepted.push(checked(capabilities, pipeline, plan, self.catalog, &pool).await?);
         }
+        let replays: Vec<Option<StateChange>> = accepted
+            .iter()
+            .map(|checked| replay(checked.spec, self.state))
+            .collect();
         let reads: Vec<Read> = plans
             .iter()
             .map(|plan| read(self.context, plan, self.state))
@@ -107,8 +111,10 @@ impl<'a> Planning<'a> {
             resolved.push(stream);
         }
         let mut planned = Vec::with_capacity(plans.len());
-        for (plan, stream) in plans.iter().zip(resolved) {
-            planned.push(self.prepared(plan, stream, tables).await?);
+        for ((plan, stream), replay) in plans.iter().zip(resolved).zip(replays) {
+            let mut prepared = self.prepared(plan, stream, tables).await?;
+            prepared.stream.replay = replay;
+            planned.push(prepared);
         }
         Ok(planned)
     }
@@ -307,6 +313,7 @@ fn planned(
             stopped: false,
             phases,
             sequences: None,
+            replay: None,
             named: partitioned.named,
         },
         read: plan.read_mode(),
@@ -338,4 +345,23 @@ fn change_time(spec: &StreamSpec) -> Option<Arc<str>> {
     spec.change_time()
         .and_then(|column| column.segments().next())
         .map(Arc::from)
+}
+
+/// The change marking `spec`'s stream as its source can or cannot read again what it
+/// acknowledged, where `state` marks it otherwise: a reset reads the mark, never the source.
+fn replay(spec: &StreamSpec, state: &PipelineState) -> Option<StateChange> {
+    let stream = spec.name();
+    match (spec.is_replayable(), state.unreplayable.contains(stream)) {
+        (false, false) => {
+            let mark = StateEntry::Unreplayable {
+                stream: stream.clone(),
+            };
+            Some(StateChange::Put(mark.to_record()))
+        }
+        (true, true) => {
+            let key = StateKey::Unreplayable(stream.clone());
+            Some(StateChange::Delete(key.encode()))
+        }
+        (false, true) | (true, false) => None,
+    }
 }

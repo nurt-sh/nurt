@@ -31,7 +31,7 @@ use std::time::Duration;
 
 use nurt_connector::{
     CommitKey, CommitMeta, Epoch, PartitionId, PartitionState, Receipt, SegmentSet, Source,
-    StreamName, TablePath,
+    StateChange, StreamName, TablePath,
 };
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
@@ -78,6 +78,9 @@ pub(crate) struct StreamRun {
     /// How the stream's table sequences and matches its rows, where state records otherwise; the
     /// next commit records it.
     pub(crate) sequences: Option<(TablePath, Keying)>,
+    /// The change marking whether the stream's source can read again what it acknowledged, where
+    /// state marks otherwise; the next commit takes it, so a reset reads it without the source.
+    pub(crate) replay: Option<StateChange>,
     /// Every partition the latest plan of the stream's phase names: the done ones it leaves
     /// unread among them, whose markers stay under state pressure.
     pub(crate) named: BTreeSet<PartitionId>,

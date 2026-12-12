@@ -694,6 +694,7 @@ fn stream(write: WriteMode, cycle: Option<Cycle>, partitions: usize) -> StreamRu
         stopped: false,
         phases: None,
         sequences: None,
+        replay: None,
         named: std::collections::BTreeSet::new(),
     }
 }

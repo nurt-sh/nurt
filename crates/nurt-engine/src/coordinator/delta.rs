@@ -129,6 +129,17 @@ impl Coordinator {
             .collect()
     }
 
+    /// The state changes marking whether each stream's source can read again what it
+    /// acknowledged, where state marks otherwise: the next commit takes them, before or beside
+    /// any position of the stream, which every later commit follows.
+    pub(super) fn replay_delta(&mut self) -> Vec<StateChange> {
+        self.parts
+            .streams
+            .iter_mut()
+            .filter_map(|stream| stream.replay.take())
+            .collect()
+    }
+
     /// The stream state changes of a commit that publishes `positions` and ends the cycles of
     /// `completing`, and the full reads incremental reads end; the tables add their own.
     pub(super) fn state_delta(

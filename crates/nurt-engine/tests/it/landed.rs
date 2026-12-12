@@ -3,84 +3,12 @@
 
 use std::sync::Arc;
 
-use nurt_connector::{
-    BoxFuture, Capabilities, CommitKey, CommitMeta, Destination, DestinationSession,
-    DestinationWriter, OpenContext, OpenedSession, ReadMode, Receipt, Result, TableChange,
-    TableRef,
-};
+use nurt_connector::{CommitKey, ReadMode};
 use nurt_engine::RunStatus;
-use parking_lot::Mutex;
 
+use crate::support::destinations::recording;
 use crate::support::script::{Script, ScriptStream};
 use crate::support::{commit_every, engine, memory, pipeline, stream};
-
-/// Every commit a [`Recording`] destination was sent, in order.
-type Sent = Arc<Mutex<Vec<CommitMeta>>>;
-
-/// `inner`, noting every commit it is sent.
-struct Recording {
-    inner: Arc<dyn Destination>,
-    sent: Sent,
-}
-
-struct RecordingSession {
-    inner: Box<dyn DestinationSession>,
-    sent: Sent,
-}
-
-impl Destination for Recording {
-    fn capabilities(&self) -> &Capabilities {
-        self.inner.capabilities()
-    }
-
-    fn check(&self) -> BoxFuture<'_, Result<()>> {
-        self.inner.check()
-    }
-
-    fn open<'a>(&'a self, context: &'a OpenContext) -> BoxFuture<'a, Result<OpenedSession>> {
-        Box::pin(async move {
-            let opened = self.inner.open(context).await?;
-            Ok(OpenedSession {
-                session: Box::new(RecordingSession {
-                    inner: opened.session,
-                    sent: Arc::clone(&self.sent),
-                }),
-                ..opened
-            })
-        })
-    }
-}
-
-impl DestinationSession for RecordingSession {
-    fn apply_schema<'a>(&'a mut self, change: &'a TableChange) -> BoxFuture<'a, Result<()>> {
-        self.inner.apply_schema(change)
-    }
-
-    fn writer<'a>(
-        &'a mut self,
-        table: &'a TableRef,
-    ) -> BoxFuture<'a, Result<Box<dyn DestinationWriter>>> {
-        self.inner.writer(table)
-    }
-
-    fn commit<'a>(&'a mut self, meta: &'a CommitMeta) -> BoxFuture<'a, Result<Receipt>> {
-        self.sent.lock().push(meta.clone());
-        self.inner.commit(meta)
-    }
-
-    fn close(self: Box<Self>) -> BoxFuture<'static, Result<()>> {
-        self.inner.close()
-    }
-}
-
-fn recording(inner: Arc<dyn Destination>) -> (Arc<dyn Destination>, Sent) {
-    let sent = Sent::default();
-    let destination = Recording {
-        inner,
-        sent: Arc::clone(&sent),
-    };
-    (Arc::new(destination), sent)
-}
 
 /// A stream of two partitions of `rows` rows each, as `name`.
 async fn events(name: &str, rows: u64) -> Arc<dyn nurt_connector::Source> {
