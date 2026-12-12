@@ -50,6 +50,37 @@ fn malformed_cursor_bytes_are_a_data_error() {
     );
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Offset {
+    #[expect(dead_code, reason = "the cursor is decoded only to be refused")]
+    offset: u64,
+}
+
+#[test]
+fn an_undecodable_cursor_is_coded_and_names_nothing_of_its_bytes() {
+    let stored: [&[u8]; 4] = [
+        br#"{"offset":"hunter2"}"#,
+        br#"{"offset":1,"hunter2":2}"#,
+        br#"{"offset":hunter2}"#,
+        br#"{"offset":"#,
+    ];
+    for bytes in stored {
+        let error = Cursor::new(1, bytes).unwrap().decode::<Offset>(1).unwrap_err();
+        let coded = (error.kind(), error.code());
+        assert_eq!(coded, (ConnectorErrorKind::Data, Some("cursor_invalid")), "{error}");
+        let mut texts = vec![error.to_string()];
+        let mut cause = std::error::Error::source(&error);
+        while let Some(found) = cause {
+            texts.push(found.to_string());
+            cause = found.source();
+        }
+        for text in &texts {
+            assert!(!text.contains("hunter2"), "a cursor's bytes are shown: {text}");
+        }
+    }
+}
+
 #[test]
 fn cursors_over_the_limit_are_refused() {
     let limit = usize::try_from(CURSOR_BYTES).unwrap();
