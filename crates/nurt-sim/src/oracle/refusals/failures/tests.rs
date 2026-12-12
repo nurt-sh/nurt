@@ -4,10 +4,10 @@ use nurt_connector::wire::INVALID_MESSAGE;
 use nurt_engine::{Code, ErrorKind, Origin, codes};
 use nurt_host::CONNECTOR_LOST;
 
-use super::{Disrupted, Failure, refused, unexplained, unfaulted, violation};
+use super::{Disrupted, Failure, refused, unexplained, unfaulted, unhinted, violation};
 use crate::oracle::refusals::Prediction;
 use crate::oracle::scenario::Scenario;
-use crate::world::INJECTED_PANIC;
+use crate::world::{INJECTED_CODE, INJECTED_HINT, INJECTED_PANIC};
 
 /// A failure of `stream` the engine found, of `kind` and coded `code`.
 fn engine(kind: ErrorKind, code: Option<Code>, stream: &str) -> Failure {
@@ -16,6 +16,7 @@ fn engine(kind: ErrorKind, code: Option<Code>, stream: &str) -> Failure {
         origin: Origin::Engine,
         code,
         connector_code: None,
+        connector_hint: None,
         stream: Some(stream.to_owned()),
         text: format!("{kind:?} {code:?} in {stream}"),
     }
@@ -29,6 +30,7 @@ fn connector(kind: ErrorKind, origin: Origin, code: Option<&str>, stream: &str) 
         origin,
         code: None,
         connector_code: code.map(ToOwned::to_owned),
+        connector_hint: None,
         stream: Some(stream.to_owned()),
         text: format!("{kind:?} {origin:?} {code:?} in {stream}"),
     }
@@ -189,4 +191,27 @@ fn a_stop_or_a_fence_is_excused_only_where_the_scenario_stops_or_fences_the_runs
     assert_eq!(Disrupted::of(Scenario::Plain, true), race);
     let concurrent = Scenario::Concurrent(std::time::Duration::ZERO);
     assert_eq!(Disrupted::of(concurrent, false), race);
+}
+
+#[test]
+fn an_injected_faults_code_reaches_a_runs_error_only_beside_its_hint() {
+    let injected = |hint: Option<&str>| Failure {
+        connector_hint: hint.map(ToOwned::to_owned),
+        ..connector(ErrorKind::Source, Origin::Source, Some(INJECTED_CODE), "s0")
+    };
+    let scrubbed = format!("{INJECTED_HINT}: injected fault at Read; told [REDACTED]");
+    let hinted = [
+        injected(Some(&scrubbed)),
+        connector(ErrorKind::Source, Origin::Source, Some("sim.other"), "s0"),
+        connector(ErrorKind::Source, Origin::Source, None, "s0"),
+    ];
+    assert!(unhinted(&hinted).is_none());
+    for unhinted_by_any in [injected(None), injected(Some("call again"))] {
+        let failures = [unhinted_by_any];
+        assert!(
+            unhinted(&failures).is_some(),
+            "{:?}",
+            failures[0].connector_hint
+        );
+    }
 }

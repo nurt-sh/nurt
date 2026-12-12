@@ -285,7 +285,8 @@ fn refused_as_predicted(
 }
 
 /// Checks that each of `failures`, of runs of `scenario` with faults or disruptions, is a refusal
-/// the model judges or what a fault or the scenario causes, a reset racing the runs if `raced`.
+/// the model judges or what a fault or the scenario causes, a reset racing the runs if `raced`,
+/// and that an injected fault's error keeps the hint it gave.
 pub(super) fn faulted(
     failures: &[refusals::Failure],
     (scenario, raced): (Scenario, bool),
@@ -295,6 +296,13 @@ pub(super) fn faulted(
     if let Some(failure) = refusals::unfaulted(failures, disrupted) {
         panic!(
             "seed {seed}: phase {phase}: a run with faults failed with what no fault causes: {}",
+            failure.text
+        );
+    }
+    if let Some(failure) = refusals::unhinted(failures) {
+        panic!(
+            "seed {seed}: phase {phase}: a run failed with an injected fault's code without its \
+             hint: {}",
             failure.text
         );
     }

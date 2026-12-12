@@ -50,6 +50,13 @@ pub(crate) use told::{FORMS, quoting};
 /// What the message of a panic the world injects into a connector's call begins with.
 pub(crate) const INJECTED_PANIC: &str = "injected panic at";
 
+/// The code a fault the world injects into a connector's call carries, the connector's own.
+pub(crate) const INJECTED_CODE: &str = "sim.injected";
+
+/// What the hint a fault the world injects gives begins with, before it quotes what its
+/// connector was told, as the fault's message does.
+pub(crate) const INJECTED_HINT: &str = "call again, as the next call meets another draw";
+
 /// Where a connector can fail, and how often, in failures per thousand calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FaultPoint {
@@ -461,6 +468,9 @@ impl World {
     /// A failure at `point`, where a test failed it, or when faults are on and the draw says so:
     /// mostly transient or rate-limited, sometimes permanent, and now and then a panic.
     ///
+    /// A drawn failure carries [`INJECTED_CODE`] and a hint, [`INJECTED_HINT`] then its message,
+    /// which quotes what its connector was told, so a host scrubs the hint as it does the message.
+    ///
     /// # Panics
     ///
     /// Panics when the draw says the connector panics.
@@ -486,6 +496,7 @@ impl World {
         if line_alone {
             self.reach(Reach::LineSaid);
         }
+        let hint = format!("{INJECTED_HINT}: {message}");
         let fault = match rng.below(20) {
             0 => {
                 drop(rng);
@@ -504,6 +515,7 @@ impl World {
             }
             _ => ConnectorError::new(ConnectorErrorKind::Transient, message),
         };
+        let fault = fault.with_code(INJECTED_CODE).with_hint(hint);
         Some(match cause {
             Some(cause) => fault.with_source(std::io::Error::other(cause)),
             None => fault,
