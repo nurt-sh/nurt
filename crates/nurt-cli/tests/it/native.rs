@@ -59,7 +59,7 @@ async fn a_binary_is_placed_privately_in_one_step_and_said_with_its_digest() {
     for made in [&data, &data.join("nurt"), &connectors, &placed] {
         assert_eq!(mode(made), 0o700, "{}", made.display());
     }
-    // Again over itself: a file of its own, renamed over the one there, nothing left beside it.
+    // Again over itself: a file of its own, renamed over what is there, nothing left beside it.
     let replaced = placed.metadata().unwrap().ino();
     let again = installed(&scratch, &binary).await;
     assert_eq!(again.status.code(), Some(0), "{again:?}");

@@ -391,7 +391,9 @@ impl fmt::Display for Error {
 /// The error as a person reads it, which a program whose `main` returns it prints: its message,
 /// then each code under who gave it and the connector's hint ([`ErrorReport::said`]), then each
 /// cause its message does not hold; every text shown and bounded as its [`report`](Error::report)
-/// holds it. `{:#?}` gives the report's fields, for a developer.
+/// holds it.
+///
+/// `{:#?}` gives the report's fields, for a developer.
 impl fmt::Debug for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let report = self.report();

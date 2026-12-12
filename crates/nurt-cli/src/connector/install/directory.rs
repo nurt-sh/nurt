@@ -16,7 +16,7 @@ use super::{InstallError, io_error};
 /// directory made on the way mode 0700; refused, what this made removed, where the host would
 /// refuse a connector beneath a directory there, `id`'s looked up as the host looks it up.
 ///
-/// The path is the one the host searches, links unresolved.
+/// The path is what the host searches, its links unresolved.
 pub(super) fn made(connectors: &Path, id: &ConnectorId) -> Result<PathBuf, InstallError> {
     let absolute = std::path::absolute(connectors)
         .map_err(io_error(format!("resolving {}", connectors.display())))?;

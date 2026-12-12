@@ -28,8 +28,9 @@ struct Refusal {
 
 /// What the host can place: each connector binary its directories hold, marked where the host
 /// would refuse it, with why; how it runs local connectors, and where that is in the sandbox,
-/// whether this machine can make it; and whether it reaches remote connectors. Compiled-in
-/// connectors are an embedder's, and the command line has none.
+/// whether this machine can make it; and whether it reaches remote connectors.
+///
+/// Compiled-in connectors are an embedder's, and the command line has none.
 pub(crate) async fn connectors(host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit, Failure> {
     let policy = crate::host::policy(host).await?;
     let dirs = policy.connectors.clone();
