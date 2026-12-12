@@ -269,7 +269,7 @@ impl Bubblewrap {
         let given = std::iter::once((program, PROGRAM_FD))
             .chain(given)
             .collect();
-        inheriting(&mut command, given, nurt_adopt::Marking::AtOnce).map_err(failed)?;
+        inheriting(&mut command, given, nurt_fd::Marking::AtOnce).map_err(failed)?;
         let output = command.output().map_err(failed)?;
         drop(held);
         if output.status.success() {

@@ -83,14 +83,14 @@ enum Command {
         limit: f64,
     },
     /// Print an llvm-cov JSON export's line and branch coverage, and fail where either is below
-    /// its threshold.
+    /// its threshold, or where the export counts no line, or no branch while branches are gated.
     CoverageGate {
         /// Path to the export written by `cargo llvm-cov --json --summary-only`.
         export: PathBuf,
-        /// Minimum line coverage, in percent.
+        /// Minimum line coverage, in percent; an export that counts no line fails at any.
         #[arg(long)]
         lines: f64,
-        /// Minimum branch coverage, in percent.
+        /// Minimum branch coverage, in percent; above 0, an export that counts no branch fails.
         #[arg(long)]
         branches: f64,
     },

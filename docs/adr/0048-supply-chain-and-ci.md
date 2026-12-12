@@ -33,7 +33,7 @@ This record decides what holds each statement, and says where a check ends.
 ## Decision
 
 - **`unsafe` code is in one crate, held by the compiler and by the lint together.**
-  - The audited code is a crate of its own, `nurt-adopt`: two audited modules, `src/lib.rs` and
+  - The audited code is a crate of its own, `nurt-fd`: two audited modules, `src/lib.rs` and
     `src/exec.rs`, with their tests, compiled on Unix only; the lint's list of audited files names
     the four and the crate's manifest (ADR 0043). It allows `unsafe` code with
     `#[expect(unsafe_code)]` on each statement and function that needs it, under the
@@ -48,7 +48,7 @@ This record decides what holds each statement, and says where a check ends.
     the fork, and closes nothing. `marks_at_once` asks the kernel once, in the parent, through the
     same call. `nurt-host` alone may use it; the dependency rule names `nurt-connector` and
     `nurt-host` as the only users of the crate.
-  - `nurt_adopt::adopt` is a safe function, so that a crate forbidding `unsafe` code can call
+  - `nurt_fd::adopt` is a safe function, so that a crate forbidding `unsafe` code can call
     it. It checks what it can: the descriptor is open, a socket, not a standard stream, not
     close-on-exec, and taken once. Each is asked of the descriptor through `fcntl` and
     `fstat`, never of `/dev/fd`, which on macOS at times answers that a descriptor the process
@@ -92,7 +92,7 @@ This record decides what holds each statement, and says where a check ends.
   - The lexer, which the comment and style rules use, ends a raw C string where the compiler
     does. The walker skips one path, the fuzzing build's output, not every directory with its
     name.
-  - Miri, coverage and mutation testing follow the code to `nurt-adopt`.
+  - Miri, coverage and mutation testing follow the code to `nurt-fd`.
 - **Tools are locked to bytes.**
   - `mise.lock` holds, for Linux x64 and macOS arm64, each tool's release archive and its
     checksum. A locked install takes only what the lockfile holds and fails on other bytes.
@@ -242,7 +242,7 @@ This record decides what holds each statement, and says where a check ends.
 
 ## Rulings
 
-- **Adopting stays a safe function, and its caller owns the descriptor.** `nurt_adopt::adopt`
+- **Adopting stays a safe function, and its caller owns the descriptor.** `nurt_fd::adopt`
   cannot know that nothing else in the process owns the number it is given, and its checks do
   not prove it: a process that makes a socket, clears its close-on-exec flag and passes its
   number would have it owned twice. That precondition is the caller's, as it is in socket
@@ -258,7 +258,7 @@ This record decides what holds each statement, and says where a check ends.
 ## Consequences
 
 - A new target needs `#![forbid(unsafe_code)]` in its root, and the lint says so. New `unsafe`
-  code means a change to `nurt-adopt`, where a reviewer expects it, or a second audited crate
+  code means a change to `nurt-fd`, where a reviewer expects it, or a second audited crate
   and a new record.
 - What neither check sees: `unsafe` code in a dependency, and in what a dependency's macro
   expands to, which are the dependency's and are covered by cargo-deny and review; and a proc

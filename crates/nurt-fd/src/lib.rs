@@ -19,7 +19,7 @@
 //! dependency rule lets use it; `nurt-host` alone uses [`inheriting_only`].
 //!
 //! ```no_run
-//! let socket = nurt_adopt::adopt(3)?;
+//! let socket = nurt_fd::adopt(3)?;
 //! # Ok::<(), std::io::Error>(())
 //! ```
 

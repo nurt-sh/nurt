@@ -44,7 +44,10 @@ one run to the next, puts both at risk:
   merge key a SQL destination's staged segment records a format, 1, each checked on read. A record
   of another format is refused, as `state_invalid`, `manifest_invalid`, `catalog_invalid` or an
   internal error for a staged key: no reader of another format is kept, so a stream or table name
-  the build refuses (ADR 0042) never reaches the engine from state.
+  the build refuses (ADR 0042) never reaches the engine from state. State's format is held at 7
+  until the core freezes, as the protocol's major version is (ADR 0016): a change to what a
+  record holds before then keeps the number, and a record the build does not decode is refused
+  as `state_invalid` all the same.
 - **A table is never wider than a schema.** A change that would make a table's columns, every
   nested field counted, more than the schema columns `EngineConfig::limits` derives from the
   memory budget (ADR 0039; 6,241 at the defaults) is refused as `table_columns_exceeded` before

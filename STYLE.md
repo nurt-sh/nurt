@@ -18,7 +18,7 @@ Most rules are enforced by a tool, named beside the rule: rustfmt, clippy (the w
 ## Library and application code
 
 Google's API rules bind library code and guide application code. The library crates are `nurt`,
-`nurt-connector`, `nurt-engine`, `nurt-host`, `nurt-wire`, `nurt-adopt`, `nurt-sql` and
+`nurt-connector`, `nurt-engine`, `nurt-host`, `nurt-wire`, `nurt-fd`, `nurt-sql` and
 `nurt-connector-macros`: connector authors and embedders build on their public items. The
 application and tooling crates are `nurt-certify`, `nurt-cli`, `nurt-connector-reference`,
 `nurt-sim`, `nurt-testkit`, `xtask` and `fuzz`, which favor simplicity over generality.
@@ -206,7 +206,7 @@ no history. In addition:
 
 ## Other language features
 
-- **`unsafe`** lives in `nurt-adopt` alone, every block under a `// SAFETY:` comment (clippy
+- **`unsafe`** lives in `nurt-fd` alone, every block under a `// SAFETY:` comment (clippy
   `undocumented_unsafe_blocks`), and every other target root forbids it (AGENTS.md § Lints,
   ADR 0048).
 - **Stable Rust only.** The toolchain is fixed in `rust-toolchain.toml`; no `#![feature]`.

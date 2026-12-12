@@ -39,25 +39,6 @@ behind. The engine names a table from its path (ADR 0009) and records that name 
 - **One plan never holds two streams shown alike.** They have tables of two paths, but a run's
   report and status and a reset by name could not tell them apart, so the plan refuses the later
   as `plan_streams_shown_alike`. Two pipelines may load them.
-- **No load stands on tables under a shown name.** Tables recorded outside any namespace under a
-  namespaced stream's shown name, one segment, as `["shop.items"]`, reach no path of its own. A
-  table under a shown name is the stream of no namespace's where state records one, and otherwise
-  the namespaced streams' shown as it. A run refuses as `table_path_superseded`:
-  - a recorded namespaced stream with tables under its shown name, which its load would leave
-    behind, whether it has reads, a table of its own, both or neither;
-  - a namespaced stream whose reads stand on tables under its shown name that a stream of no
-    namespace holds, with no table of its own;
-  - a stream of no namespace, recorded nowhere, at whose path state records tables a namespaced
-    stream shown as it, with no table of its own, may hold.
-
-  A reset of the namespaced stream with its tables drops those under its shown name, after which
-  it loads from its beginning into a table of its own. A reset that would drop tables under a
-  shown name that another stream shown alike may hold, whose reads stand on them, is refused as
-  `stream_ambiguous`, unless it resets both. That takes their identities, through the Rust or
-  Python API: the command line names a stream as it is shown, and a shown name that names two is
-  refused, never guessed (ADR 0054). A stream of no namespace may take over tables under its name
-  that a namespaced stream with a table of its own leaves: refusing it there too would refuse
-  streams that hold nothing of another's.
 - **Rejected:**
   - The shown name as one identifier: SQL reads its `.` as a qualifier, so
     `SELECT … FROM shop.items` reads another table.

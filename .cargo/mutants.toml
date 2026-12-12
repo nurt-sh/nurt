@@ -76,7 +76,7 @@ all_features = true
 # mutant's build never lacks, so a mutant of it is the code as it is there; `just test` tests it.
 exclude_re = [
   "crates/nurt-engine/src/json/text\\.rs:.*replace \\| with \\^ in hex$",
-  "crates/nurt-adopt/src/exec\\.rs:.*replace marks_at_once -> bool with true",
+  "crates/nurt-fd/src/exec\\.rs:.*replace marks_at_once -> bool with true",
   "crates/nurt-connector-reference/src/files/format/held/keys\\.rs:54:[0-9]+: replace && with \\|\\| in Pass<'l>::step$",
   "crates/nurt-connector-reference/src/files/format/held\\.rs:.*replace < with <= in union$",
   "crates/nurt-connector-reference/src/files/format/json\\.rs:.*replace <impl std::fmt::Debug for Rows>::fmt -> std::fmt::Result with Ok\\(Default::default\\(\\)\\)",

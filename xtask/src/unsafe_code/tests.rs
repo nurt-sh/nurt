@@ -18,7 +18,7 @@ fn tree() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     git(root.path(), &["init", "--quiet"]);
     // The manifest is no Rust source: what an audited file may not say, it may.
-    let manifest = "[package]\nname = \"nurt-adopt\"\ninclude = [\"src\"]\n";
+    let manifest = "[package]\nname = \"nurt-fd\"\ninclude = [\"src\"]\n";
     write(
         root.path(),
         &format!("{AUDITED_CRATE}/Cargo.toml"),
@@ -403,7 +403,7 @@ fn the_roots_of_every_kind_of_target_are_found() {
     for root in [
         "crates/nurt-connector/src/lib.rs",
         "crates/nurt-connector-macros/src/lib.rs",
-        "crates/nurt-adopt/src/lib.rs",
+        "crates/nurt-fd/src/lib.rs",
         "crates/nurt-cli/src/main.rs",
         "crates/nurt-connector-reference/src/bin/nurt-connector-files.rs",
         "crates/nurt-engine/examples/crash_run/main.rs",

@@ -74,16 +74,16 @@ fn a_crate_the_rules_name_that_the_workspace_lacks_is_reported() {
 // crate may reach either, in its tests either.
 #[test]
 fn only_the_connector_and_host_crates_use_the_audited_crate() {
-    let names = crates(&["nurt-adopt", "nurt-connector", "nurt-host", "nurt-engine"]);
+    let names = crates(&["nurt-fd", "nurt-connector", "nurt-host", "nurt-engine"]);
     let allowed = [
-        edge("nurt-connector", "nurt-adopt", false),
-        edge("nurt-host", "nurt-adopt", false),
+        edge("nurt-connector", "nurt-fd", false),
+        edge("nurt-host", "nurt-fd", false),
     ];
     assert_eq!(check(&names, &allowed), Vec::new());
     for case in [
-        edge("nurt-engine", "nurt-adopt", false),
-        edge("nurt-host", "nurt-adopt", true),
-        edge("nurt-connector", "nurt-adopt", true),
+        edge("nurt-engine", "nurt-fd", false),
+        edge("nurt-host", "nurt-fd", true),
+        edge("nurt-connector", "nurt-fd", true),
     ] {
         assert_eq!(
             check(&names, std::slice::from_ref(&case)),

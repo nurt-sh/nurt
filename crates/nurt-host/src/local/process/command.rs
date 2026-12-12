@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use command_fds::{CommandFdExt as _, FdMapping};
 
-use nurt_adopt::Marking;
+use nurt_fd::Marking;
 
 use super::super::binary::Binary;
 use super::super::sandbox::{Bind, Confined, NetworkAccess, Sandbox, SandboxError, Stops};
@@ -234,7 +234,7 @@ pub(crate) fn inheriting(
         .fd_mappings(mappings.collect())
         .map_err(|_| std::io::Error::other("a descriptor is given twice"))?;
     // Registered after the mappings' hook, so it runs after the descriptors are in place.
-    nurt_adopt::inheriting_only(command, &numbers, marking);
+    nurt_fd::inheriting_only(command, &numbers, marking);
     Ok(())
 }
 

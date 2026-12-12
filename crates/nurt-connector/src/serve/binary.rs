@@ -125,10 +125,9 @@ fn inherited_socket(
     fd: i32,
     limits: Limits,
 ) -> Result<(), Failure> {
-    // Before any connector code runs, its factories' construction included: see
-    // `nurt_adopt::adopt`.
-    let socket = nurt_adopt::adopt(fd)
-        .map_err(|error| format!("taking the host's socket failed: {error}"))?;
+    // Before any connector code runs, its factories' construction included: see `nurt_fd::adopt`.
+    let socket =
+        nurt_fd::adopt(fd).map_err(|error| format!("taking the host's socket failed: {error}"))?;
     #[cfg(target_os = "linux")]
     nix::sys::prctl::set_pdeathsig(nix::sys::signal::Signal::SIGTERM)
         .map_err(|error| format!("asking to end with the host failed: {error}"))?;

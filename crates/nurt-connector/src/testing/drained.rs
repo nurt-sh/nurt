@@ -35,7 +35,11 @@ const EVENTS: NonZeroUsize = NonZeroUsize::new(16).expect("sixteen is not zero")
 /// let drained = Drain::new(request).run(source).await;
 /// assert!(drained.ended.is_ok());
 /// let emitted = drained.emitted::<u64>(1);
-/// assert_eq!(emitted.end(), PartitionEnd::AtCheckpoint, "an incremental read lands its last rows");
+/// assert_eq!(
+///     emitted.end(),
+///     PartitionEnd::AtCheckpoint,
+///     "an incremental read lands its last rows"
+/// );
 /// # }
 /// ```
 #[derive(Debug)]

@@ -13,12 +13,12 @@ repository = "https://github.com/nurt-sh/nurt"
 [workspace.dependencies]
 # Workspace crates
 nurt = { path = "crates/nurt", version = "0.0.0" }                                         # the facade, which the Python extension binds and the CLI is the binary of
-nurt-adopt = { path = "crates/nurt-adopt", version = "0.0.0" }                             # the audited unsafe code: adopting a host's socket, and a child's inherited descriptors
 nurt-certify = { path = "crates/nurt-certify", version = "0.0.0" }                         # certification as a library, whose T clauses nurt-sql's tests run
 nurt-connector = { path = "crates/nurt-connector", version = "0.0.0" }                     # the connector contract
 nurt-connector-macros = { path = "crates/nurt-connector-macros", version = "0.0.0" }       # #[source] and #[destination]
 nurt-connector-reference = { path = "crates/nurt-connector-reference", version = "0.0.0" } # reference connectors
 nurt-engine = { path = "crates/nurt-engine", version = "0.0.0" }                           # the engine, for nurt-sim
+nurt-fd = { path = "crates/nurt-fd", version = "0.0.0" }                                   # the audited unsafe code: adopting a host's socket, and a child's inherited descriptors
 nurt-sql = { path = "crates/nurt-sql", version = "0.0.0" }                                 # stateless SQL transforms, for embedders and nurt-sim
 nurt-host = { path = "crates/nurt-host", version = "0.0.0" }                               # connectors out of process
 nurt-testkit = { path = "crates/nurt-testkit" }                                            # drawn data and the value model, for tests and nurt-sim
@@ -94,7 +94,7 @@ command-fds = { version = "0.3.3", default-features = false } # a spawned connec
 rustix = { version = "1.1.6", default-features = false, features = [
   "std",
 ] } # a connector's exit seen before it is reaped and its process group signalled; files opened by name beneath an open directory, following no link, without `unsafe`
-libc = { version = "0.2.189", default-features = false } # close_range and fcntl in a spawned child, for nurt-adopt alone
+libc = { version = "0.2.189", default-features = false } # close_range and fcntl in a spawned child, for nurt-fd alone
 nix = { version = "0.31.3", default-features = false } # a spawned connector ends with its host (PR_SET_PDEATHSIG), and the host signals its connectors
 parking_lot = "0.12.5" # locks without poisoning
 regex = "1.13.1" # xtask lint patterns, and the size limit SQL transforms' regular expressions compile under
@@ -241,7 +241,7 @@ toml = "1.1.6" # xtask reads the tool lockfile
 walkdir = "2.5.0" # xtask walks the source tree
 
 [workspace.lints.rust]
-# Every target's root forbids unsafe code, which nothing below it can lift, but nurt-adopt's: the
+# Every target's root forbids unsafe code, which nothing below it can lift, but nurt-fd's: the
 # audited crate, which allows it where it needs it; `cargo xtask lint` checks both, and reports
 # the keyword where the compiler does not look: in a macro's body.
 unsafe_code = "deny"

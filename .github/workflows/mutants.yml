@@ -112,7 +112,7 @@ jobs:
           # The shards a crate's mutants in the diff are cut into, where they are slow; any other
           # crate's run whole. On CI's runners a mutant of nurt-engine takes 1.5 to 1.7 minutes,
           # one of nurt-connector, nurt-connector-reference or nurt-wire 1.2 to 1.4, and one of any
-          # other crate 0.4 or less, but nurt-adopt's, 1.6, of which its whole pass holds thirty. A
+          # other crate 0.4 or less, but nurt-fd's, 1.6, of which its whole pass holds thirty. A
           # shard spends up to a quarter of an hour on its setup and baseline, so four shards for
           # each of those four crates, and one for each other, keep a crate's share of 200 of a
           # diff's mutants, twice a large branch's whole diff, within half the mutants' limit.

@@ -1,4 +1,5 @@
 use std::error::Error as _;
+use std::ptr;
 use std::time::Duration;
 
 use proptest::prelude::*;
@@ -246,6 +247,7 @@ fn an_empty_hint_is_no_hint_and_keeps_one_given_before() {
 #[test]
 fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
     use std::borrow::Cow;
+    use std::sync::Arc;
     let text = "list fewer schemas";
     let owned = text.to_owned();
     let hinted = |error: ConnectorError| error.hint().map(str::to_owned);
@@ -257,9 +259,11 @@ fn a_hint_is_given_as_any_form_of_text_and_as_an_option_of_each() {
         hinted(refused().with_hint(Box::<str>::from(text))),
         hinted(refused().with_hint(Cow::Borrowed(text))),
         hinted(refused().with_hint(Cow::<str>::Owned(owned.clone()))),
+        hinted(refused().with_hint(Arc::<str>::from(text))),
         hinted(refused().with_hint(Some(&owned))),
         hinted(refused().with_hint(Some(Box::<str>::from(text)))),
         hinted(refused().with_hint(Some(Cow::Borrowed(text)))),
+        hinted(refused().with_hint(Some(Arc::<str>::from(text)))),
     ];
     for hint in given {
         assert_eq!(hint.as_deref(), Some(text));
@@ -298,6 +302,20 @@ fn an_optional_code_is_given_in_one_call_and_none_keeps_one_given_before() {
     ];
     for code in forms {
         assert_eq!(code.as_deref(), Some(PERMISSION_DENIED));
+    }
+}
+
+#[test]
+fn a_shared_code_is_kept_as_it_was_given_and_never_copied() {
+    use std::sync::Arc;
+    let code: Arc<str> = Arc::from("pg.login_failed");
+    let given = [
+        ConnectorError::auth("refused").with_code(Arc::clone(&code)),
+        ConnectorError::auth("refused").with_code(Some(Arc::clone(&code))),
+    ];
+    for error in given {
+        let kept = error.code().expect("the code given");
+        assert!(ptr::eq(kept, code.as_ref()), "{kept} was copied");
     }
 }
 

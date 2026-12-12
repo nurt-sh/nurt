@@ -12,7 +12,7 @@ use nurt_connector::{
 use super::Engine;
 use crate::error::{Error, Side, codes};
 use crate::naming::{Naming, recorded};
-use crate::table::superseded;
+use crate::table::stream_tables;
 
 /// What a reset clears of each stream.
 #[non_exhaustive]
@@ -64,11 +64,8 @@ impl Engine {
     /// `stream_not_found`, and one whose source cannot read again as `reset_unreplayable`; one
     /// reset before is not, so a reset retried is harmless.
     ///
-    /// A stream's tables are those in its namespace whose path begins with its name, and, for a
-    /// namespaced stream, those recorded outside any namespace under its shown name, one segment,
-    /// unless state records a stream of no namespace of that name. A reset with
-    /// tables that would drop tables under a shown name that another stream shown alike may hold,
-    /// whose reads stand on them, is refused as `stream_ambiguous`, unless it resets both.
+    /// A stream's tables are those in its namespace whose path begins with its name: its table
+    /// and its child tables, never those of another stream, however it is shown.
     ///
     /// A reset of no streams, of a stream the source cannot read again, or of tables the
     /// destination cannot drop is refused before the destination is opened, fencing nothing. A
@@ -356,13 +353,10 @@ fn cleared(
     // A table recorded under another table's identifier too is forgotten, never dropped: the
     // drop would reach the other table.
     let shared = crate::table::shared(&state);
-    // Streams shown alike reset together share the tables under their shown name: each goes once.
+    // A stream named twice drops each of its tables once.
     let mut cleared_paths = BTreeSet::new();
     for stream in streams {
         recorded(&state, stream)?;
-        if scope == ResetScope::Tables {
-            superseded::sole(&state, stream, streams)?;
-        }
         let family = family(&state, stream);
         cleared.state_delta.extend(positions(&state, stream));
         if scope == ResetScope::Tables {
@@ -436,12 +430,9 @@ fn positions(state: &PipelineState, stream: &StreamName) -> Vec<StateChange> {
 }
 
 /// The paths of `stream`'s tables `state` records: its own and its child tables', each in its
-/// namespace with its name the first segment, and those a build that gave a namespace no level of
-/// its own recorded for it under its shown name (see [`superseded::tables`]).
+/// namespace with its name the first segment.
 fn family(state: &PipelineState, stream: &StreamName) -> Vec<TablePath> {
-    let mut family: Vec<TablePath> = superseded::own(state, stream).cloned().collect();
-    family.extend(superseded::tables(state, stream));
-    family
+    stream_tables::own(state, stream).cloned().collect()
 }
 
 #[cfg(test)]

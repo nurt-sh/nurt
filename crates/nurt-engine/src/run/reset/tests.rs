@@ -1,7 +1,11 @@
-use nurt_connector::{PipelineState, StreamName, StreamState, TablePath, TableState};
+use nurt_connector::{
+    Capabilities, NameMap, PipelineState, StateChange, StateEntry, StateKey, StateRecord,
+    StreamName, StreamState, TablePath, TableState,
+};
 
-use super::{ResetScope, family, recorded};
-use crate::error::codes;
+use super::{Cleared, ResetScope, family, recorded};
+use crate::error::{Error, codes};
+use crate::naming::Naming;
 
 fn namespaced() -> StreamName {
     StreamName::with_namespace("public", "orders").expect("a valid stream")
@@ -86,10 +90,11 @@ fn a_stream_s_tables_are_its_own_and_its_child_tables_in_its_namespace() {
 }
 
 #[test]
-fn a_namespaced_stream_s_tables_include_those_recorded_under_its_shown_name_where_none_else_holds_them()
- {
+fn a_namespaced_stream_s_tables_are_never_those_of_the_stream_shown_as_it() {
     let shop_items = StreamName::with_namespace("shop", "items").expect("a valid stream");
     let dotted = StreamName::new("shop.items").expect("a valid stream");
+    // The dotted stream's tables, which a run created before any position was committed, so
+    // state records the stream nowhere.
     let shown = [
         path(None, &["shop.items"]),
         path(None, &["shop.items", "tags"]),
@@ -104,8 +109,6 @@ fn a_namespaced_stream_s_tables_include_those_recorded_under_its_shown_name_wher
     state
         .streams
         .insert(shop_items.clone(), StreamState::default());
-    assert_eq!(family(&state, &shop_items), shown);
-    state.resets.insert(dotted.clone());
     assert!(
         family(&state, &shop_items).is_empty(),
         "the dotted stream's"
@@ -113,63 +116,63 @@ fn a_namespaced_stream_s_tables_include_those_recorded_under_its_shown_name_wher
     assert_eq!(family(&state, &dotted), shown);
 }
 
-#[test]
-fn a_reset_of_two_streams_shown_alike_drops_each_table_they_share_once() {
-    let left = StreamName::with_namespace("public", "a.b").expect("a valid stream");
-    let right = StreamName::with_namespace("public.a", "b").expect("a valid stream");
-    let shared = path(None, &["public.a.b"]);
-    let mut records = vec![
-        nurt_connector::StateEntry::Names {
-            table: shared.clone(),
-            physical: "public_a_b".into(),
-            names: nurt_connector::NameMap::default(),
-        }
-        .to_record(),
-    ];
-    for stream in [&left, &right] {
-        let read = nurt_connector::StateEntry::Phase {
-            stream: stream.clone(),
-            phase: 1,
-        };
-        records.push(read.to_record());
-    }
-    let naming = crate::naming::Naming::new(nurt_connector::Capabilities::minimal().identifiers);
-    let cleared = super::cleared(&records, &naming, &[left, right], ResetScope::Tables)
-        .expect("both are reset");
-    assert_eq!(
-        cleared.drop_tables,
-        [(Some(shared.clone()), "public_a_b".into())]
-    );
-    let names = nurt_connector::StateKey::Names(shared).encode();
-    let deleting = |change: &&nurt_connector::StateChange| matches!(change, nurt_connector::StateChange::Delete(key) if *key == names);
-    assert_eq!(cleared.state_delta.iter().filter(deleting).count(), 1);
+/// The state records of a pipeline whose `streams` each read a phase, beside a table at `table`
+/// named `physical`.
+fn records(streams: &[&StreamName], table: &TablePath, physical: &str) -> Vec<StateRecord> {
+    let names = StateEntry::Names {
+        table: table.clone(),
+        physical: physical.into(),
+        names: NameMap::default(),
+    };
+    let reads = streams.iter().map(|stream| StateEntry::Phase {
+        stream: (*stream).clone(),
+        phase: 1,
+    });
+    std::iter::once(names)
+        .chain(reads)
+        .map(|entry| entry.to_record())
+        .collect()
+}
+
+/// What resetting `streams` of `records` as `scope` clears, in a destination of minimal
+/// capabilities.
+fn cleared(
+    records: &[StateRecord],
+    streams: &[StreamName],
+    scope: ResetScope,
+) -> Result<Cleared, Error> {
+    let naming = Naming::new(Capabilities::minimal().identifiers);
+    super::cleared(records, &naming, streams, scope)
 }
 
 #[test]
-fn a_reset_of_tables_another_stream_s_reads_stand_on_is_refused_and_one_of_positions_is_not() {
+fn a_reset_of_a_stream_s_tables_drops_them_whatever_a_stream_shown_as_it_reads() {
     let dotted = StreamName::new("shop.items").expect("a valid stream");
     let namespaced = StreamName::with_namespace("shop", "items").expect("a valid stream");
-    let mut records = vec![
-        nurt_connector::StateEntry::Names {
-            table: path(None, &["shop.items"]),
-            physical: "shop_items".into(),
-            names: nurt_connector::NameMap::default(),
-        }
-        .to_record(),
-    ];
-    for stream in [&dotted, &namespaced] {
-        let read = nurt_connector::StateEntry::Phase {
-            stream: stream.clone(),
-            phase: 1,
-        };
-        records.push(read.to_record());
-    }
-    let naming = crate::naming::Naming::new(nurt_connector::Capabilities::minimal().identifiers);
-    let reset = |scope| super::cleared(&records, &naming, std::slice::from_ref(&dotted), scope);
-    let refused = reset(ResetScope::Tables)
-        .err()
-        .expect("the namespaced stream's reads stand on the tables it would drop");
-    assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
-    let positions = reset(ResetScope::Positions).expect("a reset of positions drops no table");
-    assert!(positions.drop_tables.is_empty());
+    let table = path(None, &["shop.items"]);
+    let records = records(&[&dotted, &namespaced], &table, "shop_items");
+    let reset = cleared(&records, std::slice::from_ref(&dotted), ResetScope::Tables)
+        .expect("the tables are the dotted stream's alone");
+    assert_eq!(reset.drop_tables, [(Some(table), "shop_items".into())]);
+    let reset = cleared(
+        &records,
+        std::slice::from_ref(&namespaced),
+        ResetScope::Tables,
+    )
+    .expect("the namespaced stream has no table");
+    assert!(reset.drop_tables.is_empty());
+}
+
+#[test]
+fn a_stream_named_twice_in_a_reset_drops_each_of_its_tables_once() {
+    let orders = StreamName::new("orders").expect("a valid stream");
+    let table = path(None, &["orders"]);
+    let records = records(&[&orders], &table, "orders");
+    let reset = cleared(&records, &[orders.clone(), orders], ResetScope::Tables)
+        .expect("the stream is reset");
+    assert_eq!(reset.drop_tables, [(Some(table.clone()), "orders".into())]);
+    let names = StateKey::Names(table).encode();
+    let deleting =
+        |change: &&StateChange| matches!(change, StateChange::Delete(key) if *key == names);
+    assert_eq!(reset.state_delta.iter().filter(deleting).count(), 1);
 }

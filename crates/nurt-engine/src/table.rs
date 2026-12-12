@@ -9,7 +9,7 @@ mod model;
 mod registry;
 mod resolve;
 mod session;
-pub(crate) mod superseded;
+pub(crate) mod stream_tables;
 mod temporal;
 #[cfg(test)]
 pub(crate) mod testing;

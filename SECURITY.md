@@ -230,7 +230,7 @@ ADR 0043 records these.
 
 ## Build and supply chain
 
-- `unsafe` code is in one audited crate, `nurt-adopt`: adopting a host's socket, and the hook
+- `unsafe` code is in one audited crate, `nurt-fd`: adopting a host's socket, and the hook
   that keeps a spawned connector from inheriting the host's descriptors. Every other crate,
   test, example, bench
   and fuzz target forbids it, which the compiler enforces for the code it compiles there; the

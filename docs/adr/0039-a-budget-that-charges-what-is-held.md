@@ -672,7 +672,7 @@ admitted, and what a remote connector's calls hold in transport.
   message before taking room, one transport frame. The shredder's heap tests hold the first two,
   and the third is held by `nurt-wire`'s
   `a_message_behind_one_passed_on_from_its_chunk_takes_room_before_it_is_copied`.
-  `alloc_tracker` is kept out of `nurt-adopt`, which holds the two audited files ADR 0048 keeps,
+  `alloc_tracker` is kept out of `nurt-fd`, which holds the two audited files ADR 0048 keeps,
   and its `unsafe` is a dependency's, which ADR 0048's checks do not see, as `peak_alloc`'s is.
 
 ## Consequences

@@ -1,5 +1,6 @@
 //! `cargo xtask coverage-gate`: prints llvm-cov's line and branch coverage, and fails when either
-//! is below its threshold.
+//! is below its threshold, or when the report counts no line, or no branch where branches are
+//! gated.
 
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,9 @@ use std::process::ExitCode;
 
 use anyhow::Context as _;
 use serde::Deserialize;
+
+/// The metric a report must always count some of: one that counts no line measured no code.
+const LINES: &str = "lines";
 
 #[derive(Debug, Deserialize)]
 struct Export {
@@ -35,7 +39,8 @@ struct Summary {
 }
 
 impl Summary {
-    /// Percentage covered; a metric with nothing to cover counts as fully covered.
+    /// Percentage covered; a metric that counts nothing has nothing left uncovered, and the gate
+    /// judges it by its count instead (see [`Measured::short`]).
     fn percent(self) -> f64 {
         if self.count == 0 {
             return 100.0;
@@ -46,17 +51,23 @@ impl Summary {
     }
 }
 
-/// A metric's coverage and the percentage it must reach.
+/// A metric's coverage, how many it counted and the percentage it must reach.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Measured {
     pub(crate) metric: &'static str,
+    pub(crate) counted: u64,
     pub(crate) actual: f64,
     pub(crate) required: f64,
 }
 
 impl Measured {
-    /// Whether the metric falls below the percentage it must reach.
+    /// Whether the metric falls short of the gate: below the percentage it must reach, or
+    /// counting nothing where it must count some, which lines always must, and branches where
+    /// they are gated, at a percentage above 0.
     pub(crate) fn short(&self) -> bool {
+        if self.counted == 0 {
+            return self.metric == LINES || self.required > 0.0;
+        }
         self.actual < self.required
     }
 }
@@ -75,12 +86,13 @@ pub(crate) fn measured(
         .context("the llvm-cov export has no data")?
         .totals;
     Ok([
-        ("lines", totals.lines, min_lines),
+        (LINES, totals.lines, min_lines),
         ("branches", totals.branches, min_branches),
     ]
     .into_iter()
     .map(|(metric, summary, required)| Measured {
         metric,
+        counted: summary.count,
         actual: summary.percent(),
         required,
     })
@@ -88,28 +100,55 @@ pub(crate) fn measured(
 }
 
 /// What the gate prints of `measured`: every metric's total, whether it passes or not, and an
-/// error line for each that falls short.
+/// error line for each that falls short, naming what it counted where it counted nothing.
 pub(crate) fn summary(measured: &[Measured]) -> String {
     let mut summary = String::new();
     for Measured {
         metric,
+        counted,
         actual,
         required,
     } in measured
     {
-        writeln!(
-            summary,
-            "{metric} coverage {actual:.2}%, at least {required:.2}%"
-        )
-        .expect("writing to a string");
+        let written = if *counted == 0 {
+            writeln!(
+                summary,
+                "{metric} coverage: none counted, at least {required:.2}%"
+            )
+        } else {
+            writeln!(
+                summary,
+                "{metric} coverage {actual:.2}%, at least {required:.2}%"
+            )
+        };
+        written.expect("writing to a string");
     }
     for short in measured.iter().filter(|measured| measured.short()) {
-        writeln!(
-            summary,
-            "error: {} coverage {:.2}% is below {:.2}%",
-            short.metric, short.actual, short.required
-        )
-        .expect("writing to a string");
+        let Measured {
+            metric,
+            counted,
+            actual,
+            required,
+        } = short;
+        let written = if *counted > 0 {
+            writeln!(
+                summary,
+                "error: {metric} coverage {actual:.2}% is below {required:.2}%"
+            )
+        } else if *metric == LINES {
+            writeln!(
+                summary,
+                "error: the report counts 0 lines, so it measured no code: a filter may have \
+                 left out every file"
+            )
+        } else {
+            writeln!(
+                summary,
+                "error: the report counts 0 {metric}, where at least {required:.2}% of them must \
+                 be covered"
+            )
+        };
+        written.expect("writing to a string");
     }
     summary
 }
