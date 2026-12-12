@@ -26,8 +26,8 @@ every stored cell by type.
   differential covers the refusals. JSON streams draw the types JSON holds. Sources may send each
   batch as a slice of a larger one.
 - **Swarm testing.** Each seed turns a random subset of features on: drift, nesting depth,
-  encodings, JSON pushes, normalizing, sliced batches, faults, disruptions and narrow
-  destinations; one seed in eight turns every feature on.
+  encodings, JSON pushes, normalizing, sliced batches, faults, disruptions, narrow destinations
+  and streams in namespaces; one seed in eight turns every feature on.
 - **Each way a stream is read is drawn on its own.** How each phase reads a stream, whether its
   partitions end, whether its reads end on a checkpoint and how it is written are drawn apart from
   one another; what a read ends on otherwise, rows after a checkpoint or no checkpoint at all, the
@@ -75,15 +75,17 @@ every stored cell by type.
   value in exactly one of its column's own and variant columns, whose type holds the value's
   type, stored as the destination's capabilities say, and reading back to exactly the value sent,
   converted as the column's type converts it. A null must stay null. Identifiers follow the
-  destination's rules, and every column a stored row has is named, or metadata. A column whose
-  values only ever arrived at one type must be exactly that type, in its own column: a column's
-  type holding its values is not enough, as `Json` holds every value. Every batch through one
-  table writer must have one schema, as a table writer serves one version. Normalized streams' child tables
-  are checked at any depth, each row matched to its parent through its lineage ids. A stream
-  appended from full reads holds a copy for each read completed, and no stream's full read
-  completes more often in a phase than its pipeline's runs started there, nor, on a seed with
-  neither faults nor disruptions, less often than they succeeded, as a run reads each of its
-  streams in full once at most, whatever its attempts, but once more where a reset races a run,
+  destination's rules, and every column a stored row has is named, or metadata. The oracle finds
+  each table at its path in its stream's namespace, and the identifier of a stream's own table in
+  a namespace begins with the namespace, as the destination's rules clean it (ADR 0056). A column
+  whose values only ever arrived at one type must be exactly that type, in its own column: a
+  column's type holding its values is not enough, as `Json` holds every value. Every batch
+  through one table writer must have one schema, as a table writer serves one version.
+  Normalized streams' child tables are checked at any depth, each row matched to its parent through
+  its lineage ids. A stream appended from full reads holds a copy for each read completed, and no
+  stream's full read completes more often in a phase than its pipeline's runs started there, nor, on
+  a seed with neither faults nor disruptions, less often than they succeeded, as a run reads each of
+  its streams in full once at most, whatever its attempts, but once more where a reset races a run,
   ending the read it had completed, which it reads anew. Where no run was disrupted and no fault
   injected, the runs' reports must count exactly the rows each stream's tables took as the
   destination published them, a report's receipts the rows of its streams, and the rows and values

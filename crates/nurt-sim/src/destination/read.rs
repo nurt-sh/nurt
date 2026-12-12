@@ -38,15 +38,14 @@ pub(crate) fn published_table(world: &World, path: &TablePath) -> Option<Publish
     })
 }
 
-/// The segments of the paths of every table the destination holds for `stream`, which has no
-/// namespace: its own and its child tables.
-pub(crate) fn table_paths(world: &World, stream: &str) -> Vec<Vec<String>> {
-    let stream = StreamName::new(stream).ok();
+/// The segments of the paths of every table the destination holds for `stream`: its own and its
+/// child tables, in its namespace, their first segment its name.
+pub(crate) fn table_paths(world: &World, stream: &StreamName) -> Vec<Vec<String>> {
     let store = world.store.lock();
     store
         .names
         .keys()
-        .filter(|path| stream.is_some() && path.stream() == stream)
+        .filter(|path| path.stream().as_ref() == Some(stream))
         .map(|path| path.segments().map(ToOwned::to_owned).collect())
         .collect()
 }
@@ -87,9 +86,9 @@ pub(crate) fn reads_in_progress(world: &World) -> bool {
 }
 
 /// Distinct full reads of `stream` completed in `phase`.
-pub fn completions(world: &World, stream: &str, phase: usize) -> usize {
+pub fn completions(world: &World, stream: &StreamName, phase: usize) -> usize {
     let store = world.store.lock();
-    let key = (stream.to_owned(), phase);
+    let key = (stream.to_string(), phase);
     store
         .pipelines
         .values()
@@ -102,12 +101,12 @@ pub fn completions(world: &World, stream: &str, phase: usize) -> usize {
 /// `epoch`.
 pub(crate) fn completions_through(
     world: &World,
-    stream: &str,
+    stream: &StreamName,
     phase: usize,
     epoch: Epoch,
 ) -> usize {
     let store = world.store.lock();
-    let key = (stream.to_owned(), phase);
+    let key = (stream.to_string(), phase);
     store
         .pipelines
         .values()
@@ -121,8 +120,8 @@ pub(crate) fn newest_epoch(world: &World, pipeline: &PipelineId) -> Epoch {
     world.store.lock().epoch(pipeline)
 }
 
-/// Records that `pipeline` completed a full read of `stream` in `phase`, under `generation`, as a
-/// commit completing it records.
+/// Records that `pipeline` completed a full read of `stream`, as its world names it, in `phase`,
+/// under `generation`, as a commit completing it records.
 #[cfg(test)]
 pub(crate) fn complete(
     world: &World,
@@ -138,8 +137,8 @@ pub(crate) fn complete(
     );
 }
 
-/// Records that `pipeline`'s session of `epoch` completed a full read of `stream` in `phase`,
-/// under `generation`, as a commit completing it records.
+/// Records that `pipeline`'s session of `epoch` completed a full read of `stream`, as its world
+/// names it, in `phase`, under `generation`, as a commit completing it records.
 #[cfg(test)]
 pub(crate) fn complete_by(
     world: &World,
@@ -147,9 +146,10 @@ pub(crate) fn complete_by(
     (stream, phase): (&str, usize),
     (generation, epoch): (nurt_connector::GenerationId, Epoch),
 ) {
+    let shown = world.stream_name(stream).to_string();
     let mut store = world.store.lock();
     let pipeline = store.pipelines.entry(pipeline.clone()).or_default();
-    let completed = pipeline.completions.entry((stream.to_owned(), phase));
+    let completed = pipeline.completions.entry((shown, phase));
     completed.or_default().insert(generation, epoch);
 }
 
@@ -159,7 +159,8 @@ pub(crate) fn landed(world: &World, pipeline: &PipelineId) -> Option<nurt_connec
     world.store.lock().fence(pipeline).landed
 }
 
-/// The rows every commit so far published, by the stream whose table, or child table, took them.
+/// The rows every commit so far published, by the stream whose table, or child table, took them,
+/// as the engine shows the stream.
 pub(crate) fn published_rows(world: &World) -> BTreeMap<String, u64> {
     world.store.lock().rows_published.clone()
 }

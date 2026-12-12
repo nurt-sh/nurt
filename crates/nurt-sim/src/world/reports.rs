@@ -20,9 +20,11 @@ pub(crate) struct Reports {
     /// The checkpoints the source sent and where the reads it accepted started, since it was
     /// last started: a host is heard for these alone, as a served connector hears it.
     sent: Mutex<Arc<Sent>>,
-    /// The partitions read since the source was last started, by stream and partition.
+    /// The partitions read since the source was last started, by stream and partition, each
+    /// stream by its name, which no other stream of its world has.
     read: Mutex<BTreeSet<(String, String)>>,
-    /// The position each partition was last told is committed, by stream and partition.
+    /// The position each partition was last told is committed, by stream and partition, as
+    /// `read` names them.
     told: Mutex<BTreeMap<(String, String), u64>>,
     /// Whether the source refuses every report.
     refusing: AtomicBool,
@@ -42,25 +44,28 @@ impl Reports {
     /// where its host gave none: as a served connector, it is then heard for that start.
     pub(crate) fn started<C: Serialize>(
         &self,
-        stream: &str,
+        stream: &StreamName,
         partition: &PartitionId,
         cursor: Option<&C>,
     ) {
-        let key = (stream.to_owned(), partition.to_string());
+        let key = (stream.name().to_owned(), partition.to_string());
         self.read.lock().insert(key);
         let Some(cursor) = cursor else {
             return;
         };
-        let name = StreamName::new(stream).expect("valid stream name");
         let cursor = Cursor::encode(VERSION, cursor).expect("a simulated cursor encodes");
-        self.sent.lock().started(None, &name, partition, &cursor);
+        self.sent.lock().started(None, stream, partition, &cursor);
     }
 
     /// Notes that a read of `partition` of `stream` sends the checkpoint `cursor`.
-    pub(crate) fn note<C: Serialize>(&self, stream: &str, partition: &PartitionId, cursor: &C) {
-        let name = StreamName::new(stream).expect("valid stream name");
+    pub(crate) fn note<C: Serialize>(
+        &self,
+        stream: &StreamName,
+        partition: &PartitionId,
+        cursor: &C,
+    ) {
         let cursor = Cursor::encode(VERSION, cursor).expect("a simulated cursor encodes");
-        self.sent.lock().note(None, &name, partition, &cursor);
+        self.sent.lock().note(None, stream, partition, &cursor);
     }
 
     /// Hears the report that `position`, encoded as `cursor`, of `partition` of `stream` is
@@ -74,15 +79,14 @@ impl Reports {
     /// The report is refused where the source refuses every report.
     pub(crate) fn hear<C: Serialize>(
         &self,
-        stream: &str,
+        stream: &StreamName,
         partition: &PartitionId,
         cursor: &C,
         position: u64,
     ) -> Result<bool> {
-        let name = StreamName::new(stream).expect("valid stream name");
         let encoded = Cursor::encode(VERSION, cursor).expect("a simulated cursor encodes");
         let sent = Arc::clone(&self.sent.lock());
-        if !sent.knows(None, &name, partition, &encoded) {
+        if !sent.knows(None, stream, partition, &encoded) {
             return Ok(false);
         }
         if self.refusing.load(Ordering::SeqCst) {
@@ -90,7 +94,7 @@ impl Reports {
             let message = "the source refuses every report";
             return Err(ConnectorError::new(ConnectorErrorKind::Transient, message));
         }
-        let key = (stream.to_owned(), partition.to_string());
+        let key = (stream.name().to_owned(), partition.to_string());
         self.told.lock().insert(key, position);
         Ok(true)
     }

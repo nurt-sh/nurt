@@ -10,7 +10,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nurt_connector::{Capabilities, LogicalType, PartitionId, StreamName};
+use nurt_connector::{Capabilities, LogicalType, PartitionId};
 use nurt_engine::{Code, Nested, OnUnsupported, SchemaPolicy, codes};
 use nurt_testkit::canon::storage;
 use nurt_testkit::lattice;
@@ -22,16 +22,17 @@ use crate::reached::Reach;
 use crate::workload::{Relaxed, Row, SimStream};
 use crate::world::World;
 pub(super) use failures::{
-    Disrupted, Failure, refused, relax, unexplained, unfaulted, unsealed, violation,
+    Disrupted, Failure, misreported, refused, relax, unexplained, unfaulted, unsealed, violation,
 };
 use keys::key_outcome;
 
 /// The refusals a phase's runs may meet.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Prediction {
-    /// Each refusal some run may meet: its stream and code.
+    /// Each refusal some run may meet: its stream, as the engine shows it, and code.
     pub(super) may: BTreeSet<(String, Code)>,
-    /// The streams every run of which meets one, so no run loading them succeeds.
+    /// The streams, as the engine shows them, every run of which meets one, so no run loading
+    /// them succeeds.
     pub(super) must: BTreeSet<String>,
 }
 
@@ -48,11 +49,12 @@ pub(super) fn predict(world: &World, relaxed: &[Relaxed], phase: usize, exact: b
             .map(|column| Column::new(stream, column, *relaxed, &capabilities).outcome(phase));
         let key = (stream.keys > 0).then(|| key_outcome(stream, *relaxed, &capabilities, phase));
         let starts = exact.then(|| starts(world, stream));
+        let shown = stream.shown();
         match reads::refusal(stream, *relaxed, phase, starts.as_deref()) {
             Some(refusal) => {
-                prediction.may.insert((stream.name.clone(), refusal.code));
+                prediction.may.insert((shown.clone(), refusal.code));
                 if refusal.must {
-                    prediction.must.insert(stream.name.clone());
+                    prediction.must.insert(shown.clone());
                 }
             }
             None if starts
@@ -71,9 +73,9 @@ pub(super) fn predict(world: &World, relaxed: &[Relaxed], phase: usize, exact: b
         let pruning = prunes(stream, phase);
         for outcome in columns.chain(key) {
             if let Some(code) = outcome.code {
-                prediction.may.insert((stream.name.clone(), code));
+                prediction.may.insert((shown.clone(), code));
                 if outcome.must && !pruning && !taken_on {
-                    prediction.must.insert(stream.name.clone());
+                    prediction.must.insert(shown.clone());
                 }
             }
         }
@@ -83,7 +85,7 @@ pub(super) fn predict(world: &World, relaxed: &[Relaxed], phase: usize, exact: b
 
 /// Where each partition of `stream` in `world` resumes: from its last commit, or its beginning.
 fn starts(world: &World, stream: &SimStream) -> Vec<usize> {
-    let name = StreamName::new(&stream.name).expect("valid stream name");
+    let name = stream.stream_name();
     (0..stream.partitions.len())
         .map(|partition| {
             let id = PartitionId::parse(format!("p{partition}")).expect("valid partition id");

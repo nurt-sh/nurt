@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 
-use nurt_connector::{PartitionId, StreamName};
+use nurt_connector::PartitionId;
 use nurt_engine::RunStatus;
 
 use super::Simulation;
@@ -95,7 +95,7 @@ fn late(findings: &Findings, buffer: usize) -> Vec<((usize, usize), u64)> {
 /// checkpoint the engine took from a read of it.
 fn removed_drains(world: &World, plans: &Plans) {
     let held = |stream: usize, partition: usize| {
-        let named = StreamName::new(name(world, stream)).expect("simulated stream names are valid");
+        let named = world.workload.streams[stream].stream_name();
         let id = PartitionId::parse(format!("p{partition}")).expect("valid partition id");
         committed_next(world, &named, &id)
     };

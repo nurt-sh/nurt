@@ -24,7 +24,7 @@ impl Simulation {
             return;
         };
         let table = stream.name().to_string();
-        if !world.store.lock().has_table(&table) {
+        if !world.store.lock().has_table(stream.name()) {
             return;
         }
         let id = PipelineId::parse(INTRUDER).expect("valid pipeline id");

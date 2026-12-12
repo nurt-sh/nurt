@@ -8,7 +8,7 @@ mod slots;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nurt_connector::{Capabilities, ColumnKey, ColumnPath, TablePath, TableSchema};
+use nurt_connector::{Capabilities, ColumnKey, ColumnPath, TableSchema};
 use nurt_engine::{Nested, WriteMode};
 use nurt_testkit::canon::{Canon, storage};
 use nurt_testkit::lattice;
@@ -85,7 +85,7 @@ fn check_excluded(world: &World, stream: &SimStream, seed: Seed) {
         let columns = &stream.excluded.columns;
         columns.iter().any(|excluded| excluded.name == name)
     };
-    for path in table_paths(world, &stream.name) {
+    for path in table_paths(world, &stream.stream_name()) {
         if let Some(column) = path
             .get(1)
             .map(|level| first_key(level))
@@ -97,8 +97,7 @@ fn check_excluded(world: &World, stream: &SimStream, seed: Seed) {
                 stream.name
             );
         }
-        let table = TablePath::new(path.iter().map(String::as_str))
-            .expect("the destination's table paths are valid");
+        let table = stream.table_path(&path);
         let Some(published) = published_table(world, &table).filter(|_| path.len() == 1) else {
             continue;
         };
@@ -130,7 +129,7 @@ fn check_children(
         .map(|path| (path.len(), path.clone()))
         .collect();
     paths.extend(
-        table_paths(world, &stream.name)
+        table_paths(world, &stream.stream_name())
             .into_iter()
             .map(|path| (path.len(), path)),
     );
@@ -170,8 +169,7 @@ impl Table<'_> {
     fn check(&self, slots: &[Slot<'_>], lineage: &mut Lineage) -> BTreeMap<String, usize> {
         let mut ids = Ids::new(self.merges_by_key());
         let mut held: BTreeMap<String, usize> = BTreeMap::new();
-        let path = TablePath::new(self.path.iter().map(String::as_str))
-            .expect("the model's table paths are valid");
+        let path = self.stream.table_path(self.path);
         let Some(published) = published_table(self.world, &path) else {
             let expected: usize = slots.iter().map(|slot| slot.count).sum();
             assert!(
@@ -401,7 +399,9 @@ impl Table<'_> {
             .then(|| format!("{physical} holds {:?}, not {expected:?}", cell.value))
     }
 
-    /// Checks the table's identifiers against the destination's rules, and each distinct.
+    /// Checks the table's identifiers against the destination's rules, and each distinct; a
+    /// stream's own table in a namespace begins with the namespace, its outermost level: no other
+    /// table the simulation loads asks for its name, so it is never cut short for a hash.
     fn check_names(&self, published: &Published) {
         let rules = &self.capabilities.identifiers;
         assert!(
@@ -410,6 +410,17 @@ impl Table<'_> {
             self.seed,
             published.physical
         );
+        let namespace = self.stream.namespace.as_deref();
+        if let Some(namespace) = namespace.filter(|_| self.path.len() == 1) {
+            assert!(
+                names::namespaced(rules, &published.physical, namespace),
+                "seed {}: table identifier {:?} of stream {} does not begin with its namespace \
+                 under the destination's rules {rules:?}",
+                self.seed,
+                published.physical,
+                self.stream.shown()
+            );
+        }
         let mut seen = BTreeSet::new();
         let columns = published.rows.iter().flat_map(fields);
         for name in std::iter::once(published.physical.clone()).chain(columns) {

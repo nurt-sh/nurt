@@ -132,13 +132,12 @@ impl Simulation {
         };
         // The raced runs have ended: the stream's positions only move forward from here on.
         self.world.reset.lock().remove(drawn.streams[0].name());
-        let name = drawn.streams[0].name();
         let reset = self
             .world
             .workload
             .streams
             .iter()
-            .position(|stream| stream.name == name);
+            .position(|stream| stream.stream_name() == drawn.streams[0]);
         if let Some(index) = reset {
             self.relaxed[index].raced = Some(phase);
         }
@@ -184,11 +183,11 @@ impl Simulation {
     /// Panics, naming the seed, where the reset is not done.
     pub(super) async fn remedy(&self, index: usize) {
         let workload = &self.world.workload;
-        let name = &workload.streams[index].name;
+        let name = workload.streams[index].stream_name();
         let drawn = Drawn {
             pipeline: PipelineId::parse(PIPELINES[index % workload.pipelines])
                 .expect("valid pipeline id"),
-            streams: [StreamName::new(name).expect("valid stream name")],
+            streams: [name.clone()],
             scope: ResetScope::Tables,
             delay: Duration::ZERO,
         };
@@ -231,7 +230,7 @@ impl Simulation {
             .unwrap_or(ResetScope::Tables);
         let pipeline =
             PipelineId::parse(PIPELINES[*index % workload.pipelines]).expect("valid pipeline id");
-        let stream = StreamName::new(&workload.streams[*index].name).expect("valid stream name");
+        let stream = workload.streams[*index].stream_name();
         Some(Drawn {
             pipeline,
             streams: [stream],

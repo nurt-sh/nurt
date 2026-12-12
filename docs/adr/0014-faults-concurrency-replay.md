@@ -26,7 +26,12 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   - The simulated connectors fail before and after a schema change applies, when a table writer opens,
     when a session closes and when a stream lists its partitions.
   - Besides transient and rate-limited failures, one fault in ten is permanent and one in twenty
-    is a panic.
+    is a panic. Each that is not a panic carries a code of the connector's own,
+    `sim.injected.retryable` or `sim.injected.permanent`, as a retry may mend it or not, and a
+    hint that quotes what its connector was told, as its message does; now and then a retryable
+    one is an internal failure its connector gives the transient kind. A run whose error carries
+    such a code must carry the hint, which its host scrubbed as it scrubs the message, and be
+    retryable as the code says.
   - A run may be stopped at once (`StopMode::Now`).
   - A commit's try the destination answers transiently before it lands may leave its transaction
     running, in three draws of four, drawn from a generator of its own: it lands as its
@@ -185,7 +190,10 @@ Nor does it check that a seed replays alike, or measure how much of the engine i
   proves the credit's and the budget's arithmetic, and property tests hold the budget's ledger
   (ADR 0052).
 - Turmoil simulates the network the host speaks over (ADR 0019).
-- The simulation reaches least of JSON shredding's rarer paths, temporal text, plan validation
-  and state records other than cursors.
+- The simulation reaches least of JSON shredding's rarer paths, temporal text and state records
+  other than cursors. Of plan validation it reaches the refusals: once each phase converges, the
+  engine must refuse, by the code the model names, a plan of no stream, one selecting a stream
+  twice or beside another shown as it is, and its first stream planned with modes, keys,
+  settings, hints or exclusions that contradict one another.
 - The nightly workflow runs the stress seeds, the replay's thousand seeds and the coverage run
   beside the shards; [docs/perf/sim.md](../perf/sim.md) records how long each takes.

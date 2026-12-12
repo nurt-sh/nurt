@@ -7,7 +7,7 @@ mod tests;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use nurt_connector::ReadMode;
+use nurt_connector::{ReadMode, StreamName};
 use nurt_engine::WriteMode;
 
 use super::expected::{self, Chance};
@@ -89,7 +89,7 @@ fn loaded(
             continue;
         }
         let unfinished = taken_on(world, (stream, relaxed), done, stopped && done == phase);
-        let copies = completions(world, &stream.name, done) + usize::from(unfinished);
+        let copies = completions(world, &stream.stream_name(), done) + usize::from(unfinished);
         assert!(
             copies > 0 || done < phase,
             "seed {seed}: stream {} never completed",
@@ -120,11 +120,11 @@ fn rewritten(
             table.extend(landing(stream, relaxed, done));
             continue;
         }
-        let completed = completions(world, &stream.name, done);
+        let completed = completions(world, &stream.stream_name(), done);
         let before = match done.cmp(&rewritten.switch.phase) {
             Ordering::Less => completed,
             Ordering::Equal => {
-                completions_through(world, &stream.name, done, rewritten.switch.epoch)
+                completions_through(world, &stream.stream_name(), done, rewritten.switch.epoch)
             }
             Ordering::Greater => 0,
         };
@@ -171,7 +171,7 @@ pub(super) fn check_completed(
         if stream.reads[phase] != ReadMode::Full {
             continue;
         }
-        let completed = completions(world, &stream.name, phase);
+        let completed = completions(world, &stream.stream_name(), phase);
         let pipeline = index % pipelines;
         let (runs, finished) = (started[phase][pipeline], succeeded[phase][pipeline]);
         let incremental = relaxed[index]
@@ -219,7 +219,7 @@ impl Landed {
         Self {
             relaxed: relaxed.to_vec(),
             completed: streams
-                .map(|stream| completions(world, &stream.name, phase))
+                .map(|stream| completions(world, &stream.stream_name(), phase))
                 .collect(),
         }
     }
@@ -242,7 +242,7 @@ pub(super) fn landed(
     let stream = &world.workload.streams[index];
     if stream.reads[phase] == ReadMode::Full {
         let completed = before.map_or(0, |landed| landed.completed[index]);
-        let copies = completions(world, &stream.name, phase).saturating_sub(completed);
+        let copies = completions(world, &stream.stream_name(), phase).saturating_sub(completed);
         // A full read an incremental read ended before `before` landed there.
         let earlier = before.is_some_and(|landed| landed.relaxed[index].incremental.is_some());
         let unfinished = if earlier {
@@ -286,8 +286,8 @@ pub(super) fn left_anew(
         return false;
     };
     let earlier = before.is_some_and(|landed| landed.relaxed[index].rewritten.is_some());
-    let stream = &world.workload.streams[index].name;
-    rewritten.switch.phase == phase && !earlier && still_left(world, stream, rewritten.switch)
+    let stream = world.workload.streams[index].stream_name();
+    rewritten.switch.phase == phase && !earlier && still_left(world, &stream, rewritten.switch)
 }
 
 /// Whether a full read of `stream` that no completion counts landed rows in `phase`, as an
@@ -304,14 +304,14 @@ fn taken_on(
         .incremental
         .filter(|incremental| !incremental.refused && incremental.switch.phase == phase);
     match incremental {
-        Some(incremental) => still_left(world, &stream.name, incremental.switch),
+        Some(incremental) => still_left(world, &stream.stream_name(), incremental.switch),
         None => stopped,
     }
 }
 
 /// Whether the full read of `stream` an operator found left part way as it made `switch` stayed
 /// so once the switch's sessions were over: no commit of theirs on its way then completed it.
-pub(super) fn still_left(world: &World, stream: &str, switch: Switch) -> bool {
+pub(super) fn still_left(world: &World, stream: &StreamName, switch: Switch) -> bool {
     completions_through(world, stream, switch.phase, switch.epoch) == switch.completed
 }
 

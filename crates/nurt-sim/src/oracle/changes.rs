@@ -316,11 +316,11 @@ fn plan(streams: &[ChangeStream]) -> PipelinePlan {
 /// Checks `stream`'s table after `round` against the model: a table whose stream leaves out
 /// `value` names no such column.
 fn check(world: &World, stream: &ChangeStream, round: usize, seed: Seed) {
+    let name = StreamName::new(&stream.name).expect("a valid stream name");
     let store = world.store.lock();
-    let rows: Vec<Stored> = store.published(&stream.name);
+    let rows: Vec<Stored> = store.published(&name);
     drop(store);
     let context = || format!("seed {seed}: round {round}: stream {}", stream.name);
-    let name = StreamName::new(&stream.name).expect("a valid stream name");
     let path = TablePath::of(&name);
     let left_out = stream.value != Value::Loaded;
     if let Some(published) = published_table(world, &path).filter(|_| left_out) {

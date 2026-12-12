@@ -26,7 +26,7 @@ fn a_churning_plan_names_what_its_world_names_and_starts_each_partition_at_its_n
     let stream = &world.workload.streams[index];
     let last = stream.partitions.len() - 1;
     let plans = run(Seed::new(1), {
-        let (world, stream) = (Arc::clone(&world), StreamName::new(&stream.name).unwrap());
+        let (world, stream) = (Arc::clone(&world), stream.stream_name());
         |_env| async move {
             let config = json!({ "world": name });
             let factory = source_factory::<SimSource>();
@@ -121,7 +121,7 @@ fn a_connections_record_holds_its_plans_and_what_its_reads_sent_after_a_plan_dro
     let name = "recorded-plans";
     let (registered, index) = churning(name);
     let world = Arc::clone(registered.world());
-    let stream = StreamName::new(&world.workload.streams[index].name).unwrap();
+    let stream = world.workload.streams[index].stream_name();
     assert!(world.workload.streams[index].partitions.len() >= 2);
     let (after, checkpoint) = run(Seed::new(1), {
         let world = Arc::clone(&world);

@@ -8,7 +8,7 @@ mod tests;
 
 use std::collections::BTreeMap;
 
-use nurt_connector::{PartitionId, PipelineId, ReadMode, StreamName};
+use nurt_connector::{PartitionId, PipelineId, ReadMode};
 use nurt_engine::WriteMode;
 
 use super::rows::still_left;
@@ -90,7 +90,7 @@ fn rewritten_as(stream: &SimStream, phase: usize) -> Option<WriteMode> {
 /// Whether a full read of `stream` an earlier run of `world` began is left part way with rows of it
 /// landed.
 pub(super) fn left_part_way(world: &World, stream: &SimStream) -> bool {
-    let name = StreamName::new(&stream.name).expect("valid stream name");
+    let name = stream.stream_name();
     // A read in progress holds positions of its own alone: its first commit deleted the positions
     // of the reads before it.
     let landed = (0..stream.partitions.len()).any(|partition| {
@@ -124,7 +124,7 @@ impl Simulation {
                 switch: Switch {
                     phase,
                     epoch: newest_epoch(&self.world, &pipeline),
-                    completed: completions(&self.world, &stream.name, phase),
+                    completed: completions(&self.world, &stream.stream_name(), phase),
                 },
                 write: rewrite.write,
             });
@@ -155,14 +155,14 @@ impl Simulation {
             .partition(|left| left.phase == phase);
         self.rewriting.left = later;
         for left in now {
-            let name = &self.world.workload.streams[left.index].name;
+            let name = self.world.workload.streams[left.index].stream_name();
             let Some(rewritten) = self.relaxed[left.index].rewritten else {
                 continue;
             };
-            let before = completions_through(&self.world, name, phase, rewritten.switch.epoch);
-            let since = completions(&self.world, name, phase) - before;
+            let before = completions_through(&self.world, &name, phase, rewritten.switch.epoch);
+            let since = completions(&self.world, &name, phase) - before;
             let exact = left.reach == Reach::ReplacedThenAppended || since == 1;
-            if !stopped && still_left(&self.world, name, rewritten.switch) && exact {
+            if !stopped && still_left(&self.world, &name, rewritten.switch) && exact {
                 self.world.reach(left.reach);
             }
         }

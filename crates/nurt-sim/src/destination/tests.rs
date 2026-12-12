@@ -859,7 +859,7 @@ fn a_source_told_late_of_a_cursor_a_later_commit_removed_hears_what_was_committe
         );
     }
     for position in [committed, beyond] {
-        world.reports.note(stream.name(), &partition, &position);
+        world.reports.note(&stream, &partition, &position);
     }
     let heard = run(Seed::new(3), {
         let (world, stream) = (Arc::clone(&world), stream.clone());
@@ -1017,7 +1017,7 @@ fn a_source_told_late_of_a_cursor_a_newer_full_read_restarted_hears_what_was_com
         .streams
         .iter()
         .find(|stream| stream.replayable);
-    let stream = StreamName::new(&replayable.expect("a replayable stream").name).unwrap();
+    let stream = replayable.expect("a replayable stream").stream_name();
     let partition = PartitionId::parse("p0").unwrap();
     let cursor = |next| SimCursor {
         next,
@@ -1044,7 +1044,7 @@ fn a_source_told_late_of_a_cursor_a_newer_full_read_restarted_hears_what_was_com
         );
     }
     for next in [22, 23] {
-        world.reports.note(stream.name(), &partition, &cursor(next));
+        world.reports.note(&stream, &partition, &cursor(next));
     }
     let heard = run(Seed::new(1), {
         let (world, stream) = (Arc::clone(&world), stream.clone());

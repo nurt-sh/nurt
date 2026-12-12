@@ -39,7 +39,7 @@ pub(super) fn check_rows(
         dropped: u64::try_from(dropped.count()).unwrap_or(u64::MAX),
         deleted: 0,
     };
-    let counted = counted(reports, &stream.name);
+    let counted = counted(reports, &stream.shown());
     assert!(
         within(counted, expected, complete, false),
         "seed {seed}: stream {} in phase {phase} counted {counted:?} filtered; the model counts \
