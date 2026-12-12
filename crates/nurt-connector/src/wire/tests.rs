@@ -936,6 +936,15 @@ fn every_limit_either_end_refuses_by_keeps_its_name_across_the_wire() {
 }
 
 #[test]
+fn a_partition_id_refused_for_its_length_keeps_its_limit_across_the_wire() {
+    let long = "p".repeat(crate::limits::MAX_PARTITION_ID_BYTES + 1);
+    let refused = PartitionId::parse(&long).unwrap_err();
+    let error = ConnectorError::partition_id_invalid("file \"p…\"", refused);
+    let limit = error.limit().expect("a refusal for length carries its limit");
+    assert_eq!(crossed_error(&error).unwrap().limit(), Some(limit));
+}
+
+#[test]
 fn an_error_crosses_a_grpc_status_whole() {
     let error = ConnectorError::new(ConnectorErrorKind::RateLimited, "slow down")
         .with_code("api.throttled")
