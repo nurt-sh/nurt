@@ -1087,7 +1087,10 @@ A placement the host was not given is refused (`placement_refused`), never made 
 which on macOS, where there is no sandbox, a local binary needs. A document names the paths its
 connectors want with `access: { read, write }`, each within a root the operator named on the host
 (`Host::readable`, `Host::writable`, `Host::always_readable`), and the secrets it refers to resolve
-only as the host's `allow_env`, `allow_files` and `secret_store` allow.
+only as the host's `allow_env`, `allow_files` and `secret_store` allow. A connector compiled in
+runs with the host's own rights and holds every grant already, so it takes a document's `access`
+as it is: one document runs with its connectors compiled in, from a program, and as local
+binaries, from `nurt run`.
 
 `Host::kills(&kills)` has `kills.kill()` end each connector the host spawned, with its process
 group and no grace, and cut its connections to remote ones; `Host::on_spawn` tells it each spawned
@@ -1098,7 +1101,7 @@ alone, where `StopsSpawned` stops every connector the process spawned.
 
 | Placement | Host | What the connector can reach | Platforms |
 |---|---|---|---|
-| In process | `.source::<C>()`, `.destination::<C>()` | Everything the host can; for connectors compiled into the host and trusted | Linux, macOS |
+| In process | `.source::<C>()`, `.destination::<C>()` | Everything the host can, a document's `access` among it; for connectors compiled into the host and trusted, which no isolation a reference requires reaches (`isolation_unsupported`) | Linux, macOS |
 | Sandboxed process | `Host::new()` | Read-only system directories, its own `/proc` and `/dev`, a private scratch directory held in memory that `TMPDIR` names, the paths it is granted, and its socket on file descriptor 3. A network grant shares the host's whole network, with the host's files that resolve names and the certificate authorities TLS clients trust. | Linux, with bubblewrap 0.8 or later, kernel 5.11 or later and unprivileged user namespaces |
 | Trusted process | `.trust_binaries()` | The host's own files, network and processes | Linux, macOS |
 | Remote | `.remote(Tls::from_files(cert, key, ca).await?)` | What its own machine allows; reached over mutual TLS 1.3 and dialled again when lost | Any machine the host can reach; a connector served by `nurt_connector::serve` runs on Linux or macOS |
@@ -1232,7 +1235,8 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
   lies within a directory named with `Host::guarded_dir`.
 - A provider honours or refuses every requirement a reference states.
   `.isolation(Isolation::Sandbox)` or `.isolation(Isolation::Remote)` keeps a reference from being placed
-  as a connector with the host's access, and `.digest(..)` accepts only the binary with that SHA-256;
+  as a connector with the host's access (`isolation_unsupported`), and `.digest(..)` accepts only the
+  binary with that SHA-256;
   a directory connector's digest pins only its launcher, not the packages installed beside it.
   `.version(..)` accepts only the versions a `semver::VersionReq` matches, from the `semver` crate,
   which nurt does not re-export.

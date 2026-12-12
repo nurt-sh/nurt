@@ -81,7 +81,7 @@ async fn a_reference_with_an_endpoint_is_refused_where_the_host_has_no_remote() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_registered_connector_refuses_what_running_in_process_cannot_honour() {
+async fn a_registered_connector_takes_access_and_refuses_what_running_in_process_cannot_honour() {
     let host = Host::new().source::<MemorySource>();
     let memory = Connector::new("sh.nurt.memory");
     let versioned = host
@@ -89,15 +89,21 @@ async fn a_registered_connector_refuses_what_running_in_process_cannot_honour() 
         .await;
     let refused = versioned.expect_err("no such version");
     assert_eq!(refused.code(), Some(Code::new("version_mismatch")));
-    let side = Side::new(memory).access(Access::new().write("/data"));
+    let digested = host
+        .spec(&memory.clone().digest("0a".repeat(32)), Role::Source)
+        .await;
+    let refused = digested.expect_err("no binary runs in process");
+    assert_eq!(refused.code(), Some(Code::new("placement_unsupported")));
+    // It runs with the host's own rights, so it holds every grant a document's access makes.
+    let access = Access::new().read("/in").write("/data").network();
+    let side = Side::new(memory).access(access);
     let reference = crate::lower::reference(&side, Role::Source, None).unwrap();
-    let placing = host
+    let placed = host
         .provider(&EngineConfig::default(), None)
         .source(&reference, &serde_json::json!({ "streams": {} }))
-        .await;
-    let refused =
-        crate::Error::placement(Role::Source, placing.err().expect("no access in process"));
-    assert_eq!(refused.code(), Some(Code::new("placement_unsupported")));
+        .await
+        .expect("placed in process, its access and all");
+    assert_eq!(placed.placement, Placement::InProcess);
 }
 
 #[test]

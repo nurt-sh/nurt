@@ -42,7 +42,7 @@ async fn there_is_no_sandbox_here_so_an_untrusted_connector_is_refused() {
     let refused = trusting.source(&sandbox, &serde_json::json!({})).await;
     assert_eq!(
         refused.err().expect("refused").code(),
-        "placement_unsupported"
+        "isolation_unsupported"
     );
 }
 
@@ -412,7 +412,7 @@ pub(crate) mod bubblewrap {
         }
         let remote = scripted().isolation(Isolation::Remote);
         let refused = local.source(&remote, &config).await.err().expect("refused");
-        assert_eq!(refused.code(), "placement_unsupported");
+        assert_eq!(refused.code(), "isolation_unsupported");
     }
 
     #[tokio::test]

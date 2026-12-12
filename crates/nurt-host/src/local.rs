@@ -468,8 +468,9 @@ impl Local {
     ///
     /// # Errors
     ///
-    /// [`ProviderError::Unsupported`] for a reference that requires what this provider does
-    /// not honour, [`ProviderError::NotFound`] or [`ProviderError::Shared`] for a binary that
+    /// [`ProviderError::Unsupported`] or [`ProviderError::Unisolated`] for a reference that
+    /// requires what this provider does not honour, [`ProviderError::NotFound`] or
+    /// [`ProviderError::Shared`] for a binary that
     /// is not there or not its operator's alone, [`ProviderError::DigestMismatch`] for one of
     /// another digest than required, [`ProviderError::Sandbox`] where its sandbox cannot be
     /// made, and [`ProviderError::SpawnFailed`] when it cannot be spawned or does not start

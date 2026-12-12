@@ -15,7 +15,8 @@ use nurt_connector::{BoxFuture, ConnectorError, ConnectorId, ConnectorSpec, Dest
 /// where to find it when that is not the provider's choice, and what its placement must be.
 ///
 /// Every field given is a requirement. A provider that cannot honour one refuses the
-/// reference with [`ProviderError::Unsupported`]: none is ignored.
+/// reference with [`ProviderError::Unsupported`], or [`ProviderError::Unisolated`] for an
+/// isolation: none is ignored.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ConnectorRef {
     /// The connector's id.
@@ -164,6 +165,31 @@ pub enum Isolation {
     Remote,
 }
 
+impl Isolation {
+    /// The isolation, as a refusal names it.
+    const fn named(self) -> &'static str {
+        match self {
+            Self::Process => "a process of its own",
+            Self::Sandbox => "a sandbox",
+            Self::Remote => "another machine",
+        }
+    }
+
+    /// Where a connector is given the isolation, as a refusal says it.
+    const fn given(self) -> &'static str {
+        match self {
+            Self::Process => "a connector runs in a process of its own only as a local binary",
+            Self::Sandbox => {
+                "a connector is sandboxed only as a local binary, placed by a provider that has a \
+                 sandbox"
+            }
+            Self::Remote => {
+                "a connector runs on another machine only where its reference names an endpoint"
+            }
+        }
+    }
+}
+
 /// What a kind of placement honours of a reference.
 #[expect(
     clippy::struct_excessive_bools,
@@ -175,18 +201,22 @@ pub(crate) struct Honours {
     pub(crate) path: bool,
     pub(crate) endpoint: bool,
     pub(crate) digest: bool,
-    /// Whether it gives a connector the access its pipeline asks for.
+    /// Whether it gives a connector the access its pipeline asks for, or one that has it
+    /// already.
     pub(crate) access: bool,
     /// The isolations it gives.
     pub(crate) isolation: &'static [Isolation],
 }
 
 impl Honours {
-    /// Refuses `reference` when it requires what the placement does not honour.
+    /// Refuses `reference` when it requires what the placement does not honour: a path, an
+    /// endpoint or a digest, then an isolation, then access.
     pub(crate) fn admit(&self, reference: &ConnectorRef) -> Result<(), ProviderError> {
-        let isolated = reference
-            .isolation
-            .is_none_or(|isolation| self.isolation.contains(&isolation));
+        let unsupported = |requirement| ProviderError::Unsupported {
+            id: reference.id.clone(),
+            requirement,
+            placement: self.placement,
+        };
         let unhonoured = [
             ("a path", reference.path.is_some() && !self.path),
             (
@@ -194,17 +224,22 @@ impl Honours {
                 reference.endpoint.is_some() && !self.endpoint,
             ),
             ("a digest", reference.digest.is_some() && !self.digest),
-            ("an isolation", !isolated),
-            ("access", !reference.access.is_empty() && !self.access),
         ];
-        match unhonoured.into_iter().find(|(_, unhonoured)| *unhonoured) {
-            Some((requirement, _)) => Err(ProviderError::Unsupported {
-                id: reference.id.clone(),
-                requirement,
-                placement: self.placement,
-            }),
-            None => Ok(()),
+        if let Some((requirement, _)) = unhonoured.into_iter().find(|(_, unhonoured)| *unhonoured) {
+            return Err(unsupported(requirement));
         }
+        let ungiven = |isolation: &Isolation| !self.isolation.contains(isolation);
+        if let Some(isolation) = reference.isolation.filter(ungiven) {
+            return Err(ProviderError::Unisolated {
+                id: reference.id.clone(),
+                isolation,
+                placement: self.placement,
+            });
+        }
+        if !reference.access.is_empty() && !self.access {
+            return Err(unsupported("access"));
+        }
+        Ok(())
     }
 }
 
@@ -269,9 +304,23 @@ pub enum ProviderError {
     Unsupported {
         /// The connector's id.
         id: ConnectorId,
-        /// What the reference requires: `a path`, `an endpoint`, `a digest`, `an isolation`,
-        /// `access`.
+        /// What the reference requires: `a path`, `an endpoint`, `a digest`, `access`.
         requirement: &'static str,
+        /// The placement that would have run it.
+        placement: &'static str,
+    },
+    /// The reference requires an isolation the placement that would run it does not give, as
+    /// a connector in process, which runs with the host's own rights, has none.
+    #[error(
+        "connector `{id}` requires {}, which {placement} placement does not give: {}",
+        .isolation.named(),
+        .isolation.given()
+    )]
+    Unisolated {
+        /// The connector's id.
+        id: ConnectorId,
+        /// The isolation it requires.
+        isolation: Isolation,
         /// The placement that would have run it.
         placement: &'static str,
     },
@@ -417,6 +466,7 @@ impl ProviderError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Unsupported { .. } => "placement_unsupported",
+            Self::Unisolated { .. } => "isolation_unsupported",
             Self::Refused { .. } => "placement_refused",
             Self::Secret { source, .. } => source.code(),
             Self::Sandbox { source, .. } => source.code(),

@@ -52,7 +52,8 @@ honours each requirement it is given or refuses the reference with a typed error
 anything runs; none is ignored.
 
 - **In process** (`Registry::trusted`): for connectors the embedder trusts as its own code.
-  They share the engine's address space and access.
+  They share the engine's address space and access, so a reference's access asks nothing of
+  them, and a reference that requires an isolation is refused (`isolation_unsupported`).
 - **Remote** (`Remote`): over TLS 1.3 with mutual authentication, the connector's certificate
   checked against the CA bundle and the endpoint's host name. The machine or container the
   connector runs in is its isolation.

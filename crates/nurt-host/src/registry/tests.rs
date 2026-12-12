@@ -437,6 +437,14 @@ fn refused_references() -> Vec<(ProviderError, &'static str)> {
         ),
         (unsupported, "placement_unsupported"),
         (
+            ProviderError::Unisolated {
+                id: id(),
+                isolation: crate::Isolation::Sandbox,
+                placement: "in-process",
+            },
+            "isolation_unsupported",
+        ),
+        (
             ProviderError::VersionMismatch {
                 id: id(),
                 required,

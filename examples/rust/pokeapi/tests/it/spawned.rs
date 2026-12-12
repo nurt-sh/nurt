@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use nurt::{Access, Host, Pipeline};
+use nurt::{Host, Pipeline};
 use nurt_connector_reference::SqliteDestination;
 use serde_json::json;
 
@@ -37,8 +37,6 @@ async fn the_document_spawns_the_binary_sandboxed_with_the_network() {
     let mut document = built.document().clone();
     document.source.config["base_url"] = json!(api.url);
     document.destination.config["path"] = json!(data.join("pokeapi.db"));
-    // Compiled in here, the destination is given no sandbox's access.
-    document.destination.access = Access::new();
     let host = Host::new()
         .connectors(&connectors)
         .allow_network()

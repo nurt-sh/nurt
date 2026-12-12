@@ -23,10 +23,16 @@ given. A host enforces that only where it closes each of these:
   `ConnectorRef` names an id and may name a version, a path, an endpoint, a digest, an
   `Isolation` (`Process`, `Sandbox`, `Remote`) and the access its pipeline asks for its
   connector in a sandbox (`Access`). `ProviderError::Unsupported`
-  (`placement_unsupported`) refuses a requirement the placement does not implement, before
-  anything is spawned, dialed or connected, on a raw wire too.
-  - In process honours none of them, and its names say what it is: `Registry::trusted`,
-    `trusted_source`, `trusted_destination`.
+  (`placement_unsupported`) refuses a requirement the placement does not implement, and
+  `ProviderError::Unisolated` (`isolation_unsupported`) an isolation it does not give, saying
+  where a connector is given it, before anything is spawned, dialed or connected, on a raw wire
+  too.
+  - In process honours access and none of the others, and its names say what it is:
+    `Registry::trusted`, `trusted_source`, `trusted_destination`. A connector compiled in runs
+    with the host's own rights, so it holds every grant a reference's access makes, and one
+    document places it in process or as a local binary alike. What it cannot have is
+    isolation: a reference that requires one is refused, as a connector is isolated only as a
+    local binary or a remote one.
   - Remote honours an endpoint and `Isolation::Remote`. The name a connector's certificate
     must carry is the endpoint's host: a reference has no second name for it.
   - Local honours a path, a digest where the platform executes an open file, access, and
