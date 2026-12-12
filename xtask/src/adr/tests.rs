@@ -1,13 +1,83 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::check;
 use crate::rules::Rule;
 
 fn record(root: &Path, name: &str, text: &str) {
-    let dir = root.join("docs/adr");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join(name), text).unwrap();
+    write(root, &format!("docs/adr/{name}"), text);
+}
+
+/// Writes `text` at `path`, relative to `root`, making its directories.
+fn write(root: &Path, path: &str, text: &str) {
+    let path = root.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// The paths and rules of every finding under `root`, in order.
+fn found(root: &Path) -> Vec<(PathBuf, Rule)> {
+    check(root)
+        .unwrap()
+        .into_iter()
+        .map(|(path, finding)| (path, finding.rule))
+        .collect()
+}
+
+#[test]
+fn a_record_in_any_directory_of_records_beneath_docs_is_checked() {
+    let root = tempfile::tempdir().unwrap();
+    write(
+        root.path(),
+        "docs/connectors/x/adr/0001-a.md",
+        "Building M2a surfaced decisions.\n",
+    );
+    // A directory of another name holds no records, nor does one beside `docs`.
+    write(
+        root.path(),
+        "docs/connectors/x/notes/0002-b.md",
+        "M4d is split.\n",
+    );
+    write(root.path(), "adr/0003-c.md", "M4d is split.\n");
+    assert_eq!(
+        found(root.path()),
+        [(
+            PathBuf::from("docs/connectors/x/adr/0001-a.md"),
+            Rule::RecordHistory
+        )]
+    );
+}
+
+#[test]
+fn two_records_of_one_number_fail_naming_both_wherever_they_are() {
+    let root = tempfile::tempdir().unwrap();
+    record(root.path(), "0001-a.md", "A rule.\n");
+    record(root.path(), "0002-b.md", "A rule.\n");
+    write(root.path(), "docs/connectors/x/adr/0001-c.md", "A rule.\n");
+    write(root.path(), "docs/connectors/x/adr/0003-d.md", "A rule.\n");
+    let findings = check(root.path()).unwrap();
+    let [(path, finding)] = findings.as_slice() else {
+        panic!("one finding, of the number used twice: {findings:?}");
+    };
+    assert_eq!(path, Path::new("docs/connectors/x/adr/0001-c.md"));
+    assert_eq!(finding.rule, Rule::RecordNumber);
+    assert!(
+        finding.message.contains("docs/adr/0001-a.md"),
+        "{finding:?}"
+    );
+    // Within one directory alike.
+    record(root.path(), "1-e.md", "A rule.\n");
+    let numbered = found(root.path());
+    assert_eq!(numbered.len(), 2, "{numbered:?}");
+    assert!(numbered.iter().all(|(_, rule)| *rule == Rule::RecordNumber));
+}
+
+#[test]
+fn the_engines_own_records_give_the_findings_they_give() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask sits one level below the repository root");
+    assert_eq!(found(root), Vec::new());
 }
 
 /// The lines `check` finds a change narrated on, in one record holding `text`.

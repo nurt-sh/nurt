@@ -62,7 +62,9 @@ decisions and their reasons are in `docs/adr/`. Read those before changing code.
 ## Lints
 
 `cargo xtask lint` checks comments and code beyond clippy: banned words, one-sentence doc
-summaries, `biased;` in every `select!`, no `mod.rs`. The workspace's clippy lints require
+summaries, `biased;` in every `select!`, no `mod.rs`. It checks the decision records too, those
+of every directory named `adr` beneath `docs/`: none narrates a change or names a step of the
+work, and no two share a number. The workspace's clippy lints require
 `#[expect(.., reason = "..")]` instead of `allow`. Run `just lint` rather than guessing what they
 accept. `cargo xtask lint --root <dir>` lints another repository the same way, with no
 audited crate in it, and `cargo xtask shipped --root <dir> --package <package>=<binaries>` holds

@@ -39,6 +39,7 @@ pub(crate) enum Rule {
     UnlistedWorkspace,
     UnguardedUnwind,
     RecordHistory,
+    RecordNumber,
 }
 
 impl Rule {
