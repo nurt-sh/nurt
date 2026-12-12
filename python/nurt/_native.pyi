@@ -35,6 +35,7 @@ __all__ = [
     "MergeError",
     "Notice",
     "Pipeline",
+    "PipelineBuilder",
     "Run",
     "Schema",
     "SourceFactory",
