@@ -683,17 +683,11 @@ async fn a_stream_refused_cursor_missing_and_reset_with_its_tables_lands_what_it
             "{case}: {ended:?} {error:?}"
         );
         // The remedy the refusal names: the stream reset with its tables, then read incrementally.
-        let shape = json!({ "rows": 9, "partition": "unsplit", "checkpoints": read_as });
-        let source = source_factory::<Ending>()
-            .connect(shape, ConnectContext::new())
-            .await
-            .expect("it connects");
         let reset = engine(commit_every(1_000))
             .reset(
                 "ending",
                 &["rows"],
                 ResetScope::Tables,
-                Arc::from(source),
                 memory(&store).await,
             )
             .await;

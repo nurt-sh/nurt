@@ -565,13 +565,7 @@ async fn a_history_read_again_after_a_reset_holds_the_versions_its_changes_make(
             first.error
         );
         engine(commit_every(16))
-            .reset(
-                &name,
-                &["orders"],
-                scope,
-                changes(11, &spec).await,
-                memory(&store).await,
-            )
+            .reset(&name, &["orders"], scope, memory(&store).await)
             .await
             .expect("the reset commits");
         // Read again from its snapshot, the stream changes no version its first read made, or

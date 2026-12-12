@@ -27,7 +27,7 @@ use nurt_connector_reference::{GeneratorSource, MemoryDestination, MemorySource,
 use nurt_engine::{
     CommitPolicy, ComputePool, Cores, Engine, EngineConfig, EngineConfigBuilder, Env, Event,
     EventKind, Job, PipelinePlan, ResetAllReport, ResetReport, ResetScope, RunControl, RunHandle,
-    RunOutcome, Sleep, Status, StreamPlan, SystemEnv,
+    RunOutcome, Sleep, Status, StreamPlan, StreamSelector, SystemEnv,
 };
 use serde_json::{Value, json};
 
@@ -311,37 +311,47 @@ impl TestEngine {
 }
 
 impl TestEngine {
-    /// Resets `streams` of `pipeline`, each named in no namespace, read from `source`, in
-    /// `destination` as `scope` says, failing the test if it has not ended within [`LIMIT`].
+    /// Resets `streams` of `pipeline`, each by its identity in no namespace, in `destination`
+    /// as `scope` says, failing the test if it has not ended within [`LIMIT`].
     pub(crate) async fn reset(
         &self,
         pipeline: &str,
         streams: &[&str],
         scope: ResetScope,
-        source: Arc<dyn Source>,
         destination: Arc<dyn Destination>,
     ) -> Result<ResetReport, nurt_engine::Error> {
         let streams: Vec<StreamName> = streams
             .iter()
             .map(|name| StreamName::new(name).expect("a valid stream name"))
             .collect();
-        self.reset_streams(pipeline, &streams, scope, source, destination)
+        self.reset_streams(pipeline, &streams, scope, destination)
             .await
     }
 
-    /// Resets `streams` of `pipeline` as [`TestEngine::reset`] does.
+    /// Resets `streams` of `pipeline`, each by its identity, as [`TestEngine::reset`] does.
     pub(crate) async fn reset_streams(
         &self,
         pipeline: &str,
         streams: &[StreamName],
         scope: ResetScope,
-        source: Arc<dyn Source>,
+        destination: Arc<dyn Destination>,
+    ) -> Result<ResetReport, nurt_engine::Error> {
+        let selected: Vec<StreamSelector> =
+            streams.iter().cloned().map(StreamSelector::from).collect();
+        self.reset_selected(pipeline, &selected, scope, destination)
+            .await
+    }
+
+    /// Resets the streams `selected` names of `pipeline` as [`TestEngine::reset`] does.
+    pub(crate) async fn reset_selected(
+        &self,
+        pipeline: &str,
+        selected: &[StreamSelector],
+        scope: ResetScope,
         destination: Arc<dyn Destination>,
     ) -> Result<ResetReport, nurt_engine::Error> {
         let pipeline = PipelineId::parse(pipeline).expect("a valid pipeline id");
-        let reset = self
-            .engine
-            .reset(&pipeline, streams, scope, source, destination);
+        let reset = self.engine.reset(&pipeline, selected, scope, destination);
         tokio::time::timeout(LIMIT, reset)
             .await
             .expect("the reset ends within the test's limit")

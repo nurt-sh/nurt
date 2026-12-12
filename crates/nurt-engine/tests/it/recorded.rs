@@ -102,7 +102,7 @@ async fn a_reset_forgets_a_table_recorded_under_a_reserved_name_and_drops_none()
     let source = generator(&[("orders", 20, 1, 7)]).await;
     let plan = pipeline("reset_reserved", [stream("orders")]);
     let first = engine(commit_every(10))
-        .run(plan, Arc::clone(&source), reserving("reset_reserved").await)
+        .run(plan, source, reserving("reset_reserved").await)
         .await;
     assert_eq!(
         first.report.status,
@@ -117,7 +117,6 @@ async fn a_reset_forgets_a_table_recorded_under_a_reserved_name_and_drops_none()
             "reset_reserved",
             &["orders"],
             ResetScope::Tables,
-            source,
             destination,
         )
         .await
@@ -151,7 +150,6 @@ async fn streams_whose_names_fold_alike_load_again_under_reserved_prefixes() {
             "folded",
             &["pragma", "Pragma"],
             ResetScope::Tables,
-            source,
             lower("folded_names").await,
         )
         .await

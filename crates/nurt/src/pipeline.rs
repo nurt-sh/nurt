@@ -370,12 +370,12 @@ impl Pipeline {
         let mut catalog = None;
         let mut names = Vec::new();
         for stream in streams {
-            names.push(self.selected(stream.into(), &mut catalog).await?);
+            let name = self.selected(stream.into(), &mut catalog).await?;
+            names.push(nurt_engine::StreamSelector::from(name));
         }
         let pipeline = self.plan.pipeline();
-        let (source, destination) = (Arc::clone(&self.source), Arc::clone(&self.destination));
         let engine = self.engine();
-        let resetting = engine.reset(pipeline, &names, scope, source, destination);
+        let resetting = engine.reset(pipeline, &names, scope, Arc::clone(&self.destination));
         resetting.await.map_err(Error::engine)
     }
 

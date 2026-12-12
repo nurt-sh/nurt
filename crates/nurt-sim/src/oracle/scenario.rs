@@ -140,12 +140,22 @@ pub(super) async fn in_process(world: &str) -> (Arc<dyn Source>, Arc<dyn Destina
         .await
         .expect("the simulated source connects")
         .connector;
-    let destination = registry
-        .destination(&reference(SimDestination::ID), &config)
+    (Arc::from(source), in_process_destination(world).await)
+}
+
+/// The destination of the world registered as `world`, placed in this process as [`in_process`]
+/// places it.
+pub(super) async fn in_process_destination(world: &str) -> Arc<dyn Destination> {
+    let canary = Canary::of(world);
+    let id =
+        ConnectorId::parse(SimDestination::ID).expect("the simulated connectors' ids are valid");
+    let destination = canary
+        .registry()
+        .destination(&ConnectorRef::new(id), &canary.config())
         .await
         .expect("the simulated destination connects")
         .connector;
-    (Arc::from(source), Arc::from(destination))
+    Arc::from(destination)
 }
 
 /// How one pipeline's runs of a scenario went.

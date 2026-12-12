@@ -153,18 +153,8 @@ async fn mend(mended: Mended, store: &str) {
             );
         }
         Mended::Reset => {
-            let source = source_factory::<Ending>()
-                .connect(shape(9), ConnectContext::new())
-                .await
-                .expect("it connects");
             let reset = engine(commit_every(1_000))
-                .reset(
-                    "ending",
-                    &["rows"],
-                    ResetScope::Tables,
-                    Arc::from(source),
-                    memory(store).await,
-                )
+                .reset("ending", &["rows"], ResetScope::Tables, memory(store).await)
                 .await;
             assert!(reset.is_ok(), "{reset:?}");
         }
@@ -339,16 +329,11 @@ async fn a_reset_ends_a_replace_cycle_and_the_table_keeps_its_rows_until_another
     assert_eq!(first.report.status, RunStatus::Succeeded, "{first:?}");
     let published: Vec<i64> = (0..6).collect();
     left_part_way(WriteMode::Replace, store).await;
-    let source = source_factory::<Ending>()
-        .connect(shape(9), ConnectContext::new())
-        .await
-        .expect("it connects");
     let reset = engine(commit_every(1_000))
         .reset(
             "ending",
             &["rows"],
             ResetScope::Positions,
-            Arc::from(source),
             memory(store).await,
         )
         .await;
