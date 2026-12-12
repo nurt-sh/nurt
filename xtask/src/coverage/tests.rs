@@ -41,10 +41,38 @@ fn both_totals_are_printed_whether_they_pass_or_not() {
     );
 }
 
+/// The metrics of `found` that fall short.
+fn short(found: &[super::Measured]) -> Vec<&'static str> {
+    found
+        .iter()
+        .filter(|metric| metric.short())
+        .map(|metric| metric.metric)
+        .collect()
+}
+
 #[test]
-fn code_without_branches_counts_as_fully_covered() {
-    let found = measured(&export((10, 10), (0, 0)), 90.0, 85.0).unwrap();
-    assert!(found.iter().all(|metric| !metric.short()), "{found:?}");
+fn a_report_that_counts_no_lines_fails_naming_what_it_counted() {
+    let found = measured(&export((0, 0), (0, 0)), 97.0, 94.0).unwrap();
+    assert_eq!(short(&found), ["lines", "branches"]);
+    assert_eq!(
+        summary(&found),
+        "lines coverage: none counted, at least 97.00%\n\
+         branches coverage: none counted, at least 94.00%\n\
+         error: the report counts 0 lines, so it measured no code: a filter may have left out \
+         every file\n\
+         error: the report counts 0 branches, where at least 94.00% of them must be covered\n"
+    );
+    // Lines are gated at any threshold: a report of none measured nothing.
+    let ungated = measured(&export((0, 0), (0, 0)), 0.0, 0.0).unwrap();
+    assert_eq!(short(&ungated), ["lines"]);
+}
+
+#[test]
+fn code_without_branches_fails_only_where_branches_are_gated() {
+    let gated = measured(&export((10, 10), (0, 0)), 90.0, 85.0).unwrap();
+    assert_eq!(short(&gated), ["branches"]);
+    let ungated = measured(&export((10, 10), (0, 0)), 90.0, 0.0).unwrap();
+    assert_eq!(short(&ungated), Vec::<&str>::new(), "{ungated:?}");
 }
 
 #[test]
