@@ -99,6 +99,27 @@ async fn a_spawned_connector_is_placed_with_its_spec_and_the_digest_of_its_binar
     placed.connector.check().await.expect("the check passes");
 }
 
+/// A spawned connector starts in the directory its provider names, so a relative path in its
+/// configuration names a file there; with none named, in this process's own.
+#[tokio::test]
+async fn a_spawned_connector_starts_in_the_directory_its_provider_names() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    // As the kernel names it, which is what the connector is told its directory is.
+    let pipeline = std::fs::canonicalize(directory.path()).expect("it is there");
+    std::fs::write(pipeline.join("given"), "given").expect("it writes");
+    let there = serde_json::json!({ "works_in": pipeline, "readable": ["given"] });
+    let provider = local().working_dir(&pipeline);
+    let source = spawned(&provider, there).await;
+    source.check().await.expect("it starts in its directory");
+    let own = std::env::current_dir().expect("this process has a directory");
+    let here = serde_json::json!({ "works_in": own });
+    let source = spawned(&local(), here).await;
+    source
+        .check()
+        .await
+        .expect("it starts in this process's directory");
+}
+
 #[tokio::test]
 async fn a_spawned_connector_carries_the_engine_every_call_of_its_connection_but_the_heartbeats() {
     let calls = usize::try_from(nurt_wire::limits::MAX_CALLS).expect("calls fit a usize");

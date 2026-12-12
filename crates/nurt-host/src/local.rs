@@ -61,6 +61,8 @@ pub struct Local {
     /// What each placement of this process holds now.
     leases: Leases,
     dirs: Vec<PathBuf>,
+    /// The directory each connector starts in.
+    working_dir: Option<PathBuf>,
     grace: Duration,
     env_passthrough: Vec<String>,
     options: Options,
@@ -82,6 +84,7 @@ impl Local {
             guarded_files: Vec::new(),
             leases: Leases::process(),
             dirs: Vec::new(),
+            working_dir: None,
             grace: Duration::from_secs(10),
             env_passthrough: Vec::new(),
             options: Options::default(),
@@ -167,6 +170,18 @@ impl Local {
     #[must_use]
     pub fn guarded_file(mut self, file: impl Into<PathBuf>) -> Self {
         self.guarded_files.push(file.into());
+        self
+    }
+
+    /// Starts each connector in `dir` as its working directory, so a relative path in its
+    /// configuration names a file there: in a sandbox, one it reaches only where its reference's
+    /// access grants it. Each starts in this process's working directory where none is named, or
+    /// in its sandbox's root.
+    #[must_use]
+    pub fn working_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        let dir = dir.into();
+        // A relative path is this process's working directory's now, not at a spawn.
+        self.working_dir = Some(std::path::absolute(&dir).unwrap_or(dir));
         self
     }
 
@@ -321,6 +336,7 @@ impl Local {
             binary,
             digest,
             env_passthrough: self.env_passthrough.clone(),
+            working_dir: self.working_dir.clone(),
             grace: self.grace,
             kills: self.kills.clone(),
             told: self.told.clone(),

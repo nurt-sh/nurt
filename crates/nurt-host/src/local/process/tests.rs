@@ -50,6 +50,7 @@ fn script(directory: &Path, body: &str) -> Launch {
         binary: Arc::new(Binary::at(&path).expect("the script opens")),
         digest: None,
         env_passthrough: Vec::new(),
+        working_dir: None,
         grace: Duration::from_millis(100),
         kills: None,
         told: None,

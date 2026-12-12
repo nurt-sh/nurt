@@ -78,8 +78,10 @@ const ARGS_FD: RawFd = 5;
 ///
 /// The connector sees the host's system directories read only, a `/proc` and a `/dev` of its
 /// own, a private scratch directory that `TMPDIR` names, a private `/dev/shm`, and what it was
-/// granted: nothing of any home directory. Its root, its working directory and `/tmp` are read
-/// only and its `/dev` holds only device nodes and `/dev/shm`, so a write to anywhere but the
+/// granted: nothing of any home directory. It starts in the directory it is given
+/// ([`Confined::dir`]), there for it as an empty one where nothing granted holds it, or in its
+/// root. Its root, its working directory and `/tmp` are read only, but where a grant holds them,
+/// and its `/dev` holds only device nodes and `/dev/shm`, so a write to anywhere but the
 /// scratch directory, `/dev/shm` or a grant fails, rather than land in storage gone with the
 /// process. It has no network unless granted one, and with one it sees, read only, the host's
 /// files that resolve names and the certificate authorities TLS clients trust. It has its own
@@ -180,6 +182,11 @@ impl Bubblewrap {
         // Empty and read only: a path beneath it is written only where a grant makes it so.
         flag("--dir", &["/tmp".as_ref()]);
         flag("--tmpfs", &[SCRATCH.as_ref()]);
+        if let Some(dir) = confined.dir {
+            // Made empty in the sandbox's root, and mounted over by a grant of it or above it:
+            // bubblewrap enters no directory that is not there.
+            flag("--dir", &[dir.as_os_str()]);
+        }
         // Bound from what was opened and checked: a link swapped since changes nothing.
         for bind in confined.binds {
             let fd = bind.fd.to_string();
@@ -202,7 +209,8 @@ impl Bubblewrap {
         // through a read-only mount.
         flag("--remount-ro", &["/dev".as_ref()]);
         flag("--remount-ro", &["/".as_ref()]);
-        flag("--chdir", &["/".as_ref()]);
+        let dir = confined.dir.unwrap_or(Path::new("/"));
+        flag("--chdir", &[dir.as_os_str()]);
         args
     }
 
@@ -253,6 +261,7 @@ impl Bubblewrap {
             socket: SOCKET_FD,
             binds: &[],
             network: NetworkAccess::Denied,
+            dir: None,
         };
         let Launcher {
             mut command,

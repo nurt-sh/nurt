@@ -245,6 +245,68 @@ pub(crate) mod bubblewrap {
             .expect("it has shared memory of its own");
     }
 
+    /// A connector starts in the directory its provider names, though nothing it is granted
+    /// holds that directory or the one above it: there, empty and read only, with no grant; a
+    /// grant beneath it reached by a relative path; and no relative path written but a grant.
+    #[tokio::test]
+    async fn a_sandboxed_connector_starts_in_its_directory_though_nothing_above_it_is_bound() {
+        let Some(local) = sandboxed() else {
+            return;
+        };
+        let elsewhere = tempfile::tempdir().expect("a temporary directory");
+        let alone = scripted_in(elsewhere.path());
+        let work = tempfile::tempdir().expect("a temporary directory");
+        let pipeline = work.path().join("pipeline");
+        let data = pipeline.join("data");
+        std::fs::create_dir_all(&data).expect("the directories are made");
+        std::fs::write(pipeline.join("beside"), "beside").expect("it writes");
+        let bare = serde_json::json!({ "works_in": pipeline, "absent": ["beside", "data"] });
+        let source = local
+            .clone()
+            .working_dir(&pipeline)
+            .source(&alone, &bare)
+            .await
+            .expect("it starts");
+        source
+            .connector
+            .check()
+            .await
+            .expect("it starts in its directory, which holds nothing of the host's");
+        drop(source);
+        let granted = serde_json::json!({
+            "works_in": pipeline,
+            "writes": "data/made",
+            "absent": ["beside"],
+        });
+        let source = local
+            .clone()
+            .writable(&data)
+            .working_dir(&pipeline)
+            .source(&alone.clone().write(&data), &granted)
+            .await
+            .expect("it starts");
+        source
+            .connector
+            .check()
+            .await
+            .expect("it writes its grant by a relative path");
+        drop(source);
+        let made = std::fs::read_to_string(data.join("made")).expect("made");
+        assert_eq!(made, "written");
+        let outside = serde_json::json!({ "writes": "made" });
+        let source = local
+            .working_dir(&pipeline)
+            .source(&alone, &outside)
+            .await
+            .expect("it starts");
+        source
+            .connector
+            .check()
+            .await
+            .expect_err("its directory is written only where a grant is");
+        assert!(!pipeline.join("made").exists());
+    }
+
     /// A grant beneath `/tmp` is written and outlives the connector, as any other is.
     #[tokio::test]
     async fn a_write_grant_beneath_tmp_is_written_and_what_it_holds_outlives_the_connector() {

@@ -17,6 +17,7 @@ mod tests;
 
 use std::fmt;
 use std::os::fd::{OwnedFd, RawFd};
+use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,6 +70,9 @@ pub(crate) struct Launch {
     pub(crate) digest: Option<Digest>,
     /// The variables of this process's environment the connector's environment keeps.
     pub(crate) env_passthrough: Vec<String>,
+    /// The directory it starts in, an absolute path; this process's own, or a sandbox's root,
+    /// where none is named.
+    pub(crate) working_dir: Option<PathBuf>,
     /// How long a stopped connector has to exit before it is killed.
     pub(crate) grace: Duration,
     /// What kills it at once, when anything does.

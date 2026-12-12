@@ -42,8 +42,9 @@ given. A host enforces that only where it closes each of these:
   `Local::sandboxed(sandbox)` and `Local::trusting_binaries()` are the only constructors.
   - `Sandbox` is a trait: given the descriptor the program is open at, its arguments, its
     whole environment, the descriptor of its socket, each path it is granted as a descriptor
-    open at a number and the path it is to be found at (`Bind`, the reads first), and the
-    network or not, it answers the command to run, the descriptors that command is given,
+    open at a number and the path it is to be found at (`Bind`, the reads first), the
+    network or not, and the directory it starts in, it answers the command to run, the
+    descriptors that command is given,
     and how the connector is asked to stop; and it lists the files that decide how it
     confines (`Sandbox::programs`, the launcher). It puts no value of the environment where
     another user may read it, as a command line.
@@ -126,7 +127,13 @@ given. A host enforces that only where it closes each of these:
     no home directory, no network unless granted, its own user, process, IPC, host-name and
     control-group namespaces and no further user namespace (`--disable-userns`, bubblewrap
     0.8 or later on a kernel with per-namespace limits); the environment the host states and
-    the `PWD` the launcher sets; a session of its own; and it ends with its host. Every
+    the `PWD` the launcher sets; a session of its own; and it ends with its host. It starts in
+    the directory its provider names (`Local::working_dir`), or in its root. Bubblewrap enters
+    no directory the sandbox lacks, and one no grant holds, or no grant lies beneath, would be
+    missing; so the directory is made, empty, in the sandbox's root before the grants are
+    bound (`--dir`), read only as the root is, and a grant of it or above it mounts over it.
+    A relative path the connector names then resolves there, and reaches the host only through
+    a grant. Every
     argument, the environment among them, reaches the launcher through a file only the host
     holds (`--args`), so none is on a command line. The launcher is found at an absolute path,
     `/usr/bin/bwrap` or one configured, never by name; it must be no other user's to change,
