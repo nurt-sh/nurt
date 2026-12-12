@@ -749,6 +749,36 @@ fn what_a_host_scrubs_is_gone_from_every_text_of_an_error_before_any_is_cut() {
 }
 
 #[test]
+fn without_hint_drops_the_hint_and_keeps_the_rest() {
+    let refused = ConnectorError::config("refused")
+        .with_code(PERMISSION_DENIED)
+        .with_hint("grant it")
+        .context("table orders");
+    let held = refused.with_kind(ConnectorErrorKind::Transient).without_hint();
+    assert_eq!(
+        (held.kind(), held.code(), held.hint()),
+        (ConnectorErrorKind::Transient, Some(PERMISSION_DENIED), None)
+    );
+    assert_eq!(held.to_string(), "table orders: refused");
+    assert_eq!(held.with_hint("connect again").hint(), Some("connect again"));
+}
+
+#[test]
+fn an_error_re_kinded_as_rate_limited_carries_the_wait_it_is_given_to_its_host() {
+    let wait = Duration::from_secs(5);
+    let limited = ConnectorError::transient("too many clients")
+        .with_kind(ConnectorErrorKind::RateLimited)
+        .with_retry_after(wait);
+    assert_eq!(limited.retry_after(), Some(wait));
+    assert!(limited.is_retryable());
+    let kept = limited.with_retry_after(None);
+    assert_eq!(kept.retry_after(), Some(wait), "no wait keeps the one it has");
+    let later = kept.with_retry_after(Some(Duration::from_secs(9)));
+    assert_eq!(later.retry_after(), Some(Duration::from_secs(9)));
+    assert_eq!(later.received(&|text| text).retry_after(), Some(Duration::from_secs(9)));
+}
+
+#[test]
 fn a_code_a_host_received_is_kept_whole_or_withheld_whole() {
     // Values sent that occur in codes, which scrubbing a code would make another.
     let scrubbed = |text: String| text.replace("lost", "***").replace('_', "***");

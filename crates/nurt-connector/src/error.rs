@@ -395,6 +395,51 @@ impl ConnectorError {
         self
     }
 
+    /// The error with no hint, keeping the rest: where the hint it has no longer says how to mend
+    /// it, as once the error is re-kinded as one a retry mends.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, ConnectorErrorKind};
+    ///
+    /// let refused = ConnectorError::config("a lock was held").with_hint("grant the role it");
+    /// let held = refused.with_kind(ConnectorErrorKind::Transient).without_hint();
+    /// assert_eq!(held.hint(), None);
+    /// ```
+    #[must_use]
+    pub fn without_hint(mut self) -> Self {
+        self.hint = None;
+        self
+    }
+
+    /// Sets how long to wait before retrying, as the remote asked: the engine waits so long before
+    /// it retries a [`RateLimited`](ConnectorErrorKind::RateLimited) error, and an error of
+    /// another kind keeps the wait unread.
+    ///
+    /// It is how a connector that classifies a refusal as `RateLimited` where it meets it, as its
+    /// server's refusal of a connection past its limit, says the wait as well. It takes an
+    /// [`Option`] of a wait as readily; `None` is no wait, and the error keeps the wait it has, if
+    /// any.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use nurt_connector::{ConnectorError, ConnectorErrorKind, codes};
+    ///
+    /// let refused = ConnectorError::transient("53300: sorry, too many clients already")
+    ///     .with_code(codes::TOO_MANY_CONNECTIONS);
+    /// let limited = refused
+    ///     .with_kind(ConnectorErrorKind::RateLimited)
+    ///     .with_retry_after(Duration::from_secs(5));
+    /// assert_eq!(limited.retry_after(), Some(Duration::from_secs(5)));
+    /// ```
+    #[must_use]
+    pub fn with_retry_after(mut self, wait: impl Into<Option<Duration>>) -> Self {
+        if let Some(wait) = wait.into() {
+            self.retry_after = Some(wait);
+        }
+        self
+    }
+
     /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
     /// limit, wait, hint and causes: a connector names where an error arose without making
     /// another.
@@ -411,14 +456,6 @@ impl ConnectorError {
     #[must_use]
     pub fn context(mut self, subject: impl fmt::Display) -> Self {
         self.message = format!("{subject}: {}", self.message).into_boxed_str();
-        self
-    }
-
-    /// Sets how long to wait before retrying, as a connector at the other end of the wire said.
-    #[cfg(feature = "wire")]
-    #[must_use]
-    pub(crate) fn with_retry_after(mut self, retry_after: Option<Duration>) -> Self {
-        self.retry_after = retry_after;
         self
     }
 

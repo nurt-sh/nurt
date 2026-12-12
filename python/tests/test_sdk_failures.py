@@ -299,6 +299,20 @@ def test_the_codes_of_a_connection_and_a_configuration_are_the_rust_sdk_s() -> N
         assert name in connector.__all__, name
 
 
+def test_without_hint_drops_the_hint_and_keeps_the_rest() -> None:
+    refused = InvalidConfig("refused", code="permission_denied", hint="grant it")
+    held = refused.context("table orders").with_kind(Transient).without_hint()
+    assert isinstance(held, Transient)
+    assert (held.code, held.hint, str(held)) == ("permission_denied", None, "table orders: refused")
+
+
+def test_a_failure_made_rate_limited_carries_the_wait_it_is_given() -> None:
+    limited = Transient("too many clients").with_kind(RateLimited).with_retry_after(5.0)
+    assert limited.retry_after == 5.0
+    assert limited.with_retry_after(None).retry_after == 5.0
+    assert limited.with_retry_after(9.0).retry_after == 9.0
+
+
 def test_in_quotes_names_a_value_as_the_rust_sdk_does() -> None:
     assert in_quotes("orders") == '"orders"'
     # What would end the quotes, start an escape or deceive a reader is named by an escape.

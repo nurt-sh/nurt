@@ -172,6 +172,15 @@ class ConnectorError(Exception):
         named.args = (f"{subject}: {self}",)
         return named
 
+    def without_hint(self) -> Self:
+        """This failure with no hint, of its class, with its code and wait: Rust's `without_hint`.
+
+        A hint that no longer says how to mend it, as once it is made a kind a retry mends, goes.
+        """
+        cleared = copy.copy(self)
+        cleared.hint = None
+        return cleared
+
     def with_kind(self, kind: type[_Kind]) -> _Kind:
         """This failure as one of `kind`, a class of these, with its message, code, hint and wait.
 
@@ -220,6 +229,17 @@ class RateLimited(ConnectorError):
     ) -> None:
         super().__init__(message, code=code, hint=hint)
         self.retry_after = retry_after
+
+    def with_retry_after(self, seconds: float | None) -> Self:
+        """This failure asking a wait of `seconds` before a retry, as Rust's `with_retry_after`.
+
+        A failure made `RateLimited` where it was met, `error.with_kind(RateLimited)`, says the
+        wait so. It keeps its message, code and hint; `None` is no wait, and it keeps its own.
+        """
+        waiting = copy.copy(self)
+        if seconds is not None:
+            waiting.retry_after = seconds
+        return waiting
 
 
 class InvalidConfig(ConnectorError):
