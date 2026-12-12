@@ -6,12 +6,12 @@ mod width;
 use sha2::{Digest as _, Sha256};
 
 use super::{Column, Owned, SqlDialect, SqlPlanner, Statement};
-use crate::RESERVED_PREFIX;
 use crate::codes;
 use crate::destination::{TableChange, TableRef};
-use crate::error::{ConnectorError, ConnectorErrorKind, Result};
+use crate::error::{ConnectorError, Result};
 use crate::id::GenerationId;
 use crate::types::{Field, LogicalType};
+use crate::{RESERVED_PREFIX, in_quotes};
 
 /// The columns a staging table has before the table's own: who staged each row, at which epoch,
 /// in which segment, and for which generation (null for the table itself).
@@ -248,7 +248,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                         names[0]
                     )));
                 }
-                let declared = self.declared(to)?;
+                let declared = self.declared(&names[0], column, to)?;
                 let mut plan = Vec::new();
                 // A change stream's tombstones hold the key, so they widen with it.
                 for (name, columns) in names.iter().zip([target, staging, tombstones]) {
@@ -324,7 +324,10 @@ impl<D: SqlDialect> SqlPlanner<D> {
         self.unreserved(fields.iter().map(|field| field.name()))?;
         let declared = fields
             .iter()
-            .map(|field| Ok((field.name(), self.declared(field.logical_type())?)))
+            .map(|field| {
+                let declared = self.declared(target_name, field.name(), field.logical_type())?;
+                Ok((field.name(), declared))
+            })
             .collect::<Result<Vec<_>>>()?;
         for (name, columns) in [(target_name, target), (staging_name, staging)] {
             for field in fields {
@@ -453,14 +456,19 @@ impl<D: SqlDialect> SqlPlanner<D> {
             .collect()
     }
 
-    /// The type a column of `logical` is declared with; the engine lowers every column to a type
-    /// the destination stores, so any other is refused.
-    fn declared(&self, logical: &LogicalType) -> Result<String, ConnectorError> {
+    /// The type the column `column` of the table `table` is declared with, of `logical`; the
+    /// engine lowers every column to a type the destination stores, so any other is refused as
+    /// `Unsupported`, naming the table and the column as a refusal of a value does.
+    fn declared(
+        &self,
+        table: &str,
+        column: &str,
+        logical: &LogicalType,
+    ) -> Result<String, ConnectorError> {
         self.dialect.column_type(logical).ok_or_else(|| {
-            ConnectorError::new(
-                ConnectorErrorKind::Unsupported,
-                format!("the destination does not store {logical:?}"),
-            )
+            ConnectorError::unsupported(format!("the destination does not store {logical:?}"))
+                .context(format_args!("column {}", in_quotes(column)))
+                .with_subject(format_args!("table {}", in_quotes(table)))
         })
     }
 }
