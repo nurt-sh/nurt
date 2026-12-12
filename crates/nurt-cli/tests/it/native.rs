@@ -100,7 +100,11 @@ async fn a_directory_the_host_would_refuse_is_named_with_how_to_mend_it() {
     let said: serde_json::Value = serde_json::from_slice(&refused.stdout).unwrap();
     assert_eq!(said["error"]["code"], "binary_shared", "{said}");
     let message = said["error"]["message"].as_str().expect("text");
-    let named = shared.display().to_string();
+    // The host names a directory as it reaches it, every link resolved, as macOS's `/var` is.
+    let named = std::fs::canonicalize(&shared)
+        .expect("the directory is there")
+        .display()
+        .to_string();
     assert!(message.contains(&named), "{message}");
     assert!(
         message.contains(&format!("chmod go-w {named}")),

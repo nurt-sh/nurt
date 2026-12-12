@@ -193,10 +193,9 @@ async fn connectors_marks_each_binary_the_host_would_refuse_with_why() {
     let beneath = marked(&refusing.refused.join("nurt-connector-memory"));
     assert_eq!(beneath["code"], "binary_shared", "{listed}");
     let why = beneath["message"].as_str().expect("text");
-    assert!(
-        why.contains(&refusing.shared.display().to_string()),
-        "{why}"
-    );
+    // The host names a directory as it reaches it, every link resolved, as macOS's `/var` is.
+    let shared = std::fs::canonicalize(&refusing.shared).expect("the directory is there");
+    assert!(why.contains(&shared.display().to_string()), "{why}");
     let unnamed = marked(&ours.join("nurt-connector-a.b"));
     assert_eq!(unnamed["code"], "binary_name", "{listed}");
     assert_eq!(listed["sandbox"], serde_json::Value::Null, "{listed}");
