@@ -272,6 +272,7 @@ def test_the_codes_of_what_a_connector_cannot_reach_are_the_rust_sdk_s() -> None
 def test_the_codes_of_a_connection_and_a_configuration_are_the_rust_sdk_s() -> None:
     texts = (
         "config_invalid",
+        "cursor_invalid",
         "database_missing",
         "value_refused",
         "connection_lost",

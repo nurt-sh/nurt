@@ -9,6 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::error::Category;
 
 use crate::codes;
 use crate::error::{ConnectorError, Result, ResultExt};
@@ -61,7 +62,10 @@ impl Cursor {
     /// Decodes a cursor written by [`Cursor::encode`] in format `version`.
     ///
     /// A cursor in another format is a [`Config`](crate::ConnectorErrorKind::Config) error with
-    /// code [`codes::CURSOR_VERSION`], never a silent restart.
+    /// code [`codes::CURSOR_VERSION`], never a silent restart. One in its format that does not
+    /// decode as a `T` is a [`Data`](crate::ConnectorErrorKind::Data) error coded
+    /// [`codes::CURSOR_INVALID`], saying where and how it fails and quoting nothing of it: its
+    /// bytes hold the values and the keys the source read.
     pub fn decode<T: DeserializeOwned>(&self, version: u16) -> Result<T> {
         if self.version != version {
             let message = format!(
@@ -70,7 +74,7 @@ impl Cursor {
             );
             return Err(ConnectorError::config(message).with_code(codes::CURSOR_VERSION));
         }
-        serde_json::from_slice(&self.bytes).data("decoding a cursor")
+        serde_json::from_slice(&self.bytes).map_err(|error| undecodable(&error, version))
     }
 
     /// The connector's format version.
@@ -82,6 +86,20 @@ impl Cursor {
     pub fn bytes(&self) -> &Bytes {
         &self.bytes
     }
+}
+
+/// The refusal of a cursor in format `version` that `error`, serde's, says does not decode: its
+/// kind of fault and where, and none of serde's words, which quote what the cursor holds.
+fn undecodable(error: &serde_json::Error, version: u16) -> ConnectorError {
+    let fault = match error.classify() {
+        Category::Syntax => "it is not JSON",
+        Category::Eof => "its JSON ends early",
+        Category::Data => "its JSON is no cursor of the format",
+        Category::Io => "it could not be read",
+    };
+    let at = format!("at line {} column {}", error.line(), error.column());
+    let message = format!("a cursor of format {version} does not decode: {fault}, {at}");
+    ConnectorError::data(message).with_code(codes::CURSOR_INVALID)
 }
 
 /// A cursor as JSON is written: its version, then its bytes in base64.

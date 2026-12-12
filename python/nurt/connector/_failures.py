@@ -68,6 +68,8 @@ Where more than one of the codes of refused values fits, the first of `LIMIT_EXC
 # connector classifies its system's failure as one of these, of the kind each docstring says.
 CONFIG_INVALID = _native.CONFIG_INVALID
 """The code of `InvalidConfig` refusing a configuration, naming the field and never its value."""
+CURSOR_INVALID = _native.CURSOR_INVALID
+"""The code of `InvalidData` for a stored cursor its stream cannot resume from."""
 DATABASE_MISSING = _native.DATABASE_MISSING
 """The code of `InvalidConfig` naming a database the connector was told of that its server lacks."""
 VALUE_REFUSED = _native.VALUE_REFUSED

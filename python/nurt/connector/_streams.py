@@ -6,6 +6,8 @@ import json
 from collections.abc import AsyncIterable, Callable, Iterable, Sequence
 from typing import Any, cast
 
+import pydantic
+
 from nurt import _native
 from nurt._answers import answered, nothing
 from nurt.connector._context import (
@@ -16,6 +18,7 @@ from nurt.connector._context import (
     StreamState,
 )
 from nurt.connector._cursor import Cursor
+from nurt.connector._failures import CURSOR_INVALID, InvalidData
 from nurt.connector._spec import StreamSpec, described
 
 Read = Callable[..., Iterable[object] | AsyncIterable[object]]
@@ -202,5 +205,18 @@ def as_plan(stream: str, value: object, *, whole: bool) -> PartitionPlan:
 
 
 def _parsed(of: type[Cursor], cursor: str | None) -> Cursor:
-    """`cursor`, JSON, as an `of`; `of`'s default, where a read starts, for none."""
-    return of() if cursor is None else of.model_validate_json(cursor)
+    """`cursor`, JSON, as an `of`; `of`'s default, where a read starts, for none.
+
+    Raises:
+        InvalidData: coded `CURSOR_INVALID`, for a cursor that is no `of`, naming the kind of its
+            first fault and nothing it holds, as Rust's `Cursor::decode` refuses one.
+    """
+    if cursor is None:
+        return of()
+    try:
+        return of.model_validate_json(cursor)
+    except pydantic.ValidationError as invalid:
+        # Pydantic's error carries the input, and the location of a key the cursor holds.
+        first = invalid.errors(include_input=False, include_url=False, include_context=False)[0]
+        message = f"a cursor does not decode: {first['type']}"
+        raise InvalidData(message, code=CURSOR_INVALID) from None

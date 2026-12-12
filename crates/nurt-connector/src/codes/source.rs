@@ -11,6 +11,14 @@ use crate::ConnectorErrorKind as K;
 /// Its user resets the stream, so a new full read starts it again.
 pub const CURSOR_VERSION: &str = "cursor_version";
 
+/// The code of the `Data` error for a cursor its stream cannot resume from, as a stream's state
+/// may carry: one in its stream's format that does not decode, which the SDK refuses quoting
+/// nothing of it, or one that decodes but that no read of its partition sends, which its source
+/// refuses.
+///
+/// Its user resets the stream, so a new full read starts it again.
+pub const CURSOR_INVALID: &str = "cursor_invalid";
+
 /// The code of the `Data` error a read fails with where it is asked to start from a cursor its
 /// source cannot have issued, as one beyond everything the source holds, before it sends
 /// anything: [`ConnectorError::cursor_unissued`](crate::ConnectorError::cursor_unissued) makes
@@ -60,6 +68,7 @@ pub const ACKNOWLEDGED: &str = "acknowledged";
 /// The codes of this part, as [`ALL`](super::ALL) lists them.
 pub(super) const LISTED: &[Code] = &[
     Code::new(CURSOR_VERSION, &[K::Config], &[By::Source]),
+    Code::new(CURSOR_INVALID, &[K::Data], &[By::Source, By::Connector]),
     Code::new(CURSOR_UNISSUED, &[K::Data], &[By::Connector]),
     Code::new(RETENTION_LOST, &[K::Data], &[By::Connector]),
     Code::new(UNKNOWN_STREAM, &[K::Config], &[By::Source]),

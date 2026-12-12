@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::Cursor;
+use crate::codes::CURSOR_INVALID;
 use crate::error::ConnectorErrorKind;
 use nurt_wire::limits::CURSOR_BYTES;
 
@@ -68,7 +69,7 @@ fn an_undecodable_cursor_is_coded_and_names_nothing_of_its_bytes() {
     for bytes in stored {
         let error = Cursor::new(1, bytes).unwrap().decode::<Offset>(1).unwrap_err();
         let coded = (error.kind(), error.code());
-        assert_eq!(coded, (ConnectorErrorKind::Data, Some("cursor_invalid")), "{error}");
+        assert_eq!(coded, (ConnectorErrorKind::Data, Some(CURSOR_INVALID)), "{error}");
         let mut texts = vec![error.to_string()];
         let mut cause = std::error::Error::source(&error);
         while let Some(found) = cause {
