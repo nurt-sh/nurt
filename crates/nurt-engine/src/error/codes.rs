@@ -259,7 +259,7 @@ pub const RECEIPT_ROWS_MISMATCH: Code = Code("receipt_rows_mismatch");
 pub const RESET_READABLE: Code = Code("reset_readable");
 
 /// The code of the error for a reset of a stream whose source cannot read it again from its
-/// beginning.
+/// beginning, as the pipeline's state marks it.
 pub const RESET_UNREPLAYABLE: Code = Code("reset_unreplayable");
 
 /// The code of the error for reading a partition again from its earliest after a retention loss,
@@ -296,8 +296,9 @@ pub const STATE_BYTES_EXCEEDED: Code = Code("state_bytes_exceeded");
 /// cannot read.
 pub const STATE_INVALID: Code = Code("state_invalid");
 
-/// The code of the error for a stream's shown name that more than one stream is shown as, as
-/// `a.b.c` is for a namespace `a.b` with a name `c` and a namespace `a` with a name `b.c`.
+/// The code of the error for a stream's shown name that more than one stream is shown as, of a
+/// catalog's or of those a pipeline's state records, as `a.b.c` is for a namespace `a.b` with a
+/// name `c` and a namespace `a` with a name `b.c`.
 pub const STREAM_AMBIGUOUS: Code = Code("stream_ambiguous");
 
 /// The code of the error for a stream the source's catalog lacks, or a reset of one the pipeline
