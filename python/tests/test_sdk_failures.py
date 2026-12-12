@@ -299,6 +299,17 @@ def test_the_codes_of_a_connection_and_a_configuration_are_the_rust_sdk_s() -> N
         assert name in connector.__all__, name
 
 
+def test_a_failure_is_about_one_subject_shown_once_and_first() -> None:
+    refused = InvalidData("holds a NUL", code="text_unstorable").context('column "note"')
+    about = refused.with_subject('table "orders"').with_subject('stream "orders"')
+    assert str(about) == 'table "orders": column "note": holds a NUL'
+    assert about.subject == 'table "orders"'
+    read = about.context("reading the rows")
+    assert str(read) == 'table "orders": reading the rows: column "note": holds a NUL'
+    assert read.with_subject("").subject == 'table "orders"'
+    assert InvalidData("refused").with_subject("").subject is None
+
+
 def test_without_hint_drops_the_hint_and_keeps_the_rest() -> None:
     refused = InvalidConfig("refused", code="permission_denied", hint="grant it")
     held = refused.context("table orders").with_kind(Transient).without_hint()

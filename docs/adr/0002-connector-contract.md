@@ -25,9 +25,9 @@ without boxing tricks that leak into author code.
   says it was stopped unasked leaves its partition unfinished rather than done.
 - A `ConnectorError` keeps what classifies it apart from its one-line message: its kind, code,
   limit, wait, hint and causes. Its hint, `with_hint`, says how its user may mend it, as `list
-  fewer schemas`, apart from the message and its subject: a host keeps it as connector text, as
-  it keeps the message, and a report gives it as the connector's words. It takes an `Option` of
-  a hint as readily, and no hint, `None` or nothing but whitespace, leaves the error the hint it
+  fewer schemas`, apart from the message and its subject: a host keeps it as connector text, as it
+  keeps the message, and a report gives it as the connector's words. It takes an `Option` of a
+  hint as readily, and no hint, `None` or nothing but whitespace, leaves the error the hint it
   has, so a hint only some failures have is one call and never drops one; `with_code` takes an
   `Option` of a code alike, `None` leaving the code it has. A hint that gives a statement to run
   names what its user may see as its system's syntax quotes a name, never with `in_quotes`, and
@@ -36,15 +36,22 @@ without boxing tricks that leak into author code.
   orders: …`, and keeps all of them, so a connector says where an error arose without making
   another error that would drop them; `ContextExt::at`, in the prelude, the way a connector
   reaches it, since `Result` is std's and takes no inherent method, does so on a connector's own
-  result, named apart from the `context` that anyhow, eyre and snafu give every result so the
-  two never meet. `with_kind` gives a connector's own error another kind and keeps the rest, as
-  `with_code` gives it another code, so an error classified where it was met, as a server's
-  refusal, is re-kinded where the connector knows more, never formatted into a new one's
-  message, which would keep its words alone. `ResultExt` classifies a foreign error, which
-  becomes the cause of a new one, so on a connector's own error it would drop what classifies
-  it. A value beyond a limit is `exceeds`, of kind `Data`, and a configured value beyond one
-  `config_exceeds`, of kind `Config`: each coded `limit_exceeded` (`LIMIT_EXCEEDED`) and
-  carrying the limit it passed, which that code always does.
+  result, named apart from the `context` that anyhow, eyre and snafu give every result so the two
+  never meet. `with_subject` names what an error is about, as `table "orders"`, first and once: an
+  error about a subject keeps it, so each layer that works on a table names it with no check of
+  what the error already says, and what `context` names follows it; `ContextExt::about` does so on
+  a result. The subject is kept in the message, where it shows, so a host keeps it as the wire
+  carries it, in the text. `with_kind` gives a connector's own error another kind and keeps the
+  rest, as `with_code` gives it another code, so an error classified where it was met, as a
+  server's refusal, is re-kinded where the connector knows more, never formatted into a new one's
+  message, which would keep its words alone. `without_hint` drops a hint that no longer fits a
+  re-kinded error, and `with_retry_after` gives one made `RateLimited` the wait its remote asked
+  for, which a connector classifying its server's refusal of a connection past its limit knows.
+  `ResultExt` classifies a foreign error, which becomes the cause of a new one, so on a
+  connector's own error it would drop what classifies it. A value beyond a limit is `exceeds`, of
+  kind `Data`, and a configured value beyond one `config_exceeds`, of kind `Config`: each coded
+  `limit_exceeded` (`LIMIT_EXCEEDED`) and carrying the limit it passed, which that code always
+  does.
 - A value, a row or a column a destination does not store, or a source reads that its column's
   Arrow type does not hold, is a `Data` error coded from the SDK's names for refused values,
   which every connector shares and a host keeps as they are. Each is defined by the refusal,

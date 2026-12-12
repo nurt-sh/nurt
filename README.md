@@ -390,6 +390,7 @@ or `False` where `None` is, fails the call, naming the method.
   `CONNECTION_LOST`, `LOCK_TIMEOUT` and the rest, among them. A failure's `hint=` says how its user
   may mend it, apart from its message, as Rust's `with_hint` does, and `error.context(subject)`
   names where it arose, keeping its class, code, hint and wait, as Rust's `ConnectorError::context`
+  does, and `error.with_subject(table)` what it is about, once and first, as Rust's `with_subject`
   does; `error.with_kind(Transient)` makes it another kind, keeping the same, as Rust's `with_kind`
   does, `error.without_hint()` drops its hint and `limited.with_retry_after(seconds)` sets a
   `RateLimited`'s wait, as Rust's do. `in_quotes(name)` names a column, a table or a row's key in a
@@ -875,7 +876,9 @@ where the read goes on from the earliest data kept.
 kind, code, limit, wait, hint and causes, as `.at(subject)` does on a connector's own `Result`
 (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt` would make a
 new error with it as the cause; `.at_with(|| subject)` makes the subject only where the result
-failed; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
+failed; `with_subject(table)` names what the error is about, first and once, an error that names
+one keeping it, so every layer that works on a table may name it, as `.about(subject)` does on a
+result; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
 which the host and the error report carry as the connector's words, and takes an `Option` of one
 as readily, as `with_code` takes one of a code; `with_kind` gives an error another kind and
 keeps the rest, where writing it into a new error's message would keep its words alone, and

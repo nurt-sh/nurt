@@ -137,7 +137,7 @@ impl<S: SourceConnector, R: ReadStream<S>> ErasedStream<S> for R {
     }
 }
 
-/// Decodes `cursor` in the stream's format `version`; a mismatch names the stream.
+/// Decodes `cursor` in the stream's format `version`; a refusal is about the stream.
 fn decode<S: SourceConnector, R: ReadStream<S>>(
     stream: &R,
     cursor: &Cursor,
@@ -145,7 +145,7 @@ fn decode<S: SourceConnector, R: ReadStream<S>>(
 ) -> Result<R::Cursor> {
     cursor.decode(version).map_err(|error| {
         let spec = ReadStream::spec(stream);
-        error.context(format_args!("stream {}", spec.name()))
+        error.with_subject(format_args!("stream {}", spec.name()))
     })
 }
 

@@ -749,6 +749,66 @@ fn what_a_host_scrubs_is_gone_from_every_text_of_an_error_before_any_is_cut() {
 }
 
 #[test]
+fn an_error_is_about_one_subject_shown_once_and_first() {
+    let refused = ConnectorError::data("holds a NUL")
+        .with_code(TEXT_UNSTORABLE)
+        .with_hint("remove it")
+        .context("column \"note\"");
+    let about = refused.with_subject("table \"orders\"");
+    assert_eq!(about.subject(), Some("table \"orders\""));
+    assert_eq!(about.to_string(), "table \"orders\": column \"note\": holds a NUL");
+    let again = about.with_subject("table \"orders\"").with_subject("stream orders");
+    assert_eq!(again.to_string(), "table \"orders\": column \"note\": holds a NUL");
+    let read = again.context("reading the rows");
+    assert_eq!(
+        read.to_string(),
+        "table \"orders\": reading the rows: column \"note\": holds a NUL"
+    );
+    assert_eq!(
+        (read.subject(), read.code(), read.hint()),
+        (Some("table \"orders\""), Some(TEXT_UNSTORABLE), Some("remove it"))
+    );
+}
+
+#[test]
+fn an_error_with_no_subject_or_an_empty_one_names_none() {
+    let refused = ConnectorError::data("refused");
+    assert_eq!(refused.subject(), None);
+    let empty = refused.with_subject("");
+    assert_eq!((empty.subject(), empty.to_string()), (None, "refused".to_owned()));
+    let named = empty.context("column c").with_subject("table t");
+    assert_eq!(named.to_string(), "table t: column c: refused");
+}
+
+#[test]
+fn a_result_s_error_is_about_its_subject_once_and_its_closure_runs_only_where_it_names_none() {
+    let refused = StreamName::new("a\u{202e}").unwrap_err();
+    let failed: Result<(), ConnectorError> =
+        Err(ConnectorError::stream_name_invalid("table \"a\"", refused));
+    let error = failed.about("table \"a\"").unwrap_err();
+    assert_eq!(error.subject(), Some("table \"a\""));
+    assert_eq!(error.to_string().matches("table \"a\"").count(), 1, "{error}");
+    let named: Result<(), ConnectorError> = Err(error);
+    let kept = named
+        .about_with(|| -> String { panic!("an error naming its subject asks for none") })
+        .unwrap_err();
+    assert_eq!(kept.subject(), Some("table \"a\""));
+    let bare: Result<(), ConnectorError> = Err(ConnectorError::data("refused"));
+    let about = bare.about_with(|| "table t").unwrap_err();
+    assert_eq!(about.to_string(), "table t: refused");
+    let fine: Result<u8, ConnectorError> = Ok(1);
+    assert_eq!(fine.about_with(|| -> String { panic!("a success asks for none") }).unwrap(), 1);
+}
+
+#[test]
+fn a_host_keeps_a_subject_in_the_message_as_the_wire_carries_it() {
+    let error = ConnectorError::data("refused").with_subject("table t").context("column c");
+    let received = error.received(&|text| text);
+    assert_eq!(received.to_string(), "table t: column c: refused");
+    assert_eq!(received.subject(), None);
+}
+
+#[test]
 fn without_hint_drops_the_hint_and_keeps_the_rest() {
     let refused = ConnectorError::config("refused")
         .with_code(PERMISSION_DENIED)

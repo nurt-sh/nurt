@@ -114,6 +114,9 @@ pub struct ConnectorError {
     kind: ConnectorErrorKind,
     // The texts are boxed, so a `Result` of one stays within clippy's `result_large_err`.
     message: Box<str>,
+    /// The bytes the message starts with that name its subject, none where it is 0: a subject is
+    /// kept in the message, where it shows, so it takes no field of its own.
+    subject_end: u32,
     code: Option<Arc<str>>,
     retry_after: Option<Duration>,
     limit: Option<LimitExceeded>,
@@ -128,6 +131,7 @@ impl ConnectorError {
         Self {
             kind,
             message: message.into().into_boxed_str(),
+            subject_end: 0,
             code: None,
             retry_after: None,
             limit: None,
@@ -256,7 +260,7 @@ impl ConnectorError {
     /// ```
     pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
         Self::name_refused("no stream takes its name", codes::STREAM_NAME_INVALID, refused)
-            .context(subject)
+            .with_subject(subject)
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`codes::PARTITION_ID_INVALID`] refusing what
@@ -280,7 +284,7 @@ impl ConnectorError {
     /// ```
     pub fn partition_id_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
         Self::name_refused("no partition takes its name", codes::PARTITION_ID_INVALID, refused)
-            .context(subject)
+            .with_subject(subject)
     }
 
     /// The `Config` error coded `code` refusing a name no identifier takes, saying `message` and
@@ -440,9 +444,9 @@ impl ConnectorError {
         self
     }
 
-    /// Names `subject` before the error's message, `table orders: …`, keeping its kind, code,
-    /// limit, wait, hint and causes: a connector names where an error arose without making
-    /// another.
+    /// Names `subject` before the error's message, `column note: …`, and after the subject
+    /// [`with_subject`](Self::with_subject) names, keeping its kind, code, limit, wait, hint and
+    /// causes: a connector names where an error arose without making another.
     ///
     /// ```
     /// use nurt_connector::{ConnectorError, LimitExceeded, codes, in_quotes};
@@ -455,7 +459,45 @@ impl ConnectorError {
     /// ```
     #[must_use]
     pub fn context(mut self, subject: impl fmt::Display) -> Self {
-        self.message = format!("{subject}: {}", self.message).into_boxed_str();
+        let message = match self.message.split_at_checked(self.subject_len()) {
+            Some((named, rest)) if !named.is_empty() => format!("{named}: {subject}{rest}"),
+            _ => format!("{subject}: {}", self.message),
+        };
+        self.message = message.into_boxed_str();
+        self
+    }
+
+    /// Names `subject`, what the error is about, as `table "orders"`, first, before its message
+    /// and what [`context`](Self::context) names, keeping its kind, code, limit, wait, hint and
+    /// causes.
+    ///
+    /// An error is about one subject, and shows it once: one that has a subject, named nearer
+    /// where it arose, keeps it, so every layer of a connector may name the table it works on
+    /// with no check of what the error already says. Where it arose within the subject, as a
+    /// column, is the error's [`context`](Self::context). An empty subject is none.
+    ///
+    /// ```
+    /// use nurt_connector::{ConnectorError, in_quotes};
+    ///
+    /// let table = format!("table {}", in_quotes("orders"));
+    /// let column = format!("column {}", in_quotes("note"));
+    /// let refused = ConnectorError::data("holds a NUL").context(column);
+    /// let error = refused.with_subject(&table).with_subject(&table);
+    /// assert_eq!(error.to_string(), r#"table "orders": column "note": holds a NUL"#);
+    /// assert_eq!(error.subject(), Some(table.as_str()));
+    /// ```
+    #[must_use]
+    pub fn with_subject(mut self, subject: impl fmt::Display) -> Self {
+        if self.subject_end != 0 {
+            return self;
+        }
+        let subject = subject.to_string();
+        if let Ok(end) = u32::try_from(subject.len())
+            && end != 0
+        {
+            self.message = format!("{subject}: {}", self.message).into_boxed_str();
+            self.subject_end = end;
+        }
         self
     }
 
@@ -497,6 +539,7 @@ impl ConnectorError {
         Self {
             kind: self.kind,
             message: text(self.message.to_string()).into_boxed_str(),
+            subject_end: 0,
             code,
             retry_after: self.retry_after,
             limit: self.limit,
@@ -565,6 +608,22 @@ impl ConnectorError {
     /// How its user may mend the failure, where the connector said.
     pub fn hint(&self) -> Option<&str> {
         self.hint.as_deref()
+    }
+
+    /// What the error is about, where it was named with [`with_subject`](Self::with_subject):
+    /// the start of its message.
+    ///
+    /// A host keeps it in the message, as the wire carries it, so an error a host received
+    /// names none apart.
+    pub fn subject(&self) -> Option<&str> {
+        self.message
+            .get(..self.subject_len())
+            .filter(|subject| !subject.is_empty())
+    }
+
+    /// The bytes of the message that name its subject, none where it has none.
+    fn subject_len(&self) -> usize {
+        usize::try_from(self.subject_end).unwrap_or(0)
     }
 
     /// Whether retrying the operation may succeed.
@@ -685,8 +744,11 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 /// assert_eq!((error.code(), error.limit()), (Some(codes::LIMIT_EXCEEDED), Some(limit)));
 /// ```
 ///
-/// It is in the [prelude](crate::prelude), the way a connector reaches `at` and `at_with`: a
-/// module that names its imports instead brings it in as `use nurt_connector::ContextExt as _;`.
+/// `about` and `about_with` name what the error is about instead, once, as
+/// [`ConnectorError::with_subject`] does, so every layer that works on a table may name it.
+///
+/// It is in the [prelude](crate::prelude), the way a connector reaches its methods: a module that
+/// names its imports instead brings it in as `use nurt_connector::ContextExt as _;`.
 ///
 /// It is sealed: a connector's own result, `Result<T, ConnectorError>`, has it, and nothing else
 /// may.
@@ -702,6 +764,14 @@ fn classify<T, E: StdError + Send + Sync + 'static>(
 ///     }
 ///
 ///     fn at_with<S: std::fmt::Display>(self, _: impl FnOnce() -> S) -> nurt_connector::Result<()> {
+///         Ok(())
+///     }
+///
+///     fn about(self, _: impl std::fmt::Display) -> nurt_connector::Result<()> {
+///         Ok(())
+///     }
+///
+///     fn about_with<S: std::fmt::Display>(self, _: impl FnOnce() -> S) -> nurt_connector::Result<()> {
 ///         Ok(())
 ///     }
 /// }
@@ -722,6 +792,23 @@ pub trait ContextExt<T>: sealed::OwnResult {
     /// assert_eq!(error.to_string(), r#"table "orders": refused"#);
     /// ```
     fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T>;
+
+    /// The result, its error about `subject`, as [`ConnectorError::with_subject`] names it: once,
+    /// where the error names none yet.
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    ///
+    /// let table = format!("table {}", in_quotes("orders"));
+    /// let failed: Result<()> = Err(ConnectorError::data("refused").with_subject(&table));
+    /// let error = failed.about(&table).unwrap_err();
+    /// assert_eq!(error.to_string(), r#"table "orders": refused"#);
+    /// ```
+    fn about(self, subject: impl fmt::Display) -> Result<T>;
+
+    /// The result, its error about the subject `subject` makes, as [`about`](Self::about) names
+    /// it, which it calls only where the result failed and its error names no subject yet.
+    fn about_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T>;
 }
 
 impl<T> ContextExt<T> for Result<T> {
@@ -731,5 +818,19 @@ impl<T> ContextExt<T> for Result<T> {
 
     fn at_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T> {
         self.map_err(|error| error.context(subject()))
+    }
+
+    fn about(self, subject: impl fmt::Display) -> Result<T> {
+        self.map_err(|error| error.with_subject(subject))
+    }
+
+    fn about_with<S: fmt::Display>(self, subject: impl FnOnce() -> S) -> Result<T> {
+        self.map_err(|error| {
+            if error.subject().is_some() {
+                error
+            } else {
+                error.with_subject(subject())
+            }
+        })
     }
 }

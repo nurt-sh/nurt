@@ -146,6 +146,8 @@ class ConnectorError(Exception):
     """
 
     kind: ClassVar[str] = "internal"
+    subject: str | None = None
+    """What the failure is about, where `with_subject` named it: the start of its message."""
 
     def __init__(self, message: str, *, code: str | None = None, hint: str | None = None) -> None:
         if code is not None and _CODE.fullmatch(code) is None:
@@ -169,8 +171,28 @@ class ConnectorError(Exception):
         `ConnectorError::context` keeps them: `raise error.context(f"table {name}") from error`.
         """
         named = copy.copy(self)
-        named.args = (f"{subject}: {self}",)
+        said = str(self)
+        if self.subject is None:
+            named.args = (f"{subject}: {said}",)
+        else:
+            # The subject stays first, as Rust's keeps it.
+            named.args = (f"{self.subject}: {subject}{said[len(self.subject) :]}",)
         return named
+
+    def with_subject(self, subject: object) -> Self:
+        """This failure about `subject`, as `table orders`, named first, as Rust's `with_subject`.
+
+        A failure is about one subject, and shows it once: one that names a subject keeps it, so
+        each layer may name the table it works on; where it arose within it is its `context`. An
+        empty subject is none.
+        """
+        named = str(subject)
+        if self.subject is not None or not named:
+            return self
+        about = copy.copy(self)
+        about.subject = named
+        about.args = (f"{named}: {self}",)
+        return about
 
     def without_hint(self) -> Self:
         """This failure with no hint, of its class, with its code and wait: Rust's `without_hint`.
