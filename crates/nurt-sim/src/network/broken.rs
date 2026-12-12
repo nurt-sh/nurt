@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use nurt_connector::Role;
 use nurt_connector::limits::ListenLimits;
-use nurt_connector::wire::{INVALID_MESSAGE, MALFORMED_FRAME, PROTOCOL_VERSION, TRANSPORT, v1};
+use nurt_connector::codes::{INVALID_MESSAGE, MALFORMED_FRAME, PROTOCOL_VERSION, TRANSPORT};
+use nurt_connector::wire::v1;
 use nurt_host::{CONNECTOR_LOST, DEADLINE_EXCEEDED, MAX_FREE_FRAMES};
 use nurt_testkit::fake::{self, Fake, Fault};
 use nurt_wire::limits::{LIMIT_BELOW_MINIMUM, LIMIT_EXCEEDED};

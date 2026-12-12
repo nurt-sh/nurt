@@ -5,7 +5,7 @@ mod tests;
 
 use std::collections::BTreeSet;
 
-use nurt_connector::wire::INVALID_MESSAGE;
+use nurt_connector::codes::INVALID_MESSAGE;
 use nurt_engine::{Code, Error, ErrorKind, Origin, codes};
 
 use super::Prediction;

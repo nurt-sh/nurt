@@ -2,11 +2,8 @@
 
 use super::types::{duration, std_duration};
 use super::{Invalid, v1};
+use crate::codes::{HOST_CODES, INVALID_CODE};
 use crate::error::{ConnectorError, ConnectorErrorKind, LimitExceeded};
-
-pub use crate::codes::{
-    CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, PROTOCOL_VERSION,
-};
 
 /// `code` where a connector may use it: lower-case letters, digits, `_`, `.` and `-`, within
 /// [`MAX_ERROR_CODE_BYTES`](crate::limits::MAX_ERROR_CODE_BYTES), and none of [`HOST_CODES`];

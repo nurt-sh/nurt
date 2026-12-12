@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use nurt_connector::wire::INVALID_MESSAGE;
+use nurt_connector::codes::INVALID_MESSAGE;
 use nurt_engine::{Code, ErrorKind, Origin, codes};
 use nurt_host::CONNECTOR_LOST;
 

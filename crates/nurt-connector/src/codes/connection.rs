@@ -77,8 +77,8 @@ pub const SERVER_ENCODING_UNSUPPORTED: &str = "server_encoding_unsupported";
 /// A retry mends it once the server takes writes; its user points the connector at the primary.
 pub const SERVER_READ_ONLY: &str = "server_read_only";
 
-/// The code of the `Transient` error for a statement that waited for a lock longer than its
-/// session allows.
+/// The code of the `Transient` error for a lock another holder kept for the whole of the wait
+/// its connector allows, as a statement's lock past its session's timeout.
 ///
 /// A retry mends it; where it lasts, its user raises the timeout, or keeps what holds the lock
 /// apart from the connector's work.

@@ -250,7 +250,7 @@ async fn a_stream_named_as_no_stream_is_refused_as_every_source_refuses_one() {
         (refused.kind(), refused.code()),
         (
             ConnectorErrorKind::Config,
-            Some(nurt_connector::STREAM_NAME_INVALID)
+            Some(nurt_connector::codes::STREAM_NAME_INVALID)
         )
     );
     assert!(
@@ -297,7 +297,7 @@ async fn a_log_keeps_its_newest_messages_and_refuses_to_resume_from_one_it_dropp
     assert_eq!(sent.offsets, [6, 7, 8, 9]);
     let (dropped, _) = read(source.as_ref(), Some(offset(3)), None).await;
     let lost = dropped.expect_err("a read from a dropped offset fails");
-    assert_eq!(lost.code(), Some(nurt_connector::RETENTION_LOST));
+    assert_eq!(lost.code(), Some(nurt_connector::codes::RETENTION_LOST));
 }
 
 #[tokio::test(start_paused = true)]

@@ -321,7 +321,7 @@ impl Reader {
                 schema.schema_epoch, self.epoch
             );
             return Err(ConnectorError::new(ConnectorErrorKind::Internal, message)
-                .with_code(nurt_connector::wire::MALFORMED_FRAME));
+                .with_code(nurt_connector::codes::MALFORMED_FRAME));
         }
         self.decoder
             .schema(&schema.ipc_schema)
@@ -337,7 +337,7 @@ impl Reader {
                 batch.schema_epoch
             );
             return Err(ConnectorError::new(ConnectorErrorKind::Internal, message)
-                .with_code(nurt_connector::wire::MALFORMED_FRAME));
+                .with_code(nurt_connector::codes::MALFORMED_FRAME));
         }
         let frame = IpcFrame::arrived(batch.data_header, batch.data_body, allocation)
             .map_err(|error| frame_error(&error))?;
@@ -374,7 +374,7 @@ fn json_push(text: Bytes, allocation: &Bytes) -> nurt_connector::Result<Push> {
              message's room"
         );
         return Err(ConnectorError::new(ConnectorErrorKind::Internal, message)
-            .with_code(nurt_connector::wire::MALFORMED_FRAME));
+            .with_code(nurt_connector::codes::MALFORMED_FRAME));
     }
     Ok(Push::Json(text))
 }

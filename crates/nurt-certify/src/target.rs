@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use nurt_connector::serve::{Served, serve_connection};
 use nurt_connector::testing::SourceOptions;
-use nurt_connector::wire::{Invalid, TRANSPORT, v1};
+use nurt_connector::codes::TRANSPORT;
+use nurt_connector::wire::{Invalid, v1};
 use nurt_connector::{
     BoxFuture, ConnectorError, ConnectorErrorKind, ConnectorId, ConnectorSpec, Role,
 };

@@ -1,7 +1,7 @@
 //! Tables belong to the pipeline that created them: another pipeline loading into one is refused
 //! before any of its rows lands, and the owner's rows stay.
 
-use nurt_connector::TABLE_OWNED;
+use nurt_connector::codes::TABLE_OWNED;
 use nurt_engine::{ErrorKind, Origin, RunStatus};
 
 use crate::schema::{batch, ints};

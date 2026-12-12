@@ -210,7 +210,7 @@ async fn a_read_that_ended_well_has_no_failure_to_give() {
 async fn a_read_refused_before_it_sends_anything_gives_its_error() {
     let source = numbers(serde_json::json!({ "end": 4 })).await;
     let drained = Drain::new(from(Some(9))).run(&*source).await;
-    assert_eq!(drained.refused().code(), Some(crate::CURSOR_UNISSUED));
+    assert_eq!(drained.refused().code(), Some(crate::codes::CURSOR_UNISSUED));
 }
 
 #[tokio::test]

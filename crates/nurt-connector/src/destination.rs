@@ -401,10 +401,11 @@ pub trait TableWriter: Send + 'static {
     ///
     /// A value, a row or a column the destination does not store as it is, it refuses with a
     /// `Data` error coded as [`ConnectorError`](crate::ConnectorError) says:
-    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED),
-    /// [`TYPE_UNSTORABLE`](crate::TYPE_UNSTORABLE), [`TEXT_UNSTORABLE`](crate::TEXT_UNSTORABLE),
-    /// [`VALUE_OUT_OF_RANGE`](crate::VALUE_OUT_OF_RANGE) or
-    /// [`VALUE_UNREPRESENTABLE`](crate::VALUE_UNREPRESENTABLE), the first that fits.
+    /// [`LIMIT_EXCEEDED`](crate::codes::LIMIT_EXCEEDED),
+    /// [`TYPE_UNSTORABLE`](crate::codes::TYPE_UNSTORABLE),
+    /// [`TEXT_UNSTORABLE`](crate::codes::TEXT_UNSTORABLE),
+    /// [`VALUE_OUT_OF_RANGE`](crate::codes::VALUE_OUT_OF_RANGE) or
+    /// [`VALUE_UNREPRESENTABLE`](crate::codes::VALUE_UNREPRESENTABLE), the first that fits.
     fn write(
         &mut self,
         segment: SegmentId,

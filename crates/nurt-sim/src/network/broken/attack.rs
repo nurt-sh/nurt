@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use arrow_array::{Int64Array, RecordBatch};
-use nurt_connector::wire::TRANSPORT;
+use nurt_connector::codes::TRANSPORT;
 use nurt_connector::{
     ConnectorError, ConnectorId, Destination as _, OpenContext, Partition, PipelineId, ReadRequest,
     SchemaVersion, SegmentId, Source as _, SourceEvent, StreamName, TablePath, TableRef,

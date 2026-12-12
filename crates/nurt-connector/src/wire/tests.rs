@@ -491,7 +491,7 @@ proptest! {
     fn errors_cross_the_wire_with_their_kind_code_retry_limit_hint_and_causes(
         kind in error_kind(),
         message in ".{0,20}",
-        code in proptest::option::of("[a-z_.]{1,12}".prop_filter("a host's code", |code| !super::HOST_CODES.contains(&code.as_str()))),
+        code in proptest::option::of("[a-z_.]{1,12}".prop_filter("a host's code", |code| !crate::codes::HOST_CODES.contains(&code.as_str()))),
         retry_after in proptest::option::of((any::<u32>(), 0..1_000_000_000_u32)),
         limit in proptest::option::of((proptest::sample::select(vec!["batch rows", "cursor bytes", "frame bytes"]), any::<u64>(), any::<u64>())),
         hint in proptest::option::of(".{0,20}"),
@@ -1053,7 +1053,7 @@ fn a_status_without_an_error_is_a_transient_or_internal_transport_failure() {
         let error = super::error(&Status::new(code, "the stream broke"), &|text| text);
         assert_eq!(
             (error.kind(), error.code()),
-            (ConnectorErrorKind::Transient, Some(super::TRANSPORT)),
+            (ConnectorErrorKind::Transient, Some(crate::codes::TRANSPORT)),
             "{code:?}"
         );
     }
@@ -1454,13 +1454,13 @@ fn a_connector_error_code_outside_the_grammar_or_the_host_s_is_replaced() {
     let replaced = ["", "Upper", "a b", "a\nb", "x\u{202e}", long.as_str()];
     for code in replaced
         .into_iter()
-        .chain(super::HOST_CODES.iter().copied())
+        .chain(crate::codes::HOST_CODES.iter().copied())
     {
         let found = decoded(code);
-        assert_eq!(found.as_deref(), Some(super::INVALID_CODE), "{code:?}");
+        assert_eq!(found.as_deref(), Some(crate::codes::INVALID_CODE), "{code:?}");
     }
     assert_eq!(
-        super::HOST_CODES,
+        crate::codes::HOST_CODES,
         ["connector_lost", "deadline_exceeded", "tls", "transport"]
     );
 }

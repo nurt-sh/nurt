@@ -211,7 +211,7 @@ fn sqlite_errors_are_classified_by_what_a_retry_would_change() {
         (denied.kind(), denied.code()),
         (
             ConnectorErrorKind::Auth,
-            Some(nurt_connector::PERMISSION_DENIED)
+            Some(nurt_connector::codes::PERMISSION_DENIED)
         )
     );
     for data in [

@@ -1,8 +1,9 @@
 use std::num::NonZeroUsize;
 
+use nurt_connector::codes::STREAM_NAME_INVALID;
 use nurt_connector::{
     ConnectContext, ConnectorErrorKind, Cursor, Partition, PartitionId, Push, ReadRequest,
-    STREAM_NAME_INVALID, SourceEvent, StreamName, StreamSpec, partition_channel, source_factory,
+    SourceEvent, StreamName, StreamSpec, partition_channel, source_factory,
 };
 use serde_json::{Deserializer, Value, json};
 

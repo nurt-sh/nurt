@@ -283,8 +283,8 @@ impl<C: Serialize> Emitter<C> {
     /// Checks `cursor` as [`checkpoint`](Self::checkpoint) checks its cursor, sending nothing:
     /// one longer than the read's [`limits`](Self::limits)' `cursor_bytes`, or than the
     /// protocol's [`CURSOR_BYTES`](crate::limits::CURSOR_BYTES), is refused as `Data` coded
-    /// [`LIMIT_EXCEEDED`](crate::LIMIT_EXCEEDED), carrying that limit and its encoded length,
-    /// and one that does not encode as `Internal`.
+    /// [`LIMIT_EXCEEDED`](crate::codes::LIMIT_EXCEEDED), carrying that limit and its encoded
+    /// length, and one that does not encode as `Internal`.
     ///
     /// A source that refuses a cursor before the rows it would follow are pushed, as a read that
     /// must end at a checkpoint does, asks here rather than measure the SDK's encoding. What

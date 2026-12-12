@@ -167,13 +167,6 @@ pub use change::{
     ChangeOp, OP_COLUMN, SEQ_COLUMN, UNCHANGED_COLUMN, UnchangedFlags, remap_unchanged,
     validate_change_batch,
 };
-pub use codes::ACKNOWLEDGED as ACKNOWLEDGED_CODE;
-pub use codes::{
-    COLUMN_MISSING, COMMIT_STALE, CURSOR_UNISSUED, DEADLINE_EXCEEDED, LIMIT_EXCEEDED,
-    PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST, SCHEMA_CONFLICT, SCHEMA_MISSING,
-    STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE,
-    VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
-};
 pub use commit::{
     ChildTable, CommitKey, CommitMeta, Receipt, SegmentRange, SegmentSet, UnorderedRanges,
 };

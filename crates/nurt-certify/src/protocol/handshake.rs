@@ -6,7 +6,8 @@ mod tests;
 
 use nurt_connector::Role;
 use nurt_connector::testing::Inapplicable;
-use nurt_connector::wire::{PROTOCOL_VERSION, v1};
+use nurt_connector::codes::PROTOCOL_VERSION;
+use nurt_connector::wire::v1;
 use nurt_wire::PROTOCOL_MAJOR;
 
 use super::{
@@ -146,7 +147,7 @@ pub(super) async fn roles(target: &Target, role: Role, config: &str) -> Found {
         let refused = client.rpc.handshake(request(other, PROTOCOL_MAJOR)).await;
         let what = "a handshake as an unserved role";
         unsupported(
-            &refused_with(target, refused, crate::connect::UNSERVED, what)?,
+            &refused_with(target, refused, nurt_connector::codes::ROLE, what)?,
             what,
         )?;
         Ok(Found::Kept)

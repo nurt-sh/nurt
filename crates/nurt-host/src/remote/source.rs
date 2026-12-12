@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
-use nurt_connector::wire::{INVALID_MESSAGE, Invalid, v1};
+use nurt_connector::codes::INVALID_MESSAGE;
+use nurt_connector::wire::{Invalid, v1};
 use nurt_connector::{
     BoxFuture, Catalog, ConnectorError, ConnectorErrorKind, Cursor, PartitionId, PartitionPlan,
     PartitionSink, ReadRequest, Source, StreamName, StreamState,

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use arrow_array::{ArrayRef, Date64Array};
-use nurt_connector::wire::TRANSPORT;
+use nurt_connector::codes::TRANSPORT;
 use nurt_connector::{CommitMeta, ConnectorErrorKind, ReadMode};
 use nurt_engine::{
     ErrorKind, Origin, PipelinePlan, RetryPolicy, RunStatus, SchemaPolicy, SchemaSettings,

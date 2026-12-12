@@ -11,12 +11,13 @@ use arrow_array::{
 };
 use arrow_schema::{DataType, Field as ArrowField, Schema};
 use nurt_connector::sqlgen::{SqlPlanner, Sqlite};
+use nurt_connector::codes::COLUMN_MISSING;
 use nurt_connector::{
-    COLUMN_MISSING, ChangeColumns, ChangeOp, ChildTable, CommitKey, CommitMeta, ConnectContext,
-    ConnectorErrorKind, DELETED_AT_COLUMN, Deletion, Destination, Epoch, Field, GenerationId,
-    HistoryColumns, LogicalType, MergeKey, OP_COLUMN, OpenContext, OpenedSession, PipelineId,
-    RootKey, SEQ_COLUMN, SchemaVersion, SegmentId, Session as _, TableChange, TablePath, TableRef,
-    TableSchema, TableWriter as _, UNCHANGED_COLUMN, destination_factory,
+    ChangeColumns, ChangeOp, ChildTable, CommitKey, CommitMeta, ConnectContext, ConnectorErrorKind,
+    DELETED_AT_COLUMN, Deletion, Destination, Epoch, Field, GenerationId, HistoryColumns,
+    LogicalType, MergeKey, OP_COLUMN, OpenContext, OpenedSession, PipelineId, RootKey, SEQ_COLUMN,
+    SchemaVersion, SegmentId, Session as _, TableChange, TablePath, TableRef, TableSchema,
+    TableWriter as _, UNCHANGED_COLUMN, destination_factory,
 };
 use parking_lot::Mutex;
 use rusqlite::trace::TraceEvent;

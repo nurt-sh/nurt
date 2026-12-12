@@ -5,10 +5,10 @@
 use nurt_connector::testing::{Clause, ClauseResult, Inapplicable, Outcome, Reason, Report};
 use std::sync::Arc;
 
+use nurt_connector::codes;
 use nurt_connector::{
-    ACKNOWLEDGED_CODE, AcknowledgedReader, Acknowledging, BoxFuture, ConnectContext,
-    ConnectorError, ConnectorErrorKind, ConnectorSpec, Destination, DestinationFactory, Role,
-    Source, SourceFactory,
+    AcknowledgedReader, Acknowledging, BoxFuture, ConnectContext, ConnectorError,
+    ConnectorErrorKind, ConnectorSpec, Destination, DestinationFactory, Role, Source, SourceFactory,
 };
 use nurt_host::{Options, RemoteDestination, RemoteSource};
 use nurt_wire::Limits;
@@ -61,9 +61,6 @@ impl Unmet {
     }
 }
 
-/// The code of the error a connector refuses a role it does not serve with.
-pub(crate) const UNSERVED: &str = "role";
-
 impl<'a> Factory<'a> {
     /// A factory for `target` as `role`, whose spec a first connection, with `config`, answers.
     pub(crate) async fn new(
@@ -72,7 +69,7 @@ impl<'a> Factory<'a> {
         config: &serde_json::Value,
     ) -> Result<Self, Unmet> {
         let connection = target.connect(role, config).await.map_err(|error| {
-            if error.code() == Some(UNSERVED) {
+            if error.code() == Some(codes::ROLE) {
                 Unmet::Unserved(error)
             } else {
                 Unmet::Failed(error)
@@ -137,7 +134,7 @@ impl SourceFactory for Factory<'_> {
                 let message = "the source does not tell where it stands outside the engine";
                 return Err(
                     ConnectorError::new(ConnectorErrorKind::Unsupported, message)
-                        .with_code(ACKNOWLEDGED_CODE),
+                        .with_code(codes::ACKNOWLEDGED),
                 );
             };
             let source = SourceFactory::connect(self, config, context).await?;

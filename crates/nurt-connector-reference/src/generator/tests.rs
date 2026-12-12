@@ -2,10 +2,10 @@ use std::num::NonZeroUsize;
 
 use arrow_array::cast::AsArray;
 use arrow_array::types::Int64Type;
+use nurt_connector::codes::STREAM_NAME_INVALID;
 use nurt_connector::{
     ConnectContext, ConnectorError, ConnectorErrorKind, Cursor, Partition, PartitionId, Push,
-    ReadRequest, STREAM_NAME_INVALID, Source, SourceEvent, StreamName, partition_channel,
-    source_factory,
+    ReadRequest, Source, SourceEvent, StreamName, partition_channel, source_factory,
 };
 use nurt_wire::limits::BATCH_ROWS;
 use serde_json::json;

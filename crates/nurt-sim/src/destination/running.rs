@@ -3,7 +3,8 @@
 //! have ended, so before the try's retry, after it, or after the commit that follows it, answered
 //! by the key that landed last as any commit is.
 
-use nurt_connector::{COMMIT_STALE, CommitMeta, Epoch, PipelineId};
+use nurt_connector::codes::COMMIT_STALE;
+use nurt_connector::{CommitMeta, Epoch, PipelineId};
 
 use super::land;
 use super::store::Store;

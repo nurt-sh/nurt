@@ -9,7 +9,8 @@ use std::time::Duration;
 use arrow_array::{Int64Array, RecordBatch};
 use bytes::Bytes;
 use nurt_connector::serve::Served;
-use nurt_connector::wire::{TRANSPORT, v1};
+use nurt_connector::codes::TRANSPORT;
+use nurt_connector::wire::v1;
 use nurt_connector::{
     ConnectorErrorKind, Partition, ReadRequest, Role, SegmentId, Source as _, SourceEvent,
     StreamName, destination_factory, partition_channel,

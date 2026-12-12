@@ -11,6 +11,7 @@ use std::fs::File;
 use std::io::{self as stdio, ErrorKind, Write as _};
 use std::time::{Duration, Instant};
 
+pub(super) use nurt_connector::codes::LOCK_TIMEOUT;
 use nurt_connector::{ConnectorError, ConnectorErrorKind, PipelineId, Result, TableSchema};
 
 use serde::{Deserialize, Serialize};
@@ -19,9 +20,6 @@ use super::stored::Format;
 use super::{io, versions};
 use crate::limits::{CATALOG_BYTES, OWNER_BYTES, TABLE_NAME_BYTES, TEMPORARY_AGE};
 use crate::rooted::{self, Dir, Kind, Limit};
-
-/// The code of an error for a table's lock another holder kept for the whole wait.
-pub(super) const LOCK_TIMEOUT: &str = "lock_timeout";
 
 /// The code of an error for a catalog version or an owner file that is not what the destination
 /// writes there.

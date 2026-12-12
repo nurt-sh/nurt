@@ -17,7 +17,8 @@ use arrow_array::{
 };
 use arrow_ipc::writer::{FileWriter, IpcWriteOptions};
 use arrow_schema::{DataType, Field, Fields, Schema, SchemaRef};
-use nurt_connector::{ConnectorError, ConnectorErrorKind, LIMIT_EXCEEDED, LimitExceeded};
+use nurt_connector::codes::LIMIT_EXCEEDED;
+use nurt_connector::{ConnectorError, ConnectorErrorKind, LimitExceeded};
 use nurt_testkit::drawn::{Drawn, Scalar, array, field, values};
 use nurt_wire::Limits;
 use nurt_wire::limits::{FRAME_BYTES, NESTING_DEPTH, SCHEMA_COLUMNS};

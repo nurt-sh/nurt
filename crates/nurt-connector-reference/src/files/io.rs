@@ -6,9 +6,8 @@ mod tests;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use nurt_connector::{
-    ConnectorError, ConnectorErrorKind, LimitExceeded, PERMISSION_DENIED, Result,
-};
+use nurt_connector::codes::PERMISSION_DENIED;
+use nurt_connector::{ConnectorError, ConnectorErrorKind, LimitExceeded, Result};
 
 use crate::limits::PUBLISH_ATTEMPTS;
 use crate::rooted::{self, Refusal};

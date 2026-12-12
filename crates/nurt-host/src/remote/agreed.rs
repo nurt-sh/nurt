@@ -10,7 +10,8 @@
 mod tests;
 
 use nurt_connector::limits::MAX_CONFIG_SCHEMA_BYTES;
-use nurt_connector::wire::{Invalid, PROTOCOL_VERSION, v1};
+use nurt_connector::codes::PROTOCOL_VERSION;
+use nurt_connector::wire::{Invalid, v1};
 use nurt_connector::{ConnectorError, ConnectorErrorKind};
 use nurt_wire::PROTOCOL_MAJOR;
 

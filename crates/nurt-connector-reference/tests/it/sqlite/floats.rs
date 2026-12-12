@@ -3,10 +3,8 @@
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float32Array, Float64Array, RecordBatch};
-use nurt_connector::{
-    ConnectorErrorKind, Field, LogicalType, SegmentId, TableChange, TableSchema,
-    VALUE_UNREPRESENTABLE,
-};
+use nurt_connector::codes::VALUE_UNREPRESENTABLE;
+use nurt_connector::{ConnectorErrorKind, Field, LogicalType, SegmentId, TableChange, TableSchema};
 
 use super::kit::{Shared, refusal, table};
 

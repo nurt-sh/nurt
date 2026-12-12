@@ -4,9 +4,9 @@
 use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
 use nurt_connector::merge;
+use nurt_connector::codes::{COLUMN_MISSING, SCHEMA_CONFLICT};
 use nurt_connector::{
-    COLUMN_MISSING, ConnectorError, Field, LogicalType, MergeKey, Result, SCHEMA_CONFLICT,
-    TableChange, TableSchema,
+    ConnectorError, Field, LogicalType, MergeKey, Result, TableChange, TableSchema,
 };
 
 /// Refuses `batch`, written for the table `name` whose columns are `stored`, unless each of its

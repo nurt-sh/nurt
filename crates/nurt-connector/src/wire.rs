@@ -20,12 +20,8 @@ use std::error::Error as StdError;
 
 pub use carried::{answer_bytes, commit_bytes, record_bytes};
 pub use destination::owned;
-pub use error::{CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, PROTOCOL_VERSION};
 pub use nurt_wire::v1;
-pub use status::{
-    MALFORMED_FRAME, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE, error, frame_error,
-    shortfall_error, status,
-};
+pub use status::{error, frame_error, shortfall_error, status};
 
 /// A message from the wire that does not decode into the contract's type.
 #[derive(Debug, thiserror::Error)]

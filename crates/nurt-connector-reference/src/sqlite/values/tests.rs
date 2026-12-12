@@ -15,7 +15,8 @@ use arrow_array::{
 };
 use arrow_schema::{Field, Schema};
 use nurt_connector::sqlgen::{Sqlite, Statement};
-use nurt_connector::{ConnectorError, ConnectorErrorKind, TYPE_UNSTORABLE, VALUE_UNREPRESENTABLE};
+use nurt_connector::codes::{TYPE_UNSTORABLE, VALUE_UNREPRESENTABLE};
+use nurt_connector::{ConnectorError, ConnectorErrorKind};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 

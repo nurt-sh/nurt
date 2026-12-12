@@ -195,7 +195,7 @@ async fn the_landed_commit_sent_again_is_answered_and_an_overtaken_one_refused_w
             (refused.kind(), refused.code()),
             (
                 ConnectorErrorKind::Fenced,
-                Some(nurt_connector::COMMIT_STALE)
+                Some(nurt_connector::codes::COMMIT_STALE)
             ),
             "{:?}",
             committing.key

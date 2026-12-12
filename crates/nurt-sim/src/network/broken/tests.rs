@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nurt_connector::limits::ListenLimits;
-use nurt_connector::wire::{INVALID_MESSAGE, MALFORMED_FRAME};
+use nurt_connector::codes::{INVALID_MESSAGE, MALFORMED_FRAME};
 use nurt_connector::{ConnectorError, ConnectorErrorKind, ConnectorId};
 use nurt_host::{CONNECTOR_LOST, ConnectorRef};
 use nurt_wire::Limits;

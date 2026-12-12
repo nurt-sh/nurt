@@ -236,7 +236,7 @@ async fn a_connector_call_that_panics_fails_as_internal_not_as_its_transport() {
     assert_eq!(error.kind(), ConnectorErrorKind::Internal, "{error}");
     assert_ne!(
         error.code(),
-        Some(nurt_connector::wire::TRANSPORT),
+        Some(nurt_connector::codes::TRANSPORT),
         "{error}"
     );
     // What the panic said reaches the host, scrubbed as every error a connector sends is.
@@ -785,7 +785,7 @@ async fn a_write_refused_with_details_that_do_not_decode_fails_without_them() {
 
 #[test]
 fn every_code_the_host_gives_its_own_findings_is_one_no_connector_may_claim() {
-    use nurt_connector::wire::{HOST_CODES, TRANSPORT};
+    use nurt_connector::codes::{HOST_CODES, TRANSPORT};
     for code in [CONNECTOR_LOST, DEADLINE_EXCEEDED, TRANSPORT, nurt_host::TLS] {
         assert!(HOST_CODES.contains(&code), "{code}");
     }
