@@ -14,7 +14,7 @@ use crate::seed::Seed;
 use crate::workload::{Relaxed, Workload};
 
 /// A plan an operator gets wrong: its streams, the refusal the engine must answer it with, and
-/// the stream that refusal names, the one selected last, where it names one.
+/// the stream that refusal names, which is the stream selected last, where it names one.
 type Misplanned = (Vec<StreamPlan>, Code, Option<StreamName>);
 
 /// Checks that the engine refuses each plan an operator gets wrong of the first pipeline's

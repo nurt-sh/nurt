@@ -186,7 +186,9 @@ pub(in crate::oracle) fn unfaulted(failures: &[Failure], disrupted: Disrupted) -
 
 /// The first of `failures` that carries the code of a fault the world injected but not as that
 /// fault was: without the hint it gave, or retryable as a permanent fault, or not as a retryable
-/// one. A connector's kind, code and hint reach its run's error together, in process and over the
+/// one.
+///
+/// A connector's kind, code and hint reach its run's error together, in process and over the
 /// wire, the hint scrubbed of what the connector was told.
 pub(in crate::oracle) fn misreported(failures: &[Failure]) -> Option<&Failure> {
     failures.iter().find(|failure| {

@@ -6,10 +6,9 @@ type Flag = fn(&Features) -> bool;
 
 #[test]
 fn every_feature_is_drawn_on_and_off_and_now_and_then_all_at_once() {
-    // Every feature at once is about one seed in 69 042: 1/8, by 1/4 for each of the network,
-    // forgetting, streaming and resetting, 3/4 each for no fat values, no heavy values, no excluded
-    // columns, no transforms and no namespaces, and 1/2 for each of a hostile host, churn and
-    // broken connectors.
+    // Every feature at once is about one seed in 69 042: 1/8, by 1/4 each for the network,
+    // forgetting, streaming and resetting, 3/4 each for no fat or heavy values, excluded columns,
+    // transforms or namespaces, and 1/2 each for a hostile host, churn and broken connectors.
     let drawn: Vec<Features> = (0..256_000)
         .map(|seed| Features::draw(&mut SplitMix64::new(seed)))
         .collect();
