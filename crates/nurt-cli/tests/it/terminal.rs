@@ -841,7 +841,10 @@ async fn colour_into_a_pipe_comes_from_the_flag_alone_and_never_animates() {
     assert!(coloured.contains("\u{1b}["), "{coloured:?}");
     let pattern = regex::Regex::new("\u{1b}\\[[0-9;]*m").expect("a pattern that parses");
     let plain = pattern.replace_all(&coloured, "");
-    assert!(plain.starts_with("Succeeded: committed 1 rows"), "{plain}");
+    assert!(
+        plain.starts_with("Succeeded: committed 1 row in "),
+        "{plain}"
+    );
     let stderr = String::from_utf8_lossy(&always.stderr);
     assert!(!stderr.contains("\u{1b}["), "no animation: {stderr:?}");
     assert!(!stderr.contains('\r'), "no animation: {stderr:?}");

@@ -496,4 +496,42 @@ mod tests {
             .expect("it ends once both have");
         assert_eq!(written, ["attempt 1: started\n", "a late note\n"]);
     }
+
+    #[test]
+    fn an_event_line_says_a_count_of_one_in_the_singular() {
+        let committed = EventKind::Committed {
+            commit: 1,
+            trigger: nurt::Trigger::Size,
+            rows: 1,
+            bytes: 10,
+            took: Duration::from_millis(5),
+            phases: nurt::CommitPhases::default(),
+            streams: std::collections::BTreeMap::new(),
+            acks: nurt::Acks::default(),
+        };
+        let credited = EventKind::Credited { rows: 1, bytes: 10 };
+        let said: Vec<String> = [committed, credited]
+            .into_iter()
+            .map(|kind| line(&Ok(Event { kind, ..event(1) })))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "attempt 1: committed 1 row in 5ms",
+                "attempt 1: found 1 row of an earlier attempt committed",
+            ]
+        );
+        let many = EventKind::Credited {
+            rows: 2_500,
+            bytes: 10,
+        };
+        let said = line(&Ok(Event {
+            kind: many,
+            ..event(1)
+        }));
+        assert_eq!(
+            said,
+            "attempt 1: found 2,500 rows of an earlier attempt committed"
+        );
+    }
 }

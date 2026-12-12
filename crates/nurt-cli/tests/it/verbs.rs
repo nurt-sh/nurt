@@ -482,4 +482,20 @@ async fn state_reset_all_asks_for_its_drop_in_words_and_resets_only_state_no_run
         scratch.nurt(&["run", document]).await.status.code(),
         Some(0)
     );
+    // In plain words, a count of one is said in the singular.
+    let database = rusqlite::Connection::open(scratch.path().join("whole.db")).unwrap();
+    database
+        .execute(
+            "UPDATE _nurt_state SET value = CAST('{\"v\":6}' AS BLOB) WHERE pipeline = 'whole'",
+            [],
+        )
+        .unwrap();
+    drop(database);
+    let plain = [
+        "state", "reset", document, "--all", "--tables", "--output", "plain",
+    ];
+    let reset = scratch.nurt(&plain).await;
+    let said = String::from_utf8_lossy(&reset.stdout);
+    assert_eq!(reset.status.code(), Some(0), "{said}");
+    assert!(said.contains(": 1 table dropped, "), "{said}");
 }

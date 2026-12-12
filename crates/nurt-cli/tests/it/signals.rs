@@ -101,14 +101,11 @@ async fn sigterm_exits_143() {
     assert_eq!(code, Some(143));
 }
 
-/// The rows the line `line` says a commit landed, where it says that.
+/// The rows the line `line` says a commit landed, where it says that, its digits grouped by
+/// commas as a person reads them.
 fn committed_in(line: &str) -> Option<i64> {
-    line.split("committed ")
-        .nth(1)?
-        .split(' ')
-        .next()?
-        .parse()
-        .ok()
+    let count = line.split("committed ").nth(1)?.split(' ').next()?;
+    count.replace(',', "").parse().ok()
 }
 
 /// Reads `stderr` until `told` and the commits it tells of come to `rows` rows, within

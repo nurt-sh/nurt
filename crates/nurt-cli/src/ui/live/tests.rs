@@ -298,6 +298,17 @@ fn counts_give_no_denominator_before_any_partition_is_known() {
         "{}",
         counts(&counted, "-")
     );
+    let one = Partitions {
+        reading: 1,
+        waiting: 0,
+        ended: 0,
+    };
+    let alone = status(&[], Phase::Reading, one);
+    assert!(
+        counts(&alone, "-").ends_with("- 0/1 partition"),
+        "{}",
+        counts(&alone, "-")
+    );
 }
 
 #[test]
