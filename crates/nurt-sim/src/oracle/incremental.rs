@@ -108,7 +108,7 @@ impl Simulation {
                 switch: Switch {
                     phase,
                     epoch: newest_epoch(&self.world, &id),
-                    completed: completions(&self.world, &stream.name, phase),
+                    completed: completions(&self.world, &stream.stream_name(), phase),
                 },
                 succeeded: self.succeeded[phase][pipeline],
                 refused: false,
@@ -150,11 +150,11 @@ impl Simulation {
             let Some(incremental) = self.relaxed[index].incremental else {
                 continue;
             };
-            let name = &self.world.workload.streams[index].name;
+            let name = self.world.workload.streams[index].stream_name();
             // A replace's table holds alike whether its incremental read was refused or took the
             // generation on, where a read the phase completed before swapped the same rows in.
             let refused = reach != Reach::ReplacedThenIncremental || incremental.refused;
-            if !stopped && refused && still_left(&self.world, name, incremental.switch) {
+            if !stopped && refused && still_left(&self.world, &name, incremental.switch) {
                 self.world.reach(reach);
             }
         }

@@ -15,6 +15,7 @@ mod incremental;
 mod intruder;
 mod ledger;
 mod memory;
+mod misplanned;
 mod names;
 mod pressure;
 mod refusals;
@@ -33,7 +34,7 @@ mod twice;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::{PartitionId, ReadMode, StreamName};
+use nurt_connector::{PartitionId, ReadMode};
 use nurt_engine::{Env as _, Report};
 use nurt_wire::Limits;
 
@@ -311,6 +312,7 @@ impl Simulation {
                 break;
             }
             self.intrude(seed, phase).await;
+            misplanned::check_misplanned(&self.world.workload, &self.relaxed, phase, seed);
             settled(seed, &self.world, self.placing.as_ref()).await;
         }
         let last = PHASES - 1;
@@ -319,15 +321,14 @@ impl Simulation {
             stopped = self.again(last, rng, Some(&landed)).await;
         }
         if !stopped {
-            let streams = self.world.workload.streams.iter().zip(&self.relaxed);
             // A stream written anew in its first phase was not held there as its combination
             // writes it.
-            for (stream, relaxed) in streams {
+            for (index, relaxed) in self.relaxed.iter().enumerate() {
                 if relaxed
                     .rewritten
                     .is_none_or(|rewritten| rewritten.switch.phase > 0)
                 {
-                    self.world.reach_combination(&stream.name);
+                    self.world.reach_combination(index);
                 }
             }
         }
@@ -463,7 +464,7 @@ fn check_acknowledged(world: &World, stopped: bool, seed: Seed) {
         return;
     }
     for ((stream, partition), acknowledged) in world.acknowledged.lock().iter() {
-        let name = StreamName::new(stream).expect("valid stream name");
+        let name = world.stream_name(stream);
         let id = PartitionId::parse(partition).expect("valid partition id");
         let committed = committed_next(world, &name, &id);
         assert!(
@@ -519,7 +520,7 @@ fn check_discards(
             && !rows::left_anew(world, (index, *relaxed), phase, landed);
         let counted = reports
             .iter()
-            .filter_map(|report| report.streams.get(&stream.name))
+            .filter_map(|report| report.streams.get(&stream.shown()))
             .fold((0, 0), |(rows, values), counts| {
                 (
                     rows + counts.discarded_rows,

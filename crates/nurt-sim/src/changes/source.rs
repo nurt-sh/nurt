@@ -192,10 +192,12 @@ impl ReadStream<SimChangeSource> for Reader {
             }
         }
         let given = out.resumes().then_some(&cursor);
-        world.reports.started(&stream.name, partition.id(), given);
+        let name = self.name();
+        world.reports.started(&name, partition.id(), given);
         let reading = Reading {
             world,
             stream,
+            name: &name,
             partition: partition.id(),
         };
         if partition.id().as_str() == CHANGES_PARTITION {
@@ -219,10 +221,7 @@ impl ReadStream<SimChangeSource> for Reader {
         let name = self.name();
         for (partition, cursor) in cursors {
             // A position it was not sent goes unheard, and the rest apply.
-            if !world
-                .reports
-                .hear(&stream.name, partition, cursor, cursor.next)?
-            {
+            if !world.reports.hear(&name, partition, cursor, cursor.next)? {
                 continue;
             }
             if !stream.replayable {
@@ -255,6 +254,8 @@ impl ReadStream<SimChangeSource> for Reader {
 struct Reading<'a> {
     world: &'a World,
     stream: &'a ChangeStream,
+    /// The name its catalog gives the stream.
+    name: &'a StreamName,
     partition: &'a PartitionId,
 }
 
@@ -262,7 +263,7 @@ impl Reading<'_> {
     /// Sends the checkpoint `position`, which the source remembers it sent.
     async fn checkpoint(self, out: &mut Emitter<Position>, position: &Position) -> Result<()> {
         let reports = &self.world.reports;
-        reports.note(&self.stream.name, self.partition, position);
+        reports.note(self.name, self.partition, position);
         out.checkpoint(position).await
     }
 }

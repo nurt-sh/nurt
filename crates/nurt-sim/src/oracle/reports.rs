@@ -1,7 +1,7 @@
 //! The engine's reports of committed positions to a source that hears only what it sent or was
 //! read from, checked once a workload has converged.
 
-use nurt_connector::{PartitionId, ReadMode, StreamName};
+use nurt_connector::{PartitionId, ReadMode};
 use nurt_engine::{ErrorReport, PipelinePlan, RunStatus, Until};
 
 use super::events::Runs;
@@ -20,8 +20,8 @@ pub(super) struct Reported<'a> {
     pub(super) world: &'a World,
     pub(super) name: &'a str,
     pub(super) placing: Option<&'a Placing>,
-    /// Where state holds a partition of a stream at a cursor, by their names; none where it
-    /// is done or has no position.
+    /// Where state holds a partition of a stream at a cursor, by their names, the stream's as
+    /// its world names it; none where it is done or has no position.
     pub(super) stands: fn(&World, &str, &str) -> Option<u64>,
     /// Whether a run whose reports are all refused is tried: not where a source sends rows
     /// again whenever it resumes, since every attempt then lands rows and none is the last.
@@ -35,7 +35,7 @@ impl Reported<'_> {
     fn repeats(&self, stream: &str) -> bool {
         let plans = self.plans.iter().flat_map(PipelinePlan::streams);
         plans
-            .filter(|plan| plan.name().to_string() == stream)
+            .filter(|plan| plan.name().name() == stream)
             .any(|plan| plan.read_mode() != ReadMode::Full)
     }
 
@@ -105,7 +105,7 @@ impl Reported<'_> {
             let reports = plan
                 .streams()
                 .iter()
-                .any(|stream| reporting.contains(&stream.name().to_string()));
+                .any(|stream| reporting.iter().any(|name| name == stream.name().name()));
             assert!(
                 !(reports && executed.succeeded),
                 "seed {seed}: a run succeeded, though its source refused {refused} reports, of \
@@ -121,7 +121,7 @@ impl Reported<'_> {
 
 /// Where state holds `partition` of `stream`, unless it is done or has no position.
 fn stands(world: &World, stream: &str, partition: &str) -> Option<u64> {
-    let name = StreamName::new(stream).expect("valid stream name");
+    let name = world.stream_name(stream);
     let id = PartitionId::parse(partition).expect("valid partition id");
     committed_next(world, &name, &id).filter(|next| *next != u64::MAX)
 }

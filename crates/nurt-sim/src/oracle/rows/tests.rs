@@ -202,7 +202,7 @@ fn a_stream_written_anew_holds_its_reads_each_as_the_session_that_completed_it_w
     // of a session of `epoch`.
     let completing = |world: &World, (index, name): (usize, &str), phase: usize, epoch: u64| {
         let pipeline = PipelineId::parse(PIPELINES[index % world.workload.pipelines]).unwrap();
-        let read = u64::try_from(completions(world, name, phase)).unwrap();
+        let read = u64::try_from(completions(world, &world.stream_name(name), phase)).unwrap();
         let generation = GenerationId(100 * u64::try_from(phase).unwrap() + read);
         complete_by(world, &pipeline, (name, phase), (generation, Epoch(epoch)));
     };

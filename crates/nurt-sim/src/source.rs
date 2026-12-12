@@ -83,6 +83,7 @@ impl SourceConnector for SimSource {
         streams.fold(Streams::new(), |streams, (index, stream)| {
             streams.with(SimStreamReader {
                 index,
+                name: stream.stream_name(),
                 checkpointing: stream.checkpointing,
                 schema: schema(stream),
                 key: (stream.keys > 0 && !stream.plan_key).then(|| stream.key_columns()),
@@ -133,6 +134,8 @@ pub fn schema(stream: &SimStream) -> TableSchema {
 
 struct SimStreamReader {
     index: usize,
+    /// The name its catalog gives it, in its namespace where it has one.
+    name: StreamName,
     checkpointing: Checkpointing,
     schema: TableSchema,
     /// The primary key the catalog names.
@@ -150,13 +153,11 @@ impl ReadStream<SimSource> for SimStreamReader {
     type Cursor = SimCursor;
 
     fn spec(&self) -> StreamSpec {
-        let name = format!("s{}", self.index);
-        let spec =
-            StreamSpec::new(StreamName::new(name).expect("simulated stream names are valid"))
-                .with_schema(self.schema.clone())
-                .with_read_modes([ReadMode::Full, ReadMode::Incremental])
-                .with_checkpointing(self.checkpointing)
-                .with_replayable(self.replayable);
+        let spec = StreamSpec::new(self.name.clone())
+            .with_schema(self.schema.clone())
+            .with_read_modes([ReadMode::Full, ReadMode::Incremental])
+            .with_checkpointing(self.checkpointing)
+            .with_replayable(self.replayable);
         match &self.key {
             Some(key) => spec.with_primary_key(key.iter().copied()),
             None => spec,
@@ -261,7 +262,7 @@ impl SimStreamReader {
             forgets::admit(world, &key, cursor.next)?;
         }
         let given = out.resumes().then_some(&cursor);
-        world.reports.started(&stream.name, partition.id(), given);
+        world.reports.started(&self.name, partition.id(), given);
         let rows = stream.rows(index, world.phase());
         let marks = Marks::of(stream, world, self.index, partition);
         let mut next = usize::try_from(cursor.next).unwrap_or(usize::MAX);
@@ -321,7 +322,7 @@ impl SimStreamReader {
         let id =
             PartitionId::parse(format!("p{}", reading.partition())).expect("valid partition id");
         let stream = self.stream(source);
-        source.world.reports.note(&stream.name, &id, &cursor);
+        source.world.reports.note(&self.name, &id, &cursor);
         if !stream.replayable {
             forgets::sent(
                 &source.world,
@@ -331,7 +332,13 @@ impl SimStreamReader {
         }
         let encoded = aside(|| serde_json::to_vec(&cursor).map_or(0, |bytes| bytes.len()));
         source.world.pushes.cursor(encoded);
-        out.checkpoint(&cursor).await?;
+        // Its padding is drawn within what a read admits, so no checkpoint is passed over.
+        if !out.try_checkpoint(&cursor).await? {
+            source.world.violation(format!(
+                "stream {} partition {id}: a cursor of {encoded} bytes was passed over",
+                self.name
+            ));
+        }
         reading.took(cursor.next);
         Ok(())
     }
@@ -437,13 +444,10 @@ fn committed(
     world: &World,
     cursors: &[(PartitionId, SimCursor)],
 ) -> Result<()> {
-    let name = StreamName::new(&stream.name).expect("valid stream name");
+    let name = stream.stream_name();
     for (partition, cursor) in cursors {
         // A position it was not sent goes unheard, and the rest apply.
-        if !world
-            .reports
-            .hear(&stream.name, partition, cursor, cursor.next)?
-        {
+        if !world.reports.hear(&name, partition, cursor, cursor.next)? {
             continue;
         }
         if !stream.replayable {

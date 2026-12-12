@@ -5,7 +5,7 @@ use nurt_connector::{
     ColumnKey, ColumnPath, IdentifierCase, IdentifierChars, IdentifierRules, NameMap,
 };
 
-use super::{fits, fits_table, unnamed};
+use super::{fits, fits_table, namespaced, unnamed};
 
 fn rules(case: IdentifierCase) -> IdentifierRules {
     IdentifierRules {
@@ -65,4 +65,31 @@ fn a_table_identifier_starts_with_no_reserved_prefix() {
     assert!(!fits_table(&rules, "tmp_a"));
     assert!(fits_table(&rules, "_s0"));
     assert!(!fits_table(&rules, "_s0_long"), "and follow the rules");
+}
+
+#[test]
+fn a_namespaced_tables_identifier_begins_with_its_namespace_as_the_rules_clean_it() {
+    let lower = rules(IdentifierCase::Lower);
+    let mut any = rules(IdentifierCase::Preserve);
+    any.chars = IdentifierChars::Any;
+    let cases = [
+        (&lower, "shop__s1", "Shop", true),
+        (&lower, "__shop__s1", "shop", true),
+        (&lower, "a_b__s1", "a.b", true),
+        (&lower, "a_x5f_b__s1", "a__b", true),
+        (&any, "a.b__s1", "a.b", true),
+        (&lower, "_2026__s1", "2026", true),
+        (&any, "Shop__s1", "shop", false),
+        (&lower, "s1", "shop", false),
+        (&lower, "s1__shop", "shop", false),
+        (&lower, "shop_s1", "shop", false),
+        (&lower, "a__b__s1", "a__b", false),
+    ];
+    for (rules, physical, namespace, held) in cases {
+        assert_eq!(
+            namespaced(rules, physical, namespace),
+            held,
+            "{physical} in {namespace}"
+        );
+    }
 }

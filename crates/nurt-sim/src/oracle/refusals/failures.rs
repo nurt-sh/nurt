@@ -11,7 +11,7 @@ use nurt_engine::{Code, Error, ErrorKind, Origin, codes};
 use super::Prediction;
 use crate::oracle::scenario::Scenario;
 use crate::workload::Relaxed;
-use crate::world::{INJECTED_PANIC, World};
+use crate::world::{INJECTED_HINT, INJECTED_PANIC, INJECTED_PERMANENT, INJECTED_RETRYABLE, World};
 
 /// How a run failed.
 #[derive(Clone, Debug)]
@@ -20,7 +20,12 @@ pub(in crate::oracle) struct Failure {
     origin: Origin,
     code: Option<Code>,
     connector_code: Option<String>,
+    /// How to mend it, as a connector's error said.
+    connector_hint: Option<String>,
+    /// The stream it belongs to, as the engine shows it.
     stream: Option<String>,
+    /// Whether a new attempt may succeed.
+    retryable: bool,
     /// The error, printed.
     pub(in crate::oracle) text: String,
 }
@@ -33,7 +38,9 @@ impl Failure {
             origin: error.origin(),
             code: error.code(),
             connector_code: error.connector_code().map(ToOwned::to_owned),
+            connector_hint: error.connector_hint().map(ToOwned::to_owned),
             stream: error.stream().map(ToString::to_string),
+            retryable: error.is_retryable(),
             text: format!("{error:?}"),
         }
     }
@@ -118,7 +125,7 @@ pub(in crate::oracle) fn unsealed(world: &World, failures: &[Failure]) -> BTreeS
         .collect();
     let streams = world.workload.streams.iter().enumerate();
     streams
-        .filter(|(_, stream)| refused.contains(stream.name.as_str()))
+        .filter(|(_, stream)| refused.contains(stream.shown().as_str()))
         .map(|(index, _)| index)
         .collect()
 }
@@ -177,6 +184,25 @@ pub(in crate::oracle) fn unfaulted(failures: &[Failure], disrupted: Disrupted) -
     })
 }
 
+/// The first of `failures` that carries the code of a fault the world injected but not as that
+/// fault was: without the hint it gave, or retryable as a permanent fault, or not as a retryable
+/// one.
+///
+/// A connector's kind, code and hint reach its run's error together, in process and over the
+/// wire, the hint scrubbed of what the connector was told.
+pub(in crate::oracle) fn misreported(failures: &[Failure]) -> Option<&Failure> {
+    failures.iter().find(|failure| {
+        let retryable = match failure.connector_code.as_deref() {
+            Some(INJECTED_RETRYABLE) => true,
+            Some(INJECTED_PERMANENT) => false,
+            _ => return false,
+        };
+        let hinted = failure.connector_hint.as_deref();
+        !hinted.is_some_and(|hint| hint.starts_with(INJECTED_HINT))
+            || failure.retryable != retryable
+    })
+}
+
 /// The first of `failures` that breaks the wire protocol, which no fault excuses: a connector and
 /// a host that keep to the protocol never meet one, however the network or the connector fails.
 ///
@@ -188,10 +214,10 @@ pub(in crate::oracle) fn violation(failures: &[Failure]) -> Option<&Failure> {
     })
 }
 
-/// Relaxes what refused `stream`'s runs with `code` in `phase`, as an operator would: a frozen
-/// schema evolves; a source whose read sealed none of its rows is mended to checkpoint after its
-/// reads' last batch; a change the destination cannot apply takes a variant column, and the
-/// destination is granted adding columns.
+/// Relaxes what refused `stream`'s runs, the stream as the engine shows it, with `code` in
+/// `phase`, as an operator would: a frozen schema evolves; a source whose read sealed none of its
+/// rows is mended to checkpoint after its reads' last batch; a change the destination cannot
+/// apply takes a variant column, and the destination is granted adding columns.
 pub(in crate::oracle) fn relax(
     world: &World,
     relaxed: &mut [Relaxed],
@@ -202,8 +228,8 @@ pub(in crate::oracle) fn relax(
         .workload
         .streams
         .iter()
-        .position(|candidate| candidate.name == stream)
-        .expect("refusals name the workload's streams");
+        .position(|candidate| candidate.shown() == stream)
+        .expect("refusals name the workload's streams as the engine shows them");
     if code == codes::SCHEMA_FROZEN {
         relaxed[index].frozen = true;
     } else if code == codes::CHECKPOINT_MISSING {
