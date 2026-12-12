@@ -327,8 +327,8 @@ fn check_code(role: FileRole, scan: &Scan, findings: &mut Vec<Finding>) {
     }
 }
 
-/// Whether the braces of `declaration`, a `use` and its `;`, hold an item of another module than
-/// the one they follow: a path, or braces of their own.
+/// Whether the braces of `declaration`, a `use` and its `;`, hold an item of a module other than
+/// the module they follow: a path, or braces of their own.
 fn crosses_modules(declaration: &str) -> bool {
     let Some(open) = declaration.find('{') else {
         return false;

@@ -44,9 +44,9 @@ fn native(module: &Bound<'_, PyModule>) -> Result<(), PyErr> {
     register(module)
 }
 
-/// The codes the Rust SDK names for a connector to give, the one it refuses a configuration with
-/// and the one a fence refuses a stale commit with, which a Python connector raises as Rust's do,
-/// each under the name of its constant.
+/// The codes the Rust SDK names for a connector to give, with those it refuses a configuration
+/// and a stale commit with, which a Python connector raises as Rust's do, each under the name of
+/// its constant.
 fn raised_codes() -> impl Iterator<Item = (String, &'static str)> {
     use nurt_connector::codes::{self, By};
     codes::given_by(&[By::Connector, By::Config, By::Fence])
