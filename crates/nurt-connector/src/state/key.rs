@@ -19,8 +19,10 @@ pub enum StateKey {
     Generation(StreamName),
     /// A stream's recently completed full reads.
     Completed(StreamName),
-    /// The epoch of a stream's last reset.
+    /// A stream a reset marks.
     Reset(StreamName),
+    /// A stream whose source cannot read again what it acknowledged.
+    Unreplayable(StreamName),
     /// A table's schema.
     Schema(TablePath),
     /// A table's name map.

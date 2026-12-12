@@ -36,6 +36,9 @@ impl PipelineState {
             StateEntry::Reset { stream } => {
                 self.resets.insert(stream);
             }
+            StateEntry::Unreplayable { stream } => {
+                self.unreplayable.insert(stream);
+            }
             StateEntry::Schema {
                 table,
                 version,
@@ -94,6 +97,9 @@ impl PipelineState {
             }
             StateKey::Reset(stream) => {
                 self.resets.remove(stream);
+            }
+            StateKey::Unreplayable(stream) => {
+                self.unreplayable.remove(stream);
             }
             StateKey::Schema(table) => {
                 if let Some(state) = self.tables.get_mut(table) {
