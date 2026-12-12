@@ -181,7 +181,6 @@ impl InstallError {
             Self::BinaryName { .. } => "binary_name",
             Self::NoFile { .. } => "binary",
             Self::Shared { .. } => "binary_shared",
-            Self::TreeThere { .. } => "name_taken",
             Self::InterpreterFailed { .. } => "interpreter_failed",
             Self::InterpreterTooOld { .. } => "interpreter_too_old",
             Self::InterpreterUnreachable { .. } => "interpreter_unreachable",
@@ -193,7 +192,7 @@ impl InstallError {
             Self::ConnectorId { .. } => "connector_id",
             Self::ShebangTooLong { .. } => "shebang_too_long",
             Self::ShebangWhitespace { .. } => "shebang_whitespace",
-            Self::NameTaken { .. } => "name_taken",
+            Self::NameTaken { .. } | Self::TreeThere { .. } => "name_taken",
             Self::InstallRunning { .. } => "install_running",
             Self::Io { .. } | Self::Unexchangeable { .. } => "io",
         }

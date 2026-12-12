@@ -13,9 +13,9 @@ use crate::verbs::memory_document;
 /// The example binary `example_name`, copied into the scratch's `built/` as `file`.
 fn built(scratch: &Scratch, example_name: &str, file: &str) -> PathBuf {
     let built = scratch.path().join("built");
-    std::fs::create_dir_all(&built).unwrap();
+    std::fs::create_dir_all(&built).expect("the directory the binaries are built in");
     let binary = built.join(file);
-    std::fs::copy(example(example_name), &binary).unwrap();
+    std::fs::copy(example(example_name), &binary).expect("the example copies");
     binary
 }
 
@@ -28,7 +28,8 @@ async fn installed(scratch: &Scratch, binary: &Path) -> std::process::Output {
 }
 
 fn mode(path: &Path) -> u32 {
-    path.metadata().unwrap().permissions().mode() & 0o7777
+    let metadata = path.metadata().expect("the path is there");
+    metadata.permissions().mode() & 0o7777
 }
 
 #[tokio::test]
@@ -43,10 +44,7 @@ async fn a_binary_is_placed_privately_in_one_step_and_said_with_its_digest() {
     let said: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
     assert_eq!(said["installed"], placed.display().to_string(), "{said}");
     let bytes = std::fs::read(&binary).unwrap();
-    let digest: String = sha2::Sha256::digest(&bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = format!("{:x}", sha2::Sha256::digest(&bytes));
     assert_eq!(said["sha256"], digest, "{said}");
     assert_eq!(std::fs::read(&placed).unwrap(), bytes);
     // Its host sandboxes, so it says where no sandbox can be made here, before a run fails.
