@@ -150,8 +150,9 @@ impl Failure {
     }
 }
 
-/// `message` as one line: what `report` gives as its causes after it, each once, and then the
-/// hint its connector gave, named as its side's.
+/// `message` as one line: what `report` gives as its causes after it, each once, and then each
+/// code under who gave it and the hint its connector gave, named as its side's, as the full
+/// layout names them.
 pub(crate) fn one_line(message: &str, report: &nurt::ErrorReport) -> String {
     let mut text = message.to_owned();
     for cause in &report.causes {
@@ -160,13 +161,8 @@ pub(crate) fn one_line(message: &str, report: &nurt::ErrorReport) -> String {
             text.push_str(cause);
         }
     }
-    if let Some(hint) = &report.connector_hint {
-        write!(
-            text,
-            "; {}: {hint}",
-            ui::connector_hint_label(report.origin)
-        )
-        .ok();
+    for said in report.said() {
+        write!(text, "; {}: {}", said.label, said.text).ok();
     }
     text
 }

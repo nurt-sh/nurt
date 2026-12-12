@@ -48,6 +48,7 @@ pub use nurt::ResetScope
 pub use nurt::Role
 pub use nurt::RunControl
 pub use nurt::RunStatus
+pub use nurt::Said
 pub use nurt::Scope
 pub use nurt::Secret
 pub use nurt::SecretFault

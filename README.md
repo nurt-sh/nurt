@@ -602,7 +602,12 @@ commit receipts. An `Error` has a kind and names who failed (`Origin`). `Error::
 failure's code (from `nurt::codes`, the host's or the engine's), `Error::connector_code` the
 code a connector's error carried, such as `retention_lost`, and `Error::connector_hint` the hint
 it gave at how to mend the failure, its words and never the engine's. `Error::report` gives the
-error as data that serializes, every text shown and bounded.
+error as data that serializes, every text shown and bounded. An `Error` prints as a person reads
+it, which is what a `main` that returns one shows: its message; then each code under who gave it,
+the connector's code and hint under its side's name (`the source's code: retention_lost`), and the
+host's code for a side's failure or the engine's for its own (`ErrorReport::said`); then its
+causes. `{:#?}` prints its report's fields. A Python `nurt.Error` carries the same lines as the
+notes its traceback ends with.
 
 A run's metrics go through the `metrics` crate to whichever recorder the embedder installs:
 counters and histograms from its events (rows and bytes committed, commit time and phases, retries,

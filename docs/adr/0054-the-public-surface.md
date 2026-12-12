@@ -82,7 +82,12 @@ operates its host.
   contract has a read that fences nothing.
 - **Errors.** One `Error` covers building and running, with the engine's kinds; the host's and
   the facade's codes join the engine's, which an embedder reads and never makes; a connector's
-  code stays apart. A refusal says what to write instead.
+  code stays apart. A refusal says what to write instead. Wherever a person reads a failure, each
+  code is named by who gave it, since a connector's guide is keyed by the connector's codes: the
+  connector's code and hint under its side's name, then the host's code where a side failed, or
+  the engine's (`ErrorReport::said`). So `Error`'s `Debug`, which a `main` returning it prints,
+  is that report, its message first and its causes last, and `{:#?}` its fields; the command
+  line's layouts and a Python exception's notes say the same lines.
 - **Events.** Each run keeps a ring of events, `EVENT_BUFFER` by default and at most
   `EVENT_BUFFER_MAX`, which each subscriber reads at its own place; one that falls behind gets
   `Lagged { dropped }` and reads on. `Event::seq` is gap-free within a run, and the engine's

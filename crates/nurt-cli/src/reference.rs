@@ -48,11 +48,14 @@ Where standard output is a terminal a verb prints its result in its full layout:
 table, or `Created <path>` and what to run next. Off a terminal `--output plain` keeps one line per
 result, and `--output auto` prints JSON.
 
-Where standard error is a terminal a failure is printed in its full layout, with its causes, the
-hint a connector gave, under that side's name as its words (`the source's hint:`), and, where one
-helps, a hint of the command line's own; a line that wraps goes on deeper than these labels, so no
-text a connector chose reads as one. Off a terminal it is one line beginning `nurt:`, ending in
-the connector's hint, `; the source's hint: …`, where it gave one.
+Where standard error is a terminal a failure is printed in its full layout: what failed, its
+causes, each code under who gave it, and, where one helps, a hint of the command line's own. A
+connector's code and hint are its words, under its side's name (`the source's code: cursor_null`,
+then `the source's hint:`), so its guide is searched by its code; the code the host gave a side's
+failure follows as `the host's code:`, and the engine's own as `the engine's code:`. A line that
+wraps goes on deeper than these labels, so no text a connector chose reads as one. Off a terminal
+it is one line beginning `nurt:`, its causes after the message and then the same codes and hint,
+each after `; `, as in `; the source's code: cursor_null; the source's hint: …`.
 
 `--quiet` drops progress, notes and event lines; results and failures always print. Text a
 connector or a document supplies is shown with every control sequence escaped, on a terminal and

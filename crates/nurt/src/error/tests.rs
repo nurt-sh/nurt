@@ -213,11 +213,20 @@ fn a_printed_error_reads_as_its_message_its_codes_and_hint_then_its_causes() {
         "deep\n\nthe engine's code: document_invalid\n\nCaused by:\n    0: cause 2\n    1: cause 1"
     );
     let bare = Error::config(codes::STREAM_INVALID, "refused");
-    assert_eq!(format!("{bare:?}"), "refused\n\nthe engine's code: stream_invalid");
+    assert_eq!(
+        format!("{bare:?}"),
+        "refused\n\nthe engine's code: stream_invalid"
+    );
     // The struct form, for a developer, holds every field of the report.
     let pretty = format!("{error:#?}");
     assert!(pretty.starts_with("Error {"), "{pretty}");
-    for part in ["Config", "Source", "cursor_null", "NOT NULL", "handshake_failed"] {
+    for part in [
+        "Config",
+        "Source",
+        "cursor_null",
+        "NOT NULL",
+        "handshake_failed",
+    ] {
         assert!(pretty.contains(part), "{pretty}");
     }
 }

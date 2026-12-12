@@ -406,14 +406,15 @@ fn line(item: &Result<Event, Lagged>) -> String {
             return format!("missed {}", ui::counted(lagged.dropped, "event", "events"));
         }
     };
-    let rows = |rows: u64| ui::counted(rows, "row", "rows");
     let what = match &event.kind {
         EventKind::AttemptStarted => "started".to_owned(),
-        EventKind::Committed { rows: count, took, .. } => {
-            format!("committed {} in {took:?}", rows(*count))
+        EventKind::Committed { rows, took, .. } => {
+            let rows = ui::counted(*rows, "row", "rows");
+            format!("committed {rows} in {took:?}")
         }
-        EventKind::Credited { rows: count, .. } => {
-            format!("found {} of an earlier attempt committed", rows(*count))
+        EventKind::Credited { rows, .. } => {
+            let rows = ui::counted(*rows, "row", "rows");
+            format!("found {rows} of an earlier attempt committed")
         }
         EventKind::SchemaChanged { table, version, .. } => {
             format!("table {table} changed to schema version {version}")

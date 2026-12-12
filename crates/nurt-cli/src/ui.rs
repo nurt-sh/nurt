@@ -23,7 +23,7 @@ use crate::args::Color;
 use crate::output::{self, COLLECTOR, FINISHING, shown};
 
 pub(crate) use certify::{Clause, in_progress, kept_line, verdict_line};
-pub(crate) use failure::{certify_failure, connector_hint_label, failure};
+pub(crate) use failure::{certify_failure, failure};
 pub(crate) use live::{RunTitle, Stop};
 pub(crate) use painter::Std;
 pub(crate) use render::{

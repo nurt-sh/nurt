@@ -1,5 +1,5 @@
-//! How a failure reads on a terminal: what failed, why, the hint the connector gave, and a hint
-//! of the command line's own where one really helps.
+//! How a failure reads on a terminal: what failed, why, each code under who gave it, the hint the
+//! connector gave, and a hint of the command line's own where one really helps.
 
 #[cfg(test)]
 mod tests;
@@ -90,13 +90,14 @@ fn reported(report: &ErrorReport, file_not_found: bool, ui: &Ui) -> String {
             )));
         }
     }
-    // A connector's hint is its own words, under its side's name: never the host's `hint:`.
-    if let Some(said) = &report.connector_hint {
-        let whose = format!("{}:", connector_hint_label(report.origin));
+    // Each code and a connector's hint under whose words they are: a connector's under its
+    // side's name, never the host's `hint:`.
+    for said in report.said() {
+        let whose = format!("{}:", said.label);
         text.push_str(&block(&format!(
             "  {} {}",
             brush.paint(Tone::Dim, &whose),
-            shown(said)
+            shown(said.text)
         )));
     }
     if let Some(hint) = hint(report, file_not_found) {
@@ -132,17 +133,9 @@ fn mark(ui: &Ui) -> String {
     ui.looks().err().paint(Tone::Bad, ui.looks().marks().fail)
 }
 
-/// What names the hint a connector of `origin` gave.
-pub(crate) fn connector_hint_label(origin: Origin) -> &'static str {
-    match origin {
-        Origin::Source => "the source's hint",
-        Origin::Destination => "the destination's hint",
-        Origin::Engine => "the connector's hint",
-    }
-}
-
 /// `line`, wrapped to standard error's width, its later lines indented deeper than a label of
-/// the layout's own, `caused by:` or `hint:`, so no text a connector chose wraps into one.
+/// the layout's own, `caused by:`, `hint:` or one naming a code or a connector's hint, so no
+/// text a connector chose wraps into one.
 fn block(line: &str) -> String {
     let width = super::err_width().saturating_sub(1);
     let mut text = String::new();

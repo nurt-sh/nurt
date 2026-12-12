@@ -80,7 +80,7 @@ pub use config::{
     BatchPolicy, CommitPolicy, EngineConfig, EngineConfigBuilder, GrowthLimits, RetryPolicy,
 };
 pub use env::{Env, Sleep, SystemEnv};
-pub use error::{Code, Error, ErrorKind, ErrorReport, Origin, codes};
+pub use error::{Code, Error, ErrorKind, ErrorReport, Origin, Said, codes};
 pub use event::{ColumnChange, Event, EventKind, Listed, Scope};
 pub use limits::{
     LITERAL_BYTES, NAMED_COLUMNS, REPORTED_ATTEMPTS, REPORTED_FORGOTTEN, REPORTED_LISTED,

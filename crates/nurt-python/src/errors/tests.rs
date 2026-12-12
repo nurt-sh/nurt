@@ -71,6 +71,57 @@ fn each_kind_raises_its_class_and_an_unknown_one_the_base() {
     });
 }
 
+/// A report of `origin`, coded `code`, with the connector's code and hint `connector`.
+fn reported(
+    origin: nurt::Origin,
+    code: Option<&'static str>,
+    connector: [Option<&str>; 2],
+) -> nurt::ErrorReport {
+    let [connector_code, connector_hint] = connector.map(|text| text.map(str::to_owned));
+    nurt::ErrorReport {
+        kind: nurt::ErrorKind::Config,
+        origin,
+        stream: None,
+        code: code.map(nurt::Code::new),
+        connector_code,
+        connector_hint,
+        message: "placing the source: connector `x` did not connect".to_owned(),
+        causes: Vec::new(),
+        retryable: false,
+    }
+}
+
+/// What a traceback ends with, the exception's notes, names each code and the connector's hint
+/// as the facade's report does, which its `Debug` prints.
+#[test]
+fn an_exception_s_notes_name_its_codes_and_hint_as_the_facade_s_report_does() {
+    let both = [Some("cursor_null"), Some("give it NOT NULL")];
+    let reports = [
+        reported(nurt::Origin::Source, Some("handshake_failed"), both),
+        reported(nurt::Origin::Destination, None, [Some("table_owned"), None]),
+        reported(nurt::Origin::Engine, Some("state_invalid"), [None, None]),
+        reported(nurt::Origin::Engine, None, both),
+        reported(nurt::Origin::Engine, None, [None, None]),
+    ];
+    embedded::with(|py| {
+        for report in reports {
+            let json = serde_json::to_string(&report).expect("a report serializes");
+            let error = from_report(py, &json);
+            let notes: Vec<String> = error
+                .value(py)
+                .getattr("__notes__")
+                .map(|notes| notes.extract().expect("notes are text"))
+                .unwrap_or_default();
+            let said: Vec<String> = report
+                .said()
+                .iter()
+                .map(|said| format!("{}: {}", said.label, said.text))
+                .collect();
+            assert_eq!(notes, said, "{report:?}");
+        }
+    });
+}
+
 #[test]
 fn a_type_is_named_with_its_module_unless_that_is_builtins_or_empty() {
     embedded::with(|py| {

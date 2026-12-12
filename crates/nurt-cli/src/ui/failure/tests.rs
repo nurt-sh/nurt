@@ -56,11 +56,7 @@ fn a_failure_says_who_failed_why_and_a_hint() {
 /// code: the connector's code beside its hint, then the host's or the engine's.
 #[test]
 fn each_code_is_said_under_who_gave_it_the_connector_s_beside_its_hint() {
-    let mut placed = report(
-        Origin::Source,
-        ErrorKind::Config,
-        Some("handshake_failed"),
-    );
+    let mut placed = report(Origin::Source, ErrorKind::Config, Some("handshake_failed"));
     placed.connector_code = Some("cursor_null".to_owned());
     placed.connector_hint = Some("give the cursor column NOT NULL".to_owned());
     let text = rendered(placed);
