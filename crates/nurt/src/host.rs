@@ -327,12 +327,11 @@ impl Host {
     /// and `sandbox_failed` where the system refuses a step of running it.
     #[cfg(feature = "local")]
     pub fn usable(&self) -> Result<(), Error> {
+        use nurt_host::Bubblewrap;
         if self.local.trusted {
             return Ok(());
         }
-        nurt_host::Bubblewrap::new()
-            .usable()
-            .map_err(Error::sandbox)
+        Bubblewrap::new().usable().map_err(Error::sandbox)
     }
 
     /// How long building a pipeline waits for each thing it asks of something else.
