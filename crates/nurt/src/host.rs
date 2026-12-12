@@ -408,23 +408,31 @@ impl Host {
     /// Refuses `side`, the pipeline's `role`, asking to share this host's network where its
     /// connector would run in the sandbox and the host has not allowed that: nothing a document
     /// says widens what its host allows.
-    ///
-    /// A trusted binary has the host's access and a remote connector its own network; a
-    /// compiled-in connector honours no access, as placing it says.
     #[cfg(feature = "local")]
     pub(crate) fn admits_network(&self, side: &Side, role: Role) -> Result<(), Error> {
-        let remote = matches!(
-            &side.connector,
-            Connector::Reference(reference) if reference.endpoint.is_some()
-        );
-        let allowed = self.local.trusted || self.local.network;
-        if !side.access.network || allowed || remote || self.compiled_in(&side.connector, role) {
+        if !side.access.network || self.local.network || !self.confines(&side.connector, role) {
             return Ok(());
         }
         Err(Error::refused(
             role,
             "shares the host's network only where the host allows it, with `allow_network`",
         ))
+    }
+
+    /// Whether this host runs `connector`, as `role`, in its sandbox, placed as its registry
+    /// places it: in process where it is compiled in, remotely where its reference names an
+    /// endpoint, else as a local binary, in the sandbox unless the host trusts its binaries.
+    ///
+    /// A connector compiled in, or a trusted binary, runs with the host's own rights, and a
+    /// remote one on a machine of its own, so each holds every grant its access makes already:
+    /// only a sandboxed connector is held to what the host allows.
+    #[cfg(feature = "local")]
+    fn confines(&self, connector: &Connector, role: Role) -> bool {
+        let remote = matches!(
+            connector,
+            Connector::Reference(reference) if reference.endpoint.is_some()
+        );
+        !self.compiled_in(connector, role) && !remote && !self.local.trusted
     }
 
     /// Whether `connector`, as `role`, is one compiled into this host.

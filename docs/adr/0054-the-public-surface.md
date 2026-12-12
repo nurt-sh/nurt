@@ -33,8 +33,11 @@ operates its host.
 - **The network is the operator's to allow.** Nothing a document says widens what its host
   allows: `access: { network: true }` on a sandboxed local connector is refused
   (`placement_refused`, naming the setting) unless the host calls `allow_network`, as its paths
-  lie within the roots the host names. A trusted binary has the host's access already, and a
-  remote connector its own network.
+  lie within the roots the host names. Only a connector the host confines is held to what the
+  host allows, and the facade decides which by the placement the registry gives it: a
+  connector compiled in and a trusted binary run with the host's own rights, so each holds
+  every grant a document's `access` makes already, and in-process placement takes it as it is;
+  a remote connector has its own network.
 - **A document read from a file means the same wherever it is run from.** A relative path in
   a side's `access` is taken from the directory of the document's file (`Document::dir`, which
   `from_path` records as an absolute path), and each local connector starts in that directory
