@@ -181,9 +181,44 @@ fn a_facade_error_reports_its_code_message_and_cause() {
     assert_eq!(report.stream, None);
     assert_eq!(report.message, "the source connector's id is not one");
     assert!(!report.retryable);
-    let debug = format!("{error:?}");
+    let debug = format!("{error:#?}");
     for part in ["Config", "Engine", "reference_invalid", "is not one"] {
         assert!(debug.contains(part), "{debug}");
+    }
+}
+
+/// A program whose `main` returns the error prints its `Debug`: its message, then each code
+/// under who gave it and the connector's hint, then its causes the message does not hold.
+#[test]
+fn a_printed_error_reads_as_its_message_its_codes_and_hint_then_its_causes() {
+    let null = ConnectorError::config("the cursor column holds a null")
+        .with_code("cursor_null")
+        .with_hint("give the cursor column NOT NULL");
+    let handshake = ProviderError::HandshakeFailed {
+        id: id(),
+        source: Box::new(null),
+    };
+    let error = Error::placement(Role::Source, handshake);
+    assert_eq!(
+        format!("{error:?}"),
+        "placing the source: connector `io.example.missing` did not connect\n\n\
+         the source's code: cursor_null\n\
+         the source's hint: give the cursor column NOT NULL\n\
+         the host's code: handshake_failed\n\n\
+         Caused by:\n    the cursor column holds a null"
+    );
+    let deep = Error::config_caused(codes::DOCUMENT_INVALID, "deep", Chain::of(2));
+    assert_eq!(
+        format!("{deep:?}"),
+        "deep\n\nthe engine's code: document_invalid\n\nCaused by:\n    0: cause 2\n    1: cause 1"
+    );
+    let bare = Error::config(codes::STREAM_INVALID, "refused");
+    assert_eq!(format!("{bare:?}"), "refused\n\nthe engine's code: stream_invalid");
+    // The struct form, for a developer, holds every field of the report.
+    let pretty = format!("{error:#?}");
+    assert!(pretty.starts_with("Error {"), "{pretty}");
+    for part in ["Config", "Source", "cursor_null", "NOT NULL", "handshake_failed"] {
+        assert!(pretty.contains(part), "{pretty}");
     }
 }
 
@@ -241,7 +276,7 @@ fn an_engine_error_reports_as_the_engine_reports_it() {
     assert_eq!((error.stream(), error.connector_code()), (None, None));
     assert!(!error.is_retryable());
     assert!(error.source().is_none());
-    let debug = format!("{error:?}");
+    let debug = format!("{error:#?}");
     for part in ["Config", "Engine", "config_invalid", &display] {
         assert!(debug.contains(part), "{debug}");
     }

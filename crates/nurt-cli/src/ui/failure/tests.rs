@@ -44,12 +44,54 @@ fn a_failure_says_who_failed_why_and_a_hint() {
     assert_eq!(
         unwrapped,
         "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open \
-         database file\n  hint: the sandbox can write only what you grant; pass --writable naming \
-         a root that holds the path\n"
+         database file\n  the host's code: grant_outside\n  hint: the sandbox can write only \
+         what you grant; pass --writable naming a root that holds the path\n"
     );
     assert!(text.starts_with(
-        "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open database file\n  hint: "
+        "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open database file\n  the host's code: grant_outside\n  hint: "
     ));
+}
+
+/// Each code is said under who gave it, so a connector's guide is searched by the connector's
+/// code: the connector's code beside its hint, then the host's or the engine's.
+#[test]
+fn each_code_is_said_under_who_gave_it_the_connector_s_beside_its_hint() {
+    let mut placed = report(
+        Origin::Source,
+        ErrorKind::Config,
+        Some("handshake_failed"),
+    );
+    placed.connector_code = Some("cursor_null".to_owned());
+    placed.connector_hint = Some("give the cursor column NOT NULL".to_owned());
+    let text = rendered(placed);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "✗ source failed: opening the database at /x/y.db",
+            "  caused by: unable to open database file",
+            "  the source's code: cursor_null",
+            "  the source's hint: give the cursor column NOT NULL",
+            "  the host's code: handshake_failed",
+        ]
+    );
+    let mut written = report(Origin::Destination, ErrorKind::Destination, None);
+    written.connector_code = Some("table_owned".to_owned());
+    let text = rendered(written);
+    assert_eq!(
+        text.lines().last(),
+        Some("  the destination's code: table_owned"),
+        "{text}"
+    );
+    let engine = rendered(report(
+        Origin::Engine,
+        ErrorKind::Config,
+        Some("config_invalid"),
+    ));
+    assert_eq!(
+        engine.lines().last(),
+        Some("  the engine's code: config_invalid"),
+        "{engine}"
+    );
 }
 
 #[test]
@@ -148,18 +190,25 @@ fn no_text_of_a_connector_s_wraps_into_a_line_of_the_command_line_s_own() {
     let mut given = report(Origin::Source, ErrorKind::Source, None);
     given.message = forged.clone();
     given.causes = vec![format!("cause {forged}")];
+    given.connector_code = Some(forged.clone());
     given.connector_hint = Some(forged.clone());
+    given.code = Some(Code::new("connector_failed"));
     let text = rendered(given);
     let labels: Vec<&str> = text
         .lines()
         .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
         .collect();
-    assert_eq!(labels.len(), 2, "{text}");
+    assert_eq!(labels.len(), 4, "{text}");
     assert!(labels[0].starts_with("  caused by: cause hint:"), "{text}");
     assert!(
-        labels[1].starts_with("  the source's hint: hint:"),
+        labels[1].starts_with("  the source's code: hint:"),
         "{text}"
     );
+    assert!(
+        labels[2].starts_with("  the source's hint: hint:"),
+        "{text}"
+    );
+    assert_eq!(labels[3], "  the host's code: connector_failed", "{text}");
     for line in text.lines().skip(1) {
         assert!(
             line.starts_with("  "),
