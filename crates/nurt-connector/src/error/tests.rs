@@ -801,11 +801,14 @@ fn a_result_s_error_is_about_its_subject_once_and_its_closure_runs_only_where_it
 }
 
 #[test]
-fn a_host_keeps_a_subject_in_the_message_as_the_wire_carries_it() {
+fn a_host_keeps_a_subject_as_it_keeps_the_message() {
     let error = ConnectorError::data("refused").with_subject("table t").context("column c");
     let received = error.received(&|text| text);
     assert_eq!(received.to_string(), "table t: column c: refused");
-    assert_eq!(received.subject(), None);
+    assert_eq!(received.subject(), Some("table t"));
+    // A scrubbing that runs across the subject's end leaves the message no subject.
+    let across = error.received(&|text| text.replace("t: c", "***"));
+    assert_eq!((across.subject(), across.to_string()), (None, "table ***olumn c: refused".to_owned()));
 }
 
 #[test]

@@ -116,5 +116,10 @@ pub const SENT_CAUSE_BYTES: u64 = 8 * 1024;
 /// trailers carry beside its message and causes within the host's header limit.
 pub const SENT_HINT_BYTES: u64 = 8 * 1024;
 
+/// Bytes: bounds the subject of an error a served connector sends its host, which a failed
+/// call's trailers carry beside its message, causes and hint within the host's header limit; a
+/// longer one is sent in the message alone.
+pub const SENT_SUBJECT_BYTES: u64 = 8 * 1024;
+
 /// Bytes: bounds the JSON schema of a connector's configuration, as its handshake answers it.
 pub const MAX_CONFIG_SCHEMA_BYTES: usize = 1024 * 1024;

@@ -55,4 +55,6 @@ message Error {
   repeated string causes = 6;
   // How its user may mend it, if the connector says: its own words, apart from the message.
   optional string hint = 7;
+  // What it is about, if the connector named it: the start of its message, before `: `.
+  optional string subject = 8;
 }

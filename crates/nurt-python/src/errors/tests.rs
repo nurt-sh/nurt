@@ -207,6 +207,18 @@ fn connector_error(py: pyo3::Python<'_>, code: &str) -> nurt_connector::Connecto
     Failure::of(py, &raised.unwrap_err()).connector_error()
 }
 
+#[test]
+fn a_failure_s_subject_is_its_rust_error_s_subject() {
+    embedded::with(|py| {
+        let named = "raise InvalidData('refused').context('column c').with_subject('table t')";
+        let error = connector_error(py, named);
+        assert_eq!(error.subject(), Some("table t"));
+        assert_eq!(error.to_string(), "table t: column c: refused");
+        let unnamed = connector_error(py, "raise InvalidData('table t: refused')");
+        assert_eq!(unnamed.subject(), None);
+    });
+}
+
 const FAILURES: &[(&str, ConnectorErrorKind, &str)] = &[
     (
         "raise Transient('the API is restarting')",

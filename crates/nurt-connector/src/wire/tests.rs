@@ -858,6 +858,7 @@ fn an_error_naming_no_limit_this_end_knows_is_decoded_without_one() {
             }),
             causes: Vec::new(),
             hint: None,
+            subject: None,
         };
         let decoded = ConnectorError::from_wire(error, &|text| text).unwrap();
         assert_eq!(decoded.kind(), ConnectorErrorKind::Internal);
@@ -1163,6 +1164,7 @@ fn a_connectors_error_text_is_shown_and_bounded_where_the_wire_delivers_it() {
         limit: None,
         causes: Vec::new(),
         hint: None,
+        subject: None,
     };
     let decoded = ConnectorError::from_wire(sent.clone(), &|text| text).expect("it decodes");
     let details = sent.encode_to_vec().into();
@@ -1464,6 +1466,7 @@ fn a_connector_error_code_outside_the_grammar_or_the_host_s_is_replaced() {
             limit: None,
             causes: Vec::new(),
             hint: None,
+            subject: None,
         };
         let error = ConnectorError::from_wire(sent, &|text| text).expect("it decodes");
         error.code().map(str::to_owned)
@@ -1504,6 +1507,7 @@ fn an_error_from_the_wire_is_scrubbed_as_it_was_said_and_only_then_shown() {
         limit: None,
         causes: Vec::new(),
         hint: None,
+        subject: None,
     };
     let decoded = ConnectorError::from_wire(sent.clone(), &scrubbed).expect("it decodes");
     assert_eq!(decoded.to_string(), r#"it said "***" \u{1b}[2J"#);

@@ -106,6 +106,9 @@ pub(crate) struct Failure {
     retry_after: Option<Duration>,
     /// How its user may mend it, where a failure class of `nurt.connector` said.
     hint: Option<String>,
+    /// What it is about, where a failure class of `nurt.connector` named it: the start of its
+    /// message.
+    subject: Option<String>,
     /// Whether it is a failure class of `nurt.connector`: said as its author wrote it, with no
     /// traceback.
     declared: bool,
@@ -138,6 +141,7 @@ impl Failure {
             kind,
             retry_after: None,
             hint: None,
+            subject: None,
             declared: false,
         };
         if let Some(Declared {
@@ -145,6 +149,7 @@ impl Failure {
             code,
             retry_after,
             hint,
+            subject,
         }) = declared(py, value)
         {
             failure.kind = kind;
@@ -157,6 +162,7 @@ impl Failure {
             };
             failure.retry_after = retry_after;
             failure.hint = hint;
+            failure.subject = subject;
             failure.declared = true;
         }
         failure
@@ -170,12 +176,19 @@ impl Failure {
     /// its input. Any other exception's message says its type, with its traceback its cause.
     pub(crate) fn connector_error(&self) -> ConnectorError {
         if self.declared {
+            // A subject the message starts with is named apart, as Rust's `with_subject` names it.
+            let about = self.subject.as_deref().and_then(|subject| {
+                let rest = self.message.strip_prefix(subject)?.strip_prefix(": ")?;
+                Some((subject, rest))
+            });
+            let (subject, message) = about.unwrap_or(("", &self.message));
             let error = if self.kind == ConnectorErrorKind::RateLimited {
-                ConnectorError::rate_limited(self.message.clone(), self.retry_after)
+                ConnectorError::rate_limited(message, self.retry_after)
             } else {
-                ConnectorError::new(self.kind, self.message.clone())
+                ConnectorError::new(self.kind, message)
             };
             return error
+                .with_subject(subject)
                 .with_hint(self.hint.as_deref())
                 .with_code(self.code.clone());
         }
@@ -226,10 +239,12 @@ struct Declared {
     retry_after: Option<Duration>,
     /// How its user may mend it, where it said.
     hint: Option<String>,
+    /// What it is about, where it named it.
+    subject: Option<String>,
 }
 
 /// What a failure class of `nurt.connector` declares of `value`: its kind, its code, its wait
-/// before a retry and its hint; none for any other exception.
+/// before a retry, its hint and its subject; none for any other exception.
 fn declared(py: Python<'_>, value: &Bound<'_, PyAny>) -> Option<Declared> {
     let class = py
         .import("nurt.connector._failures")
@@ -269,11 +284,17 @@ fn declared(py: Python<'_>, value: &Bound<'_, PyAny>) -> Option<Declared> {
         .and_then(|hint| hint.extract::<Option<String>>())
         .ok()
         .flatten();
+    let subject = value
+        .getattr("subject")
+        .and_then(|subject| subject.extract::<Option<String>>())
+        .ok()
+        .flatten();
     Some(Declared {
         kind,
         code,
         retry_after,
         hint,
+        subject,
     })
 }
 

@@ -631,6 +631,11 @@ pub(crate) static ERROR: Form = Form {
             kind: Kind::String,
             repeated: false,
         },
+        Field {
+            number: 8,
+            kind: Kind::String,
+            repeated: false,
+        },
     ],
 };
 

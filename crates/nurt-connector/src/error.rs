@@ -536,6 +536,7 @@ impl ConnectorError {
             let code = if kept { code } else { codes::INVALID_CODE };
             Arc::from(crate::text::shown(code, MAX_ERROR_CODE_BYTES))
         });
+        let subject = self.subject().map(|subject| text(subject.to_owned()));
         Self {
             kind: self.kind,
             message: text(self.message.to_string()).into_boxed_str(),
@@ -550,6 +551,7 @@ impl ConnectorError {
             source: None,
         }
         .with_causes(causes)
+        .subject_at(subject.as_deref().unwrap_or_default())
     }
 
     /// The texts of the error's first [`MAX_ERROR_CAUSES`](crate::limits::MAX_ERROR_CAUSES)
@@ -613,8 +615,9 @@ impl ConnectorError {
     /// What the error is about, where it was named with [`with_subject`](Self::with_subject):
     /// the start of its message.
     ///
-    /// A host keeps it in the message, as the wire carries it, so an error a host received
-    /// names none apart.
+    /// A host keeps it as it keeps the message, scrubbed, shown and bounded, in process and from
+    /// a served connector, whose error carries it as a part of its own: an error reads alike
+    /// wherever its connector runs.
     pub fn subject(&self) -> Option<&str> {
         self.message
             .get(..self.subject_len())
@@ -624,6 +627,24 @@ impl ConnectorError {
     /// The bytes of the message that name its subject, none where it has none.
     fn subject_len(&self) -> usize {
         usize::try_from(self.subject_end).unwrap_or(0)
+    }
+
+    /// The error with `subject` as its subject where its message starts with it and `: `, as a
+    /// host finds a subject in a message it kept; as it is where it does not, or `subject` is
+    /// empty.
+    #[must_use]
+    pub(crate) fn subject_at(mut self, subject: &str) -> Self {
+        let starts = self
+            .message
+            .strip_prefix(subject)
+            .is_some_and(|rest| rest.starts_with(": "));
+        if let Ok(end) = u32::try_from(subject.len())
+            && starts
+            && end != 0
+        {
+            self.subject_end = end;
+        }
+        self
     }
 
     /// Whether retrying the operation may succeed.

@@ -661,6 +661,9 @@ pub struct Error {
     /// How its user may mend it, if the connector says: its own words, apart from the message.
     #[prost(string, optional, tag = "7")]
     pub hint: ::core::option::Option<::prost::alloc::string::String>,
+    /// What it is about, if the connector named it: the start of its message, before `: `.
+    #[prost(string, optional, tag = "8")]
+    pub subject: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// What kind of failure an error is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
