@@ -184,25 +184,34 @@ pub(crate) async fn install(
             "there is no connector directory to install into: name one with --connectors",
         ));
     };
-    if args
+    let whl = args
         .path
         .extension()
-        .is_none_or(|extension| extension != "whl")
-    {
-        if args.python.is_some() || args.requirements.is_some() {
-            return Err(Failure::usage(format!(
-                "--python and --requirements are a wheel's, and {} is a native binary, its name \
-                 not ending in .whl",
-                args.path.display()
-            )));
-        }
-        return binary(&args.path, connectors, mode, ui).await;
+        .is_some_and(|extension| extension == "whl");
+    if !whl && (args.python.is_some() || args.requirements.is_some()) {
+        return Err(Failure::usage(format!(
+            "--python and --requirements are a wheel's, and {} is a native binary, its name not \
+             ending in .whl",
+            args.path.display()
+        )));
     }
+    if whl {
+        wheel(args, connectors, mode, ui).await?;
+    } else {
+        binary(&args.path, connectors, mode, ui).await?;
+    }
+    unsandboxable(&policy).await;
+    Ok(Exit::Success)
+}
+
+/// Installs the wheel `args` names in the connector directory `connectors`, and says where its
+/// tree lies.
+async fn wheel(args: InstallArgs, connectors: &Path, mode: Mode, ui: &Ui) -> Result<(), Failure> {
     let installation = Installation {
         wheel: args.path,
         python: args.python,
         requirements: args.requirements,
-        connectors: connectors.clone(),
+        connectors: connectors.to_owned(),
     };
     let installed = install::install(&installation).await?;
     if let Some(left) = &installed.left {
@@ -212,20 +221,33 @@ pub(crate) async fn install(
     let plain = || vec![format!("installed {}", tree.display())];
     let rich = || ui::created(&tree, &[], ui);
     let json = serde_json::json!({ "installed": tree.display().to_string() });
-    output::result(ui, mode, None, plain, rich, &json).await?;
-    Ok(Exit::Success)
+    output::result(ui, mode, None, plain, rich, &json).await
 }
 
 /// Places the native binary at `path` in the connector directory `connectors`, and says where
 /// it lies and its digest.
-async fn binary(path: &Path, connectors: &Path, mode: Mode, ui: &Ui) -> Result<Exit, Failure> {
+async fn binary(path: &Path, connectors: &Path, mode: Mode, ui: &Ui) -> Result<(), Failure> {
     let placed = install::place(path, connectors).await?;
     let (at, digest) = (placed.path.display().to_string(), placed.digest.to_string());
     let plain = || vec![format!("installed {at} sha256 {digest}")];
     let rich = || ui::installed(&placed.path, &digest, ui);
     let json = serde_json::json!({ "installed": at, "sha256": digest });
-    output::result(ui, mode, None, plain, rich, &json).await?;
-    Ok(Exit::Success)
+    output::result(ui, mode, None, plain, rich, &json).await
+}
+
+/// Says why, where `policy` runs local connectors in the sandbox and this machine cannot make
+/// it: what was installed would not run, and a user learns that here rather than when a run
+/// fails.
+async fn unsandboxable(policy: &nurt::HostFile) {
+    let Some(Err(error)) = crate::host::sandbox(policy).await else {
+        return;
+    };
+    let code = error.code().map_or("", nurt::Code::as_str);
+    let hint = ui::code_hint(code).map_or_else(String::new, |hint| format!("; hint: {hint}"));
+    output::note(&format!(
+        "nurt: the host runs local connectors in the sandbox, which this machine cannot make \
+         ({code}): {error}{hint}"
+    ));
 }
 
 impl From<InstallError> for Failure {

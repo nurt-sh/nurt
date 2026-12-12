@@ -1,5 +1,6 @@
 //! Each verb, run with the output mode and the host the command line names.
 
+mod connectors;
 mod init;
 mod inspect;
 mod run;
@@ -139,7 +140,7 @@ async fn other(verb: Verb, host: HostArgs, mode: Mode, ui: &Ui) -> Result<Exit, 
             connector,
             role,
         } => inspect::schema(document, connector.as_deref(), role, &host).await,
-        Verb::Connectors => inspect::connectors(&host, mode, ui).await,
+        Verb::Connectors => connectors::connectors(&host, mode, ui).await,
         Verb::State {
             action: StateAction::Reset { document, all, .. },
         } if all => state::reset_all(&document, &host, mode, ui).await,

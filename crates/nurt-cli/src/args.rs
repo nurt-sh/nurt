@@ -183,7 +183,13 @@ pub(crate) enum Verb {
         #[arg(long, value_enum, default_value_t = Side::Source)]
         role: Side,
     },
-    /// Lists what the host can place.
+    /// Lists what the host can place and what this machine can run of it.
+    ///
+    /// Each connector binary in the connector directories, marked where the host would refuse
+    /// it, with why: a name no connector id ends in, or a binary or a directory on the way to it
+    /// that another user may change. Then how local connectors run: trusted, or in the sandbox,
+    /// and then whether this machine can make the sandbox, which bubblewrap is run to answer;
+    /// and whether remote connectors are reached.
     Connectors,
     /// Certifies a connector, from its binary or at its endpoint, against the protocol's clauses.
     #[command(after_help = examples(EXAMPLES_CERTIFY))]
@@ -270,7 +276,8 @@ pub(crate) enum ConnectorAction {
     /// tree as `nurt-connector.id`.
     ///
     /// While it runs, an install holds `.nurt-install.lock` in the connector directory, a file of
-    /// its own.
+    /// its own. Where the host runs local connectors in the sandbox and this machine cannot make
+    /// it, the install says why, as `nurt connectors` does, before a run fails for it.
     Install(InstallArgs),
 }
 

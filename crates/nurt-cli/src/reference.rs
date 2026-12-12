@@ -70,7 +70,10 @@ Under `--output json`, and under `--output auto` off a terminal, standard output
 standard error holds notes.
 
 - A verb that succeeds prints one JSON value, its result: `check`'s report, `discover`'s
-  catalog, `schema`'s schema, `connectors` as `{\"local\", \"sandboxed\", \"remote\"}`, `init` and
+  catalog, `schema`'s schema, `connectors` as `{\"local\", \"sandboxed\", \"sandbox\", \"remote\"}`, each
+  binary `{\"name\", \"path\", \"refused\"}` and `refused` null or, where the host would refuse it,
+  `{\"code\", \"message\"}`, `sandbox` null where binaries are trusted, else `{\"usable\": true}` or
+  `{\"usable\": false, \"code\", \"message\"}`, `init` and
   `connector new` as `{\"wrote\": <path>}`, `connector install` as `{\"installed\": <path>}`, with
   `\"sha256\"` beside it for a native binary,
   `state reset` as `{\"streams\", \"dropped\", \"epoch\"}`, each stream by its identity

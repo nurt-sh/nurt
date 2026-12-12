@@ -8,7 +8,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use nurt::ConnectorId;
-use nurt_host::{ConnectorRef, Local, ProviderError};
+use nurt_host::ProviderError;
 
 use super::{InstallError, io_error};
 
@@ -50,8 +50,7 @@ pub(super) fn made(connectors: &Path, id: &ConnectorId) -> Result<PathBuf, Insta
 pub(super) fn found(connectors: &Path, id: &ConnectorId) -> Result<Option<PathBuf>, InstallError> {
     let last = id.as_str().rsplit('.').next().unwrap_or(id.as_str());
     let entry = connectors.join(format!("nurt-connector-{last}"));
-    let local = Local::trusting_binaries().connectors(connectors);
-    match local.resolve(&ConnectorRef::new(id.clone())) {
+    match crate::host::found(connectors, id) {
         Ok(path) => Ok(Some(path)),
         Err(ProviderError::NotFound { .. }) => Ok(None),
         Err(ProviderError::Shared { path, .. }) if path.starts_with(&entry) => Ok(None),

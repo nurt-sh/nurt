@@ -133,10 +133,15 @@ operates its host.
   mend it, since a `mkdir -p` or `cargo install --root` under `umask 0002` makes exactly such a
   directory. A binary is copied beside its place, under the directory's install lock, made mode
   0700 and renamed over it, so a pipeline meets the old binary or the new one whole, and the
-  install prints its SHA-256, which a document's `digest` takes. The binary
-  links the certifier and the reference connectors it certifies with; it serves no connector and
-  places none compiled in, so `cargo xtask shipped`, which holds connector binaries to no test
-  surface, does not list it.
+  install prints its SHA-256, which a document's `digest` takes. `nurt connectors` says what
+  this machine can run: each binary in the connector directories, marked with the host's own
+  refusal where it would refuse it, and how local connectors run, with, where that is in the
+  sandbox, whether this machine can make it, which `Host::usable` tries as a placement does.
+  An install says so too where it cannot, so a user learns it before a run fails; `nurt check`
+  places both connectors, so it fails there with the sandbox's code before any data moves. The
+  binary links the certifier and the reference connectors it certifies with; it serves no
+  connector and places none compiled in, so `cargo xtask shipped`, which holds connector
+  binaries to no test surface, does not list it.
 - **Features.** `local` (default), `remote`, `sql` and `otel`. `nurt::arrow` re-exports Arrow, and
   `nurt::Value` and `nurt::json!` serde_json's, so an embedder never chases their versions. The
   facade runs on tokio. `just public-api` holds the public API to a reviewed snapshot, in the

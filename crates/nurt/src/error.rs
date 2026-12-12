@@ -163,6 +163,14 @@ impl Error {
         Self::built(ErrorKind::Config, origin, code, message, None)
     }
 
+    /// The sandbox local connectors run in, which cannot be made here, as `error` says: coded
+    /// as a placement that met it is.
+    #[cfg(feature = "local")]
+    pub(crate) fn sandbox(error: nurt_host::SandboxError) -> Self {
+        let message = error.to_string();
+        Self::config_caused(Code::new(error.code()), message, error)
+    }
+
     /// `error`, which the connector of `role` answered `context` with: coded as its host's
     /// where its host refused the answer, else as a connector's failure.
     pub(crate) fn connector(role: Role, context: &str, error: ConnectorError) -> Self {

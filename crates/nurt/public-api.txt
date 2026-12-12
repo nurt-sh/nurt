@@ -871,6 +871,7 @@ pub fn nurt::Host::source_factory(self, alloc::sync::Arc<dyn nurt_connector::sou
 pub async fn nurt::Host::spec(&self, &nurt::Connector, nurt_connector::spec::Role) -> core::result::Result<nurt_connector::spec::ConnectorSpec, nurt::Error>
 pub fn nurt::Host::transform(self, impl core::convert::Into<alloc::string::String>, impl nurt_engine::transform::Transform) -> Self
 pub fn nurt::Host::trust_binaries(self) -> Self
+pub fn nurt::Host::usable(&self) -> core::result::Result<(), nurt::Error>
 pub fn nurt::Host::writable(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 impl core::default::Default for nurt::Host
 pub fn nurt::Host::default() -> Self

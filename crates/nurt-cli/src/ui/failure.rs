@@ -121,12 +121,20 @@ fn hint(report: &ErrorReport, file_not_found: bool) -> Option<&'static str> {
     if code == Some("document_unreadable") {
         return file_not_found.then_some("`nurt init` writes a starter document");
     }
-    let found = |table: &[(&str, &'static str)], code: &str| {
-        let hint = table.iter().find(|(known, _)| *known == code);
-        hint.map(|(_, hint)| *hint)
-    };
-    code.and_then(|code| found(&HINTS, code))
+    code.and_then(code_hint)
         .or_else(|| found(&CONNECTOR_HINTS, report.connector_code.as_deref()?))
+}
+
+/// The command line's hint for `code`, the engine's or the host's, where one really helps: what
+/// a failure of that code is told.
+pub(crate) fn code_hint(code: &str) -> Option<&'static str> {
+    found(&HINTS, code)
+}
+
+/// The hint `table` holds for `code`.
+fn found(table: &[(&str, &'static str)], code: &str) -> Option<&'static str> {
+    let hint = table.iter().find(|(known, _)| *known == code);
+    hint.map(|(_, hint)| *hint)
 }
 
 fn mark(ui: &Ui) -> String {

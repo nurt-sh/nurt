@@ -71,11 +71,7 @@ fn named(binary: &Path) -> Result<(String, ConnectorId), InstallError> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(unnamed)?;
-    let last = name
-        .strip_prefix("nurt-connector-")
-        .filter(|last| !last.contains('.'))
-        .ok_or_else(unnamed)?;
-    let id = ConnectorId::parse(last).map_err(|_| unnamed())?;
+    let id = crate::host::binary_id(name).ok_or_else(unnamed)?;
     Ok((name.to_owned(), id))
 }
 
