@@ -584,7 +584,8 @@ class PipelineBuilder:
             ValueError: a transform's name, or a connector class's id, the host gives another.
         """
         host = self._joined(host)
-        return Pipeline(self._native_builder().build(host._native()), host)
+        native = host._native()
+        return Pipeline(self._native_builder().build(native), host)
 
     def reset(
         self,
@@ -611,8 +612,8 @@ class PipelineBuilder:
             ValueError: a transform's name, or a connector class's id, the host gives another.
         """
         selected = [streams] if isinstance(streams, (str, StreamName)) else list(streams)
-        host = self._joined(host)
-        return _parse(self._native_builder().reset(host._native(), selected, tables=tables))
+        native = self._joined(host)._native()
+        return _parse(self._native_builder().reset(native, selected, tables=tables))
 
     def reset_all(self, host: Host) -> dict[str, Json]:
         """Resets the whole pipeline whose state no run reads: deletes every record of its state.
@@ -630,8 +631,8 @@ class PipelineBuilder:
                 destination drops no tables.
             ValueError: a transform's name, or a connector class's id, the host gives another.
         """
-        host = self._joined(host)
-        return _parse(self._native_builder().reset_all(host._native()))
+        native = self._joined(host)._native()
+        return _parse(self._native_builder().reset_all(native))
 
     def _joined(self, host: Host) -> Host:
         """`host`, holding the connectors and transforms this builder's pipeline brought too."""
@@ -652,7 +653,10 @@ class PipelineBuilder:
         )
 
     def _native_builder(self) -> _native.PipelineBuilder:
-        """The document, read: from its file where the builder has a path."""
+        """The document, read: from its file where the builder has a path.
+
+        Called once the host is made, so a host's mistake is raised before the document's.
+        """
         if self._path is not None:
             return _native.PipelineBuilder.read(self._path)
         return _native.PipelineBuilder.parse(json.dumps(self._document, ensure_ascii=False))
