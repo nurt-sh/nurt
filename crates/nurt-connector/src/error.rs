@@ -23,7 +23,7 @@ use codes::{
     CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, MALFORMED_FRAME,
     PROTOCOL_VERSION, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE,
 };
-pub use limit::{LimitExceeded, Unsigned};
+pub use limit::{LimitExceeded, Signed, Unsigned};
 pub use optional::{IntoCode, IntoHint};
 
 /// A connector result.

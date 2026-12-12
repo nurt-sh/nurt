@@ -11,7 +11,7 @@ use super::{
     TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
 use crate::StreamName;
-use crate::Unsigned as _;
+use crate::{Signed as _, Unsigned as _};
 use crate::limits::{MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES};
 
 #[test]
@@ -840,7 +840,35 @@ fn a_count_converts_to_each_unsigned_width_saturating_where_it_holds_less() {
     assert_eq!(0_u128.saturating_into::<u8>(), 0_u8);
 }
 
+#[test]
+fn a_signed_count_converts_to_each_unsigned_width_reading_one_below_zero_as_zero() {
+    assert_eq!((-1_i64).saturating_into::<u64>(), 0_u64);
+    assert_eq!(i64::MIN.saturating_into::<u64>(), 0_u64);
+    assert_eq!(i128::MIN.saturating_into::<u128>(), 0_u128);
+    assert_eq!(512_i64.saturating_into::<u64>(), 512_u64);
+    assert_eq!(i128::MAX.saturating_into::<u64>(), u64::MAX);
+    assert_eq!(
+        i128::MAX.saturating_into::<u128>(),
+        u128::try_from(i128::MAX).unwrap()
+    );
+    assert_eq!(300_i16.saturating_into::<u8>(), u8::MAX);
+    assert_eq!(127_i8.saturating_into::<u8>(), 127_u8);
+    assert_eq!(isize::MAX.saturating_into::<usize>(), usize::MAX / 2);
+    assert_eq!((-7_i32).saturating_into::<usize>(), 0_usize);
+}
+
 proptest! {
+    #[test]
+    fn a_signed_count_is_zero_below_zero_and_kept_where_its_width_holds_it(value: i128) {
+        let counted = value.max(0).unsigned_abs();
+        let wide: u64 = value.saturating_into();
+        prop_assert_eq!(u128::from(wide), counted.min(u128::from(u64::MAX)));
+        let narrow: u8 = value.saturating_into();
+        prop_assert_eq!(u128::from(narrow), counted.min(u128::from(u8::MAX)));
+        let widest: u128 = value.saturating_into();
+        prop_assert_eq!(widest, counted);
+    }
+
     #[test]
     fn a_count_is_kept_where_its_width_holds_it_and_is_the_largest_where_it_does_not(
         value: u128,

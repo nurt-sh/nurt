@@ -1,4 +1,5 @@
-//! A limit a size or a count passed, and the unsigned integers it takes them in.
+//! A limit a size or a count passed, the unsigned integers it takes them in, and the signed ones
+//! a count may arrive in.
 
 /// A numeric limit that a value exceeded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,12 +75,42 @@ pub trait Unsigned: sealed::Saturating {
     }
 }
 
-mod sealed {
-    /// What [`Unsigned`](super::Unsigned) is sealed by: an integer the crate saturates.
-    pub trait Saturating: Copy {
-        /// The value as a `u128`, which holds every one.
-        fn widest(self) -> u128;
+/// A signed integer a count may arrive in, as a database reports a table's size in an `i64`:
+/// `i8` to `i128` and `isize`, which [`saturating_into`](Self::saturating_into) converts to an
+/// [`Unsigned`] one, reading one below zero as zero.
+///
+/// It is sealed: these integers have it, and nothing else may. No size or count is negative, so
+/// none of them is `Unsigned`, and [`LimitExceeded::new`] takes a count only once converted.
+pub trait Signed: sealed::Widest {
+    /// The count as `U`: zero where it is below zero, else `U`'s largest where `U` holds less, as
+    /// [`Unsigned::saturating_into`] converts one.
+    ///
+    /// It is in the prelude beside `Unsigned`, so a size a system reports signed converts in one
+    /// call:
+    ///
+    /// ```
+    /// use nurt_connector::prelude::*;
+    ///
+    /// let size: i64 = -1;
+    /// assert_eq!(size.saturating_into::<u64>(), 0);
+    /// assert_eq!(512_i64.saturating_into::<u64>(), 512);
+    /// assert_eq!(i64::MAX.saturating_into::<u32>(), u32::MAX);
+    /// ```
+    #[must_use]
+    fn saturating_into<U: Unsigned>(self) -> U {
+        U::from_widest(self.widest())
+    }
+}
 
+mod sealed {
+    /// What [`Signed`](super::Signed) is sealed by: an integer the crate reads as a count.
+    pub trait Widest: Copy {
+        /// The value as a `u128`, which holds every count: zero for one below zero.
+        fn widest(self) -> u128;
+    }
+
+    /// What [`Unsigned`](super::Unsigned) is sealed by: an integer the crate saturates.
+    pub trait Saturating: Widest {
         /// `value` as this integer, its largest where it holds less.
         fn from_widest(value: u128) -> Self;
     }
@@ -88,12 +119,14 @@ mod sealed {
 /// Makes each integer given `Unsigned`, saturating where it holds less than a `u128`.
 macro_rules! unsigned {
     ($($integer:ty),*) => {$(
-        impl sealed::Saturating for $integer {
+        impl sealed::Widest for $integer {
             fn widest(self) -> u128 {
                 // A `usize` of more than 128 bits is no platform's.
                 u128::try_from(self).unwrap_or(u128::MAX)
             }
+        }
 
+        impl sealed::Saturating for $integer {
             fn from_widest(value: u128) -> Self {
                 Self::try_from(value).unwrap_or(Self::MAX)
             }
@@ -103,7 +136,22 @@ macro_rules! unsigned {
     )*};
 }
 
+/// Makes each integer given `Signed`, reading one below zero as zero.
+macro_rules! signed {
+    ($($integer:ty),*) => {$(
+        impl sealed::Widest for $integer {
+            fn widest(self) -> u128 {
+                // Only a value below zero fails: an `i128` at its largest fits a `u128`.
+                u128::try_from(self).unwrap_or(0)
+            }
+        }
+
+        impl Signed for $integer {}
+    )*};
+}
+
 unsigned!(u8, u16, u32, u64, u128, usize);
+signed!(i8, i16, i32, i64, i128, isize);
 
 impl From<nurt_wire::Refusal> for LimitExceeded {
     fn from(refusal: nurt_wire::Refusal) -> Self {
