@@ -108,7 +108,11 @@ pub(super) const LISTED: &[Code] = &[
         &[K::Internal],
         &[By::Source, By::Serve, By::Host],
     ),
-    Code::new(LIMIT_BELOW_MINIMUM, &[K::Unsupported], &[By::Serve, By::Host]),
+    Code::new(
+        LIMIT_BELOW_MINIMUM,
+        &[K::Unsupported],
+        &[By::Serve, By::Host],
+    ),
     Code::new(TRANSPORT, &[K::Transient, K::Internal], &[By::Host]),
     Code::new(CONNECTOR_LOST, &[K::Transient], &[By::Host]),
     Code::new(TLS, &[K::Transient, K::Auth], &[By::Host]),

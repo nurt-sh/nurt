@@ -8,7 +8,8 @@ use std::sync::Arc;
 use nurt_connector::codes;
 use nurt_connector::{
     AcknowledgedReader, Acknowledging, BoxFuture, ConnectContext, ConnectorError,
-    ConnectorErrorKind, ConnectorSpec, Destination, DestinationFactory, Role, Source, SourceFactory,
+    ConnectorErrorKind, ConnectorSpec, Destination, DestinationFactory, Role, Source,
+    SourceFactory,
 };
 use nurt_host::{Options, RemoteDestination, RemoteSource};
 use nurt_wire::Limits;

@@ -13,8 +13,8 @@ use crate::codes::{
     RETENTION_LOST, SCHEMA_CONFLICT, SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING,
     TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
 };
-use crate::{Signed as _, Unsigned as _};
 use crate::limits::{MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES};
+use crate::{Signed as _, Unsigned as _};
 
 #[test]
 fn only_transient_and_rate_limited_errors_are_retryable() {
@@ -756,9 +756,17 @@ fn an_error_is_about_one_subject_shown_once_and_first() {
         .context("column \"note\"");
     let about = refused.with_subject("table \"orders\"");
     assert_eq!(about.subject(), Some("table \"orders\""));
-    assert_eq!(about.to_string(), "table \"orders\": column \"note\": holds a NUL");
-    let again = about.with_subject("table \"orders\"").with_subject("stream orders");
-    assert_eq!(again.to_string(), "table \"orders\": column \"note\": holds a NUL");
+    assert_eq!(
+        about.to_string(),
+        "table \"orders\": column \"note\": holds a NUL"
+    );
+    let again = about
+        .with_subject("table \"orders\"")
+        .with_subject("stream orders");
+    assert_eq!(
+        again.to_string(),
+        "table \"orders\": column \"note\": holds a NUL"
+    );
     let read = again.context("reading the rows");
     assert_eq!(
         read.to_string(),
@@ -766,7 +774,11 @@ fn an_error_is_about_one_subject_shown_once_and_first() {
     );
     assert_eq!(
         (read.subject(), read.code(), read.hint()),
-        (Some("table \"orders\""), Some(TEXT_UNSTORABLE), Some("remove it"))
+        (
+            Some("table \"orders\""),
+            Some(TEXT_UNSTORABLE),
+            Some("remove it")
+        )
     );
 }
 
@@ -775,7 +787,10 @@ fn an_error_with_no_subject_or_an_empty_one_names_none() {
     let refused = ConnectorError::data("refused");
     assert_eq!(refused.subject(), None);
     let empty = refused.with_subject("");
-    assert_eq!((empty.subject(), empty.to_string()), (None, "refused".to_owned()));
+    assert_eq!(
+        (empty.subject(), empty.to_string()),
+        (None, "refused".to_owned())
+    );
     let named = empty.context("column c").with_subject("table t");
     assert_eq!(named.to_string(), "table t: column c: refused");
 }
@@ -787,7 +802,11 @@ fn a_result_s_error_is_about_its_subject_once_and_its_closure_runs_only_where_it
         Err(ConnectorError::stream_name_invalid("table \"a\"", refused));
     let error = failed.about("table \"a\"").unwrap_err();
     assert_eq!(error.subject(), Some("table \"a\""));
-    assert_eq!(error.to_string().matches("table \"a\"").count(), 1, "{error}");
+    assert_eq!(
+        error.to_string().matches("table \"a\"").count(),
+        1,
+        "{error}"
+    );
     let named: Result<(), ConnectorError> = Err(error);
     let kept = named
         .about_with(|| -> String { panic!("an error naming its subject asks for none") })
@@ -797,18 +816,27 @@ fn a_result_s_error_is_about_its_subject_once_and_its_closure_runs_only_where_it
     let about = bare.about_with(|| "table t").unwrap_err();
     assert_eq!(about.to_string(), "table t: refused");
     let fine: Result<u8, ConnectorError> = Ok(1);
-    assert_eq!(fine.about_with(|| -> String { panic!("a success asks for none") }).unwrap(), 1);
+    assert_eq!(
+        fine.about_with(|| -> String { panic!("a success asks for none") })
+            .unwrap(),
+        1
+    );
 }
 
 #[test]
 fn a_host_keeps_a_subject_as_it_keeps_the_message() {
-    let error = ConnectorError::data("refused").with_subject("table t").context("column c");
+    let error = ConnectorError::data("refused")
+        .with_subject("table t")
+        .context("column c");
     let received = error.received(&|text| text);
     assert_eq!(received.to_string(), "table t: column c: refused");
     assert_eq!(received.subject(), Some("table t"));
     // A scrubbing that runs across the subject's end leaves the message no subject.
     let across = error.received(&|text| text.replace("t: c", "***"));
-    assert_eq!((across.subject(), across.to_string()), (None, "table ***olumn c: refused".to_owned()));
+    assert_eq!(
+        (across.subject(), across.to_string()),
+        (None, "table ***olumn c: refused".to_owned())
+    );
 }
 
 #[test]
@@ -817,13 +845,18 @@ fn without_hint_drops_the_hint_and_keeps_the_rest() {
         .with_code(PERMISSION_DENIED)
         .with_hint("grant it")
         .context("table orders");
-    let held = refused.with_kind(ConnectorErrorKind::Transient).without_hint();
+    let held = refused
+        .with_kind(ConnectorErrorKind::Transient)
+        .without_hint();
     assert_eq!(
         (held.kind(), held.code(), held.hint()),
         (ConnectorErrorKind::Transient, Some(PERMISSION_DENIED), None)
     );
     assert_eq!(held.to_string(), "table orders: refused");
-    assert_eq!(held.with_hint("connect again").hint(), Some("connect again"));
+    assert_eq!(
+        held.with_hint("connect again").hint(),
+        Some("connect again")
+    );
 }
 
 #[test]
@@ -835,10 +868,17 @@ fn an_error_re_kinded_as_rate_limited_carries_the_wait_it_is_given_to_its_host()
     assert_eq!(limited.retry_after(), Some(wait));
     assert!(limited.is_retryable());
     let kept = limited.with_retry_after(None);
-    assert_eq!(kept.retry_after(), Some(wait), "no wait keeps the one it has");
+    assert_eq!(
+        kept.retry_after(),
+        Some(wait),
+        "no wait keeps the one it has"
+    );
     let later = kept.with_retry_after(Some(Duration::from_secs(9)));
     assert_eq!(later.retry_after(), Some(Duration::from_secs(9)));
-    assert_eq!(later.received(&|text| text).retry_after(), Some(Duration::from_secs(9)));
+    assert_eq!(
+        later.received(&|text| text).retry_after(),
+        Some(Duration::from_secs(9))
+    );
 }
 
 #[test]

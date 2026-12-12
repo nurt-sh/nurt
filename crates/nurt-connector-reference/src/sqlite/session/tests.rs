@@ -10,8 +10,8 @@ use arrow_array::{
     ArrayRef, BinaryArray, BooleanArray, Int8Array, Int64Array, RecordBatch, StringArray,
 };
 use arrow_schema::{DataType, Field as ArrowField, Schema};
-use nurt_connector::sqlgen::{SqlPlanner, Sqlite};
 use nurt_connector::codes::COLUMN_MISSING;
+use nurt_connector::sqlgen::{SqlPlanner, Sqlite};
 use nurt_connector::{
     ChangeColumns, ChangeOp, ChildTable, CommitKey, CommitMeta, ConnectContext, ConnectorErrorKind,
     DELETED_AT_COLUMN, Deletion, Destination, Epoch, Field, GenerationId, HistoryColumns,

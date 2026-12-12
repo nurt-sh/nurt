@@ -45,7 +45,10 @@ fn every_code_is_one_the_protocol_admits_and_a_host_keeps_only_its_own() {
     for code in ALL {
         let text = code.text();
         assert!(text.chars().all(token), "{text} holds what no code may");
-        assert!(text.len() <= crate::limits::MAX_ERROR_CODE_BYTES, "{text} is too long");
+        assert!(
+            text.len() <= crate::limits::MAX_ERROR_CODE_BYTES,
+            "{text} is too long"
+        );
         let host_alone = matches!(code.by(), [By::Host]);
         assert_eq!(
             super::HOST_CODES.contains(&text),
@@ -79,7 +82,10 @@ fn given_by_answers_the_codes_its_parts_give_and_no_other() {
     assert_eq!(given_by(&EVERY_GIVER).count(), ALL.len());
     let connection: BTreeSet<&str> = super::connection::LISTED.iter().map(Code::text).collect();
     let own: BTreeSet<&str> = given_by(&[By::Connector]).map(Code::text).collect();
-    assert!(connection.is_subset(&own), "a connector gives its connection's codes");
+    assert!(
+        connection.is_subset(&own),
+        "a connector gives its connection's codes"
+    );
 }
 
 #[test]
@@ -109,9 +115,8 @@ fn the_sdk_gives_each_code_of_its_own_as_a_kind_the_code_lists() {
             error.code()
         );
     }
-    let changes = arrow_array::RecordBatch::new_empty(std::sync::Arc::new(
-        arrow_schema::Schema::empty(),
-    ));
+    let changes =
+        arrow_array::RecordBatch::new_empty(std::sync::Arc::new(arrow_schema::Schema::empty()));
     let refused = crate::validate_change_batch(&changes).unwrap_err();
     assert_eq!(
         listed_with_its_kind(&refused).map(Code::text),
@@ -130,15 +135,25 @@ fn every_code_defined_beneath_the_sdk_and_the_protocol_is_listed_and_named_after
     assert!(defined.len() >= 60, "too few codes found: {defined:?}");
     for (name, text) in &defined {
         assert!(super::published(text), "{text} is not listed");
-        assert_eq!(*name, text.to_ascii_uppercase(), "{name} is not named after its text");
+        assert_eq!(
+            *name,
+            text.to_ascii_uppercase(),
+            "{name} is not named after its text"
+        );
     }
 }
 
 #[test]
 fn no_code_the_sdk_gives_is_written_out_where_it_gives_it() {
     let mut written = Vec::new();
-    literal_codes_beneath(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut written);
-    assert!(written.is_empty(), "codes written out, not named: {written:?}");
+    literal_codes_beneath(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut written,
+    );
+    assert!(
+        written.is_empty(),
+        "codes written out, not named: {written:?}"
+    );
 }
 
 /// Adds to `codes` the name and text of each constant of a `&str`, public within the crate or
@@ -176,7 +191,10 @@ fn literal_codes_beneath(directory: &Path, written: &mut Vec<String>) {
         if path.ends_with("tests.rs") || path.components().any(tests) {
             continue;
         }
-        for line in source.lines().filter(|line| !line.trim_start().starts_with("//")) {
+        for line in source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+        {
             if line.contains("with_code(\"") {
                 written.push(format!("{}: {}", path.display(), line.trim()));
             }

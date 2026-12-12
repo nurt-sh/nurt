@@ -259,8 +259,12 @@ impl ConnectorError {
     /// assert_eq!(error.to_string(), said);
     /// ```
     pub fn stream_name_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
-        Self::name_refused("no stream takes its name", codes::STREAM_NAME_INVALID, refused)
-            .with_subject(subject)
+        Self::name_refused(
+            "no stream takes its name",
+            codes::STREAM_NAME_INVALID,
+            refused,
+        )
+        .with_subject(subject)
     }
 
     /// The [`ConnectorErrorKind::Config`] error coded [`codes::PARTITION_ID_INVALID`] refusing what
@@ -283,8 +287,12 @@ impl ConnectorError {
     /// assert_eq!(error.code(), Some(codes::PARTITION_ID_INVALID));
     /// ```
     pub fn partition_id_invalid(subject: impl fmt::Display, refused: IdError) -> Self {
-        Self::name_refused("no partition takes its name", codes::PARTITION_ID_INVALID, refused)
-            .with_subject(subject)
+        Self::name_refused(
+            "no partition takes its name",
+            codes::PARTITION_ID_INVALID,
+            refused,
+        )
+        .with_subject(subject)
     }
 
     /// The `Config` error coded `code` refusing a name no identifier takes, saying `message` and

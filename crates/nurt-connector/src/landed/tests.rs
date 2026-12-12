@@ -3,8 +3,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use proptest::prelude::*;
 
 use super::{Answer, Fence, answer};
-use crate::commit::{CommitKey, CommitMeta, Receipt, SegmentSet};
 use crate::codes::COMMIT_STALE;
+use crate::commit::{CommitKey, CommitMeta, Receipt, SegmentSet};
 use crate::error::ConnectorErrorKind;
 use crate::id::Epoch;
 

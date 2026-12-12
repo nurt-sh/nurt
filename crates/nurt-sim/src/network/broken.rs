@@ -15,8 +15,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nurt_connector::Role;
-use nurt_connector::limits::ListenLimits;
 use nurt_connector::codes::{INVALID_MESSAGE, MALFORMED_FRAME, PROTOCOL_VERSION, TRANSPORT};
+use nurt_connector::limits::ListenLimits;
 use nurt_connector::wire::v1;
 use nurt_host::{CONNECTOR_LOST, DEADLINE_EXCEEDED, MAX_FREE_FRAMES};
 use nurt_testkit::fake::{self, Fake, Fault};

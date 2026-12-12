@@ -111,9 +111,8 @@ fn pattern(source: &str) -> Regex {
 static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| pattern(r"`[^`]*`"));
 /// What a tracker or a spec is cited by: a backlog's id is `D` and two digits or more, since a
 /// name of one digit, as Cloudflare's `D1`, is a product's.
-static TRACKER: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"\b(US\d+|D-\d+|D\d{2,}|GLM|Round-\d+|0\d{2})\b|\bspecs/|§\s*\d")
-});
+static TRACKER: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"\b(US\d+|D-\d+|D\d{2,}|GLM|Round-\d+|0\d{2})\b|\bspecs/|§\s*\d"));
 /// What separates a number's digit groups, as in `1 000` or `10,000`.
 const GROUP_SEPARATORS: &[char] = &[' ', ',', '.', '\u{a0}', '\u{2009}', '\u{202f}'];
 /// Sections of a published standard, which a comment may cite.

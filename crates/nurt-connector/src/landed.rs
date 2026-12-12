@@ -6,8 +6,8 @@ mod proofs;
 #[cfg(test)]
 mod tests;
 
-use crate::commit::{CommitKey, CommitMeta, Receipt};
 use crate::codes::COMMIT_STALE;
+use crate::commit::{CommitKey, CommitMeta, Receipt};
 use crate::error::{ConnectorError, Result};
 use crate::id::Epoch;
 

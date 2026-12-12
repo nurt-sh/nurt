@@ -6,9 +6,9 @@
 use bytes::Bytes;
 
 use super::{Bench, bounded, commit, expect_rows, keyed, meta};
+use crate::codes::COMMIT_STALE;
 use crate::commit::{CommitMeta, Receipt};
 use crate::destination::OpenedSession;
-use crate::codes::COMMIT_STALE;
 use crate::error::{ConnectorErrorKind, Result};
 use crate::id::PipelineId;
 use crate::state::{StateChange, StateRecord};

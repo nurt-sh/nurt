@@ -6,8 +6,8 @@ mod tests;
 
 use std::time::Duration;
 
-use nurt_connector::limits::MAX_ERROR_CODE_BYTES;
 use nurt_connector::codes::HOST_CODES;
+use nurt_connector::limits::MAX_ERROR_CODE_BYTES;
 use nurt_connector::{ConnectorError, ConnectorErrorKind};
 use pyo3::exceptions::{PyConnectionError, PyTimeoutError};
 use pyo3::types::{PyAnyMethods as _, PyTypeMethods as _};

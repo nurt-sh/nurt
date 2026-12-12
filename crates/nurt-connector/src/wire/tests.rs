@@ -941,7 +941,9 @@ fn a_partition_id_refused_for_its_length_keeps_its_limit_across_the_wire() {
     let long = "p".repeat(crate::limits::MAX_PARTITION_ID_BYTES + 1);
     let refused = PartitionId::parse(&long).unwrap_err();
     let error = ConnectorError::partition_id_invalid("file \"p…\"", refused);
-    let limit = error.limit().expect("a refusal for length carries its limit");
+    let limit = error
+        .limit()
+        .expect("a refusal for length carries its limit");
     assert_eq!(crossed_error(&error).unwrap().limit(), Some(limit));
 }
 
@@ -1483,7 +1485,11 @@ fn a_connector_error_code_outside_the_grammar_or_the_host_s_is_replaced() {
         .chain(crate::codes::HOST_CODES.iter().copied())
     {
         let found = decoded(code);
-        assert_eq!(found.as_deref(), Some(crate::codes::INVALID_CODE), "{code:?}");
+        assert_eq!(
+            found.as_deref(),
+            Some(crate::codes::INVALID_CODE),
+            "{code:?}"
+        );
     }
     assert_eq!(
         crate::codes::HOST_CODES,

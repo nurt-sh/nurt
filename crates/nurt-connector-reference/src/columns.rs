@@ -3,8 +3,8 @@
 
 use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
-use nurt_connector::merge;
 use nurt_connector::codes::{COLUMN_MISSING, SCHEMA_CONFLICT};
+use nurt_connector::merge;
 use nurt_connector::{
     ConnectorError, Field, LogicalType, MergeKey, Result, TableChange, TableSchema,
 };

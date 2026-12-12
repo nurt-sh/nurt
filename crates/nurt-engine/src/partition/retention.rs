@@ -1,8 +1,8 @@
 //! A read that starts again from its source's earliest where the source's retention dropped
 //! where it stood.
 
-use nurt_connector::codes::RETENTION_LOST;
 use nurt_connector::ConnectorErrorKind;
+use nurt_connector::codes::RETENTION_LOST;
 
 use super::{Ingested, PartitionContext, PartitionJob, Progress, abandon, read_and_ingest};
 use crate::error::{Error, Side};

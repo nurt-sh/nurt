@@ -67,9 +67,16 @@ fn an_undecodable_cursor_is_coded_and_names_nothing_of_its_bytes() {
         br#"{"offset":"#,
     ];
     for bytes in stored {
-        let error = Cursor::new(1, bytes).unwrap().decode::<Offset>(1).unwrap_err();
+        let error = Cursor::new(1, bytes)
+            .unwrap()
+            .decode::<Offset>(1)
+            .unwrap_err();
         let coded = (error.kind(), error.code());
-        assert_eq!(coded, (ConnectorErrorKind::Data, Some(CURSOR_INVALID)), "{error}");
+        assert_eq!(
+            coded,
+            (ConnectorErrorKind::Data, Some(CURSOR_INVALID)),
+            "{error}"
+        );
         let mut texts = vec![error.to_string()];
         let mut cause = std::error::Error::source(&error);
         while let Some(found) = cause {
@@ -77,7 +84,10 @@ fn an_undecodable_cursor_is_coded_and_names_nothing_of_its_bytes() {
             cause = found.source();
         }
         for text in &texts {
-            assert!(!text.contains("hunter2"), "a cursor's bytes are shown: {text}");
+            assert!(
+                !text.contains("hunter2"),
+                "a cursor's bytes are shown: {text}"
+            );
         }
     }
 }

@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use arrow_array::RecordBatch;
 use arrow_schema::SchemaRef;
+use nurt_connector::codes::SCHEMA_CONFLICT;
 use nurt_connector::merge::{Merged, failed, merge_children_sparse, merge_sparse};
 use nurt_connector::prelude::*;
-use nurt_connector::codes::SCHEMA_CONFLICT;
 use nurt_connector::{Deletion, Epoch, GenerationId, MergeKey, PipelineId, RootKey, SegmentId};
 
 use crate::columns::{changed, written};

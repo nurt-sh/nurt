@@ -6,9 +6,9 @@ use super::super::tests::{
 use super::super::{
     BulkStage, Column, STAGING_COLUMNS, SqlDialect, SqlPlanner, Sqlite, Staged, Statement,
 };
+use crate::codes::{COLUMN_MISSING, SCHEMA_CONFLICT};
 use crate::commit::ChildTable;
 use crate::destination::{ChangeColumns, Deletion, HistoryColumns, MergeKey, RootKey};
-use crate::codes::{COLUMN_MISSING, SCHEMA_CONFLICT};
 use crate::error::{ConnectorErrorKind, Result};
 use crate::id::{Epoch, GenerationId, SegmentId};
 use crate::types::LogicalType;

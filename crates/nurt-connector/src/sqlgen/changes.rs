@@ -304,7 +304,9 @@ fn keyed(
 fn sequenced(batch: &RecordBatch, key: &MergeKey) -> Result<()> {
     match batch.column_by_name(&key.seq) {
         Some(seqs) if seqs.null_count() == 0 => Ok(()),
-        _ => Err(ConnectorError::data("a change has no sequence").with_code(codes::SEQUENCE_MISSING)),
+        _ => {
+            Err(ConnectorError::data("a change has no sequence").with_code(codes::SEQUENCE_MISSING))
+        }
     }
 }
 

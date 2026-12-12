@@ -9,12 +9,12 @@ use arrow_array::{
 };
 use arrow_buffer::OffsetBuffer;
 use arrow_schema::{DataType, Field as ArrowField};
-use nurt_connector::limits::ListenLimits;
 use nurt_connector::codes::SCHEMA_CONFLICT;
+use nurt_connector::limits::ListenLimits;
 use nurt_connector::{
     ChildTable, ColumnKey, ColumnPath, CommitKey, CommitMeta, ConnectContext, ConnectorErrorKind,
-    Cursor, DestinationConnector, Epoch, Field, LogicalType, MergeKey, NameMap, OpenContext, Opened,
-    PartitionId, PartitionState, PipelineId, ReadMode, RootKey, SchemaVersion, SegmentId,
+    Cursor, DestinationConnector, Epoch, Field, LogicalType, MergeKey, NameMap, OpenContext,
+    Opened, PartitionId, PartitionState, PipelineId, ReadMode, RootKey, SchemaVersion, SegmentId,
     SegmentSet, Session, StateChange, StateEntry, StreamName, TableChange, TablePath, TableRef,
     TableSchema, TableWriter, source_factory,
 };

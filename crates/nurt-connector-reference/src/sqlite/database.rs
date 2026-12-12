@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::sqlgen::{Column, SqlDialect, SqlValue, Sqlite, Statement};
 use nurt_connector::codes::PERMISSION_DENIED;
+use nurt_connector::sqlgen::{Column, SqlDialect, SqlValue, Sqlite, Statement};
 use nurt_connector::{ConnectorError, ConnectorErrorKind, Result};
 use parking_lot::Mutex;
 use rusqlite::config::DbConfig;

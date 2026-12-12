@@ -5,8 +5,8 @@
 mod tests;
 
 use nurt_connector::Role;
-use nurt_connector::testing::Inapplicable;
 use nurt_connector::codes::PROTOCOL_VERSION;
+use nurt_connector::testing::Inapplicable;
 use nurt_connector::wire::v1;
 use nurt_wire::PROTOCOL_MAJOR;
 

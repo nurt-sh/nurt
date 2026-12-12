@@ -14,8 +14,8 @@ use arrow_array::{
     UInt16Array, UInt32Array, UInt64Array,
 };
 use arrow_schema::{Field, Schema};
-use nurt_connector::sqlgen::{Sqlite, Statement};
 use nurt_connector::codes::{TYPE_UNSTORABLE, VALUE_UNREPRESENTABLE};
+use nurt_connector::sqlgen::{Sqlite, Statement};
 use nurt_connector::{ConnectorError, ConnectorErrorKind};
 use rusqlite::Connection;
 use rusqlite::types::Value;

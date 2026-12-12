@@ -31,6 +31,7 @@ use crate::capabilities::{
 };
 use crate::catalog::{Catalog, Checkpointing, StreamSpec};
 use crate::change::ChangeOp;
+use crate::codes::{COLUMN_MISSING, COMMIT_STALE};
 use crate::commit::{CommitMeta, Receipt};
 use crate::cursor::Cursor;
 use crate::destination::{
@@ -38,7 +39,6 @@ use crate::destination::{
     TableRef, TableWriter, WriteStats,
 };
 use crate::emitter::Emitter;
-use crate::codes::{COLUMN_MISSING, COMMIT_STALE};
 use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 use crate::id::{
     Epoch, GenerationId, PartitionId, PipelineId, SchemaVersion, SegmentId, StreamName, TablePath,

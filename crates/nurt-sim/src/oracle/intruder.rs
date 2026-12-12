@@ -1,8 +1,8 @@
 //! An intruding pipeline: once a phase converges, a pipeline that created none of the
 //! destination's tables loads into one, and must be refused as `table_owned`, changing no table.
 
-use nurt_connector::codes::TABLE_OWNED;
 use nurt_connector::PipelineId;
+use nurt_connector::codes::TABLE_OWNED;
 use nurt_engine::{ErrorKind, Origin, PipelinePlan};
 
 use super::scenario::{RUN_LIMIT, start};

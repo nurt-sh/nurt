@@ -185,8 +185,8 @@ pub use destination::{
 };
 pub use emitter::Emitter;
 pub use error::{
-    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, IntoCode, IntoHint,
-    LimitExceeded, Result, ResultExt, Signed, Unsigned,
+    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, IntoCode, IntoHint, LimitExceeded,
+    Result, ResultExt, Signed, Unsigned,
 };
 pub use exclusion::Exclusion;
 pub use factory::{RoleFactory, Serve};
@@ -211,14 +211,14 @@ pub use sink::{
     Admission, BRIDGED_EVENTS, Headroom, PartitionFeed, PartitionSink, Permit, Push, Requested,
     SourceEvent, admitted_partition_channel, partition_channel,
 };
-pub use source::{
-    InvalidPlan, Partition, PartitionPlan, ReadRequest, ReadStream, Sent, Source,
-    SourceConnector, SourceFactory, Streams, source_factory, source_factory_from,
-};
 #[cfg(feature = "certify")]
 pub use source::{
     AcknowledgedReader, Acknowledging, acknowledging_source_factory,
     acknowledging_source_factory_from,
+};
+pub use source::{
+    InvalidPlan, Partition, PartitionPlan, ReadRequest, ReadStream, Sent, Source, SourceConnector,
+    SourceFactory, Streams, source_factory, source_factory_from,
 };
 pub use spec::{BoxFuture, ConnectContext, ConnectorSpec, Role};
 pub use state::{
