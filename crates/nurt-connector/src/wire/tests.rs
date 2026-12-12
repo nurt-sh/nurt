@@ -945,6 +945,29 @@ fn a_partition_id_refused_for_its_length_keeps_its_limit_across_the_wire() {
 }
 
 #[test]
+fn an_error_s_subject_reads_alike_in_process_and_across_the_wire() {
+    let scrubbings: [&dyn Fn(String) -> String; 2] =
+        [&|text| text, &|text: String| text.replace("orders", "***")];
+    let error = ConnectorError::data("holds a NUL")
+        .context("column \"note\"")
+        .with_subject("table \"orders\"")
+        .with_hint("remove it");
+    for scrubbed in scrubbings {
+        let in_process = error.received(scrubbed);
+        let bytes = prost::Message::encode_to_vec(&v1::Error::from(&error));
+        let decoded = <v1::Error as prost::Message>::decode(bytes.as_slice()).unwrap();
+        let served = ConnectorError::from_wire(decoded, scrubbed).unwrap();
+        let subject = scrubbed("table \"orders\"".to_owned());
+        for kept in [&in_process, &served] {
+            assert_eq!(kept.subject(), Some(subject.as_str()), "{kept}");
+            assert_eq!(kept.to_string(), scrubbed(error.to_string()));
+        }
+    }
+    let unnamed = ConnectorError::data("refused");
+    assert_eq!(crossed_error(&unnamed).unwrap().subject(), None);
+}
+
+#[test]
 fn an_error_crosses_a_grpc_status_whole() {
     let error = ConnectorError::new(ConnectorErrorKind::RateLimited, "slow down")
         .with_code("api.throttled")
