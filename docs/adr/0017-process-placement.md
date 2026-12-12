@@ -26,9 +26,9 @@ over a network ADR 0019's.
   - The `#[source]` and `#[destination]` attributes implement `Serve` for the connector, so the
     binary names only its type. A binary serving two types, or a type with both roles, uses
     `serve::Served::serve`, given a closure that builds the roles it serves.
-- **The workspace's `unsafe` code is one audited crate, `nurt-adopt`** (ADR 0048).
+- **The workspace's `unsafe` code is one audited crate, `nurt-fd`** (ADR 0048).
   - `serve::<C>()`, before it builds the connector's factory, turns file descriptor 3 into an
-    owned socket through `nurt_adopt::adopt`, which needs `OwnedFd::from_raw_fd` and checks what
+    owned socket through `nurt_fd::adopt`, which needs `OwnedFd::from_raw_fd` and checks what
     it can, leaving to its caller that nothing else in the process owns the descriptor (ADR
     0048's ruling):
     - it refuses the standard streams, which the standard library owns;
@@ -39,9 +39,9 @@ over a network ADR 0019's.
     - it adopts once per process.
   - Miri runs the test of `adopt` (`just miri`, in CI's coverage job).
   - Every target's root forbids `unsafe` code, and `cargo xtask lint` fails on `unsafe` anywhere
-    outside `nurt-adopt` and on a target root that does not forbid it.
+    outside `nurt-fd` and on a target root that does not forbid it.
   - The host passes the descriptor with `command-fds`, whose API is safe, and the child
-    inherits no descriptor but its standard streams and its socket: `nurt_adopt::inheriting_only`
+    inherits no descriptor but its standard streams and its socket: `nurt_fd::inheriting_only`
     marks every other close-on-exec between `fork` and `exec` (ADR 0043).
 - **Providers.**
   - A `Provider` places the source or destination a `ConnectorRef` names. A `ConnectorRef` has an

@@ -1988,14 +1988,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nurt-adopt"
-version = "0.0.0"
-dependencies = [
- "libc",
- "nix",
-]
-
-[[package]]
 name = "nurt-connector"
 version = "0.0.0"
 dependencies = [
@@ -2066,6 +2058,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nurt-fd"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "nix",
+]
+
+[[package]]
 name = "nurt-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -2098,8 +2098,8 @@ dependencies = [
  "http",
  "hyper",
  "hyper-util",
- "nurt-adopt",
  "nurt-connector",
+ "nurt-fd",
  "nurt-wire",
  "parking_lot",
  "rustix",

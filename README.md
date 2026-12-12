@@ -1367,7 +1367,7 @@ flowchart LR
 | [`nurt-certify`](crates/nurt-certify) | Certification over the protocol, as a library for `nurt certify` and tests |
 | [`nurt-cli`](crates/nurt-cli) | The `nurt` command line: write, check, run, inspect and certify pipelines and connectors |
 | [`nurt-python`](crates/nurt-python) | The Python package's native extension, `nurt._native`, beneath the typed package in [`python/nurt`](python/nurt) |
-| [`nurt-adopt`](crates/nurt-adopt) | The workspace's only `unsafe` code: adopting the socket a host passed a spawned connector, and spawning a connector that inherits no other descriptor of its host's |
+| [`nurt-fd`](crates/nurt-fd) | The workspace's only `unsafe` code: adopting the socket a host passed a spawned connector, and spawning a connector that inherits no other descriptor of its host's |
 | [`nurt-sim`](crates/nurt-sim) | The deterministic simulation harness (not for publishing) |
 | [`nurt-testkit`](crates/nurt-testkit) | Drawn Arrow data and an exact value model for tests and the simulation (not for publishing) |
 
@@ -1398,16 +1398,16 @@ the whole engine runs under deterministic simulation.
 | Quint | [`exactly_once.qnt`](specs/exactly_once.qnt) (7 invariants and convergence) and [`replan.qnt`](specs/replan.qnt) (no partition lost or doubled when a run plans again) | Simulated when a pull request changes them; model-checked with TLC nightly |
 | Fuzzing | 9 targets: state records, wire messages, the scan that sizes a wire message before it is decoded, Arrow IPC frames, the data plane, JSON shredding, normalizing, planning SQL transforms, and the transform stage on drawn batches | 1,200 s per target nightly |
 | Mutation testing | cargo-mutants over 11 crates; no mutant of a change may survive ([ADR 0003](docs/adr/0003-mutation-testing-before-push.md)) | Before a push, with `just ready` on Linux, or in CI by hand with the `mutants` workflow, which no pull request runs; the full pass nightly, over 4 nights |
-| Coverage | At least 97% of lines and 94% of branches of the engine, connector, host, wire, certify, adopt, SQL, facade and command-line crates, their tests, benches and fixtures left out | Every pull request |
+| Coverage | At least 97% of lines and 94% of branches of the engine, connector, host, wire, certify, fd, SQL, facade and command-line crates, their tests, benches and fixtures left out | Every pull request |
 | Instruction counts | 28 hot paths under valgrind; a case taking more than 2% more instructions or allocations than `main`, or added, removed or renamed, fails unless a commit names it in an `Instructions-Accepted:` trailer | Every pull request, Linux |
 | Resident memory | Peak resident memory of 3 workloads at 2, 4 and all cores against the limit their budget gives them | Nightly, Linux |
-| Miri | The test of `nurt-adopt`'s `adopt`, the socket half of its `unsafe` code | Every pull request |
+| Miri | The test of `nurt-fd`'s `adopt`, the socket half of its `unsafe` code | Every pull request |
 | Property and differential tests | Every logical type in every Arrow encoding, lowered and normalized and read back by meaning | Every pull request |
 | Examples | Each example in [`examples/`](examples) prints what its README shows; the PokeAPI sources certified, and the Rust one spawned in the sandbox, against a local server of the API's shape | Every pull request: the Rust examples on Linux, the Python ones with the package's suite |
 | Python | The wheel as it ships, built in release and installed: the bindings, Python sources and transforms, the connector SDK, served mode and certification under pytest; ten thousand batches through a Python source and transform leave the heap's blocks, pyarrow's allocations and resident memory flat, and a pipeline with no Python in it commits while another's transform holds the GIL; and, in pull requests on Linux, a connector `nurt connector new --lang python` writes, installed by `nurt connector install` with PyPI's packages, run in the sandbox and certified | Every pull request on CPython 3.14 on Linux and 3.11 on macOS; 3.11 to 3.15 and free-threaded 3.14 on both nightly |
 | Supply chain | cargo-deny over every lockfile, actions referenced by commit SHA, and every other tool but the Rust toolchains, which rustup installs, locked to a checksum in `mise.lock`; valgrind and bubblewrap come from Ubuntu's archive, and the GitHub CLI that tracks a red night in an issue from the runner's image; the release's wheels are built by maturin-action, held to its commit, which fetches maturin, rustup and build tools unchecked, in pypa's manylinux containers on Linux | Every pull request; advisories nightly |
 
-`unsafe` lives in `nurt-adopt` alone. Every other target's root starts with
+`unsafe` lives in `nurt-fd` alone. Every other target's root starts with
 `#![forbid(unsafe_code)]`, and `cargo xtask lint` fails on an `unsafe` token anywhere else, macro
 bodies included ([ADR 0048](docs/adr/0048-supply-chain-and-ci.md)). A simulation failure prints its
 seed, and `just sim <seed>` replays it. [ADR 0052](docs/adr/0052-formal-verification-as-a-layer.md)

@@ -69,13 +69,13 @@ audited crate in it, and `cargo xtask shipped --root <dir> --package <package>=<
 the packages another repository ships to the engine's test surfaces, and to those
 `--surface <package>=<features>` adds.
 
-`unsafe` code lives in `nurt-adopt` alone, which holds its two audited files and nothing else
+`unsafe` code lives in `nurt-fd` alone, which holds its two audited files and nothing else
 (ADR 0048). Two checks hold that, and neither is enough alone:
 
 - The compiler: every target's root file (a library's, a binary's, an example's, a test's, a
   bench's, a fuzz target's) starts with `#![forbid(unsafe_code)]`, and `cargo xtask lint` fails on
   one that does not. The compiler does not look inside a macro's definition, nor at what another
   crate's macro expands to.
-- The lint: `cargo xtask lint` fails on `unsafe` wherever it is a token outside `nurt-adopt`, a
+- The lint: `cargo xtask lint` fails on `unsafe` wherever it is a token outside `nurt-fd`, a
   `macro_rules!` or `quote!` body included, on `include!`, and on a `#[path]` that is not a `.rs`
   file beneath its crate, so no code comes from a file the lint did not read.

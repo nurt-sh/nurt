@@ -22,7 +22,7 @@ hyper.workspace = true
 hyper-util = { workspace = true, features = ["tokio"] }
 parking_lot.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
-nurt-adopt.workspace = true
+nurt-fd.workspace = true
 nurt-connector = { workspace = true, features = ["wire"] }
 nurt-wire = { workspace = true, features = ["tls"] }
 rustls.workspace = true

@@ -36,7 +36,7 @@ serve = [
   "tokio/rt-multi-thread",
   "tokio/signal",
   "dep:nix",
-  "dep:nurt-adopt",
+  "dep:nurt-fd",
 ]
 sqlgen = ["dep:sha2"]
 # The Arrow merge of a merge table's rows, for a destination that keeps its rows as Arrow.
@@ -79,7 +79,7 @@ zeroize.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, optional = true, features = ["process", "resource", "signal"] }
-nurt-adopt = { workspace = true, optional = true }
+nurt-fd = { workspace = true, optional = true }
 
 [dev-dependencies]
 anyhow.workspace = true

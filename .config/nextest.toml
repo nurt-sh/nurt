@@ -158,11 +158,11 @@ inherits = "mutants"
 filter = "package(nurt-connector)"
 priority = 1
 
-[profile.mutants-nurt-adopt]
+[profile.mutants-nurt-fd]
 inherits = "mutants"
 
-[[profile.mutants-nurt-adopt.overrides]]
-filter = "package(nurt-adopt)"
+[[profile.mutants-nurt-fd.overrides]]
+filter = "package(nurt-fd)"
 priority = 1
 
 [profile.mutants-nurt-wire]

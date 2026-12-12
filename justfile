@@ -8,7 +8,7 @@ export PYO3_PYTHON := justfile_directory() / ".venv/bin/python"
 # The crates mutation testing mutates, and the crates whose tests may catch a mutant: the
 # protocol's served end is tested from the host, where a client exists, and the reference
 # connectors from the engine and certification too
-mutated := "nurt-engine nurt-connector nurt-adopt nurt-wire nurt-host nurt-certify nurt-connector-reference nurt-python nurt-sql nurt nurt-cli"
+mutated := "nurt-engine nurt-connector nurt-fd nurt-wire nurt-host nurt-certify nurt-connector-reference nurt-python nurt-sql nurt nurt-cli"
 
 # What a test runs under while mutants are tested: an address space of 6 GiB, room for the most any
 # test takes (about 3.5 GiB). A mutant that allocates without end aborts its test there, which
@@ -250,7 +250,7 @@ sim-rate floor="2" cores=env("NURT_SIM_CORES", ""): sim-archive
 # `NURT_SIM_CORES`) when given
 sim-coverage seeds="1000" cores=env("NURT_SIM_CORES", ""): python-env
     rustup toolchain install {{ nightly }} --profile minimal --component llvm-tools-preview
-    NURT_SIM_SEEDS="{{ seeds }}" NURT_SIM_CORES="{{ cores }}" cargo +{{ nightly }} llvm-cov nextest --branch --workspace --all-features --json --summary-only --output-path target/sim-coverage.json --ignore-filename-regex '(nurt-sql|nurt-sim|nurt-testkit|nurt-connector-reference|nurt-adopt|nurt-python|nurt-cli|xtask)/|crates/nurt/(src|tests|benches)/|/tests?(\.rs|/)|differential|reference(\.rs|/)|/bench|/testing|sqlgen|encodings\.rs|/generated/|nurt-engine/src/(env/inline|shred/numbers)\.rs|nurt-connector/src/(strategy|serve/live|destination/read(able|_back)|source/acknowledging)\.rs|nurt-host/src/(kills\.rs|local/(bubblewrap|sandbox)|local/grants/opened\.rs|local/process\.rs|local/process/(command|group)|connect|sink)|nurt-certify/|serve/(args|binary)|nurt-connector/src/required\.rs|nurt-engine/src/fixtures(\.rs|/)' -E 'package(nurt-sim) & test(through_faults)'
+    NURT_SIM_SEEDS="{{ seeds }}" NURT_SIM_CORES="{{ cores }}" cargo +{{ nightly }} llvm-cov nextest --branch --workspace --all-features --json --summary-only --output-path target/sim-coverage.json --ignore-filename-regex '(nurt-sql|nurt-sim|nurt-testkit|nurt-connector-reference|nurt-fd|nurt-python|nurt-cli|xtask)/|crates/nurt/(src|tests|benches)/|/tests?(\.rs|/)|differential|reference(\.rs|/)|/bench|/testing|sqlgen|encodings\.rs|/generated/|nurt-engine/src/(env/inline|shred/numbers)\.rs|nurt-connector/src/(strategy|serve/live|destination/read(able|_back)|source/acknowledging)\.rs|nurt-host/src/(kills\.rs|local/(bubblewrap|sandbox)|local/grants/opened\.rs|local/process\.rs|local/process/(command|group)|connect|sink)|nurt-certify/|serve/(args|binary)|nurt-connector/src/required\.rs|nurt-engine/src/fixtures(\.rs|/)' -E 'package(nurt-sim) & test(through_faults)'
     cargo xtask coverage-gate target/sim-coverage.json --lines 80 --branches 71
 
 # Measure line and branch coverage of the code that ships, the tests, the benches and the fixtures
@@ -260,14 +260,14 @@ sim-coverage seeds="1000" cores=env("NURT_SIM_CORES", ""): python-env
 # skips
 coverage:
     rustup toolchain install {{ nightly }} --profile minimal --component llvm-tools-preview
-    cargo +{{ nightly }} llvm-cov nextest --failure-mode all --branch --package nurt-engine --package nurt-connector --package nurt-adopt --package nurt-wire --package nurt-host --package nurt-certify --package nurt-sql --package nurt --package nurt-cli --all-features --json --summary-only --output-path target/coverage.json --ignore-filename-regex '/tests?(\.rs|/)|/bench|/fixtures(\.rs|/)|/generated/' -E 'not (package(nurt-engine) & binary(crashes))'
+    cargo +{{ nightly }} llvm-cov nextest --failure-mode all --branch --package nurt-engine --package nurt-connector --package nurt-fd --package nurt-wire --package nurt-host --package nurt-certify --package nurt-sql --package nurt --package nurt-cli --all-features --json --summary-only --output-path target/coverage.json --ignore-filename-regex '/tests?(\.rs|/)|/bench|/fixtures(\.rs|/)|/generated/' -E 'not (package(nurt-engine) & binary(crashes))'
     cargo xtask coverage-gate target/coverage.json --lines 97 --branches 94
 
 # Run the audited crate's test of its `unsafe` code under Miri: the workspace's only
 # `unsafe` code
 miri:
     rustup toolchain install {{ nightly }} --profile minimal --component miri
-    cargo +{{ nightly }} miri test --package nurt-adopt --lib -- --exact tests::an_owned_descriptor_is_its_socket
+    cargo +{{ nightly }} miri test --package nurt-fd --lib -- --exact tests::an_owned_descriptor_is_its_socket
 
 # Builds this tree and `base` with one toolchain and runs each case under valgrind, so Linux
 # only; a commit's `Instructions-Accepted: <case>` trailer accepts that case's growth, and the
@@ -328,7 +328,7 @@ mutants-diff base="origin/main" jobs="4":
     catching() {
         case "$1" in
             nurt-connector) echo "nurt-connector nurt-connector-reference nurt-engine nurt-host nurt-certify" ;;
-            nurt-adopt) echo "nurt-adopt nurt-host" ;;
+            nurt-fd) echo "nurt-fd nurt-host" ;;
             nurt-connector-reference) echo "nurt-connector-reference nurt-engine" ;;
             nurt-wire) echo "nurt-wire nurt-host" ;;
             nurt-host) echo "nurt-host nurt-certify nurt" ;;
@@ -340,7 +340,7 @@ mutants-diff base="origin/main" jobs="4":
     }
     {{ mutant_test_limit }}
     failed=0
-    for crate in nurt-engine nurt-connector nurt-adopt nurt-connector-reference nurt-wire nurt-host nurt-certify nurt-python nurt-sql nurt nurt-cli; do
+    for crate in nurt-engine nurt-connector nurt-fd nurt-connector-reference nurt-wire nurt-host nurt-certify nurt-python nurt-sql nurt nurt-cli; do
         grep -q "^+++ b/crates/$crate/" target/mutants.diff || continue
         tests=()
         for package in $(catching "$crate"); do tests+=(--test-package "$package"); done

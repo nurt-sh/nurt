@@ -16,14 +16,14 @@ const RULES: &[(&str, &[&str])] = &[
         "nurt",
         &["nurt-connector", "nurt-engine", "nurt-host", "nurt-sql"],
     ),
-    ("nurt-adopt", &[]),
+    ("nurt-fd", &[]),
     (
         "nurt-connector",
-        &["nurt-adopt", "nurt-connector-macros", "nurt-wire"],
+        &["nurt-connector-macros", "nurt-fd", "nurt-wire"],
     ),
     ("nurt-connector-macros", &[]),
     ("nurt-wire", &[]),
-    ("nurt-host", &["nurt-adopt", "nurt-connector", "nurt-wire"]),
+    ("nurt-host", &["nurt-connector", "nurt-fd", "nurt-wire"]),
     ("nurt-engine", &["nurt-connector", "nurt-wire"]),
     (
         "nurt-certify",
@@ -65,7 +65,7 @@ const RULES: &[(&str, &[&str])] = &[
 
 /// Crates nothing may use as a dev-dependency: those nothing depends on at all, and the audited
 /// `unsafe` crate, which only the crates [`RULES`] names may use.
-const LEAVES: &[&str] = &["nurt-adopt", "nurt-cli", "nurt-python", "nurt-sim", "xtask"];
+const LEAVES: &[&str] = &["nurt-cli", "nurt-fd", "nurt-python", "nurt-sim", "xtask"];
 
 /// Crates the crates beside them may not use at all, dev-dependencies included: what a crate
 /// builds on never depends on it, even in its tests.

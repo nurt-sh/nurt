@@ -146,7 +146,7 @@ socket is.
   its statuses and this record.
 - `serve::<C>()`, a connector binary's whole `main`, takes its socket with `--nurt-fd` or listens
   with `--listen` (ADR 0017, ADR 0018). Adopting a pre-connected socket from a file descriptor is
-  the audited `unsafe` of `nurt-adopt` (ADR 0048).
+  the audited `unsafe` of `nurt-fd` (ADR 0048).
 - Certifying a connector over a real socket needs a client, and a client needs `nurt-host`, which
   the connector crate cannot depend on, so `nurt-certify` does it (ADR 0020);
   `nurt_connector::testing` certifies in process.

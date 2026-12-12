@@ -208,8 +208,8 @@ given. A host enforces that only where it closes each of these:
   kernel once, and the child fails the spawn should the call fail there. A trusted connector,
   on an older kernel and on macOS, has each descriptor marked in turn up to the process's
   soft limit or 65,536, whichever is less: a measure of hygiene, which misses a descriptor numbered
-  above that, for a binary trusted as the host is. This hook, `nurt_adopt::inheriting_only`,
-  is the workspace's only `pre_exec` hook, audited in `nurt-adopt` (ADR 0048). It marks and
+  above that, for a binary trusted as the host is. This hook, `nurt_fd::inheriting_only`,
+  is the workspace's only `pre_exec` hook, audited in `nurt-fd` (ADR 0048). It marks and
   closes nothing, so a program executed through `/proc/self/fd` is open still when `exec`
   opens it, and the host's own descriptors are untouched.
 - **A connector's output is bounded.** Each stream is read at a megabyte a second after a

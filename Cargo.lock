@@ -3041,14 +3041,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nurt-adopt"
-version = "0.0.0"
-dependencies = [
- "libc",
- "nix",
-]
-
-[[package]]
 name = "nurt-certify"
 version = "0.0.0"
 dependencies = [
@@ -3127,8 +3119,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "nix",
- "nurt-adopt",
  "nurt-connector-macros",
+ "nurt-fd",
  "nurt-testkit",
  "nurt-wire",
  "parking_lot",
@@ -3248,6 +3240,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nurt-fd"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "nix",
+]
+
+[[package]]
 name = "nurt-host"
 version = "0.0.0"
 dependencies = [
@@ -3264,10 +3264,10 @@ dependencies = [
  "hyper-util",
  "insta",
  "nix",
- "nurt-adopt",
  "nurt-connector",
  "nurt-connector-reference",
  "nurt-engine",
+ "nurt-fd",
  "nurt-testkit",
  "nurt-wire",
  "parking_lot",

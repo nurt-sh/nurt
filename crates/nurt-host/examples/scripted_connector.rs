@@ -134,7 +134,7 @@ fn open_descriptors() -> Vec<i32> {
         .unwrap_or_default();
     let mut open: Vec<i32> = (0..LOW_DESCRIPTORS)
         .chain(listed)
-        .filter(|fd| nurt_adopt::is_open(*fd))
+        .filter(|fd| nurt_fd::is_open(*fd))
         .collect();
     open.sort_unstable();
     open.dedup();
@@ -399,7 +399,7 @@ struct Probed;
 
 impl nurt_connector::Serve for Probed {
     fn factory() -> nurt_connector::RoleFactory {
-        BUILT_WITH_FD_3_OPEN.set(nurt_adopt::is_open(3)).ok();
+        BUILT_WITH_FD_3_OPEN.set(nurt_fd::is_open(3)).ok();
         if let Some(marker) = std::env::var_os(FACTORY_MARKER) {
             std::fs::write(marker, "built").ok();
         }

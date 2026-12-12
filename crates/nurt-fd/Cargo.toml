@@ -1,6 +1,6 @@
 [package]
-name = "nurt-adopt"
-description = "Adopting the socket a host passed a spawned connector: nurt's audited unsafe code."
+name = "nurt-fd"
+description = "The workspace's audited `unsafe` code: owning the socket a host passed a spawned connector, and spawning a connector that inherits no other descriptor of its host's."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

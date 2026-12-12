@@ -85,7 +85,7 @@ fn the_members_of_every_listed_workspace_are_found() {
     for manifest in [
         "Cargo.toml",
         "crates/nurt-engine/Cargo.toml",
-        "crates/nurt-adopt/Cargo.toml",
+        "crates/nurt-fd/Cargo.toml",
         "xtask/Cargo.toml",
         "fuzz/Cargo.toml",
         "examples/rust/Cargo.toml",

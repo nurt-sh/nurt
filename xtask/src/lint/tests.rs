@@ -143,7 +143,7 @@ fn a_foreign_root_is_linted() {
 #[test]
 fn a_foreign_root_has_no_audited_crate() {
     let lib = "#[expect(unsafe_code, reason = \"audited\")]\nfn f(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n";
-    let root = repository("nurt-adopt", lib);
+    let root = repository("nurt-fd", lib);
     let rules = |own| -> Vec<Rule> {
         found(root.path(), own)
             .into_iter()

@@ -171,7 +171,7 @@ impl Steps {
         stdout: ChildStdout::from_std,
         stderr: ChildStderr::from_std,
         thread: |thread, owning| thread.spawn(owning),
-        marks_at_once: nurt_adopt::marks_at_once,
+        marks_at_once: nurt_fd::marks_at_once,
     };
 }
 
