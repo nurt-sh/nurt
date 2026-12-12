@@ -152,7 +152,7 @@ impl PipelineBuilder {
                 lower::showable(shown)?;
             }
         }
-        let destination = self.destination(host, &config).await?;
+        let destination = self.placed_destination(host, &config).await?;
         let engine = Engine::new(config, host.environment().await? as Arc<dyn Env>);
         let resetting = engine.reset(&pipeline, &selected, scope, destination);
         resetting.await.map_err(Error::engine)
@@ -174,7 +174,7 @@ impl PipelineBuilder {
     /// resets; or the destination's failure.
     pub async fn reset_all(&self, host: &Host) -> Result<ResetAllReport, Error> {
         let (pipeline, config) = lower::pipeline(&self.document)?;
-        let destination = self.destination(host, &config).await?;
+        let destination = self.placed_destination(host, &config).await?;
         let engine = Engine::new(config, host.environment().await? as Arc<dyn Env>);
         let resetting = engine.reset_all(&pipeline, destination);
         resetting.await.map_err(Error::engine)
@@ -182,7 +182,7 @@ impl PipelineBuilder {
 
     /// The destination, placed alone on `host` as [`build`](Self::build) would place it, told the
     /// limits `config` admits.
-    async fn destination(
+    async fn placed_destination(
         &self,
         host: &Host,
         config: &EngineConfig,

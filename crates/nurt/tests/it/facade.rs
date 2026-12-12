@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use nurt::arrow::array::RecordBatch;
 use nurt::{
     Code, Column, Connector, Document, ErrorKind, Hint, Host, MaskStep, MaskWith, Origin, Pipeline,
     PipelineBuilder, Placement, ReadMode, ResetScope, Side, Stream, TransformStep, WriteMode,
@@ -34,11 +35,14 @@ async fn a_built_pipeline_checks_and_discovers_and_a_reset_refuses_what_it_never
     let catalog = pipeline.discover().await.expect("discovered");
     assert_eq!(catalog.iter().count(), 1);
     assert_eq!(pipeline.document().pipeline, "built");
-    let builder = Pipeline::from_document(pipeline.document().clone());
-    let reset = builder.reset(&memory_host(), ["users"], ResetScope::Positions);
+    let (builder, host) = (
+        Pipeline::from_document(pipeline.document().clone()),
+        memory_host(),
+    );
+    let reset = builder.reset(&host, ["users"], ResetScope::Positions);
     let refused = reset.await.expect_err("nothing recorded");
     assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
-    let unnamed = builder.reset(&memory_host(), ["bad\u{7}"], ResetScope::Tables);
+    let unnamed = builder.reset(&host, ["bad\u{7}"], ResetScope::Tables);
     assert_eq!(
         unnamed.await.expect_err("no name").code().map(Code::as_str),
         Some("stream_invalid")
@@ -280,13 +284,13 @@ async fn a_reset_names_a_stream_the_pipeline_no_longer_selects_as_its_state_show
     }
     let mut kept = both.document().clone();
     kept.streams.retain(|stream| stream.name == "users");
-    let kept = Pipeline::from_document(kept);
-    let refused = within(kept.reset(&memory_host(), ["legacy", "gone"], ResetScope::Positions))
+    let (kept, host) = (Pipeline::from_document(kept), memory_host());
+    let refused = within(kept.reset(&host, ["legacy", "gone"], ResetScope::Positions))
         .await
         .expect_err("never committed");
     assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
     assert_eq!(refused.stream(), Some("gone"));
-    let reset = within(kept.reset(&memory_host(), ["legacy"], ResetScope::Positions))
+    let reset = within(kept.reset(&host, ["legacy"], ResetScope::Positions))
         .await
         .expect("a stream the pipeline recorded");
     assert_eq!(
@@ -311,7 +315,7 @@ fn logged(group: &str) -> PipelineBuilder {
 /// The rows the memory store `store` published to `events`.
 fn events(store: &str) -> usize {
     let published = nurt_connector_reference::published(store, "events");
-    published.iter().map(|batch| batch.num_rows()).sum()
+    published.iter().map(RecordBatch::num_rows).sum()
 }
 
 #[tokio::test]
@@ -337,8 +341,8 @@ async fn a_pipeline_resets_from_its_destination_alone_with_its_source_unplaceabl
     ] {
         let mut document = logged(store).document().clone();
         document.source = source;
-        let reset =
-            Pipeline::from_document(document).reset(host, ["events"], ResetScope::Positions);
+        let builder = Pipeline::from_document(document);
+        let reset = builder.reset(host, ["events"], ResetScope::Positions);
         let reset = within(reset).await.expect("the destination alone resets");
         assert_eq!(
             reset.streams,
