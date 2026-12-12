@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{document, hosted, policy};
+use super::{binary_id, document, hosted, policy};
 use crate::args::HostArgs;
 
 fn paths(given: &[&str]) -> Vec<PathBuf> {
@@ -158,4 +158,20 @@ async fn no_root_may_hold_where_the_default_host_file_would_be_while_another_is_
         Some("grant_root_guarded"),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_binary_is_found_by_the_last_segment_of_an_id_alone() {
+    for (name, id) in [
+        ("nurt-connector-postgres", Some("postgres")),
+        ("nurt-connector-my_source-2", Some("my_source-2")),
+        ("nurt-connector-", None),
+        ("nurt-connector-a.b", None),
+        ("nurt-connector-Postgres", None),
+        ("connector-postgres", None),
+        ("nurt-connector-\u{fffd}", None),
+    ] {
+        let found = binary_id(name);
+        assert_eq!(found.as_ref().map(nurt::ConnectorId::as_str), id, "{name}");
+    }
 }

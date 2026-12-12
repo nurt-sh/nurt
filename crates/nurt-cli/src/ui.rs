@@ -23,12 +23,12 @@ use crate::args::Color;
 use crate::output::{self, COLLECTOR, FINISHING, shown};
 
 pub(crate) use certify::{Clause, in_progress, kept_line, verdict_line};
-pub(crate) use failure::{certify_failure, connector_hint_label, failure};
+pub(crate) use failure::{certify_failure, code_hint, failure};
 pub(crate) use live::{RunTitle, Stop};
 pub(crate) use painter::Std;
 pub(crate) use render::{
-    LocalConnector, Remotes, Sandboxing, catalog, check, connectors, created, plain_line, reset,
-    run_summary,
+    LocalConnector, Remotes, Sandboxing, catalog, check, connectors, created, installed,
+    plain_line, reset, run_summary,
 };
 
 use live::{RunProgress, View};
@@ -499,8 +499,10 @@ fn pieces(word: &str, width: usize, first: usize) -> Vec<String> {
     pieces
 }
 
-/// `count` and its noun, `one` where it is one and `many` otherwise.
-pub(crate) fn counted(count: u64, one: &str, many: &str) -> String {
+/// `count` and its noun, `one` where it is one and `many` otherwise, its digits grouped by
+/// commas: every count the command line prints is written so.
+pub(crate) fn counted(count: impl TryInto<u64>, one: &str, many: &str) -> String {
+    let count = count.try_into().unwrap_or(u64::MAX);
     if count == 1 {
         format!("1 {one}")
     } else {

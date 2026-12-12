@@ -35,4 +35,5 @@ state reset:
 
 failed check:
 ✗ the document absent.yaml cannot be read: No such file or directory (os error 2)
+  the engine's code: document_unreadable
   hint: `nurt init` writes a starter document

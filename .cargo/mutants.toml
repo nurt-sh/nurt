@@ -74,6 +74,10 @@ all_features = true
 #
 # The facade's refusal of a SQL transform is built only without its `sql` feature, which a
 # mutant's build never lacks, so a mutant of it is the code as it is there; `just test` tests it.
+#
+# Mutation runs on Linux, where bubblewrap makes a sandbox: a mutant that answers a host usable, or
+# says nothing of a sandbox this machine cannot make after an install, is the code as it is there.
+# macOS, which has no sandbox, holds both in its test job: the facade's refusal and the CLI's note.
 exclude_re = [
   "crates/nurt-engine/src/json/text\\.rs:.*replace \\| with \\^ in hex$",
   "crates/nurt-fd/src/exec\\.rs:.*replace marks_at_once -> bool with true",
@@ -113,6 +117,8 @@ exclude_re = [
   "crates/nurt-sql/src/dialect\\.rs:.*replace <impl Dialect for Guarded>::(supports|support|allow)_([^f]\\w*|filter_during_aggregation) -> bool with true$",
   "crates/nurt-sql/src/provider\\.rs:.*replace <impl ContextProvider for Provider>::(udf_names|higher_order_function_names|udaf_names|udwf_names) -> Vec<String> with ",
   "crates/nurt-wire/src/codec\\.rs:.*replace <impl fmt::Debug for Encoder>::fmt -> fmt::Result with Ok\\(Default::default\\(\\)\\)",
+  "crates/nurt/src/host\\.rs:.*replace Host::usable -> Result<\\(\\), Error> with Ok\\(\\(\\)\\)$",
+  "crates/nurt-cli/src/connector\\.rs:.*replace unsandboxable with \\(\\)$",
   "crates/nurt/src/lower\\.rs:.*replace \\| with \\^ in digest_of$",
   "crates/nurt/src/lower/transforms\\.rs:.*replace sql_refused -> Result<Step, Error> with ",
 ]

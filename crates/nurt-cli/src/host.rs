@@ -92,6 +92,44 @@ pub(crate) async fn document(path: &Path) -> Result<nurt::PipelineBuilder, Failu
         .map_err(|error| Failure::of_document(&error))
 }
 
+/// Whether this machine can make the sandbox `policy` runs local connectors in, tried as a
+/// placement tries it, on a thread that may block; none where `policy` trusts their binaries.
+pub(crate) async fn sandbox(policy: &nurt::HostFile) -> Option<Result<(), nurt::Error>> {
+    if policy.trust_binaries {
+        return None;
+    }
+    let tried = tokio::task::spawn_blocking(|| nurt::Host::new().usable()).await;
+    Some(tried.unwrap_or_else(|joined| std::panic::resume_unwind(joined.into_panic())))
+}
+
+/// The id whose connector the host finds by the file name `name`, where it finds one by it:
+/// `name` is `nurt-connector-<the id's last segment>`, so the id is that segment, a connector id
+/// holding no dot.
+pub(crate) fn binary_id(name: &str) -> Option<nurt::ConnectorId> {
+    let last = name.strip_prefix("nurt-connector-")?;
+    if last.contains('.') {
+        return None;
+    }
+    nurt::ConnectorId::parse(last).ok()
+}
+
+/// Where the host finds `id`'s connector in the connector directory `dir`, as it finds one a
+/// reference names without a path: a binary, or a directory connector's launcher.
+///
+/// # Errors
+///
+/// The host's refusal: [`ProviderError::Shared`](nurt_host::ProviderError::Shared) where it, or a
+/// directory on the way to it, is another user's to change, and
+/// [`ProviderError::NotFound`](nurt_host::ProviderError::NotFound) where nothing it would run
+/// is there.
+pub(crate) fn found(
+    dir: &Path,
+    id: &nurt::ConnectorId,
+) -> Result<PathBuf, nurt_host::ProviderError> {
+    let local = nurt_host::Local::trusting_binaries().connectors(dir);
+    local.resolve(&nurt_host::ConnectorRef::new(id.clone()))
+}
+
 /// `$name`, or `$HOME/<fallback>` where it is unset or not absolute; none without a home.
 fn xdg(name: &str, fallback: &str) -> Option<PathBuf> {
     std::env::var_os(name)

@@ -1,6 +1,7 @@
 //! The engine's error type.
 
 pub mod codes;
+mod said;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +17,7 @@ use crate::budget::Exhausted;
 use crate::deadline::Expired;
 use crate::scope::ScopeError;
 pub use codes::Code;
+pub use said::Said;
 
 /// What kind of failure an [`Error`] reports.
 #[non_exhaustive]

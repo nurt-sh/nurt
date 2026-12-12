@@ -82,7 +82,12 @@ operates its host.
   contract has a read that fences nothing.
 - **Errors.** One `Error` covers building and running, with the engine's kinds; the host's and
   the facade's codes join the engine's, which an embedder reads and never makes; a connector's
-  code stays apart. A refusal says what to write instead.
+  code stays apart. A refusal says what to write instead. Wherever a person reads a failure, each
+  code is named by who gave it, since a connector's guide is keyed by the connector's codes: the
+  connector's code and hint under its side's name, then the host's code where a side failed, or
+  the engine's (`ErrorReport::said`). So `Error`'s `Debug`, which a `main` returning it prints,
+  is that report, its message first and its causes last, and `{:#?}` its fields; the command
+  line's layouts and a Python exception's notes say the same lines.
 - **Events.** Each run keeps a ring of events, `EVENT_BUFFER` by default and at most
   `EVENT_BUFFER_MAX`, which each subscriber reads at its own place; one that falls behind gets
   `Lagged { dropped }` and reads on. `Event::seq` is gap-free within a run, and the engine's
@@ -118,10 +123,25 @@ operates its host.
   own, so a reader that stops reading holds up neither the run nor its signals, and the process
   ends without waiting on the runtime's blocking pool, so a hung read cannot hold its exit.
   `nurt state reset` opens a session and so fences a run in progress, as a write should; no verb
-  reads state back until the destination contract has a read that fences nothing. The binary
-  links the certifier and the reference connectors it certifies with; it serves no connector and
-  places none compiled in, so `cargo xtask shipped`, which holds connector binaries to no test
-  surface, does not list it.
+  reads state back until the destination contract has a read that fences nothing.
+  `nurt connector install` installs by file name and runs nothing: a `.whl` as a directory
+  connector (ADR 0055), any other file as a native binary, placed under its own name,
+  `nurt-connector-<name>`, which is how the host finds the connector whose id's last segment is
+  `<name>`; a binary that serves another id is refused at its handshake, as any is. Either way it
+  makes the connector directory, and each directory on the way, mode 0700, and refuses where the
+  host, asked as it finds a connector there, refuses a directory on the way, naming it and how to
+  mend it, since a `mkdir -p` or `cargo install --root` under `umask 0002` makes exactly such a
+  directory. A binary is copied beside its place, under the directory's install lock, made mode
+  0700 and renamed over it, so a pipeline meets the old binary or the new one whole, and the
+  install prints its SHA-256, which a document's `digest` takes. `nurt connectors` says what
+  this machine can run: each binary in the connector directories, marked with the host's own
+  refusal where it would refuse it, and how local connectors run, with, where that is in the
+  sandbox, whether this machine can make it, which `Host::usable` tries as a placement does.
+  An install says so too where it cannot, so a user learns it before a run fails; `nurt check`
+  places both connectors, so it fails there with the sandbox's code before any data moves. The
+  binary links the certifier and the reference connectors it certifies with; it serves no
+  connector and places none compiled in, so `cargo xtask shipped`, which holds connector
+  binaries to no test surface, does not list it.
 - **Features.** `local` (default), `remote`, `sql` and `otel`. `nurt::arrow` re-exports Arrow, and
   `nurt::Value` and `nurt::json!` serde_json's, so an embedder never chases their versions. The
   facade runs on tokio. `just public-api` holds the public API to a reviewed snapshot, in the

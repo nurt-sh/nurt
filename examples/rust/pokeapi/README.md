@@ -85,7 +85,8 @@ succeeds, and 1, printing the error, where the pipeline cannot be built or its r
 ### As its own binary, from the command line
 
 A connector's binary serves it: its `main` calls `nurt_connector::serve` and nothing else. A host
-finds it by its name, `nurt-connector-pokeapi`, in its connectors' directory, and spawns it.
+finds it by its name, `nurt-connector-pokeapi`, in its connectors' directory, and spawns it;
+`nurt connector install` places it there, its user's alone.
 [`nurt.yaml`](nurt.yaml) is the program's pipeline as a document, loading into
 `/tmp/pokeapi/pokeapi.db`, with each pokemon's nested lists normalized into the child tables
 `pokemon__types`, `pokemon__abilities` and `pokemon__stats`. It asks for the network for the
@@ -95,7 +96,7 @@ source, with `access: { network: true }`, which the host allows with `--allow-ne
 
 ```sh
 cargo build -p pokeapi --bin nurt-connector-pokeapi
-cp ../../target/debug/nurt-connector-pokeapi "${XDG_DATA_HOME:-$HOME/.local/share}/nurt/connectors/"
+nurt connector install ../../target/debug/nurt-connector-pokeapi
 mkdir -p /tmp/pokeapi
 nurt run pokeapi/nurt.yaml --writable /tmp/pokeapi --allow-network
 ```

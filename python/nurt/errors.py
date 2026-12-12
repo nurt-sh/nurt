@@ -7,12 +7,19 @@ from nurt.model import ErrorReport, Outcome, _parse
 
 
 class Error(Exception):
-    """A failure building, checking or running a pipeline, as the facade reports it."""
+    """A failure building, checking or running a pipeline, as the facade reports it.
+
+    Its notes, which a traceback ends with, name each code under who gave it and the connector's
+    hint, as the facade's `ErrorReport::said` does: the connector's code and hint under its side's
+    name, then the host's code where a side failed, or the engine's.
+    """
 
     def __init__(self, report: ErrorReport, outcome: Outcome | None = None) -> None:
         super().__init__(report.message)
         self._report = report
         self._outcome = outcome
+        for note in _said(report):
+            self.add_note(note)
 
     def __str__(self) -> str:
         """The failure's message, and what it came from where that says more."""
@@ -100,6 +107,21 @@ _CLASSES: dict[str, type[Error]] = {
     "cancelled": StoppedError,
     "internal": InternalError,
 }
+
+
+def _said(report: ErrorReport) -> tuple[str, ...]:
+    """Each code `report` carries under who gave it, and the connector's hint, in order."""
+    side = {"source": "the source's", "destination": "the destination's"}.get(report.origin)
+    connector = side or "the connector's"
+    said: list[str] = []
+    if report.connector_code is not None:
+        said.append(f"{connector} code: {report.connector_code}")
+    if report.connector_hint is not None:
+        said.append(f"{connector} hint: {report.connector_hint}")
+    if report.code is not None:
+        trusted = "the engine's" if side is None else "the host's"
+        said.append(f"{trusted} code: {report.code}")
+    return tuple(said)
 
 
 def _from_report(report: str, outcome: str | None = None) -> Error:

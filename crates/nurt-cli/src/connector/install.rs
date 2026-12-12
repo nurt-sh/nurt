@@ -1,6 +1,7 @@
-//! `nurt connector install`: a connector's wheel as a directory connector, one isolated,
-//! operator-owned environment with its launcher, made without running any of the connector's
-//! code.
+//! `nurt connector install`: a native connector's binary placed by its name, or a connector's
+//! wheel as a directory connector, one isolated, operator-owned environment with its launcher;
+//! either made without running any of the connector's code, in a connector directory the host
+//! would search.
 //!
 //! No interpreter the install starts imports from the tree it makes, and nothing pip installs is
 //! built from its source. The wheel, taken only under a wheel's file name, is copied once and read
@@ -11,8 +12,10 @@
 //! from an index or a directory of links, and installs into the tree as its prefix; and the tree
 //! is then read as data alone.
 
+mod directory;
 mod environment;
 mod extension;
+mod native;
 mod requirements;
 #[cfg(test)]
 mod tests;
@@ -24,6 +27,9 @@ use std::io;
 use std::path::PathBuf;
 
 use nurt_host::Bubblewrap;
+
+use crate::ui;
+pub(crate) use native::place;
 
 /// What to install, and where.
 #[derive(Clone, Debug)]
@@ -97,7 +103,10 @@ pub(crate) enum InstallError {
         path.display()
     )]
     ReplacesEnvironment { path: PathBuf },
-    #[error("the wheel names {found} nurt.connectors entry points; a connector's wheel names one")]
+    #[error(
+        "the wheel names {}; a connector's wheel names one",
+        ui::counted(*found, "nurt.connectors entry point", "nurt.connectors entry points")
+    )]
     EntryPoints { found: usize },
     #[error("the entry point {target:?} names no attribute of a module")]
     EntryPointTarget { target: String },
@@ -107,7 +116,10 @@ pub(crate) enum InstallError {
         #[source]
         source: nurt_connector::IdError,
     },
-    #[error("the launcher's first line would be {length} bytes, more than the kernel reads")]
+    #[error(
+        "the launcher's first line would be {}, more than the kernel reads",
+        ui::counted(*length, "byte", "bytes")
+    )]
     ShebangTooLong { length: usize },
     #[error(
         "the launcher's interpreter, {}, holds whitespace, where the kernel ends its first line's \
@@ -121,6 +133,36 @@ pub(crate) enum InstallError {
         path.display()
     )]
     NameTaken { path: PathBuf, id: String },
+    #[error(
+        "{} is a directory connector, which a binary does not replace: remove it, or install \
+         into another directory with --connectors",
+        path.display()
+    )]
+    TreeThere { path: PathBuf },
+    #[error(
+        "{} is not named as the host finds a connector's binary, nurt-connector-<name>, where \
+         <name> is the last segment of the connector's id, of lower-case letters, digits, `_` and \
+         `-`: name it so, or install a Python connector from its .whl",
+        path.display()
+    )]
+    BinaryName { path: PathBuf },
+    #[error(
+        "{} is no file: a native connector is installed from its binary, and a Python one from \
+         its .whl",
+        path.display()
+    )]
+    NoFile { path: PathBuf },
+    #[error(
+        "{} belongs to user {owner} with mode {mode:o}, so another user may change it, and the host \
+         refuses every connector beneath it: {}",
+        path.display(),
+        mended(path, *owner)
+    )]
+    Shared {
+        path: PathBuf,
+        owner: u32,
+        mode: u32,
+    },
     #[error("another install is installing into {}", connectors.display())]
     InstallRunning { connectors: PathBuf },
     #[error("{context}")]
@@ -136,6 +178,9 @@ impl InstallError {
     pub(crate) fn code(&self) -> &'static str {
         match self {
             Self::Wheel { .. } => "wheel",
+            Self::BinaryName { .. } => "binary_name",
+            Self::NoFile { .. } => "binary",
+            Self::Shared { .. } => "binary_shared",
             Self::InterpreterFailed { .. } => "interpreter_failed",
             Self::InterpreterTooOld { .. } => "interpreter_too_old",
             Self::InterpreterUnreachable { .. } => "interpreter_unreachable",
@@ -147,10 +192,25 @@ impl InstallError {
             Self::ConnectorId { .. } => "connector_id",
             Self::ShebangTooLong { .. } => "shebang_too_long",
             Self::ShebangWhitespace { .. } => "shebang_whitespace",
-            Self::NameTaken { .. } => "name_taken",
+            Self::NameTaken { .. } | Self::TreeThere { .. } => "name_taken",
             Self::InstallRunning { .. } => "install_running",
             Self::Io { .. } | Self::Unexchangeable { .. } => "io",
         }
+    }
+}
+
+/// How the user mends a directory at `path`, of user `owner`, that the host refuses: theirs, or
+/// the superuser's, takes write away from group and others; another user's is left for one of
+/// their own.
+fn mended(path: &std::path::Path, owner: u32) -> String {
+    let ours = rustix::process::geteuid().as_raw();
+    if owner == ours || owner == 0 {
+        format!(
+            "`chmod go-w {}` takes write away from group and others",
+            path.display()
+        )
+    } else {
+        "install into a directory of your own with --connectors".to_owned()
     }
 }
 
@@ -221,7 +281,7 @@ pub(crate) async fn install(installation: &Installation) -> Result<Installed, In
     })?;
     let (module, attribute) = tree::target(target)?;
     environment::reachable(&facts, module, attribute)?;
-    let connectors = tree::made(&installation.connectors).await?;
+    let connectors = tree::made(&installation.connectors, &id).await?;
     let last = id.as_str().rsplit('.').next().unwrap_or(id.as_str());
     let at = connectors.join(format!("nurt-connector-{last}"));
     let launcher = tree::launcher(&at, module, attribute)?;

@@ -1,6 +1,7 @@
 """The exception classes."""
 
 import builtins
+import dataclasses
 import pickle
 
 import nurt
@@ -40,6 +41,37 @@ def test_an_error_survives_a_pickle() -> None:
     assert isinstance(restored, nurt.SourceError)
     assert restored.report() == report
     assert str(restored) == "stream orders failed: gone"
+    assert restored.__notes__ == [
+        "the source's code: tickets.api_error",
+        "the source's hint: ask the API's owner for a higher quota",
+        "the host's code: source_failed",
+    ]
+
+
+def test_an_error_notes_each_code_under_who_gave_it_and_the_connector_s_hint() -> None:
+    """A traceback ends with these notes, as a Rust program's printed error says them."""
+    report = nurt.ErrorReport(
+        kind="config",
+        origin="destination",
+        stream=None,
+        code="handshake_failed",
+        connector_code="table_owned",
+        connector_hint="drop the table, or name another",
+        message="placing the destination: connector `x` did not connect",
+        causes=(),
+        retryable=False,
+    )
+    assert nurt.ConfigError(report).__notes__ == [
+        "the destination's code: table_owned",
+        "the destination's hint: drop the table, or name another",
+        "the host's code: handshake_failed",
+    ]
+    engine = dataclasses.replace(
+        report, origin="engine", code="state_invalid", connector_code=None, connector_hint=None
+    )
+    assert nurt.Error(engine).__notes__ == ["the engine's code: state_invalid"]
+    bare = dataclasses.replace(engine, code=None)
+    assert not hasattr(nurt.Error(bare), "__notes__")
 
 
 def test_no_class_shadows_a_built_in() -> None:

@@ -13,7 +13,7 @@ Commands:
   run          Runs the pipeline a document describes; the first SIGINT or SIGTERM stops it after its next commit, a second at once
   state        Resets what a pipeline committed; it opens a session, which fences a run of the pipeline in progress, as any write does
   schema       Prints the document's JSON Schema, or a connector's configuration schema
-  connectors   Lists what the host can place
+  connectors   Lists what the host can place and what this machine can run of it
   certify      Certifies a connector, from its binary or at its endpoint, against the protocol's clauses
   connector    Makes connector projects, and installs connectors
   completions  Prints shell completions

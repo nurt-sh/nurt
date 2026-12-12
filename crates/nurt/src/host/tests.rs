@@ -134,6 +134,24 @@ fn a_host_runs_local_connectors_in_the_sandbox_unless_it_trusts_their_binaries()
     );
 }
 
+/// A host that trusts its binaries can spawn them anywhere; a sandboxed one only where its
+/// sandbox can be made, which the sandbox itself answers, coded as a placement's refusal.
+#[cfg(feature = "local")]
+#[test]
+fn a_host_is_usable_where_it_trusts_its_binaries_or_its_sandbox_can_be_made() {
+    assert!(Host::new().trust_binaries().usable().is_ok());
+    let sandboxed = Host::new().usable();
+    match nurt_host::Bubblewrap::new().usable() {
+        Ok(()) => assert!(sandboxed.is_ok(), "{sandboxed:?}"),
+        Err(unusable) => {
+            let error = sandboxed.expect_err("the sandbox cannot be made here");
+            assert_eq!(error.code(), Some(Code::new(unusable.code())));
+            assert_eq!(error.kind(), ErrorKind::Config);
+            assert_eq!(error.to_string(), unusable.to_string());
+        }
+    }
+}
+
 #[cfg(feature = "local")]
 #[test]
 fn a_host_gives_local_placement_the_directories_and_roots_it_allows() {

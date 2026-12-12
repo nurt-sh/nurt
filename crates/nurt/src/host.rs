@@ -313,6 +313,27 @@ impl Host {
             .map_err(|error| Error::placement(role, error))
     }
 
+    /// Whether this host can spawn local connectors here as it is set to: one that trusts its
+    /// binaries always can, and one that sandboxes them only where its sandbox can be made here,
+    /// which this tries as a placement tries it, running the sandbox's launcher, so it blocks
+    /// while that runs.
+    ///
+    /// # Errors
+    ///
+    /// Where the sandbox cannot be made, a configuration error coded as a placement's:
+    /// `sandbox_unsupported` on a platform with no sandbox, `sandbox_missing` where bubblewrap is
+    /// not at `/usr/bin/bwrap`, `sandbox_launcher_shared` where another user may change it,
+    /// `sandbox_unavailable` where it makes none, as where unprivileged user namespaces are off,
+    /// and `sandbox_failed` where the system refuses a step of running it.
+    #[cfg(feature = "local")]
+    pub fn usable(&self) -> Result<(), Error> {
+        use nurt_host::Bubblewrap;
+        if self.local.trusted {
+            return Ok(());
+        }
+        Bubblewrap::new().usable().map_err(Error::sandbox)
+    }
+
     /// How long building a pipeline waits for each thing it asks of something else.
     pub(crate) fn wait(&self) -> Duration {
         self.build_wait

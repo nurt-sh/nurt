@@ -118,6 +118,18 @@ impl Scratch {
         command
     }
 
+    /// As [`bare_command`](Self::bare_command), run with the file mode creation mask `mask`, as a
+    /// shell that sets it and then runs `nurt` runs it.
+    pub(crate) fn masked(&self, mask: &str, args: &[&str]) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new("/bin/sh");
+        command
+            .arg("-c")
+            .arg(format!("umask {mask} && exec \"$0\" \"$@\""))
+            .arg(env!("CARGO_BIN_EXE_nurt"));
+        self.in_scratch(&mut command, args);
+        command
+    }
+
     /// `command` given `args`, run in the scratch, with its XDG directories, and leading a
     /// process group of its own.
     fn in_scratch(&self, command: &mut tokio::process::Command, args: &[&str]) {

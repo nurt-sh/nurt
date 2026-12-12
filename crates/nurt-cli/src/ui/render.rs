@@ -13,17 +13,42 @@ use super::live::rate;
 use super::{Tone, Ui, counted, fit, short_id, wrapped};
 use crate::output::shown;
 
-/// A local connector the host finds: its binary's file name, and its path.
+/// A local connector the host finds: its binary's file name, its path, and why the host would
+/// not spawn it, where it would not.
 pub(crate) struct LocalConnector {
     pub(crate) name: String,
     pub(crate) path: String,
+    pub(crate) refused: Option<String>,
 }
 
-/// How the host runs local connectors.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How the host runs local connectors, and whether this machine can make the sandbox it runs
+/// them in.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Sandboxing {
+    /// In the sandbox, which this machine makes.
     Sandboxed,
+    /// In the sandbox, which this machine cannot make, as the sandbox said, with the command
+    /// line's hint for that where it has one.
+    Unmade {
+        why: String,
+        hint: Option<&'static str>,
+    },
+    /// Trusted, in no sandbox.
     Trusted,
+}
+
+impl Sandboxing {
+    /// How local connectors run, in the words that follow `local connectors run`.
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Self::Sandboxed => "in the sandbox, which this machine makes".to_owned(),
+            Self::Unmade { why, .. } => {
+                let why = shown(why);
+                format!("in the sandbox, which this machine cannot make: {why}")
+            }
+            Self::Trusted => "trusted, in no sandbox".to_owned(),
+        }
+    }
 }
 
 /// Whether the host reaches remote connectors.
@@ -61,11 +86,7 @@ pub(crate) fn check(checked: &nurt::Checked, ui: &Ui) -> String {
         marks.arrow,
         short_id(&checked.destination.id),
         marks.dot,
-        counted(
-            checked.streams.len().try_into().unwrap_or(u64::MAX),
-            "stream",
-            "streams"
-        ),
+        counted(checked.streams.len(), "stream", "streams"),
         names.join(", ")
     );
     wrapped_block(&[line])
@@ -189,10 +210,11 @@ pub(crate) fn catalog(catalog: &nurt::Catalog, ui: &Ui) -> String {
     table(&columns, ui)
 }
 
-/// `connectors`' table, then the sandbox and the remote lines.
+/// `connectors`' table, each binary the host would refuse with why, then the sandbox and the
+/// remote lines.
 pub(crate) fn connectors(
     local: &[LocalConnector],
-    sandboxing: Sandboxing,
+    sandboxing: &Sandboxing,
     remotes: Remotes,
     ui: &Ui,
 ) -> String {
@@ -211,19 +233,34 @@ pub(crate) fn connectors(
     } else {
         table(&columns, ui)
     };
-    let local = match sandboxing {
-        Sandboxing::Sandboxed => "in the sandbox",
-        Sandboxing::Trusted => "trusted, in no sandbox",
-    };
+    let brush = ui.looks().out();
+    let refused: Vec<String> = local
+        .iter()
+        .filter_map(|found| {
+            let why = found.refused.as_ref()?;
+            let mark = brush.paint(Tone::Bad, ui.looks().marks().fail);
+            let name = shown(&found.name);
+            Some(format!("  {mark} {name} is refused: {}", shown(why)))
+        })
+        .collect();
+    if !refused.is_empty() {
+        text.push('\n');
+        text.push_str(&wrapped_block(&refused));
+    }
     let remote = match remotes {
         Remotes::Reached => "are reached over mutual TLS",
         Remotes::NotReached => "are not reached",
     };
+    let mut lines = vec![format!("  Local connectors run {}", sandboxing.words())];
+    if let Sandboxing::Unmade {
+        hint: Some(hint), ..
+    } = sandboxing
+    {
+        lines.push(format!("  {} {hint}", brush.paint(Tone::Dim, "hint:")));
+    }
+    lines.push(format!("  Remote connectors {remote}"));
     text.push('\n');
-    text.push_str(&wrapped_block(&[
-        format!("  Local connectors run {local}"),
-        format!("  Remote connectors {remote}"),
-    ]));
+    text.push_str(&wrapped_block(&lines));
     text
 }
 
@@ -269,6 +306,21 @@ pub(crate) fn created(path: &Path, next: &[String], ui: &Ui) -> String {
             text.push('\n');
         }
     }
+    text
+}
+
+/// `✓ Installed <path>`, then the binary's SHA-256 digest, unwrapped so that it can be copied.
+pub(crate) fn installed(path: &Path, digest: &str, ui: &Ui) -> String {
+    let brush = ui.looks().out();
+    let head = format!(
+        "{} Installed {}",
+        brush.paint(Tone::Good, ui.looks().marks().ok),
+        shown(path.display())
+    );
+    let mut text = wrapped_block(&[head]);
+    text.push_str("  sha256 ");
+    text.push_str(digest);
+    text.push('\n');
     text
 }
 

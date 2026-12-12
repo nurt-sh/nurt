@@ -163,6 +163,14 @@ impl Error {
         Self::built(ErrorKind::Config, origin, code, message, None)
     }
 
+    /// The sandbox local connectors run in, which cannot be made here, as `error` says: coded
+    /// as a placement that met it is.
+    #[cfg(feature = "local")]
+    pub(crate) fn sandbox(error: nurt_host::SandboxError) -> Self {
+        let message = error.to_string();
+        Self::config_caused(Code::new(error.code()), message, error)
+    }
+
     /// `error`, which the connector of `role` answered `context` with: coded as its host's
     /// where its host refused the answer, else as a connector's failure.
     pub(crate) fn connector(role: Role, context: &str, error: ConnectorError) -> Self {
@@ -380,16 +388,54 @@ impl fmt::Display for Error {
     }
 }
 
+/// The error as a person reads it, which a program whose `main` returns it prints: its message,
+/// then each code under who gave it and the connector's hint ([`ErrorReport::said`]), then each
+/// cause its message does not hold; every text shown and bounded as its [`report`](Error::report)
+/// holds it.
+///
+/// `{:#?}` gives the report's fields, for a developer.
 impl fmt::Debug for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Error")
-            .field("kind", &self.kind())
-            .field("origin", &self.origin())
-            .field("code", &self.code())
-            .field("stream", &self.stream())
-            .field("message", &self.to_string())
-            .finish_non_exhaustive()
+        let report = self.report();
+        if formatter.alternate() {
+            return formatter
+                .debug_struct("Error")
+                .field("kind", &report.kind)
+                .field("origin", &report.origin)
+                .field("stream", &report.stream)
+                .field("code", &report.code)
+                .field("connector_code", &report.connector_code)
+                .field("connector_hint", &report.connector_hint)
+                .field("message", &report.message)
+                .field("causes", &report.causes)
+                .field("retryable", &report.retryable)
+                .finish();
+        }
+        formatter.write_str(&report.message)?;
+        let said = report.said();
+        if !said.is_empty() {
+            formatter.write_str("\n")?;
+        }
+        for said in said {
+            write!(formatter, "\n{}: {}", said.label, said.text)?;
+        }
+        let causes: Vec<&str> = report
+            .causes
+            .iter()
+            .map(String::as_str)
+            .filter(|cause| !report.message.contains(cause))
+            .collect();
+        if !causes.is_empty() {
+            formatter.write_str("\n\nCaused by:")?;
+        }
+        for (index, cause) in causes.iter().enumerate() {
+            if causes.len() == 1 {
+                write!(formatter, "\n    {cause}")?;
+            } else {
+                write!(formatter, "\n    {index}: {cause}")?;
+            }
+        }
+        Ok(())
     }
 }
 

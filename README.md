@@ -98,17 +98,23 @@ switching. nurt builds on Linux and macOS.
 ### From the command line
 
 No crate is published yet, so install the `nurt` binary and the reference connectors from the
-repository. The last two commands put the connectors in the directory `nurt` looks in by
-default, `$XDG_DATA_HOME/nurt/connectors` (`~/.local/share/nurt/connectors` where it is unset),
-and run again as they are to update them:
+repository. The last three commands build the connectors in a directory of their own and install
+each in the directory `nurt` looks in by default, `$XDG_DATA_HOME/nurt/connectors`
+(`~/.local/share/nurt/connectors` where it is unset), and run again as they are to update them:
 
 ```sh
 cargo install --locked --git https://github.com/nurt-sh/nurt nurt-cli
-data="${XDG_DATA_HOME:-$HOME/.local/share}/nurt"
-cargo install --locked --force --git https://github.com/nurt-sh/nurt nurt-connector-reference \
-    --bins --features test-connectors --root "$data"
-mkdir -p "$data/connectors" && mv -f "$data"/bin/nurt-connector-* "$data/connectors/"
+built="$(mktemp -d)"
+cargo install --locked --git https://github.com/nurt-sh/nurt nurt-connector-reference \
+    --bins --features test-connectors --root "$built"
+for connector in "$built"/bin/nurt-connector-*; do nurt connector install "$connector"; done
 ```
+
+`nurt connector install` places a binary by its name, `nurt-connector-<name>`, which is how the
+host finds a connector, without running it. It makes the connector directory, and each directory
+on the way to it, its user's alone, so whatever the shell's `umask`, the host accepts it, and it
+replaces a binary already there in one step. It prints where the binary lies and its SHA-256,
+which a document's `digest` can require.
 
 `nurt init` writes a starter document, `nurt.yaml`, that loads the seeded rows of the reference
 generator into a SQLite file beside it. `nurt check` does everything a run does before moving
@@ -602,7 +608,12 @@ commit receipts. An `Error` has a kind and names who failed (`Origin`). `Error::
 failure's code (from `nurt::codes`, the host's or the engine's), `Error::connector_code` the
 code a connector's error carried, such as `retention_lost`, and `Error::connector_hint` the hint
 it gave at how to mend the failure, its words and never the engine's. `Error::report` gives the
-error as data that serializes, every text shown and bounded.
+error as data that serializes, every text shown and bounded. An `Error` prints as a person reads
+it, which is what a `main` that returns one shows: its message; then each code under who gave it,
+the connector's code and hint under its side's name (`the source's code: retention_lost`), and the
+host's code for a side's failure or the engine's for its own (`ErrorReport::said`); then its
+causes. `{:#?}` prints its report's fields. A Python `nurt.Error` carries the same lines as the
+notes its traceback ends with.
 
 A run's metrics go through the `metrics` crate to whichever recorder the embedder installs:
 counters and histograms from its events (rows and bytes committed, commit time and phases, retries,

@@ -121,6 +121,111 @@ async fn each_verb_prints_a_plain_result_when_asked() {
     assert!(String::from_utf8_lossy(&made.stdout).contains("nurt-connector-plainly"));
 }
 
+/// The reference connectors, and where a listing of them looks: their directory, holding one more
+/// by a name no id ends in, and another directory beneath one its group may write.
+struct Refusing {
+    scratch: Scratch,
+    ours: std::path::PathBuf,
+    shared: std::path::PathBuf,
+    refused: std::path::PathBuf,
+}
+
+impl Refusing {
+    fn new() -> Self {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let scratch = reference_connectors();
+        let shared = scratch.path().join("shared");
+        let refused = shared.join("connectors");
+        std::fs::create_dir_all(&refused).expect("the directories are made");
+        let writable = std::fs::Permissions::from_mode(0o775);
+        std::fs::set_permissions(&shared, writable).expect("its group may write it");
+        let ours = scratch.path().join("connectors");
+        let memory = ours.join("nurt-connector-memory");
+        for copy in [
+            refused.join("nurt-connector-memory"),
+            ours.join("nurt-connector-a.b"),
+        ] {
+            std::fs::copy(&memory, copy).expect("the connector copies");
+        }
+        Self {
+            scratch,
+            ours,
+            shared,
+            refused,
+        }
+    }
+
+    /// `connectors` over both directories, as `output`, with binaries `trusted` or sandboxed.
+    fn listing(&self, trusted: bool, output: &str) -> tokio::process::Command {
+        let mut listed = self
+            .scratch
+            .bare_command(&["connectors", "--output", output]);
+        listed.arg("--connectors").arg(&self.ours);
+        listed.arg("--connectors").arg(&self.refused);
+        if trusted {
+            listed.arg("--trust-binaries");
+        }
+        listed
+    }
+}
+
+/// `connectors` marks each binary the host would refuse with the host's code and why, and says
+/// nothing of a sandbox where binaries are trusted.
+#[tokio::test]
+async fn connectors_marks_each_binary_the_host_would_refuse_with_why() {
+    let refusing = Refusing::new();
+    let listed = output_of(&mut refusing.listing(true, "json")).await;
+    assert_eq!(listed.status.code(), Some(0), "{listed:?}");
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let marked = |path: &std::path::Path| {
+        let entries = listed["local"].as_array().expect("a list");
+        let entry = entries
+            .iter()
+            .find(|entry| entry["path"] == path.display().to_string());
+        entry.expect("the binary is listed")["refused"].clone()
+    };
+    let ours = &refusing.ours;
+    assert_eq!(
+        marked(&ours.join("nurt-connector-memory")),
+        serde_json::Value::Null
+    );
+    let beneath = marked(&refusing.refused.join("nurt-connector-memory"));
+    assert_eq!(beneath["code"], "binary_shared", "{listed}");
+    let why = beneath["message"].as_str().expect("text");
+    // The host names a directory as it reaches it, every link resolved, as macOS's `/var` is.
+    let shared = std::fs::canonicalize(&refusing.shared).expect("the directory is there");
+    assert!(why.contains(&shared.display().to_string()), "{why}");
+    let unnamed = marked(&ours.join("nurt-connector-a.b"));
+    assert_eq!(unnamed["code"], "binary_name", "{listed}");
+    assert_eq!(listed["sandbox"], serde_json::Value::Null, "{listed}");
+}
+
+/// Where its policy sandboxes, `connectors` says whether a sandbox can be made here, as the
+/// sandbox itself answers, in JSON and in plain words.
+#[tokio::test]
+async fn connectors_says_whether_a_sandbox_can_be_made_where_its_policy_sandboxes() {
+    let refusing = Refusing::new();
+    let sandboxed = output_of(&mut refusing.listing(false, "json")).await;
+    assert_eq!(sandboxed.status.code(), Some(0), "{sandboxed:?}");
+    let sandboxed: serde_json::Value = serde_json::from_slice(&sandboxed.stdout).unwrap();
+    let sandbox = &sandboxed["sandbox"];
+    match nurt_host::Bubblewrap::new().usable() {
+        Ok(()) => assert_eq!(sandbox["usable"], true, "{sandboxed}"),
+        Err(unusable) => {
+            assert_eq!(sandbox["usable"], false, "{sandboxed}");
+            assert_eq!(sandbox["code"], unusable.code(), "{sandboxed}");
+        }
+    }
+    let plain = output_of(&mut refusing.listing(false, "plain")).await;
+    let said = String::from_utf8_lossy(&plain.stdout);
+    assert!(
+        said.contains("local connectors run in the sandbox, which "),
+        "{said}"
+    );
+    assert!(said.contains("refused: "), "{said}");
+}
+
 /// The starter, sandboxed as a host is by default: its first run leaves the database where it
 /// says it does.
 #[cfg(target_os = "linux")]
@@ -422,6 +527,19 @@ async fn state_reset_resets_what_a_run_committed() {
     assert_eq!(reset["dropped"], serde_json::json!([["users"]]), "{reset}");
 }
 
+/// Plants state of another format, which no run reads, for `pipeline` in the SQLite database of
+/// its name in the scratch; the records it changed.
+fn planted(scratch: &Scratch, pipeline: &str) -> usize {
+    let database = rusqlite::Connection::open(scratch.path().join(format!("{pipeline}.db")))
+        .expect("the database opens");
+    database
+        .execute(
+            "UPDATE _nurt_state SET value = CAST('{\"v\":6}' AS BLOB) WHERE pipeline = ?1",
+            [pipeline],
+        )
+        .expect("the state is planted")
+}
+
 #[tokio::test]
 async fn state_reset_all_asks_for_its_drop_in_words_and_resets_only_state_no_run_reads() {
     let scratch = reference_connectors();
@@ -454,15 +572,7 @@ async fn state_reset_all_asks_for_its_drop_in_words_and_resets_only_state_no_run
         Some(0)
     );
     // State of another format, which no run reads, is reset with every table of the pipeline.
-    let database = rusqlite::Connection::open(scratch.path().join("whole.db")).unwrap();
-    let planted = database
-        .execute(
-            "UPDATE _nurt_state SET value = CAST('{\"v\":6}' AS BLOB) WHERE pipeline = 'whole'",
-            [],
-        )
-        .unwrap();
-    assert!(planted > 0);
-    drop(database);
+    assert!(planted(&scratch, "whole") > 0);
     let reset = scratch.nurt(&args).await;
     assert_eq!(
         reset.status.code(),
@@ -482,4 +592,13 @@ async fn state_reset_all_asks_for_its_drop_in_words_and_resets_only_state_no_run
         scratch.nurt(&["run", document]).await.status.code(),
         Some(0)
     );
+    // In plain words, a count of one is said in the singular.
+    assert!(planted(&scratch, "whole") > 0);
+    let plain = [
+        "state", "reset", document, "--all", "--tables", "--output", "plain",
+    ];
+    let reset = scratch.nurt(&plain).await;
+    let said = String::from_utf8_lossy(&reset.stdout);
+    assert_eq!(reset.status.code(), Some(0), "{said}");
+    assert!(said.contains(": 1 table dropped, "), "{said}");
 }

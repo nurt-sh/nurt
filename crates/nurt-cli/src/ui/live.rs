@@ -6,6 +6,7 @@ mod tests;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use indicatif::HumanCount;
 use nurt::{Partitions, Phase, Status, Step};
 
 use super::{Looks, Tone, counted, fit};
@@ -219,7 +220,8 @@ fn counts(status: &Status, dot: &str) -> String {
     } = status.partitions;
     let known = reading + waiting + ended;
     if known > 0 {
-        parts.push(format!("{ended}/{known} partitions"));
+        let of = counted(known, "partition", "partitions");
+        parts.push(format!("{}/{of}", HumanCount(ended)));
     }
     parts.join(&format!(" {dot} "))
 }

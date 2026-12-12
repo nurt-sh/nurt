@@ -16,7 +16,7 @@ Commands:
   run          Runs the pipeline a document describes; the first SIGINT or SIGTERM stops it after its next commit, a second at once
   state        Resets what a pipeline committed; it opens a session, which fences a run of the pipeline in progress, as any write does
   schema       Prints the document's JSON Schema, or a connector's configuration schema
-  connectors   Lists what the host can place
+  connectors   Lists what the host can place and what this machine can run of it
   certify      Certifies a connector, from its binary or at its endpoint, against the protocol's clauses
   connector    Makes connector projects, and installs connectors
   completions  Prints shell completions
@@ -629,7 +629,9 @@ Options:
 ## `nurt connectors`
 
 ```text
-Lists what the host can place
+Lists what the host can place and what this machine can run of it.
+
+Each connector binary in the connector directories, marked where the host would refuse it, with why: a name no connector id ends in, or a binary or a directory on the way to it that another user may change. Then how local connectors run: trusted, or in the sandbox, and then whether this machine can make the sandbox, which bubblewrap is run to answer; and whether remote connectors are reached.
 
 Usage: connectors [OPTIONS]
 
@@ -689,7 +691,7 @@ Options:
           Prints only results and failures: no progress, notes or event lines
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
 ```
 
@@ -818,7 +820,7 @@ Usage: connector [OPTIONS] <COMMAND>
 
 Commands:
   new      Writes a connector project whose certify test passes on its first run
-  install  Installs a Python connector's wheel as a directory connector, an environment of its own
+  install  Installs a connector in the first connector directory: a native binary, or a Python connector's wheel as a directory connector, an environment of its own
   help     Print this message or the help of the given subcommand(s)
 
 Options:
@@ -966,22 +968,26 @@ Options:
 ## `nurt connector install`
 
 ```text
-Installs a Python connector's wheel as a directory connector, an environment of its own.
+Installs a connector in the first connector directory: a native binary, or a Python connector's wheel as a directory connector, an environment of its own.
 
-The environment is made in the first connector directory with Python 3.11 or later, and holds the connector's packages and its launcher, `bin/nurt-connector`; none of the connector's code runs while it is installed, since pip runs from an environment of its own, reads none of its configuration and installs wheels alone, refusing a wheel that needs a package by a URL. Installing a connector again replaces its tree, in one step, and only a tree an install of that connector made: a pipeline running it then fails, its files gone with the tree replaced, and is run again once the install is done. The tree holds no pip, and anything run from it by hand, its interpreter included, runs the connector's code with your access, outside any sandbox: its packages are read as files, `lib/python3.N/site-packages/*.dist-info`. While it runs, an install holds `.nurt-install.lock` in the connector directory, a file of its own, and it records the connector's id in the tree as `nurt-connector.id`.
+A file whose name ends in `.whl` is a wheel, and any other a native binary, which is not run: it is placed by its name, `nurt-connector-<name>`, by which the host finds the connector whose id's last segment is `<name>`, and a binary that serves another id is refused at its handshake as the host places it, which names both. The connector directory, and each directory made on the way to it, is made mode 0700, and nothing is installed where a directory on the way is one the host refuses every connector beneath, as one another user may write: the refusal names it and how to mend it. The binary is copied to a file of its own beside its place, mode 0700, and renamed over what is there in one step: a pipeline that starts it starts the old binary or the new one, whole, and one running it goes on with the binary it started, but where it starts it again in the sandbox it fails as `binary_replaced`, and is run again. The install says where the binary lies and its SHA-256, which a document's `digest` takes.
 
-Usage: install [OPTIONS] <WHEEL>
+A wheel's environment is made with Python 3.11 or later, and holds the connector's packages and its launcher, `bin/nurt-connector`; none of the connector's code runs while it is installed, since pip runs from an environment of its own, reads none of its configuration and installs wheels alone, refusing a wheel that needs a package by a URL. Installing a connector again replaces its tree, in one step, and only a tree an install of that connector made: a pipeline running it then fails, its files gone with the tree replaced, and is run again once the install is done. The tree holds no pip, and anything run from it by hand, its interpreter included, runs the connector's code with your access, outside any sandbox: its packages are read as files, `lib/python3.N/site-packages/*.dist-info`. The install records the connector's id in the tree as `nurt-connector.id`.
+
+While it runs, an install holds `.nurt-install.lock` in the connector directory, a file of its own. Where the host runs local connectors in the sandbox and this machine cannot make it, the install says why, as `nurt connectors` does, before a run fails for it.
+
+Usage: install [OPTIONS] <PATH>
 
 Arguments:
-  <WHEEL>
-          The connector's wheel, naming one `nurt.connectors` entry point: its connector's id and what its launcher serves, a class, or a tuple of a source class and a destination class
+  <PATH>
+          The connector: a native binary, `nurt-connector-<name>`, or a wheel, by its `.whl` name, naming one `nurt.connectors` entry point: its connector's id and what its launcher serves, a class, or a tuple of a source class and a destination class
 
 Options:
       --python <PATH>
-          The interpreter the environment is made with, by default `python3` on the path; on Linux one in the system's directories, which the sandbox shows
+          The interpreter a wheel's environment is made with, by default `python3` on the path; on Linux one in the system's directories, which the sandbox shows
 
       --requirements <FILE>
-          A requirements file holding, each with its hash, every package the wheel needs: only those are installed.
+          A requirements file holding, each with its hash, every package a wheel needs: only those are installed.
           
           Each line names a wheel, `name==version` with its `--hash`, or where wheels are found, `--index-url`, `--extra-index-url`, `--find-links` or `--no-index`, since pip reads none of its own configuration: a wheel at a URL is named by `--find-links` and its version. Any other line is refused, and no `${...}` is expanded: an index's credentials come from `.netrc`.
 
@@ -1162,11 +1168,14 @@ Where standard output is a terminal a verb prints its result in its full layout:
 table, or `Created <path>` and what to run next. Off a terminal `--output plain` keeps one line per
 result, and `--output auto` prints JSON.
 
-Where standard error is a terminal a failure is printed in its full layout, with its causes, the
-hint a connector gave, under that side's name as its words (`the source's hint:`), and, where one
-helps, a hint of the command line's own; a line that wraps goes on deeper than these labels, so no
-text a connector chose reads as one. Off a terminal it is one line beginning `nurt:`, ending in
-the connector's hint, `; the source's hint: …`, where it gave one.
+Where standard error is a terminal a failure is printed in its full layout: what failed, its
+causes, each code under who gave it, and, where one helps, a hint of the command line's own. A
+connector's code and hint are its words, under its side's name (`the source's code: cursor_null`,
+then `the source's hint:`), so its guide is searched by its code; the code the host gave a side's
+failure follows as `the host's code:`, and the engine's own as `the engine's code:`. A line that
+wraps goes on deeper than these labels, so no text a connector chose reads as one. Off a terminal
+it is one line beginning `nurt:`, its causes after the message and then the same codes and hint,
+each after `; `, as in `; the source's code: cursor_null; the source's hint: …`.
 
 `--quiet` drops progress, notes and event lines; results and failures always print. Text a
 connector or a document supplies is shown with every control sequence escaped, on a terminal and
@@ -1178,8 +1187,12 @@ Under `--output json`, and under `--output auto` off a terminal, standard output
 standard error holds notes.
 
 - A verb that succeeds prints one JSON value, its result: `check`'s report, `discover`'s
-  catalog, `schema`'s schema, `connectors` as `{"local", "sandboxed", "remote"}`, `init` and
-  `connector new` as `{"wrote": <path>}`, `connector install` as `{"installed": <path>}`,
+  catalog, `schema`'s schema, `connectors` as `{"local", "sandboxed", "sandbox", "remote"}`, each
+  binary `{"name", "path", "refused"}` and `refused` null or, where the host would refuse it,
+  `{"code", "message"}`, `sandbox` null where binaries are trusted, else `{"usable": true}` or
+  `{"usable": false, "code", "message"}`, `init` and
+  `connector new` as `{"wrote": <path>}`, `connector install` as `{"installed": <path>}`, with
+  `"sha256"` beside it for a native binary,
   `state reset` as `{"streams", "dropped", "epoch"}`, each stream by its identity
   (`{"namespace": null, "name": "orders"}`) and each table dropped by its path as state records it
   (`["orders"]`, or `{"namespace": "shop", "segments": ["items"]}` for a stream in a namespace),

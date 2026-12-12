@@ -4,7 +4,7 @@ use std::time::Duration;
 use indicatif::{HumanBytes, HumanDuration};
 use nurt::{Counters, PipelineId, Report, RunStatus, StreamReport};
 
-use super::{Column, run_summary, table, took};
+use super::{Column, installed, run_summary, table, took};
 use crate::ui::Ui;
 
 fn report(streams: &[(&str, u64)]) -> Report {
@@ -70,4 +70,17 @@ fn a_table_names_its_rows_in_the_first_column_alone() {
     );
     assert!(text.contains("\u{1b}[36malpha"), "{text:?}");
     assert!(!text.contains("\u{1b}[36mbeta"), "{text:?}");
+}
+
+#[test]
+fn an_install_says_where_the_binary_lies_and_its_digest() {
+    let text = installed(
+        std::path::Path::new("/c/nurt-connector-tickets"),
+        "48c8",
+        &Ui::for_tests(),
+    );
+    assert_eq!(
+        text,
+        "✓ Installed /c/nurt-connector-tickets\n  sha256 48c8\n"
+    );
 }
