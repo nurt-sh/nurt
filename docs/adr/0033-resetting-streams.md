@@ -23,8 +23,7 @@ generation.
     deletes their schemas, names and sequences, so the next run creates them anew: a merge table
     may become a change table, and any pipeline may create a table of the name. A stream's
     tables are those in its namespace whose path begins with its name (ADR 0056), so a reset
-    never reaches the tables of another stream, however it is shown. A stream named twice drops
-    each of its tables once.
+    never reaches the tables of another stream, however it is shown.
   - A stream the pipeline recorded nothing of is refused as `stream_not_found`, so a typo in a
     command that deletes never passes silently. The source's catalog decides nothing here: a stream
     the source no longer serves can be reset. A stream is recorded only by state keyed by its own
