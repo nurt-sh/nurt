@@ -418,3 +418,32 @@ fn a_failure_is_written_as_a_document_unless_standard_output_failed_to_take_a_wr
     };
     assert_eq!(said, format!("{}; a group lingers", message()));
 }
+
+#[test]
+fn a_connector_s_path_and_its_configuration_s_are_absolute_from_the_working_directory() {
+    use clap::Parser as _;
+    let here = |path: &str| {
+        std::env::current_dir()
+            .expect("a working directory")
+            .join(path)
+    };
+    let certified = |asked: &[&str]| {
+        let args = [&["nurt", "certify"][..], asked].concat();
+        let cli = crate::args::Cli::try_parse_from(args).unwrap();
+        let crate::args::Verb::Certify(args) = cli.verb else {
+            panic!("certify parses as certify");
+        };
+        (args.target, args.config_file)
+    };
+    let (target, config) = certified(&["./connector", "--config-file", "config.json"]);
+    assert_eq!(
+        target.map(std::path::PathBuf::from),
+        Some(here("connector"))
+    );
+    assert_eq!(config, Some(here("config.json")));
+    // An endpoint, and standard input, are kept as they are typed.
+    let endpoint = "grpcs://connector.example.internal:7443";
+    let (target, config) = certified(&[endpoint, "--config-file", "-"]);
+    assert_eq!(target.as_deref(), Some(endpoint));
+    assert_eq!(config, Some(std::path::PathBuf::from("-")));
+}

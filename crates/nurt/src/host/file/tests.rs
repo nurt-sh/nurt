@@ -136,10 +136,10 @@ fn a_host_file_s_paths_are_text_and_nothing_else() {
         );
         assert!(!refused.to_string().contains("31337424"), "{refused}");
     }
-    let parsed = HostFile::parse("allow_write: [\"31337424\", /tmp/out]\n").unwrap();
+    let parsed = HostFile::parse("allow_write: [\"/31337424\", /tmp/out]\n").unwrap();
     assert_eq!(
         parsed.allow_write,
-        ["31337424", "/tmp/out"].map(std::path::PathBuf::from)
+        ["/31337424", "/tmp/out"].map(std::path::PathBuf::from)
     );
 }
 
@@ -330,4 +330,53 @@ async fn a_host_file_read_by_a_relative_path_is_known_by_its_absolute_one() {
     let read = HostFile::from_path(&file).await.unwrap();
     let absolute = std::env::current_dir().unwrap().join(&file);
     assert_eq!(read.read_from.as_deref(), Some(absolute.as_path()));
+}
+
+#[tokio::test]
+async fn a_host_file_s_relative_paths_are_taken_from_its_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("host.yaml");
+    std::fs::write(
+        &path,
+        "connectors: [bin]\nallow_write: [data, /srv/out]\nallow_read: [./in]\n\
+         always_readable: [../shared]\nallow_secret_files: [secrets]\n\
+         remote: { cert: pki/host.pem, key: pki/host.key, ca: /etc/ca.pem }\n",
+    )
+    .unwrap();
+    let file = HostFile::from_path(&path).await.unwrap();
+    let dir = directory.path();
+    assert_eq!(file.connectors, [dir.join("bin")]);
+    assert_eq!(
+        file.allow_write,
+        [dir.join("data"), std::path::PathBuf::from("/srv/out")]
+    );
+    assert_eq!(file.allow_read, [dir.join("in")]);
+    // A `..` is kept, as the links before it decide where it leads.
+    assert_eq!(file.always_readable, [dir.join("../shared")]);
+    assert_eq!(file.allow_secret_files, [dir.join("secrets")]);
+    let remote = RemoteFiles::new(
+        dir.join("pki/host.pem"),
+        dir.join("pki/host.key"),
+        "/etc/ca.pem",
+    );
+    assert_eq!(file.remote, Some(remote));
+}
+
+#[test]
+fn a_relative_path_in_a_host_file_read_from_no_file_is_refused() {
+    for text in [
+        "connectors: [bin]\n",
+        "allow_write: [/srv/out, data]\n",
+        "allow_read: [./in]\n",
+        "always_readable: [shared]\n",
+        "allow_secret_files: [secrets]\n",
+        "remote: { cert: host.pem, key: /tls/host.key, ca: /tls/ca.pem }\n",
+    ] {
+        let refused = HostFile::parse(text).expect_err(text);
+        assert_eq!(
+            refused.code().map(nurt_engine::Code::as_str),
+            Some("host_path_relative"),
+            "{refused}"
+        );
+    }
 }

@@ -1,5 +1,8 @@
 //! The command line's words: the verbs, the host's policy in the operator's words, and output.
 
+#[cfg(test)]
+mod tests;
+
 use std::path::PathBuf;
 
 use clap::builder::styling::{AnsiColor, Effects, Style, Styles};
