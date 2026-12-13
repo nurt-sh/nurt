@@ -1,5 +1,8 @@
 //! `nurt state reset`, of streams or of a whole pipeline.
 
+#[cfg(test)]
+mod tests;
+
 use std::path::Path;
 
 use nurt::ResetScope;

@@ -142,3 +142,41 @@ fn standard_streams_and_a_program_named_alone_are_kept_as_they_are_typed() {
     // A program named alone is looked up on `PATH`, where it runs.
     assert_eq!(install.python, Some(PathBuf::from("python3.12")));
 }
+
+#[test]
+fn a_reset_reads_its_streams_as_they_show_or_by_their_identity() {
+    let reset =
+        |args: &[&str]| match parsed(&[&["state", "reset", "nurt.yaml"][..], args].concat()).verb {
+            Verb::State {
+                action:
+                    StateAction::Reset {
+                        streams,
+                        namespace,
+                        no_namespace,
+                        ..
+                    },
+            } => (streams, namespace, no_namespace),
+            _ => panic!("state reset parses as itself"),
+        };
+    assert_eq!(reset(&["a.b.c"]), (vec!["a.b.c".to_owned()], None, false));
+    assert_eq!(
+        reset(&["--namespace", "a.b", "c", "d"]),
+        (
+            vec!["c".to_owned(), "d".to_owned()],
+            Some("a.b".to_owned()),
+            false
+        )
+    );
+    assert_eq!(
+        reset(&["a.b.c", "--no-namespace"]),
+        (vec!["a.b.c".to_owned()], None, true)
+    );
+    // One reading for the whole reset, and none for a reset of the whole pipeline.
+    let refused = |args: &[&str]| {
+        let args = [&["nurt", "state", "reset", "nurt.yaml"][..], args].concat();
+        Cli::try_parse_from(args).is_err()
+    };
+    assert!(refused(&["c", "--namespace", "a", "--no-namespace"]));
+    assert!(refused(&["--namespace", "a"]));
+    assert!(refused(&["--all", "--tables", "--no-namespace"]));
+}
