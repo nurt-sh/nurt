@@ -13,7 +13,7 @@ use crate::output::shown;
 pub(crate) use nurt_certify::Clause;
 
 /// `✓ P-HELLO  2s`: one clause's line, scrubbed and wrapped, `took` shown only from a second on,
-/// in whole seconds, as any finer figure would be the sampling's.
+/// cut to whole seconds, as any finer figure would be the sampling's.
 pub(crate) fn kept_line(result: &ClauseResult, took: Option<Duration>, ui: &Ui) -> String {
     let brush = ui.looks().out();
     let marks = ui.looks().marks();
@@ -21,7 +21,7 @@ pub(crate) fn kept_line(result: &ClauseResult, took: Option<Duration>, ui: &Ui) 
     let timing = took
         .filter(|took| took.as_secs() >= 1)
         .map_or(String::new(), |took| {
-            let seconds = format!("{}s", took.as_secs());
+            let seconds = super::duration(Duration::from_secs(took.as_secs()));
             format!("  {}", brush.paint(Tone::Dim, seconds))
         });
     let skipped = |reason: &str| {

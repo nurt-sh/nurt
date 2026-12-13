@@ -4,7 +4,7 @@ use std::time::Duration;
 use indicatif::HumanBytes;
 use nurt::{Counters, PipelineId, Report, RunStatus, StreamReport};
 
-use super::{Column, installed, run_summary, table, took};
+use super::{Column, duration, installed, run_summary, table};
 use crate::ui::Ui;
 
 fn report(streams: &[(&str, u64)]) -> Report {
@@ -63,7 +63,11 @@ fn a_duration_reads_in_seconds_to_the_tenth_then_in_minutes_then_in_hours() {
         (3_725_000, "1h 2m 5s"),
         (90_061_000, "25h 1m 1s"),
     ] {
-        assert_eq!(took(Duration::from_millis(millis)), shown, "{millis} ms");
+        assert_eq!(
+            duration(Duration::from_millis(millis)),
+            shown,
+            "{millis} ms"
+        );
     }
 }
 

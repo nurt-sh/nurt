@@ -7,7 +7,7 @@ use nurt::{
     Step, StreamReport,
 };
 
-use super::{RunProgress, RunTitle, Size, Stop, View, clock, counts, phase_words, rate, step_word};
+use super::{RunProgress, RunTitle, Size, Stop, View, counts, phase_words, rate, step_word};
 use crate::args::Color;
 use crate::ui::{ASCII, Asked, Found, Looks, UNICODE};
 
@@ -88,7 +88,7 @@ fn a_run_s_first_lines_say_where_it_goes_and_how_it_stands() {
         None,
     );
     let lines = view.lines(0, looks(), ROOMY);
-    assert_eq!(lines[0], "⠋ orders  postgres → sqlite  00:10");
+    assert_eq!(lines[0], "⠋ orders  postgres → sqlite  10s");
     assert_eq!(
         lines[1],
         "  Reading    1,500 rows committed · 150 rows/s · 2 commits · 5/8 partitions"
@@ -324,16 +324,6 @@ fn a_rate_is_scaled_and_none_before_any_time_has_passed() {
     assert_eq!(rate(1_500, second).as_deref(), Some("1.5k rows/s"));
     assert_eq!(rate(84_500, second).as_deref(), Some("84.5k rows/s"));
     assert_eq!(rate(2_500_000, second).as_deref(), Some("2.5M rows/s"));
-}
-
-#[test]
-fn the_clock_reads_as_every_duration_does() {
-    assert_eq!(clock(Duration::from_millis(12_300)), "12.3s");
-    assert_eq!(clock(Duration::from_secs(95)), "1m 35s");
-    assert_eq!(clock(Duration::from_secs(60)), "1m 0s");
-    assert_eq!(clock(Duration::from_secs(3_599)), "59m 59s");
-    assert_eq!(clock(Duration::from_secs(3_600)), "1h 0m 0s");
-    assert_eq!(clock(Duration::from_secs(3_725)), "1h 2m 5s");
 }
 
 #[test]
