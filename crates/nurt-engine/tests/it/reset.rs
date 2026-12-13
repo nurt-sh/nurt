@@ -7,15 +7,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use nurt_connector::codes::TABLE_OWNED;
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectContext, ConnectorError, ConnectorErrorKind,
-    Destination, DestinationSession, DestinationWriter, OpenContext, OpenedSession, ReadMode,
-    Receipt, Source, StateEntry, StateRecord, StreamName, TableChange, TablePath, TableRef,
-    source_factory,
+    Destination, DestinationSession, DestinationWriter, Epoch, OpenContext, OpenedSession,
+    PipelineId, ReadMode, Receipt, Source, StateEntry, StateRecord, StreamName, TableChange,
+    TablePath, TableRef, source_factory,
 };
 use nurt_connector_reference::changes::expected;
 use nurt_connector_reference::{LogSource, tables};
 use nurt_engine::{
-    ErrorKind, Nested, ResetReport, ResetScope, RunStatus, SchemaSettings, StreamPlan, WriteMode,
-    codes,
+    ErrorKind, Nested, ResetReport, ResetScope, RunStatus, SchemaSettings, StreamPlan,
+    StreamSelector, WriteMode, codes,
 };
 use serde_json::json;
 
@@ -70,13 +70,7 @@ fn offsets(target: Target, store: &str) -> Vec<u64> {
 /// Resets the events of pipeline `name` in `store` at `target` as `scope` says.
 async fn reset(target: Target, name: &str, store: &str, scope: ResetScope) -> ResetReport {
     engine(commit_every(16))
-        .reset(
-            name,
-            &["events"],
-            scope,
-            log(name).await,
-            target.destination(store).await,
-        )
+        .reset(name, &["events"], scope, target.destination(store).await)
         .await
         .unwrap_or_else(|error| panic!("{target:?}: the reset commits: {error}"))
 }
@@ -99,7 +93,6 @@ async fn a_receipt_for_another_commit_fails_a_run_and_a_reset() {
             "skewed",
             &["events"],
             ResetScope::Positions,
-            log("skewed").await,
             skewing().await,
         )
         .await;
@@ -169,7 +162,6 @@ async fn a_reset_of_a_stream_the_pipeline_recorded_nothing_of_is_refused_and_cha
             "unknown",
             &["events", "missing"],
             ResetScope::Positions,
-            log("unknown").await,
             target.destination("reset_unknown").await,
         )
         .await
@@ -189,13 +181,7 @@ async fn a_destination_that_drops_no_tables_refuses_to_reset_a_stream_s_tables()
         capabilities.drop_tables = false;
     });
     let refused = engine(commit_every(16))
-        .reset(
-            "undroppable",
-            &["events"],
-            ResetScope::Tables,
-            log("undroppable").await,
-            destination,
-        )
+        .reset("undroppable", &["events"], ResetScope::Tables, destination)
         .await
         .expect_err("the destination drops no tables");
     assert_eq!(refused.kind(), ErrorKind::Config);
@@ -256,7 +242,6 @@ async fn a_merge_table_reset_with_its_stream_takes_a_change_stream() {
             "switched",
             &["orders"],
             ResetScope::Tables,
-            generator(&[("orders", 40, 1, 8)]).await,
             memory(store).await,
         )
         .await
@@ -277,36 +262,57 @@ async fn a_merge_table_reset_with_its_stream_takes_a_change_stream() {
     assert_eq!(rows(store, "orders"), expected(13, &orders(&[])));
 }
 
-#[tokio::test]
-async fn a_stream_whose_source_cannot_read_again_is_not_reset() {
+/// The epoch a new session of pipeline `name` opens at in the memory destination `store`.
+async fn opened_epoch(store: &str, name: &str) -> Epoch {
+    let context = OpenContext {
+        pipeline: PipelineId::parse(name).expect("a valid pipeline"),
+    };
+    let opened = memory(store).await.open(&context).await.expect("it opens");
+    opened.session.close().await.expect("it closes");
+    opened.epoch
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_whose_source_cannot_read_again_is_refused_once_the_reset_fenced_older_runs() {
+    let store = "reset_forgetful";
     let mut events = ScriptStream::new("events", 1, 10, 5);
     events.replayable = false;
-    let (_, source) = Script::new(vec![events]).connect("reset_forgetful").await;
+    let (_, source) = Script::new(vec![events]).connect(store).await;
+    let plan = pipeline(
+        "reset-forgetful",
+        [stream("events").read(ReadMode::Incremental)],
+    );
+    let outcome = engine(commit_every(16))
+        .run(plan, source, memory(store).await)
+        .await;
+    assert_eq!(
+        outcome.report.status,
+        RunStatus::Succeeded,
+        "{:?}",
+        outcome.error
+    );
+    let before = opened_epoch(store, "reset-forgetful").await;
     let refused = engine(commit_every(16))
         .reset(
             "reset-forgetful",
             &["events"],
             ResetScope::Tables,
-            source,
-            memory("reset_forgetful").await,
+            memory(store).await,
         )
         .await
         .expect_err("a source that cannot read again cannot read from the beginning");
     assert_eq!(refused.kind(), ErrorKind::Config);
     assert_eq!(refused.code(), Some(codes::RESET_UNREPLAYABLE));
+    // The pipeline's state said so, which the reset read by opening a session of its own.
+    let after = opened_epoch(store, "reset-forgetful").await;
+    assert!(after.0 > before.0 + 1, "{before:?} then {after:?}");
 }
 
 #[tokio::test]
 async fn a_destination_that_panics_fails_the_reset_rather_than_its_caller() {
     let destination = failing(memory("reset_panicking").await, Step::PanicOnOpen);
     let failed = engine(commit_every(16))
-        .reset(
-            "panicking",
-            &["events"],
-            ResetScope::Positions,
-            log("panicking").await,
-            destination,
-        )
+        .reset("panicking", &["events"], ResetScope::Positions, destination)
         .await
         .expect_err("a panicking destination fails the reset");
     assert_eq!(failed.kind(), ErrorKind::Internal);
@@ -340,7 +346,6 @@ async fn a_normalized_stream_reset_with_its_tables_drops_its_child_tables_too() 
             "children",
             &["events"],
             ResetScope::Tables,
-            Arc::clone(&source),
             memory(store).await,
         )
         .await
@@ -442,13 +447,7 @@ async fn raced(target: Target, store: &'static str, scope: ResetScope) {
     let reset: Resetting = Arc::new(move || {
         Box::pin(async move {
             engine(commit_every(16))
-                .reset(
-                    "raced",
-                    &["orders"],
-                    scope,
-                    generator(&[("orders", 64, 1, 8)]).await,
-                    target.destination(store).await,
-                )
+                .reset("raced", &["orders"], scope, target.destination(store).await)
                 .await
                 .expect("the reset commits");
         })
@@ -496,7 +495,7 @@ async fn a_replace_run_retried_after_a_reset_of_tables_it_raced_fills_a_new_gene
 async fn a_reset_of_no_streams_is_refused_before_it_fences_anything() {
     let destination = memory("reset_nothing").await;
     let context = OpenContext {
-        pipeline: nurt_connector::PipelineId::parse("nothing").expect("a valid id"),
+        pipeline: PipelineId::parse("nothing").expect("a valid id"),
     };
     let mut running = destination.open(&context).await.expect("a session opens");
     let refused = engine(commit_every(16))
@@ -504,7 +503,6 @@ async fn a_reset_of_no_streams_is_refused_before_it_fences_anything() {
             "nothing",
             &[],
             ResetScope::Positions,
-            log("nothing").await,
             Arc::clone(&destination),
         )
         .await
@@ -532,67 +530,44 @@ async fn a_reset_of_no_streams_is_refused_before_it_fences_anything() {
         .expect("the running session commits");
 }
 
-/// `inner`, noting whether each discovery it answers is made charging what decoding a remote
+/// `inner`, noting whether each open it answers is made charging what decoding a remote
 /// connector's answers holds to a memory budget.
 struct Noting {
-    inner: Arc<dyn Source>,
+    inner: Arc<dyn Destination>,
     charged: Arc<parking_lot::Mutex<Vec<bool>>>,
 }
 
-impl Source for Noting {
+impl Destination for Noting {
+    fn capabilities(&self) -> &Capabilities {
+        self.inner.capabilities()
+    }
+
     fn check(&self) -> BoxFuture<'_, nurt_connector::Result<()>> {
         self.inner.check()
     }
 
-    fn discover(&self) -> BoxFuture<'_, nurt_connector::Result<nurt_connector::Catalog>> {
+    fn open<'a>(
+        &'a self,
+        context: &'a OpenContext,
+    ) -> BoxFuture<'a, nurt_connector::Result<OpenedSession>> {
         Box::pin(async move {
             let charged = nurt_wire::bounded::current().is_some();
             self.charged.lock().push(charged);
-            self.inner.discover().await
+            self.inner.open(context).await
         })
-    }
-
-    fn plan<'a>(
-        &'a self,
-        stream: &'a StreamName,
-        state: &'a nurt_connector::StreamState,
-    ) -> BoxFuture<'a, nurt_connector::Result<nurt_connector::PartitionPlan>> {
-        self.inner.plan(stream, state)
-    }
-
-    fn read(
-        &self,
-        request: nurt_connector::ReadRequest,
-        sink: nurt_connector::PartitionSink,
-    ) -> BoxFuture<'_, nurt_connector::Result<()>> {
-        self.inner.read(request, sink)
-    }
-
-    fn committed<'a>(
-        &'a self,
-        stream: &'a StreamName,
-        cursors: &'a [(nurt_connector::PartitionId, nurt_connector::Cursor)],
-    ) -> BoxFuture<'a, nurt_connector::Result<Vec<nurt_connector::PartitionId>>> {
-        self.inner.committed(stream, cursors)
     }
 }
 
 #[tokio::test]
-async fn a_reset_charges_what_decoding_its_connectors_answers_holds() {
+async fn a_reset_charges_what_decoding_its_connector_s_answers_holds() {
     load(Target::Memory, "noted", "noted_reset").await;
     let charged = Arc::new(parking_lot::Mutex::new(Vec::new()));
-    let source = Arc::new(Noting {
-        inner: log("noted").await,
+    let destination = Arc::new(Noting {
+        inner: Target::Memory.destination("noted_reset").await,
         charged: Arc::clone(&charged),
     });
     engine(commit_every(16))
-        .reset(
-            "noted",
-            &["events"],
-            ResetScope::Positions,
-            source,
-            Target::Memory.destination("noted_reset").await,
-        )
+        .reset("noted", &["events"], ResetScope::Positions, destination)
         .await
         .expect("the reset commits");
     assert_eq!(*charged.lock(), [true]);
@@ -648,13 +623,7 @@ async fn state_of_the_previous_format_is_refused_by_a_run_and_a_reset() {
     assert_eq!(error.code(), Some(codes::STATE_INVALID));
     assert!(!error.is_retryable());
     let refused = engine(commit_every(16))
-        .reset(
-            store,
-            &["events"],
-            ResetScope::Positions,
-            log(store).await,
-            previous,
-        )
+        .reset(store, &["events"], ResetScope::Positions, previous)
         .await
         .expect_err("a reset reads the state it resets");
     assert_eq!(refused.code(), Some(codes::STATE_INVALID));
@@ -743,10 +712,9 @@ async fn two_tables_recorded_under_one_identifier_are_refused_at_open() {
 async fn a_reset_drops_no_table_another_stream_records() {
     let store = "shared_reset";
     two_streams(store).await;
-    let source = batches(store, Vec::new()).await;
     let destination: Arc<dyn Destination> = Arc::new(Rewritten(memory(store).await, shared));
     let report = engine(commit_every(16))
-        .reset(store, &["b"], ResetScope::Tables, source, destination)
+        .reset(store, &["b"], ResetScope::Tables, destination)
         .await
         .expect("the reset commits");
     assert!(report.dropped.is_empty(), "{report:?}");
@@ -772,15 +740,9 @@ async fn loaded(store: &str, plans: Vec<StreamPlan>, source: &Arc<dyn Source>) {
 }
 
 /// Resets `stream` of pipeline `store` with its tables, and the paths of the tables dropped.
-async fn reset_tables(store: &str, stream: StreamName, source: &Arc<dyn Source>) -> Vec<TablePath> {
+async fn reset_tables(store: &str, stream: StreamName) -> Vec<TablePath> {
     let report = engine(commit_every(16))
-        .reset_streams(
-            store,
-            &[stream],
-            ResetScope::Tables,
-            Arc::clone(source),
-            memory(store).await,
-        )
+        .reset_streams(store, &[stream], ResetScope::Tables, memory(store).await)
         .await
         .expect("the reset commits");
     report.dropped
@@ -806,12 +768,12 @@ async fn a_reset_with_its_tables_drops_none_of_a_stream_of_its_name_in_another_n
     };
     loaded(store, both(), &source).await;
     assert_eq!(tables(store), ["orders", "public__orders"]);
-    let dropped = reset_tables(store, public.clone(), &source).await;
+    let dropped = reset_tables(store, public.clone()).await;
     assert_eq!(dropped, [TablePath::of(&public)]);
     assert_eq!(tables(store), ["orders"]);
     assert_eq!(published_ids(store, "orders"), [1]);
     loaded(store, both(), &source).await;
-    let dropped = reset_tables(store, orders.clone(), &source).await;
+    let dropped = reset_tables(store, orders.clone()).await;
     assert_eq!(dropped, [TablePath::of(&orders)]);
     assert_eq!(tables(store), ["public__orders"]);
     assert_eq!(
@@ -837,11 +799,22 @@ async fn a_reset_with_its_tables_drops_none_of_a_stream_shown_as_it_is() {
     loaded(store, vec![StreamPlan::new(dotted.clone())], &source).await;
     loaded(store, vec![StreamPlan::new(public.clone())], &source).await;
     assert_eq!(tables(store), ["public__orders", "public_orders"]);
-    let dropped = reset_tables(store, public.clone(), &source).await;
+    // Both show as `public.orders`: a reset names one by its identity.
+    let refused = engine(commit_every(16))
+        .reset_selected(
+            store,
+            &[StreamSelector::from("public.orders")],
+            ResetScope::Tables,
+            memory(store).await,
+        )
+        .await
+        .expect_err("two recorded streams show as the name");
+    assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
+    let dropped = reset_tables(store, public.clone()).await;
     assert_eq!(dropped, [TablePath::of(&public)]);
     assert_eq!(tables(store), ["public_orders"]);
     assert_eq!(published_ids(store, "public_orders"), [1]);
-    let dropped = reset_tables(store, dotted.clone(), &source).await;
+    let dropped = reset_tables(store, dotted.clone()).await;
     assert_eq!(dropped, [TablePath::of(&dotted)]);
     assert!(tables(store).is_empty(), "{:?}", tables(store));
 }
@@ -869,7 +842,7 @@ fn ungiven_name() -> StateRecord {
 async fn planted(target: Target, name: &str, store: &str, record: StateRecord) {
     let destination = target.destination(store).await;
     let context = OpenContext {
-        pipeline: nurt_connector::PipelineId::parse(name).expect("a valid pipeline id"),
+        pipeline: PipelineId::parse(name).expect("a valid pipeline id"),
     };
     let mut opened = destination.open(&context).await.expect("the open succeeds");
     let meta = CommitMeta {
@@ -928,7 +901,6 @@ async fn cleared(name: &'static str, record: fn() -> StateRecord, undecoded: boo
                     name,
                     &["events"],
                     ResetScope::Tables,
-                    log(name).await,
                     target.destination(store).await,
                 )
                 .await

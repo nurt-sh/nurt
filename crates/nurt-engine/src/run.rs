@@ -32,7 +32,7 @@ use crate::report::{AttemptEnd, AttemptLog, Report, RunStatus, Tally};
 use crate::scope::contained;
 use crate::status::{Ended, Live, Status};
 
-pub use reset::{ResetAllReport, ResetReport, ResetScope};
+pub use reset::{ResetAllReport, ResetReport, ResetScope, StreamSelector};
 
 /// Moves data from sources to destinations, exactly once.
 ///

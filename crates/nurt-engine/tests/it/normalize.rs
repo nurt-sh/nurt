@@ -270,15 +270,8 @@ async fn a_merge_into_roots_identified_by_position_is_refused_until_the_streams_
         (ErrorKind::Config, Some(codes::TABLE_IDENTITY_MISMATCH))
     );
     assert_eq!(published_json(store, "events").len(), 2, "nothing changed");
-    let source = batches(store, pushed()).await;
     engine(commit_every(1))
-        .reset(
-            store,
-            &["events"],
-            ResetScope::Tables,
-            source,
-            memory(store).await,
-        )
+        .reset(store, &["events"], ResetScope::Tables, memory(store).await)
         .await
         .expect("the reset commits");
     succeeded(&load(store, pushed(), merged()).await);
@@ -315,15 +308,8 @@ async fn a_merge_that_stops_normalizing_is_refused_until_the_streams_tables_rese
         [json!({"sku": "a"}), json!({"sku": "b"})],
         "nothing changed"
     );
-    let source = batches(store, pushed(second)).await;
     engine(commit_every(1))
-        .reset(
-            store,
-            &["events"],
-            ResetScope::Tables,
-            source,
-            memory(store).await,
-        )
+        .reset(store, &["events"], ResetScope::Tables, memory(store).await)
         .await
         .expect("the reset commits");
     succeeded(&load(store, pushed(second), plain()).await);

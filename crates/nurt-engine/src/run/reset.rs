@@ -1,14 +1,18 @@
-//! Resetting streams: one commit that clears what a pipeline recorded of them.
+//! Resetting streams: one commit that clears what a pipeline recorded of them, read from the
+//! destination alone.
+
+mod selector;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use nurt_connector::{
     CommitKey, CommitMeta, Destination, DestinationSession, Epoch, OpenContext, OpenedSession,
-    PipelineId, PipelineState, SegmentSet, Source, StateChange, StateEntry, StateKey, StateRecord,
+    PipelineId, PipelineState, SegmentSet, StateChange, StateEntry, StateKey, StateRecord,
     StreamName, TablePath,
 };
 
+pub use self::selector::StreamSelector;
 use super::Engine;
 use crate::error::{Error, Side, codes};
 use crate::naming::{Naming, recorded};
@@ -44,7 +48,7 @@ pub struct ResetAllReport {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResetReport {
-    /// The streams reset.
+    /// The streams reset, each by its identity, in the order they were named.
     pub streams: Vec<StreamName>,
     /// The tables dropped.
     pub dropped: Vec<TablePath>,
@@ -54,45 +58,51 @@ pub struct ResetReport {
 }
 
 impl Engine {
-    /// Resets `streams` of `pipeline`, read from `source`, in `destination` as `scope` says, in
-    /// one commit.
+    /// Resets `streams` of `pipeline` in `destination` as `scope` says, in one commit.
+    ///
+    /// The source takes no part. Each stream is found among those the destination's state records
+    /// of the pipeline, by where its reads stand or by a reset's marker, and whether its source can
+    /// read it again is read there too, as the last run to commit found it; so a stream the source
+    /// no longer serves, or a source that cannot be reached, still resets.
     ///
     /// Opening the destination fences every session of the pipeline opened before, so a run
     /// still loading fails its next commit and, retried, reads the streams from their beginning;
     /// the commit deletes each stream's full read in progress, so a full read such a run began
-    /// before it ends rather than resuming. A stream the pipeline recorded nothing of is refused as
-    /// `stream_not_found`, and one whose source cannot read again as `reset_unreplayable`; one
-    /// reset before is not, so a reset retried is harmless.
+    /// before it ends rather than resuming. A stream reset before resets again, so a reset retried
+    /// is harmless.
     ///
     /// A stream's tables are those in its namespace whose path begins with its name: its table
     /// and its child tables, never those of another stream, however it is shown.
     ///
-    /// A reset of no streams, of a stream the source cannot read again, or of tables the
-    /// destination cannot drop is refused before the destination is opened, fencing nothing. A
-    /// stream the pipeline recorded nothing of is known only once it is: that refusal has fenced
-    /// the pipeline's older sessions, as any reset does.
+    /// # Errors
     ///
-    /// A connector that panics fails the reset as an internal error, as it fails an attempt.
+    /// Before the destination opens, fencing nothing: `no_streams` for a reset that names none,
+    /// `drop_unsupported` for tables a destination cannot drop, and `capabilities_invalid` for
+    /// its identifier rules. Once it opened, which has fenced the pipeline's older sessions as
+    /// any reset does: `state_invalid` for state no run reads, then for each stream in the order
+    /// named, `stream_not_found` where the pipeline recorded nothing of it, `stream_ambiguous`
+    /// for a shown name two streams it recorded show as, and `reset_unreplayable` where state
+    /// marks that its source cannot read again what it acknowledged; then the destination's
+    /// error committing or closing. A connector that panics fails the reset as an internal error,
+    /// as it fails an attempt.
     pub async fn reset(
         &self,
         pipeline: &PipelineId,
-        streams: &[StreamName],
+        streams: &[StreamSelector],
         scope: ResetScope,
-        source: Arc<dyn Source>,
         destination: Arc<dyn Destination>,
     ) -> Result<ResetReport, Error> {
-        let resetting =
-            |source, destination| self.resetting(pipeline, streams, scope, source, destination);
-        self.guarded("reset", source, destination, resetting).await
+        let resetting = |destination| self.resetting(pipeline, streams, scope, destination);
+        self.guarded_destination("reset", destination, resetting)
+            .await
     }
 
     /// Resets as [`Engine::reset`] says, a connector's panic unwinding out of it.
     async fn resetting(
         &self,
         pipeline: &PipelineId,
-        streams: &[StreamName],
+        streams: &[StreamSelector],
         scope: ResetScope,
-        source: Arc<dyn Source>,
         destination: Arc<dyn Destination>,
     ) -> Result<ResetReport, Error> {
         if streams.is_empty() {
@@ -104,7 +114,6 @@ impl Engine {
             )
             .with_code(codes::DROP_UNSUPPORTED));
         }
-        readable_again(source.as_ref(), streams).await?;
         let naming = Naming::checked(&destination.capabilities().identifiers)?;
         let context = OpenContext {
             pipeline: pipeline.clone(),
@@ -118,16 +127,18 @@ impl Engine {
         } = destination.open(&context).await.map_err(|error| {
             Error::connector(Side::Destination, "opening the destination", error)
         })?;
-        let reset = cleared(&state, &naming, streams, scope);
         let after = landed.map(|landed| landed.key);
-        let committed = match reset {
-            Ok(cleared) => self.commit(&mut *session, (epoch, after), cleared).await,
+        let committed = match cleared(&state, &naming, streams, scope) {
+            Ok((streams, cleared)) => self
+                .commit(&mut *session, (epoch, after), cleared)
+                .await
+                .map(|dropped| (streams, dropped.paths)),
             Err(error) => Err(error),
         };
-        closed(session, committed.map(|cleared| cleared.paths))
+        closed(session, committed)
             .await
-            .map(|dropped| ResetReport {
-                streams: streams.to_vec(),
+            .map(|(streams, dropped)| ResetReport {
+                streams,
                 dropped,
                 epoch,
             })
@@ -271,29 +282,18 @@ async fn closed<T>(
     Ok(committed)
 }
 
-/// Refuses `streams` whose source cannot read again what it acknowledged, as
-/// `reset_unreplayable`: read from its beginning, it would wait for rows it no longer holds.
-///
-/// A stream the source no longer serves is not refused: no session older than the reset
-/// commits after it, so the reset keeps its word however the stream was read.
-async fn readable_again(source: &dyn Source, streams: &[StreamName]) -> Result<(), Error> {
-    let catalog = source.discover().await.map_err(|error| {
-        Error::connector(Side::Source, "discovering the source's streams", error)
-    })?;
-    let unreplayable = streams.iter().find(|stream| {
-        catalog
-            .get(stream)
-            .is_some_and(|spec| !spec.is_replayable())
-    });
-    match unreplayable {
-        Some(stream) => Err(Error::config(format!(
-            "stream {stream}: its source cannot read again what it acknowledged, so it cannot \
-             be read from its beginning"
+/// Refuses `stream` where `state` marks that its source cannot read again what it acknowledged,
+/// as `reset_unreplayable`: read from its beginning, it would wait for rows its source forgot.
+fn replayable(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
+    if state.unreplayable.contains(stream) {
+        return Err(Error::config(format!(
+            "stream {stream}: the pipeline's state marks that its source cannot read again what \
+             it acknowledged, so it cannot be read from its beginning"
         ))
         .with_code(codes::RESET_UNREPLAYABLE)
-        .with_stream(stream)),
-        None => Ok(()),
+        .with_stream(stream));
     }
+    Ok(())
 }
 
 /// The refusal of a reset of a whole pipeline whose state a run reads, made once the reset's open
@@ -333,19 +333,28 @@ fn everything(records: &[StateRecord], naming: &Naming, owned: Vec<Arc<str>>) ->
     }
 }
 
-/// What resetting `streams` as `scope` says changes of `records`.
+/// The streams `selected` names of `records`, each by its identity, and what resetting them as
+/// `scope` says changes.
 ///
+/// Every stream is found and checked, in the order named, before anything changes: one the
+/// state records nothing of, or marks as its source cannot read again, refuses the whole reset.
 /// A reset is how a pipeline recovers, so recorded names do not hold it back: what it resets is
 /// forgotten whatever its names, and a table is dropped only under a name `naming` admits as a
 /// table's, never one under a prefix the destination keeps for its own tables.
 fn cleared(
     records: &[StateRecord],
     naming: &Naming,
-    streams: &[StreamName],
+    selected: &[StreamSelector],
     scope: ResetScope,
-) -> Result<Cleared, Error> {
+) -> Result<(Vec<StreamName>, Cleared), Error> {
     let state =
         PipelineState::from_records(records).map_err(|error| crate::attempt::unreadable(&error))?;
+    let mut streams = Vec::with_capacity(selected.len());
+    for selector in selected {
+        let stream = selector.recorded(&state)?;
+        replayable(&state, &stream)?;
+        streams.push(stream);
+    }
     let mut cleared = Cleared {
         state_delta: Vec::new(),
         drop_tables: Vec::new(),
@@ -355,8 +364,7 @@ fn cleared(
     let shared = crate::table::shared(&state);
     // A stream named twice drops each of its tables once.
     let mut cleared_paths = BTreeSet::new();
-    for stream in streams {
-        recorded(&state, stream)?;
+    for stream in &streams {
         let family = family(&state, stream);
         cleared.state_delta.extend(positions(&state, stream));
         if scope == ResetScope::Tables {
@@ -390,24 +398,7 @@ fn cleared(
             .state_delta
             .push(StateChange::Put(marker.to_record()));
     }
-    Ok(cleared)
-}
-
-/// Checks `state` records `stream` under its own name, never under another shown as it is.
-///
-/// # Errors
-///
-/// `stream_not_found` for a stream state records nothing of.
-fn recorded(state: &PipelineState, stream: &StreamName) -> Result<(), Error> {
-    let mut known = state.streams.keys().chain(&state.resets);
-    if !known.any(|known| known == stream) {
-        return Err(Error::config(format!(
-            "stream {stream}: the pipeline recorded nothing of it"
-        ))
-        .with_code(codes::STREAM_NOT_FOUND)
-        .with_stream(stream));
-    }
-    Ok(())
+    Ok((streams, cleared))
 }
 
 /// The changes deleting where `stream`'s reads stand in `state`.
