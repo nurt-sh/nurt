@@ -408,6 +408,9 @@ impl Host {
     /// Refuses `side`, the pipeline's `role`, asking to share this host's network where its
     /// connector would run in the sandbox and the host has not allowed that: nothing a document
     /// says widens what its host allows.
+    ///
+    /// The refusal names what allows it on the command line and in a host file, the word
+    /// `Host`'s builder takes.
     #[cfg(feature = "local")]
     pub(crate) fn admits_network(&self, side: &Side, role: Role) -> Result<(), Error> {
         if !side.access.network || self.local.network || !self.confines(&side.connector, role) {
@@ -415,7 +418,8 @@ impl Host {
         }
         Err(Error::refused(
             role,
-            "shares the host's network only where the host allows it, with `allow_network`",
+            "asks in its `access` for the host's network, which this host does not allow: allow \
+             it with `--allow-network` (`allow_network` in the host file)",
         ))
     }
 

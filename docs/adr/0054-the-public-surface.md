@@ -32,8 +32,9 @@ operates its host.
   sandbox exists, the refusal names both remedies.
 - **The network is the operator's to allow.** Nothing a document says widens what its host
   allows: `access: { network: true }` on a sandboxed local connector is refused
-  (`placement_refused`, naming the setting) unless the host calls `allow_network`, as its paths
-  lie within the roots the host names. Only a connector the host confines is held to what the
+  (`placement_refused`, naming the side that asked, `--allow-network` and the host file's
+  `allow_network`) unless the host calls `allow_network`, as its paths lie within the roots the
+  host names. Only a connector the host confines is held to what the
   host allows, and the facade decides which by the placement the registry gives it: a
   connector compiled in and a trusted binary run with the host's own rights, so each holds
   every grant a document's `access` makes already, and in-process placement takes it as it is;
