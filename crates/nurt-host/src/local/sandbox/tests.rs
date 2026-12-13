@@ -1,10 +1,10 @@
 use std::error::Error as _;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::io::Errno;
 
-use super::{OsError, SandboxError};
+use super::{GrantKind, OsError, SandboxError};
 
 /// The launcher failed, as `error` says.
 fn failed(error: io::Error) -> SandboxError {
@@ -41,4 +41,52 @@ fn a_launcher_that_failed_shows_the_systems_error_and_its_causes() {
     assert_eq!(cause.to_string(), os.io().to_string());
     let why = cause.source().expect("the system's error's own cause");
     assert!(why.downcast_ref::<Why>().is_some(), "{why}");
+}
+
+#[test]
+fn a_grant_s_refusal_gives_a_path_to_type_only_where_a_shell_takes_it_as_it_is() {
+    // What a document's `access` may name: a command a shell runs, an escape a terminal obeys,
+    // and a mark that reorders what is shown.
+    let hostile = [
+        "/data/$(touch pwned)",
+        "/data/a\u{1b}[2J",
+        "/data/a\u{202e}b",
+    ];
+    for (kind, flag) in [
+        (GrantKind::Write, "--allow-write"),
+        (GrantKind::Read, "--allow-read"),
+    ] {
+        for path in hostile {
+            let said = SandboxError::Outside {
+                path: PathBuf::from(path),
+                kind,
+            }
+            .to_string();
+            assert!(said.contains(&format!("with `{flag}` (")), "{said}");
+            assert!(!said.contains(&format!("{flag} {path}")), "{said}");
+        }
+        let said = SandboxError::Outside {
+            path: PathBuf::from("/data/out"),
+            kind,
+        }
+        .to_string();
+        assert!(said.contains(&format!("`{flag} /data/out`")), "{said}");
+    }
+    for path in hostile.into_iter().chain(["/data/out"]) {
+        for kind in [GrantKind::Write, GrantKind::Read] {
+            let path = PathBuf::from(path);
+            let refusals = [
+                SandboxError::Outside {
+                    path: path.clone(),
+                    kind,
+                },
+                SandboxError::Root { path, kind },
+            ];
+            for refused in refusals {
+                let said = refused.to_string();
+                let escaped = nurt_connector::text::shown(&said, said.len() * 2);
+                assert_eq!(said, escaped, "nothing in it acts on a terminal");
+            }
+        }
+    }
 }
