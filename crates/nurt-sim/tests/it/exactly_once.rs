@@ -247,13 +247,13 @@ fn a_seed_whose_stream_is_reset_as_cursor_missing_says_passes() {
 /// Each was confirmed to fail with a rule of ADR 0004 undone: written anew, that a full read
 /// resumes a read left part way only where it fills the same place; read incrementally, that a read
 /// that is not full is refused a full read filling a generation, and takes on one that filled the
-/// table and ends it. A seed kept in its stead must be confirmed so. Seeds 366 and 3 344 have
+/// table and ends it. A seed kept in its stead must be confirmed so. Seeds 6 945 and 3 344 have
 /// neither faults nor disruptions, so they hold the checks only such seeds make.
 const SWITCHED: [(u64, Reach); 7] = [
     (364, Reach::AppendedThenReplaced),
     (2, Reach::ReplacedThenAppended),
     (12, Reach::ReplacedThenIncremental),
-    (366, Reach::ReplacedThenIncremental),
+    (6_945, Reach::ReplacedThenIncremental),
     (322, Reach::AppendedThenIncremental),
     (3_344, Reach::AppendedThenIncremental),
     (2_882, Reach::MergedThenIncremental),
