@@ -11,9 +11,10 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use nurt_connector::codes::SCHEMA_CONFLICT;
 use nurt_connector::{
-    ColumnKey, ConnectorError, Epoch, Field, PipelineState, SCHEMA_CONFLICT, StateChange,
-    StreamName, TableChange, TablePath, TableRef, TableState,
+    ColumnKey, ConnectorError, Epoch, Field, PipelineState, StateChange, StreamName, TableChange,
+    TablePath, TableRef, TableState,
 };
 use parking_lot::{Mutex, RwLock};
 

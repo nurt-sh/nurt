@@ -226,7 +226,7 @@ async fn a_stream_named_as_no_stream_is_refused_as_every_source_refuses_one() {
         (refused.kind(), refused.code()),
         (
             ConnectorErrorKind::Config,
-            Some(nurt_connector::STREAM_NAME_INVALID)
+            Some(nurt_connector::codes::STREAM_NAME_INVALID)
         )
     );
     assert!(
@@ -516,7 +516,7 @@ async fn a_snapshot_cursor_past_its_partition_s_rows_is_refused() {
         let refused = reading("snapshot-0", next, done)
             .await
             .expect_err("past its rows, or at its last not done");
-        assert_eq!(refused.code(), Some(nurt_connector::CURSOR_UNISSUED));
+        assert_eq!(refused.code(), Some(nurt_connector::codes::CURSOR_UNISSUED));
     }
     // A partition of no rows is done where it starts.
     reading("snapshot-1", 0, true)

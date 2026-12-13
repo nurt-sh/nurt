@@ -1390,7 +1390,8 @@ fn json_inside_a_list_stays_json_when_the_list_becomes_text() {
 
 #[test]
 fn values_only_a_dropped_row_held_in_a_dictionary_are_not_converted() {
-    use arrow_array::{DictionaryArray, DurationMicrosecondArray, types::Int32Type};
+    use arrow_array::types::Int32Type;
+    use arrow_array::{DictionaryArray, DurationMicrosecondArray};
     let dropping = plan().schema(SchemaSettings::new().policy(SchemaPolicy::DiscardRow));
     let resolver = resolver(capabilities(), dropping, &[]);
     let nanos = LogicalType::Duration(nurt_connector::TimeUnit::Nanosecond);

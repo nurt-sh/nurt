@@ -4,27 +4,13 @@
 //! Arrow's error, which the merge's own failures are too, and [`failed`] gives it back as a
 //! connector's error with its code.
 
-use crate::ConnectorError;
 use arrow_schema::ArrowError;
 
-/// A change flags its key or its sequence, which every change sets, unchanged.
-pub(crate) const FLAG_ON_KEY: &str = "flag_on_key";
-/// A change flags a field that is no column of its table unchanged.
-pub(crate) const FLAG_ON_MISSING_COLUMN: &str = "flag_on_missing_column";
-/// A change's unchanged flags are no bitmap of bytes.
-pub(crate) const FLAGS_INVALID: &str = "flags_invalid";
-/// A change names no op, or none a change stream has.
-pub(crate) const OP_INVALID: &str = "op_invalid";
-/// A row has no sequence.
-pub(crate) const SEQUENCE_MISSING: &str = "sequence_missing";
-/// A delete or a truncate of a history table whose deletes are soft says no deletion time.
-pub(crate) const DELETION_UNTIMED: &str = "deletion_untimed";
-/// A column's type converts to its table's by no conversion that keeps every value.
-pub(crate) const TYPE_UNCONVERTIBLE: &str = "type_unconvertible";
-/// A value does not fit the wider type its column took.
-pub(crate) const VALUE_UNHOLDABLE: &str = "value_unholdable";
-/// The table's merge key names no column, or one the rows lack.
-pub(crate) const MERGE_KEY_INVALID: &str = "merge_key_invalid";
+use crate::ConnectorError;
+pub(crate) use crate::codes::{
+    DELETION_UNTIMED, FLAG_ON_KEY, FLAG_ON_MISSING_COLUMN, FLAGS_INVALID, MERGE_KEY_INVALID,
+    OP_INVALID, SEQUENCE_MISSING, TYPE_UNCONVERTIBLE, VALUE_UNHOLDABLE,
+};
 
 /// A refusal of the merge: its code and what was refused.
 #[derive(Debug)]

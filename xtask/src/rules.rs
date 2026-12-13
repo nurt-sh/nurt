@@ -31,6 +31,7 @@ pub(crate) enum Rule {
     FileLength,
     StringlyError,
     UnbiasedSelect,
+    UseAcrossModules,
     Unsafe,
     UnforbiddenUnsafe,
     UnauditedFile,
@@ -108,8 +109,10 @@ fn pattern(source: &str) -> Regex {
 }
 
 static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| pattern(r"`[^`]*`"));
+/// What a tracker or a spec is cited by: a backlog's id is `D` and two digits or more, since a
+/// name of one digit, as Cloudflare's `D1`, is a product's.
 static TRACKER: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"\b(US\d+|D-\d+|GLM|Round-\d+|0\d{2})\b|\bspecs/|§\s*\d"));
+    LazyLock::new(|| pattern(r"\b(US\d+|D-\d+|D\d{2,}|GLM|Round-\d+|0\d{2})\b|\bspecs/|§\s*\d"));
 /// What separates a number's digit groups, as in `1 000` or `10,000`.
 const GROUP_SEPARATORS: &[char] = &[' ', ',', '.', '\u{a0}', '\u{2009}', '\u{202f}'];
 /// Sections of a published standard, which a comment may cite.
@@ -135,6 +138,8 @@ const STRING_ERRORS: &[&str] = &[
     "&str",
 ];
 static SELECT: LazyLock<Regex> = LazyLock::new(|| pattern(r"select!\s*\{"));
+/// A `use` declaration, up to the `;` that ends it.
+static USE: LazyLock<Regex> = LazyLock::new(|| pattern(r"\buse\s+[A-Za-z_:{$][^;]*;"));
 /// Checks one scanned file against every rule.
 pub(crate) fn check(role: FileRole, scan: &Scan) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -308,6 +313,28 @@ fn check_code(role: FileRole, scan: &Scan, findings: &mut Vec<Finding>) {
             ));
         }
     }
+    for found in USE.find_iter(&scan.code) {
+        if crosses_modules(found.as_str()) {
+            let line = line_of(&scan.code, found.start());
+            findings.push(finding(
+                line,
+                Rule::UseAcrossModules,
+                "braces of a `use` hold items of one module: `use a::b::{C, D};`, \
+                 never `use a::{b::C, d::E};`",
+            ));
+        }
+    }
+}
+
+/// Whether the braces of `declaration`, a `use` and its `;`, hold an item of a module other than
+/// the module they follow: a path, or braces of their own.
+fn crosses_modules(declaration: &str) -> bool {
+    let Some(open) = declaration.find('{') else {
+        return false;
+    };
+    let inner = declaration[open + 1..].trim_end_matches(';').trim_end();
+    let inner = inner.strip_suffix('}').unwrap_or(inner);
+    inner.contains("::") || inner.contains('{')
 }
 
 /// Whether the generic list starting at `args` ends in an error type that is a string: its last

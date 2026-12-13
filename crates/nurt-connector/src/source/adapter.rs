@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use super::{PartitionPlan, ReadRequest, ReadStream, Source, SourceConnector, SourceFactory};
 use crate::catalog::{Catalog, InvalidCatalog, StreamSpec};
+use crate::codes;
 use crate::config;
 use crate::cursor::Cursor;
 use crate::emitter::Emitter;
@@ -136,7 +137,7 @@ impl<S: SourceConnector, R: ReadStream<S>> ErasedStream<S> for R {
     }
 }
 
-/// Decodes `cursor` in the stream's format `version`; a mismatch names the stream.
+/// Decodes `cursor` in the stream's format `version`; a refusal is about the stream.
 fn decode<S: SourceConnector, R: ReadStream<S>>(
     stream: &R,
     cursor: &Cursor,
@@ -144,7 +145,7 @@ fn decode<S: SourceConnector, R: ReadStream<S>>(
 ) -> Result<R::Cursor> {
     cursor.decode(version).map_err(|error| {
         let spec = ReadStream::spec(stream);
-        error.context(format_args!("stream {}", spec.name()))
+        error.with_subject(format_args!("stream {}", spec.name()))
     })
 }
 
@@ -163,7 +164,7 @@ impl<C: SourceConnector> SourceAdapter<C> {
     pub(super) fn stream(&self, name: &StreamName) -> Result<&Versioned<C>> {
         self.streams.get(name).ok_or_else(|| {
             ConnectorError::config(format!("stream {name} is not in this source's catalog"))
-                .with_code("unknown_stream")
+                .with_code(codes::UNKNOWN_STREAM)
         })
     }
 }

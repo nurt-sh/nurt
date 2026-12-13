@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde_path_to_error::Segment;
 
+use crate::codes;
 use crate::error::{ConnectorError, Result};
 
 /// Bytes: bounds the field path a configuration error names.
@@ -14,7 +15,7 @@ const PATH_BYTES: usize = 256;
 
 /// Deserializes a configuration, a connector's or the host's; errors name the offending field,
 /// say what is wrong with it and what kind of value it holds, never the value, and carry code
-/// `config_invalid`.
+/// [`codes::CONFIG_INVALID`].
 ///
 /// # Errors
 ///
@@ -27,7 +28,7 @@ pub fn parse<C: DeserializeOwned>(config: &serde_json::Value) -> Result<C> {
             Some(kind) => format!("config field {path}: {fault} (it holds {kind})"),
             None => format!("config field {path}: {fault}"),
         };
-        ConnectorError::config(message).with_code("config_invalid")
+        ConnectorError::config(message).with_code(codes::CONFIG_INVALID)
     })
 }
 

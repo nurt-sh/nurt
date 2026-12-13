@@ -5,14 +5,16 @@ use std::time::Duration;
 use proptest::prelude::*;
 
 use super::{
-    COLUMN_MISSING, ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, INVALID_CODE,
-    LIMIT_EXCEEDED, LimitExceeded, PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST,
-    ResultExt, SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE,
-    TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, LimitExceeded, ResultExt,
 };
 use crate::StreamName;
-use crate::Unsigned as _;
+use crate::codes::{
+    COLUMN_MISSING, INVALID_CODE, LIMIT_EXCEEDED, PARTITION_ID_INVALID, PERMISSION_DENIED,
+    RETENTION_LOST, SCHEMA_CONFLICT, SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING,
+    TABLE_OWNED, TEXT_UNSTORABLE, TYPE_UNSTORABLE, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+};
 use crate::limits::{MAX_PARTITION_ID_BYTES, MAX_STREAM_NAME_BYTES};
+use crate::{Signed as _, Unsigned as _};
 
 #[test]
 fn only_transient_and_rate_limited_errors_are_retryable() {
@@ -621,7 +623,7 @@ fn a_re_kinded_error_keeps_its_message_hint_limit_wait_and_causes() {
             "t", "c"
         ))
         .with_kind(K::Data)
-        .with_code(super::SCHEMA_CONFLICT);
+        .with_code(SCHEMA_CONFLICT);
     // A statement kept prepared that no longer fits: a retry prepares it again.
     let stale = classified()
         .context("a statement kept prepared on its connection")
@@ -631,7 +633,7 @@ fn a_re_kinded_error_keeps_its_message_hint_limit_wait_and_causes() {
         (
             conflict,
             K::Data,
-            super::SCHEMA_CONFLICT,
+            SCHEMA_CONFLICT,
             "table t: column c does not widen in place",
         ),
         (
@@ -747,11 +749,143 @@ fn what_a_host_scrubs_is_gone_from_every_text_of_an_error_before_any_is_cut() {
 }
 
 #[test]
+fn an_error_is_about_one_subject_shown_once_and_first() {
+    let refused = ConnectorError::data("holds a NUL")
+        .with_code(TEXT_UNSTORABLE)
+        .with_hint("remove it")
+        .context("column \"note\"");
+    let about = refused.with_subject("table \"orders\"");
+    assert_eq!(about.subject(), Some("table \"orders\""));
+    assert_eq!(
+        about.to_string(),
+        "table \"orders\": column \"note\": holds a NUL"
+    );
+    let again = about
+        .with_subject("table \"orders\"")
+        .with_subject("stream orders");
+    assert_eq!(
+        again.to_string(),
+        "table \"orders\": column \"note\": holds a NUL"
+    );
+    let read = again.context("reading the rows");
+    assert_eq!(
+        read.to_string(),
+        "table \"orders\": reading the rows: column \"note\": holds a NUL"
+    );
+    assert_eq!(
+        (read.subject(), read.code(), read.hint()),
+        (
+            Some("table \"orders\""),
+            Some(TEXT_UNSTORABLE),
+            Some("remove it")
+        )
+    );
+}
+
+#[test]
+fn an_error_with_no_subject_or_an_empty_one_names_none() {
+    let refused = ConnectorError::data("refused");
+    assert_eq!(refused.subject(), None);
+    let empty = refused.with_subject("");
+    assert_eq!(
+        (empty.subject(), empty.to_string()),
+        (None, "refused".to_owned())
+    );
+    let named = empty.context("column c").with_subject("table t");
+    assert_eq!(named.to_string(), "table t: column c: refused");
+}
+
+#[test]
+fn a_result_s_error_is_about_its_subject_once_and_its_closure_runs_only_where_it_names_none() {
+    let refused = StreamName::new("a\u{202e}").unwrap_err();
+    let failed: Result<(), ConnectorError> =
+        Err(ConnectorError::stream_name_invalid("table \"a\"", refused));
+    let error = failed.about("table \"a\"").unwrap_err();
+    assert_eq!(error.subject(), Some("table \"a\""));
+    assert_eq!(
+        error.to_string().matches("table \"a\"").count(),
+        1,
+        "{error}"
+    );
+    let named: Result<(), ConnectorError> = Err(error);
+    let kept = named
+        .about_with(|| -> String { panic!("an error naming its subject asks for none") })
+        .unwrap_err();
+    assert_eq!(kept.subject(), Some("table \"a\""));
+    let bare: Result<(), ConnectorError> = Err(ConnectorError::data("refused"));
+    let about = bare.about_with(|| "table t").unwrap_err();
+    assert_eq!(about.to_string(), "table t: refused");
+    let fine: Result<u8, ConnectorError> = Ok(1);
+    assert_eq!(
+        fine.about_with(|| -> String { panic!("a success asks for none") })
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn a_host_keeps_a_subject_as_it_keeps_the_message() {
+    let error = ConnectorError::data("refused")
+        .with_subject("table t")
+        .context("column c");
+    let received = error.received(&|text| text);
+    assert_eq!(received.to_string(), "table t: column c: refused");
+    assert_eq!(received.subject(), Some("table t"));
+    // A scrubbing that runs across the subject's end leaves the message no subject.
+    let across = error.received(&|text| text.replace("t: c", "***"));
+    assert_eq!(
+        (across.subject(), across.to_string()),
+        (None, "table ***olumn c: refused".to_owned())
+    );
+}
+
+#[test]
+fn without_hint_drops_the_hint_and_keeps_the_rest() {
+    let refused = ConnectorError::config("refused")
+        .with_code(PERMISSION_DENIED)
+        .with_hint("grant it")
+        .context("table orders");
+    let held = refused
+        .with_kind(ConnectorErrorKind::Transient)
+        .without_hint();
+    assert_eq!(
+        (held.kind(), held.code(), held.hint()),
+        (ConnectorErrorKind::Transient, Some(PERMISSION_DENIED), None)
+    );
+    assert_eq!(held.to_string(), "table orders: refused");
+    assert_eq!(
+        held.with_hint("connect again").hint(),
+        Some("connect again")
+    );
+}
+
+#[test]
+fn an_error_re_kinded_as_rate_limited_carries_the_wait_it_is_given_to_its_host() {
+    let wait = Duration::from_secs(5);
+    let limited = ConnectorError::transient("too many clients")
+        .with_kind(ConnectorErrorKind::RateLimited)
+        .with_retry_after(wait);
+    assert_eq!(limited.retry_after(), Some(wait));
+    assert!(limited.is_retryable());
+    let kept = limited.with_retry_after(None);
+    assert_eq!(
+        kept.retry_after(),
+        Some(wait),
+        "no wait keeps the one it has"
+    );
+    let later = kept.with_retry_after(Some(Duration::from_secs(9)));
+    assert_eq!(later.retry_after(), Some(Duration::from_secs(9)));
+    assert_eq!(
+        later.received(&|text| text).retry_after(),
+        Some(Duration::from_secs(9))
+    );
+}
+
+#[test]
 fn a_code_a_host_received_is_kept_whole_or_withheld_whole() {
-    use super::{HOST_CODES, PUBLISHED_CODES};
     // Values sent that occur in codes, which scrubbing a code would make another.
     let scrubbed = |text: String| text.replace("lost", "***").replace('_', "***");
-    for &code in PUBLISHED_CODES.iter().chain(HOST_CODES) {
+    for code in crate::codes::ALL.iter().map(crate::codes::Code::text) {
         let raised = ConnectorError::config("failed").with_code(code);
         assert_eq!(raised.received(&scrubbed).code(), Some(code));
     }
@@ -778,57 +912,6 @@ fn a_host_s_refusal_is_found_where_it_gave_one_and_never_where_a_connector_did()
 }
 
 #[test]
-fn every_code_the_protocol_defines_is_one_a_host_keeps_as_it_is() {
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut defined = Vec::new();
-    for root in [manifest.join("src"), manifest.join("../nurt-wire/src")] {
-        codes_beneath(&root, &mut defined);
-    }
-    assert!(defined.len() >= 15, "too few codes found: {defined:?}");
-    for code in &defined {
-        assert!(super::published(code), "{code} is not published");
-    }
-}
-
-/// Adds to `codes` the text of each constant of a `&str`, public within the crate or beyond,
-/// beneath `directory` whose documentation, above any attributes, starts "The code".
-fn codes_beneath(directory: &std::path::Path, codes: &mut Vec<String>) {
-    for entry in std::fs::read_dir(directory).expect("the sources list") {
-        let path = entry.expect("an entry").path();
-        if path.is_dir() {
-            codes_beneath(&path, codes);
-            continue;
-        }
-        if path.extension().is_none_or(|extension| extension != "rs") {
-            continue;
-        }
-        let source = std::fs::read_to_string(&path).expect("a source reads");
-        let lines: Vec<&str> = source.lines().map(str::trim).collect();
-        for (at, line) in lines.iter().enumerate() {
-            let defined = ["pub const ", "pub(crate) const "]
-                .iter()
-                .find_map(|public| line.strip_prefix(public));
-            let Some(defined) = defined else {
-                continue;
-            };
-            let Some((_, text)) = defined.split_once(": &str = \"") else {
-                continue;
-            };
-            let above = lines[..at].iter().rev();
-            let documented = above
-                .skip_while(|line| line.starts_with("#["))
-                .take_while(|line| line.starts_with("///"));
-            if documented
-                .last()
-                .is_some_and(|first| first.starts_with("/// The code"))
-            {
-                codes.push(text.trim_end_matches("\";").to_owned());
-            }
-        }
-    }
-}
-
-#[test]
 fn a_count_converts_to_each_unsigned_width_saturating_where_it_holds_less() {
     let columns: usize = 12;
     assert_eq!(columns.saturating_into::<u64>(), 12_u64);
@@ -840,7 +923,35 @@ fn a_count_converts_to_each_unsigned_width_saturating_where_it_holds_less() {
     assert_eq!(0_u128.saturating_into::<u8>(), 0_u8);
 }
 
+#[test]
+fn a_signed_count_converts_to_each_unsigned_width_reading_one_below_zero_as_zero() {
+    assert_eq!((-1_i64).saturating_into::<u64>(), 0_u64);
+    assert_eq!(i64::MIN.saturating_into::<u64>(), 0_u64);
+    assert_eq!(i128::MIN.saturating_into::<u128>(), 0_u128);
+    assert_eq!(512_i64.saturating_into::<u64>(), 512_u64);
+    assert_eq!(i128::MAX.saturating_into::<u64>(), u64::MAX);
+    assert_eq!(
+        i128::MAX.saturating_into::<u128>(),
+        u128::try_from(i128::MAX).unwrap()
+    );
+    assert_eq!(300_i16.saturating_into::<u8>(), u8::MAX);
+    assert_eq!(127_i8.saturating_into::<u8>(), 127_u8);
+    assert_eq!(isize::MAX.saturating_into::<usize>(), usize::MAX / 2);
+    assert_eq!((-7_i32).saturating_into::<usize>(), 0_usize);
+}
+
 proptest! {
+    #[test]
+    fn a_signed_count_is_zero_below_zero_and_kept_where_its_width_holds_it(value: i128) {
+        let counted = value.max(0).unsigned_abs();
+        let wide: u64 = value.saturating_into();
+        prop_assert_eq!(u128::from(wide), counted.min(u128::from(u64::MAX)));
+        let narrow: u8 = value.saturating_into();
+        prop_assert_eq!(u128::from(narrow), counted.min(u128::from(u8::MAX)));
+        let widest: u128 = value.saturating_into();
+        prop_assert_eq!(widest, counted);
+    }
+
     #[test]
     fn a_count_is_kept_where_its_width_holds_it_and_is_the_largest_where_it_does_not(
         value: u128,

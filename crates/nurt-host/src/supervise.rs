@@ -5,7 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::wire::TRANSPORT;
+pub use nurt_connector::codes::TLS;
+use nurt_connector::codes::TRANSPORT;
 use nurt_connector::{
     Capabilities, ConnectorError, ConnectorErrorKind, ConnectorSpec, Destination, Role,
 };
@@ -334,9 +335,6 @@ impl Spawned {
         }
     }
 }
-
-/// The code of the error a TLS handshake with a connector fails with.
-pub const TLS: &str = "tls";
 
 /// The code of the error a connector started again fails with where it is not the connector
 /// placed.

@@ -21,6 +21,7 @@ use super::publish::keyless;
 use super::{Column, Owned, SqlDialect, SqlPlanner, Statement};
 use crate::RESERVED_PREFIX;
 use crate::change::{ChangeOp, UnchangedFlags};
+use crate::codes;
 use crate::destination::{ChangeColumns, Deletion, MergeKey, TableRef};
 use crate::error::{ConnectorError, Result};
 
@@ -194,7 +195,7 @@ pub fn staged_batch(
     };
     let flags = batch.column(index).as_binary_opt::<i32>().ok_or_else(|| {
         ConnectorError::data("a change stream's unchanged flags are not a bitmap of bytes")
-            .with_code("flags_invalid")
+            .with_code(codes::FLAGS_INVALID)
     })?;
     let schema = batch.schema();
     // Where each of the batch's fields is among the table's columns, worked out once for every
@@ -250,7 +251,7 @@ fn flag_bytes(
 /// The ops of `batch`'s rows, refused unless each row holds a change stream's op in the column
 /// `changes` names: the codes past them are those a commit computes its rows under.
 fn ops<'a>(batch: &'a RecordBatch, changes: &ChangeColumns) -> Result<&'a Int8Array> {
-    let invalid = |message: String| ConnectorError::data(message).with_code("op_invalid");
+    let invalid = |message: String| ConnectorError::data(message).with_code(codes::OP_INVALID);
     let ops = batch
         .column_by_name(&changes.op)
         .and_then(|ops| ops.as_primitive_opt::<Int8Type>())
@@ -279,13 +280,13 @@ fn keyed(
     let rows = 0..batch.num_rows();
     for column in &key.columns {
         let refused = match batch.column_by_name(column) {
-            None if rows.clone().any(names_a_key) => ("lacks", "merge_key_missing"),
+            None if rows.clone().any(names_a_key) => ("lacks", codes::MERGE_KEY_MISSING),
             Some(values)
                 if rows
                     .clone()
                     .any(|row| values.is_null(row) && names_a_key(row)) =>
             {
-                ("holds a null in", "merge_key_null")
+                ("holds a null in", codes::MERGE_KEY_NULL)
             }
             _ => continue,
         };
@@ -303,7 +304,9 @@ fn keyed(
 fn sequenced(batch: &RecordBatch, key: &MergeKey) -> Result<()> {
     match batch.column_by_name(&key.seq) {
         Some(seqs) if seqs.null_count() == 0 => Ok(()),
-        _ => Err(ConnectorError::data("a change has no sequence").with_code("sequence_missing")),
+        _ => {
+            Err(ConnectorError::data("a change has no sequence").with_code(codes::SEQUENCE_MISSING))
+        }
     }
 }
 
@@ -326,7 +329,7 @@ fn timed(
     });
     if untimed {
         let message = "a delete or a truncate of a history table says no deletion time";
-        return Err(ConnectorError::data(message).with_code("deletion_untimed"));
+        return Err(ConnectorError::data(message).with_code(codes::DELETION_UNTIMED));
     }
     Ok(())
 }
@@ -347,11 +350,11 @@ impl Unflaggable {
             Self::SetAlways => ConnectorError::data(format!(
                 "a change flags its key or sequence column {name} unchanged"
             ))
-            .with_code("flag_on_key"),
+            .with_code(codes::FLAG_ON_KEY),
             Self::Missing => ConnectorError::data(format!(
                 "a change flags column {name} unchanged, which the table lacks"
             ))
-            .with_code("flag_on_missing_column"),
+            .with_code(codes::FLAG_ON_MISSING_COLUMN),
         }
     }
 }

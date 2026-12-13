@@ -159,7 +159,7 @@ fn a_check_fails_where_the_private_directory_takes_no_file() {
             (error.kind(), error.code()),
             (
                 ConnectorErrorKind::Auth,
-                Some(nurt_connector::PERMISSION_DENIED)
+                Some(nurt_connector::codes::PERMISSION_DENIED)
             )
         );
     }

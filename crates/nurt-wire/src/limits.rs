@@ -139,8 +139,8 @@ pub const PING_BYTES: usize = 11;
 
 /// Bytes: the headers and trailers a host accepts in one response; a failed call's trailers carry
 /// its error in base64: its message, at most [`CONTROL_STRING_BYTES`], its first causes,
-/// `MAX_ERROR_CAUSES` of at most `SENT_CAUSE_BYTES` each, and its hint, at most
-/// `SENT_HINT_BYTES`, as the connector SDK cuts them.
+/// `MAX_ERROR_CAUSES` of at most `SENT_CAUSE_BYTES` each, its hint, at most `SENT_HINT_BYTES`,
+/// and its subject, at most `SENT_SUBJECT_BYTES`, as the connector SDK bounds them.
 pub const HEADER_LIST_BYTES: u32 = 256 * 1024;
 
 /// A count or a length as the `u64` every limit is in, saturating where a `usize` is wider.
@@ -205,11 +205,13 @@ pub enum Limit {
     BatchBytes,
     /// Bytes in a connector's configuration schema, as its handshake answers it.
     ConfigSchemaBytes,
+    /// Bytes in a partition's id, as a source names it, which a source refuses a name past.
+    PartitionIdBytes,
 }
 
 impl Limit {
     /// Every limit.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::FrameBytes,
         Self::BatchRows,
         Self::SchemaColumns,
@@ -228,6 +230,7 @@ impl Limit {
         Self::ControlMessageBytes,
         Self::BatchBytes,
         Self::ConfigSchemaBytes,
+        Self::PartitionIdBytes,
     ];
 
     /// The limit's name, as a refusal carries it on the wire.
@@ -251,6 +254,7 @@ impl Limit {
             Self::ControlMessageBytes => "control message bytes",
             Self::BatchBytes => "batch bytes",
             Self::ConfigSchemaBytes => "config schema bytes",
+            Self::PartitionIdBytes => "partition id bytes",
         }
     }
 

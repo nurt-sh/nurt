@@ -77,6 +77,7 @@ compile_error!(
 mod capabilities;
 mod catalog;
 mod change;
+pub mod codes;
 mod commit;
 mod config;
 pub mod cost;
@@ -184,11 +185,8 @@ pub use destination::{
 };
 pub use emitter::Emitter;
 pub use error::{
-    COLUMN_MISSING, COMMIT_STALE, CURSOR_UNISSUED, ConnectorError, ConnectorErrorKind, ContextExt,
-    DEADLINE_EXCEEDED, HostRefusal, IntoCode, IntoHint, LIMIT_EXCEEDED, LimitExceeded,
-    PARTITION_ID_INVALID, PERMISSION_DENIED, RETENTION_LOST, Result, ResultExt, SCHEMA_CONFLICT,
-    SCHEMA_MISSING, STREAM_NAME_INVALID, TABLE_MISSING, TABLE_OWNED, TEXT_UNSTORABLE,
-    TYPE_UNSTORABLE, Unsigned, VALUE_OUT_OF_RANGE, VALUE_UNREPRESENTABLE,
+    ConnectorError, ConnectorErrorKind, ContextExt, HostRefusal, IntoCode, IntoHint, LimitExceeded,
+    Result, ResultExt, Signed, Unsigned,
 };
 pub use exclusion::Exclusion;
 pub use factory::{RoleFactory, Serve};
@@ -213,14 +211,14 @@ pub use sink::{
     Admission, BRIDGED_EVENTS, Headroom, PartitionFeed, PartitionSink, Permit, Push, Requested,
     SourceEvent, admitted_partition_channel, partition_channel,
 };
-pub use source::{
-    ACKNOWLEDGED_CODE, InvalidPlan, Partition, PartitionPlan, ReadRequest, ReadStream, Sent,
-    Source, SourceConnector, SourceFactory, Streams, source_factory, source_factory_from,
-};
 #[cfg(feature = "certify")]
 pub use source::{
     AcknowledgedReader, Acknowledging, acknowledging_source_factory,
     acknowledging_source_factory_from,
+};
+pub use source::{
+    InvalidPlan, Partition, PartitionPlan, ReadRequest, ReadStream, Sent, Source, SourceConnector,
+    SourceFactory, Streams, source_factory, source_factory_from,
 };
 pub use spec::{BoxFuture, ConnectContext, ConnectorSpec, Role};
 pub use state::{
@@ -250,8 +248,9 @@ pub use types::{
 ///
 /// It is how a connector reaches the methods the SDK gives types that are not its own, which a
 /// trait in scope alone gives: [`ContextExt`]'s `at` and `at_with` on a connector's own result,
-/// [`ResultExt`]'s classifiers on a foreign one, and [`Unsigned`]'s `saturating_into` on a count.
-/// `Result` and the integers are std's, so no inherent method can stand in for them.
+/// [`ResultExt`]'s classifiers on a foreign one, and the `saturating_into` of [`Unsigned`] on a
+/// count and of [`Signed`] on one a system reports signed. `Result` and the integers are std's, so
+/// no inherent method can stand in for them.
 /// [`ConnectorError::context`] is the error's own, and needs no import. A module that names its
 /// imports, rather than glob this one, imports each trait whose methods it calls, as
 /// `use nurt_connector::ContextExt as _;`.
@@ -260,9 +259,9 @@ pub mod prelude {
         Capabilities, Catalog, Checkpointing, CommitMeta, ConnectContext, ConnectorError,
         ConnectorErrorKind, ContextExt, Cursor, DestinationConnector, Emitter, Headroom,
         LogicalType, OpenContext, Opened, Partition, PartitionId, ReadMode, ReadStream, Receipt,
-        Result, ResultExt, Secret, Session, SourceConnector, StreamName, StreamSpec, StreamState,
-        Streams, TableChange, TableRef, TableSchema, TableWriter, Unsigned, WriteStats,
-        destination_factory, in_quotes, source_factory,
+        Result, ResultExt, Secret, Session, Signed, SourceConnector, StreamName, StreamSpec,
+        StreamState, Streams, TableChange, TableRef, TableSchema, TableWriter, Unsigned,
+        WriteStats, destination_factory, in_quotes, source_factory,
     };
     #[cfg(feature = "certify")]
     pub use crate::{PublishedRows, ReadBack, readable_destination_factory};

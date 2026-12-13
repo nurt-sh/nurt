@@ -78,10 +78,10 @@ const CONNECTOR_ID: Kind = Kind {
     max: MAX_CONNECTOR_ID_BYTES,
 };
 
-/// A [`PartitionId`].
+/// A [`PartitionId`], whose limit the protocol names, so a served source's refusal carries it.
 const PARTITION_ID: Kind = Kind {
     name: "partition id",
-    limit: "partition id bytes",
+    limit: nurt_wire::Limit::PartitionIdBytes.name(),
     max: MAX_PARTITION_ID_BYTES,
 };
 

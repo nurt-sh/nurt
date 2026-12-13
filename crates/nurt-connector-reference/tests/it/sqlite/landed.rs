@@ -2,7 +2,8 @@
 //! row: it answers that commit sent again with its receipt, and refuses as stale a commit
 //! expecting another key landed.
 
-use nurt_connector::{COMMIT_STALE, CommitMeta, ConnectorErrorKind, Receipt, SegmentId};
+use nurt_connector::codes::COMMIT_STALE;
+use nurt_connector::{CommitMeta, ConnectorErrorKind, Receipt, SegmentId};
 
 use super::kit::{Shared, refusal, table};
 

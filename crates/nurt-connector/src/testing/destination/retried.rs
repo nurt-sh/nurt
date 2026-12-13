@@ -7,9 +7,10 @@
 use super::dropped::dropping_of;
 use super::evolving::GENERATION;
 use super::{Bench, commit, expect_rows, keyed, meta};
+use crate::codes::TABLE_OWNED;
 use crate::commit::{CommitMeta, Receipt};
 use crate::destination::{DestinationWriter, OpenedSession, TableRef};
-use crate::error::{Result, TABLE_OWNED};
+use crate::error::Result;
 use crate::id::SegmentId;
 use crate::testing::{Violation, bounded, bounded_call};
 

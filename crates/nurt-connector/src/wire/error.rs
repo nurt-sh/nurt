@@ -2,11 +2,8 @@
 
 use super::types::{duration, std_duration};
 use super::{Invalid, v1};
+use crate::codes::{HOST_CODES, INVALID_CODE};
 use crate::error::{ConnectorError, ConnectorErrorKind, LimitExceeded};
-
-pub use crate::error::codes::{
-    CONFIGURE_REPEATED, HOST_CODES, INVALID_CODE, INVALID_MESSAGE, PROTOCOL_VERSION,
-};
 
 /// `code` where a connector may use it: lower-case letters, digits, `_`, `.` and `-`, within
 /// [`MAX_ERROR_CODE_BYTES`](crate::limits::MAX_ERROR_CODE_BYTES), and none of [`HOST_CODES`];
@@ -72,6 +69,10 @@ impl From<&ConnectorError> for v1::Error {
             super::status::cut(&mut hint, crate::limits::SENT_HINT_BYTES);
             hint
         });
+        let within = |subject: &&str| {
+            crate::limits::SENT_SUBJECT_BYTES >= nurt_wire::limits::count(subject.len())
+        };
+        let subject = error.subject().filter(within).map(ToOwned::to_owned);
         Self {
             kind: v1::ErrorKind::from(error.kind()) as i32,
             message: error.to_string(),
@@ -84,6 +85,7 @@ impl From<&ConnectorError> for v1::Error {
             }),
             causes,
             hint,
+            subject,
         }
     }
 }
@@ -91,7 +93,8 @@ impl From<&ConnectorError> for v1::Error {
 impl ConnectorError {
     /// The error a connector sent as `error`, as its host keeps it: with its texts, its causes'
     /// among them, passed through `scrubbed` before they are shown and bounded, as
-    /// [`received`](Self::received) keeps an error.
+    /// [`received`](Self::received) keeps an error, and its subject where its message starts with
+    /// it.
     ///
     /// # Errors
     ///
@@ -110,6 +113,7 @@ impl ConnectorError {
             })
         });
         let decoded = Self::new(kind(error.kind), error.message)
+            .subject_at(error.subject.as_deref().unwrap_or_default())
             .with_retry_after(error.retry_after.map(std_duration).transpose()?)
             .with_limit(limit)
             .with_code(error.code.map(admitted))

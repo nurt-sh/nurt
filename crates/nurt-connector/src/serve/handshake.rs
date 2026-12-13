@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use super::probes::Probes;
 use super::service::{Configured, Connected, Service};
+use crate::codes;
 use crate::error::{ConnectorError, ConnectorErrorKind};
 use crate::spec::ConnectContext;
-use crate::wire::{CONFIGURE_REPEATED, PROTOCOL_VERSION, v1};
+use crate::wire::v1;
 
 /// What a handshake agreed: the role to configure, whether it accepted the role's probe for
 /// certification (a destination reading back what it published, a source telling where it
@@ -57,7 +58,7 @@ impl Service {
                 "protocol version {} is not this connector's {PROTOCOL_MAJOR}",
                 request.protocol_major
             );
-            return Err(unsupported(message, PROTOCOL_VERSION));
+            return Err(unsupported(message, codes::PROTOCOL_VERSION));
         }
         let (role, spec, probed) = match v1::Role::try_from(request.role) {
             Ok(v1::Role::Source) => {
@@ -78,7 +79,9 @@ impl Service {
                 let probed = Probes::of_destination(request, factory.as_ref());
                 (v1::Role::Destination, factory.spec(), probed)
             }
-            Ok(v1::Role::Unspecified) | Err(_) => return Err(unsupported("no role named", "role")),
+            Ok(v1::Role::Unspecified) | Err(_) => {
+                return Err(unsupported("no role named", codes::ROLE));
+            }
         };
         // A host may not make this connector send frames smaller than the protocol's least; one
         // that says no limits keeps the protocol's defaults.
@@ -194,7 +197,7 @@ pub(super) fn unsupported(message: impl Into<String>, code: &'static str) -> Con
 fn unserved(role: &str) -> ConnectorError {
     unsupported(
         format!("this connector does not serve the {role} role"),
-        "role",
+        codes::ROLE,
     )
 }
 
@@ -204,7 +207,7 @@ fn repeated() -> ConnectorError {
         ConnectorErrorKind::Internal,
         "the connection already had its handshake",
     )
-    .with_code("handshake_repeated")
+    .with_code(codes::HANDSHAKE_REPEATED)
 }
 
 /// The error of a call before the handshake.
@@ -213,7 +216,7 @@ pub(super) fn no_handshake() -> ConnectorError {
         ConnectorErrorKind::Internal,
         "the connection has had no handshake",
     )
-    .with_code("no_handshake")
+    .with_code(codes::NO_HANDSHAKE)
 }
 
 /// The error of a call before the connector is configured.
@@ -222,7 +225,7 @@ pub(super) fn not_configured() -> ConnectorError {
         ConnectorErrorKind::Internal,
         "the connector has not been configured",
     )
-    .with_code("not_configured")
+    .with_code(codes::NOT_CONFIGURED)
 }
 
 /// The error of a configuration on a connection already configured.
@@ -231,5 +234,5 @@ fn configured() -> ConnectorError {
         ConnectorErrorKind::Internal,
         "the connection was already configured",
     )
-    .with_code(CONFIGURE_REPEATED)
+    .with_code(codes::CONFIGURE_REPEATED)
 }

@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use nurt_connector::{COMMIT_STALE, ConnectorErrorKind, PartitionState};
+use nurt_connector::codes::COMMIT_STALE;
+use nurt_connector::{ConnectorErrorKind, PartitionState};
 
 use super::{
     Answer, CLOSE_WAIT, Harness, Setup, Try, cursor, ended, name, partition, seal, stream, until,

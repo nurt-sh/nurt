@@ -18,6 +18,7 @@ use nurt_wire::Limits;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::codes;
 use crate::cursor::Cursor;
 use crate::error::{ConnectorError, Result};
 use crate::exclusion::{Exclusion, Projection};
@@ -271,7 +272,7 @@ impl PartitionSink {
     /// # Errors
     ///
     /// A [`Stopped`](crate::ConnectorErrorKind::Stopped) error once the engine has asked the read
-    /// to stop or dropped its end, and an `Internal` error coded `barrier_unrequested` for a
+    /// to stop or dropped its end, and an `Internal` error coded [`codes::BARRIER_UNREQUESTED`] for a
     /// checkpoint answering a barrier the engine never asked for. Where the channel's events are
     /// admitted, the error its admission refused the event with.
     ///
@@ -289,7 +290,7 @@ impl PartitionSink {
                         "a checkpoint answers barrier {barrier}, past the newest the engine asked \
                          for, {requested}"
                     ))
-                    .with_code("barrier_unrequested"));
+                    .with_code(codes::BARRIER_UNREQUESTED));
                 }
                 Some(*barrier)
             }

@@ -148,7 +148,7 @@ async fn an_object_that_becomes_an_array_of_objects_gives_its_arrays_tables_of_t
     }
 }
 
-/// D4: child tables alias across parents.
+/// Child tables never alias across parents.
 #[tokio::test(start_paused = true)]
 async fn child_tables_never_alias_across_parents() {
     let a = [r#"{"b__c":[1]}"#, r#"{"b":{"c":[2]}}"#].join("\n");

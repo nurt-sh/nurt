@@ -9,6 +9,7 @@ use arrow_array::types::Int8Type;
 use arrow_array::{Array, BinaryArray, RecordBatch};
 use arrow_schema::DataType;
 
+use crate::codes;
 use crate::error::{ConnectorError, Result};
 
 /// The column holding each row's [`ChangeOp`] as an `Int8`.
@@ -140,7 +141,7 @@ impl ChangeOp {
 /// Checks that `batch` carries valid op and sequence columns, and a valid unchanged column if any.
 pub fn validate_change_batch(batch: &RecordBatch) -> Result<()> {
     let invalid = |reason: String| {
-        ConnectorError::data(format!("change batch: {reason}")).with_code("change_batch")
+        ConnectorError::data(format!("change batch: {reason}")).with_code(codes::CHANGE_BATCH)
     };
     let ops = batch
         .column_by_name(OP_COLUMN)

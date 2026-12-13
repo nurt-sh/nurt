@@ -6,10 +6,9 @@ use nurt_wire::prost::Message as _;
 use nurt_wire::tonic::{Code, Status};
 
 use super::v1;
+use crate::codes::{MALFORMED_FRAME, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE};
 use crate::error::{ConnectorError, ConnectorErrorKind};
 use crate::text::CUT;
-
-pub use crate::error::codes::{MALFORMED_FRAME, TRANSPORT, UNENCODABLE_BATCH, UNSENDABLE_TYPE};
 
 /// `error` as a gRPC status carrying it whole, its message cut to the control string limit and
 /// its causes as [`v1::Error`] cuts them.

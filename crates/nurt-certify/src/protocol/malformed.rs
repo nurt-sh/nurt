@@ -3,7 +3,8 @@
 //! refused with typed errors, and the connection serves on.
 
 use nurt_connector::Role;
-use nurt_connector::wire::{INVALID_MESSAGE, MALFORMED_FRAME, v1};
+use nurt_connector::codes::{INVALID_MESSAGE, MALFORMED_FRAME};
+use nurt_connector::wire::v1;
 use nurt_host::remote::Client;
 use nurt_wire::prost::bytes::Bytes;
 

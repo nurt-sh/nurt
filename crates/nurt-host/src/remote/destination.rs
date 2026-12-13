@@ -4,7 +4,8 @@
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
-use nurt_connector::wire::{INVALID_MESSAGE, v1};
+use nurt_connector::codes::INVALID_MESSAGE;
+use nurt_connector::wire::v1;
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectorError, ConnectorErrorKind, Destination,
     DestinationSession, DestinationWriter, Epoch, OpenContext, OpenedSession, Receipt, StateRecord,

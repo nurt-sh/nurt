@@ -4,11 +4,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use nurt_connector::codes::TABLE_OWNED;
 use nurt_connector::{
     BoxFuture, Capabilities, CommitMeta, ConnectContext, ConnectorError, ConnectorErrorKind,
     Destination, DestinationSession, DestinationWriter, OpenContext, OpenedSession, ReadMode,
-    Receipt, Source, StateEntry, StateRecord, StreamName, TABLE_OWNED, TableChange, TablePath,
-    TableRef, source_factory,
+    Receipt, Source, StateEntry, StateRecord, StreamName, TableChange, TablePath, TableRef,
+    source_factory,
 };
 use nurt_connector_reference::changes::expected;
 use nurt_connector_reference::{LogSource, tables};

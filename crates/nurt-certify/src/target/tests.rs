@@ -82,6 +82,7 @@ fn an_error_a_connector_sends_is_scrubbed_of_what_it_was_sent_before_it_is_shown
         limit: None,
         causes: Vec::new(),
         hint: Some(format!("send another password than {secret:?}")),
+        subject: None,
     };
     let carried = Status::with_details(Code::Unauthenticated, "", sent.encode_to_vec().into());
     let shown = r#"the password "***" was refused\u{1b}[2J"#;

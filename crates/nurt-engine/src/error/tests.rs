@@ -99,7 +99,7 @@ fn a_connector_error_coded_deadline_exceeded_is_the_connector_s() {
             source: None,
         };
         let late = ConnectorError::new(ConnectorErrorKind::Transient, said)
-            .with_code(nurt_connector::DEADLINE_EXCEEDED)
+            .with_code(nurt_connector::codes::DEADLINE_EXCEEDED)
             .with_source(cause);
         let error = Error::connector(side, "committing", late);
         assert_eq!(error.origin(), origin, "from {side:?}");
@@ -156,6 +156,7 @@ fn only_a_rate_limit_keeps_the_wait_it_asks_for() {
             limit: None,
             causes: Vec::new(),
             hint: None,
+            subject: None,
         };
         let error = ConnectorError::from_wire(wire, &|text| text).unwrap();
         Error::connector(Side::Source, "reading", error).retry_after()
@@ -441,7 +442,7 @@ fn the_engine_s_codes_read_as_their_text() {
     // Where the engine and a connector or the wire name one failure alike, the text is one.
     assert_eq!(
         codes::DEADLINE_EXCEEDED.as_str(),
-        nurt_connector::DEADLINE_EXCEEDED
+        nurt_connector::codes::DEADLINE_EXCEEDED
     );
     assert_eq!(
         codes::LIMIT_EXCEEDED.as_str(),
@@ -449,7 +450,7 @@ fn the_engine_s_codes_read_as_their_text() {
     );
     assert_eq!(
         codes::VALUE_UNREPRESENTABLE.as_str(),
-        nurt_connector::VALUE_UNREPRESENTABLE
+        nurt_connector::codes::VALUE_UNREPRESENTABLE
     );
 }
 

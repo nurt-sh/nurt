@@ -148,7 +148,10 @@ async fn a_run_whose_source_dropped_where_it_would_resume_fails_as_retention_los
     let outcome = after_retention("lost", RetentionLoss::Fail).await;
     assert_eq!(outcome.report.status, RunStatus::Failed);
     let error = outcome.error.expect("the run fails");
-    assert_eq!(error.connector_code(), Some(nurt_connector::RETENTION_LOST));
+    assert_eq!(
+        error.connector_code(),
+        Some(nurt_connector::codes::RETENTION_LOST)
+    );
     assert!(
         !error.is_retryable(),
         "no retry finds what the source dropped"
@@ -387,7 +390,10 @@ async fn a_reset_read_whose_source_dropped_its_beginning_too_fails_as_retention_
     let outcome = after_retention_through("lost_again", RetentionLoss::Reset, lost).await;
     assert_eq!(outcome.report.status, RunStatus::Failed);
     let error = outcome.error.expect("the run fails");
-    assert_eq!(error.connector_code(), Some(nurt_connector::RETENTION_LOST));
+    assert_eq!(
+        error.connector_code(),
+        Some(nurt_connector::codes::RETENTION_LOST)
+    );
     // Reset once, from its committed offset; its beginning has nothing earlier to reset to.
     assert_eq!(outcome.report.streams["events"].retention_resets, 1);
 }
@@ -533,7 +539,10 @@ async fn retention_resets_that_seal_no_rows_spend_the_retry_budget() {
     let outcome = after_retention_through("looping", RetentionLoss::Reset, looping).await;
     assert_eq!(outcome.report.status, RunStatus::Failed);
     let error = outcome.error.expect("the run fails");
-    assert_eq!(error.connector_code(), Some(nurt_connector::RETENTION_LOST));
+    assert_eq!(
+        error.connector_code(),
+        Some(nurt_connector::codes::RETENTION_LOST)
+    );
     assert!(
         error.is_retryable(),
         "the next attempt may find rows to seal"

@@ -6,9 +6,10 @@ mod tests;
 use std::sync::Arc;
 
 use arrow_array::RecordBatch;
+use nurt_connector::codes::SCHEMA_CONFLICT;
 use nurt_connector::merge;
 use nurt_connector::prelude::*;
-use nurt_connector::{ConnectorErrorKind, LogicalType, SCHEMA_CONFLICT, SegmentId, TableSchema};
+use nurt_connector::{ConnectorErrorKind, LogicalType, SegmentId, TableSchema};
 use parking_lot::Mutex;
 
 use super::{Location, Shared};

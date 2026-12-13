@@ -675,7 +675,7 @@ mod described {
         assert!(!factory(vec!["inbox"]).acknowledges());
         assert_eq!(
             refused.err().expect("refused").code(),
-            Some(crate::ACKNOWLEDGED_CODE)
+            Some(crate::codes::ACKNOWLEDGED)
         );
         let connects = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&connects);

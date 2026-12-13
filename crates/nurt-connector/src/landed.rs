@@ -6,8 +6,9 @@ mod proofs;
 #[cfg(test)]
 mod tests;
 
+use crate::codes::COMMIT_STALE;
 use crate::commit::{CommitKey, CommitMeta, Receipt};
-use crate::error::{COMMIT_STALE, ConnectorError, Result};
+use crate::error::{ConnectorError, Result};
 use crate::id::Epoch;
 
 /// A pipeline's fence row: the epoch of its newest session and the receipt of the last commit

@@ -29,10 +29,12 @@ from hypothesis import strategies as st
 import nurt
 from nurt import _native, _reading
 from nurt.connector import (
+    CURSOR_INVALID,
     Config,
     Cursor,
     Exclusion,
     Headroom,
+    InvalidData,
     Limits,
     Partition,
     PartitionState,
@@ -575,6 +577,29 @@ def test_a_committed_start_is_told_as_the_cursor_a_read_starts_from() -> None:
     )
     users.committed([("whole", None), ("whole", _Since(after=4).model_dump_json())])
     assert told == [("whole", -1), ("whole", 4)]
+
+
+def test_an_undecodable_cursor_is_refused_coded_naming_nothing_it_holds() -> None:
+    def read(since: _Since) -> Iterator[object]:
+        del since
+        yield from ()
+
+    users = Stream(
+        StreamSpec("users"),
+        read,
+        _Since,
+        None,
+        stated=False,
+        committed=told_of([]),
+        acknowledged=None,
+        cursor_version=1,
+        takes_context=False,
+    )
+    for stored in ('{"after": "hunter2"}', '{"after": 1, "hunter2": 2}', '{"after": hunter2}'):
+        with pytest.raises(InvalidData) as refused:
+            users.committed([("whole", stored)])
+        assert refused.value.code == CURSOR_INVALID
+        assert "hunter2" not in str(refused.value)
 
 
 def test_a_source_class_s_stream_is_told_which_cursors_are_committed_through_a_method(

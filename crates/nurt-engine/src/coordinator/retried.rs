@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use nurt_connector::wire::HOST_CODES;
+use nurt_connector::codes::HOST_CODES;
 use nurt_connector::{CommitMeta, Receipt, StreamName};
 
 use super::{Coordinator, cancelled};

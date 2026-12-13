@@ -25,7 +25,7 @@ fn a_filesystem_error_is_classified_by_what_refused() {
     // A permission the connector lacks is the SDK's to name, as every connector names it.
     let denied = (
         ConnectorErrorKind::Auth,
-        Some(nurt_connector::PERMISSION_DENIED.to_owned()),
+        Some(nurt_connector::codes::PERMISSION_DENIED.to_owned()),
     );
     assert_eq!(classified(ErrorKind::PermissionDenied.into()), denied);
     for kind in [ErrorKind::ReadOnlyFilesystem, ErrorKind::NotADirectory] {

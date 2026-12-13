@@ -22,7 +22,7 @@ fn an_error_is_kept_without_the_secrets_its_connector_was_sent_in_any_of_its_tex
     assert_eq!(kept.to_string(), "connecting with ***");
     assert_eq!(kept.hint(), Some(r"rotate ***\r\u{1b}[2J"));
     // A code is withheld whole: scrubbed, it would name another.
-    assert_eq!(kept.code(), Some(nurt_connector::wire::INVALID_CODE));
+    assert_eq!(kept.code(), Some(nurt_connector::codes::INVALID_CODE));
     let cause = kept
         .source()
         .expect("the cause is kept, as text")
@@ -42,8 +42,9 @@ fn an_error_is_kept_without_the_secrets_its_connector_was_sent_in_any_of_its_tex
 
 #[test]
 fn a_code_is_kept_whole_or_withheld_whole_and_never_rewritten() {
-    use nurt_connector::wire::{HOST_CODES, INVALID_CODE};
-    use nurt_connector::{CURSOR_UNISSUED, RETENTION_LOST, SCHEMA_CONFLICT};
+    use nurt_connector::codes::{
+        CURSOR_UNISSUED, HOST_CODES, INVALID_CODE, RETENTION_LOST, SCHEMA_CONFLICT,
+    };
     let redactions = Redactions::new();
     // Values no secret, which occur in codes: a user, a schema, a flag, a separator.
     for value in ["connector", "schema", "on", "lost", "_", "pg"] {

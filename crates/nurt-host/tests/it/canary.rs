@@ -297,7 +297,7 @@ async fn no_secret_an_in_process_connector_says_back_is_in_its_errors() {
         .expect_err("its check says it");
     clean("the check's error", &texts(&error), true);
     // Its code, which holds them, is withheld whole.
-    assert_eq!(error.code(), Some(nurt_connector::wire::INVALID_CODE));
+    assert_eq!(error.code(), Some(nurt_connector::codes::INVALID_CODE));
     // A connect that fails says it too, in the provider's error.
     let refusing = serde_json::json!({ "said": everywhere(), "refuses": true });
     let refused = registry

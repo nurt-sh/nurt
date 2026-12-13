@@ -383,15 +383,18 @@ or `False` where `None` is, fails the call, naming the method.
   gives a reader every column. [`examples/python/destination`](examples/python/destination) is one
   that writes every way the engine has, certified with every destination clause.
 - **Errors.** `ConnectorError` and its kinds, such as `Transient` and `RateLimited(retry_after=)`,
-  say what kind of failure the connector met. `InvalidConfig`, `Unauthorized` and `InvalidData`
-  are Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its
-  codes, the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, and of what a connector
-  cannot reach, `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, among
-  them. A failure's `hint=` says how its user may mend it, apart from its message, as Rust's
-  `with_hint` does, and `error.context(subject)` names where it arose, keeping its class, code,
-  hint and wait, as Rust's `ConnectorError::context` does; `error.with_kind(Transient)` makes it
-  another kind, keeping the same, as Rust's `with_kind` does. `in_quotes(name)` names a column, a
-  table or a row's key in a message as Rust's `in_quotes` does.
+  say what kind of failure the connector met. `InvalidConfig`, `Unauthorized` and `InvalidData` are
+  Rust's `Config`, `Auth` and `Data`, and `COMMIT_STALE`, `TABLE_OWNED` and the rest are its codes,
+  the codes of refused values, `VALUE_OUT_OF_RANGE` and the rest, of what a connector cannot reach,
+  `SCHEMA_MISSING`, `PERMISSION_DENIED`, `STREAM_NAME_INVALID` and the rest, and of a connection,
+  `CONNECTION_LOST`, `LOCK_TIMEOUT` and the rest, among them. A failure's `hint=` says how its user
+  may mend it, apart from its message, as Rust's `with_hint` does, and `error.context(subject)`
+  names where it arose, keeping its class, code, hint and wait, as Rust's `ConnectorError::context`
+  does, and `error.with_subject(table)` what it is about, once and first, as Rust's `with_subject`
+  does; `error.with_kind(Transient)` makes it another kind, keeping the same, as Rust's `with_kind`
+  does, `error.without_hint()` drops its hint and `limited.with_retry_after(seconds)` sets a
+  `RateLimited`'s wait, as Rust's do. `in_quotes(name)` names a column, a table or a row's key in a
+  message as Rust's `in_quotes` does.
 - **Serving.** `nurt.local(Tickets, config=...)` places a class `Tickets` in process, and a
   launcher ending in `raise SystemExit(nurt.connector.serve(Tickets))` serves it as a connector
   binary. `serve(Tickets, Warehouse)` serves a source class and a destination class in one
@@ -873,15 +876,22 @@ where the read goes on from the earliest data kept.
 kind, code, limit, wait, hint and causes, as `.at(subject)` does on a connector's own `Result`
 (`ContextExt`, in the prelude, named apart from anyhow's `context`), where `ResultExt` would make a
 new error with it as the cause; `.at_with(|| subject)` makes the subject only where the result
-failed; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
+failed; `with_subject(table)` names what the error is about, first and once, an error that names
+one keeping it, so every layer that works on a table may name it, as `.about(subject)` does on a
+result; `with_hint("list fewer schemas")` says how its user may mend it, apart from the message,
 which the host and the error report carry as the connector's words, and takes an `Option` of one
 as readily, as `with_code` takes one of a code; `with_kind` gives an error another kind and
-keeps the rest, where writing it into a new error's message would keep its words alone; and
+keeps the rest, where writing it into a new error's message would keep its words alone, and
+`without_hint` drops a hint that no longer fits it; `with_retry_after` gives an error made
+`RateLimited` the wait its remote asked for; and
 `ConnectorError::exceeds` refuses a value beyond a limit, coded `LIMIT_EXCEEDED`. A value a
 destination does not store, or a source reads that its column's Arrow type does not hold, is a
 `Data` error coded with the SDK's names for refused values, which every connector shares, the first
 that fits winning: `LIMIT_EXCEEDED`, `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE`
-or `VALUE_UNREPRESENTABLE`, each defined on `ConnectorError`. A schema, a table or a column the
+or `VALUE_UNREPRESENTABLE`, each a constant of `nurt_connector::codes`, which documents every code
+the SDK gives or names, a connection's among them (`CONNECTION_LOST`, `LOGIN_FAILED`,
+`LOCK_TIMEOUT` and the rest), and lists them in `codes::ALL` with who gives each:
+`codes::given_by` answers which reach a connector. A schema, a table or a column the
 connector was told of that its system does not hold is a `Config` error coded `SCHEMA_MISSING`,
 `TABLE_MISSING` or `COLUMN_MISSING`, and what its credentials may not do an `Auth` error coded
 `PERMISSION_DENIED`. What a source would read as a stream, as a table, whose name no `StreamName`

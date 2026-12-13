@@ -7,7 +7,7 @@ from typing import TypeVar, cast
 
 import pydantic
 
-from nurt.connector._failures import InvalidConfig
+from nurt.connector._failures import CONFIG_INVALID, InvalidConfig
 from nurt.model import Json
 
 
@@ -64,7 +64,7 @@ def validated(config: type[C], text: str) -> C:
     """`text`, a configuration's JSON, as `config`.
 
     Raises:
-        InvalidConfig: coded `config_invalid`, naming the first field refused, its fault and what
+        InvalidConfig: coded `CONFIG_INVALID`, naming the first field refused, its fault and what
             kind of value it holds; or, where a validator raised what pydantic does not report,
             naming that exception's type alone.
     """
@@ -79,13 +79,13 @@ def validated(config: type[C], text: str) -> C:
         if first["type"] == "missing":
             parent = ".".join(str(part) for part in location[:-1]) or "."
             message = f"config field {parent}: {fault}, `{location[-1]}`"
-            raise InvalidConfig(message, code="config_invalid") from None
+            raise InvalidConfig(message, code=CONFIG_INVALID) from None
         path = ".".join(str(part) for part in location) or "."
         held = _held(document, location)
         suffix = f" (it holds {held})" if held else ""
         message = f"config field {path}: {fault}{suffix}"
-        raise InvalidConfig(message, code="config_invalid") from None
+        raise InvalidConfig(message, code=CONFIG_INVALID) from None
     except Exception as raised:  # noqa: BLE001 - a validator's own exception refuses it too
         # Its message may quote the value it refused: only its type is kept.
         message = f"config: its validation raised {type(raised).__name__}"
-        raise InvalidConfig(message, code="config_invalid") from None
+        raise InvalidConfig(message, code=CONFIG_INVALID) from None

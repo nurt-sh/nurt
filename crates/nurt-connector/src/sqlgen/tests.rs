@@ -1751,6 +1751,36 @@ fn types_the_database_does_not_store_are_unsupported() {
 }
 
 #[test]
+fn a_type_the_database_does_not_store_is_refused_naming_its_table_and_column() {
+    let (connection, planner) = database();
+    let orders = table("orders");
+    let zoned = LogicalType::Timestamp(
+        crate::types::TimeUnit::Microsecond,
+        Some("Europe/Warsaw".into()),
+    );
+    let created = create(&orders, &[("placed_at", zoned.clone(), true)]);
+    apply(
+        &connection,
+        &planner,
+        &create(&orders, &[("id", LogicalType::Int64, false)]),
+    )
+    .unwrap();
+    let widen = TableChange::Widen {
+        table: orders,
+        column: "id".into(),
+        from: LogicalType::Int64,
+        to: zoned,
+    };
+    for (change, column) in [(created, "placed_at"), (widen, "id")] {
+        let error = apply(&connection, &planner, &change).unwrap_err();
+        assert_eq!(error.kind(), ConnectorErrorKind::Unsupported);
+        let (said, column) = (error.to_string(), format!("\"{column}\""));
+        let named: [&str; 2] = [r#""orders""#, &column];
+        assert!(named.iter().all(|name| said.contains(name)), "{said}");
+    }
+}
+
+#[test]
 fn a_merge_replaces_every_published_row_of_its_keys_whatever_the_table_held() {
     let (connection, planner) = database();
     let fields = [

@@ -7,6 +7,7 @@ mod tests;
 use super::super::{Column, Sql, SqlDialect, SqlPlanner, SqlValue, integer};
 use super::Staged;
 use super::changes::Shape;
+use crate::codes;
 use crate::commit::SegmentSet;
 use crate::destination::{Deletion, MergeKey, TableRef};
 use crate::error::{ConnectorError, Result};
@@ -101,7 +102,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
 /// The error for a merge key naming no column: a `Data` error coded `merge_key_invalid`.
 pub(in crate::sqlgen) fn keyless(table: &str) -> ConnectorError {
     ConnectorError::data(format!("table {table} is merged by a key of no column"))
-        .with_code("merge_key_invalid")
+        .with_code(codes::MERGE_KEY_INVALID)
 }
 
 /// Refuses `key` unless `columns`, the columns of the table `table`, hold every column it names
@@ -140,7 +141,7 @@ pub(in crate::sqlgen) fn holds_key(table: &str, key: &MergeKey, columns: &[Colum
             return Err(ConnectorError::data(format!(
                 "table {table} has no column {name}, which its merge key names"
             ))
-            .with_code("merge_key_invalid"));
+            .with_code(codes::MERGE_KEY_INVALID));
         }
     }
     Ok(())

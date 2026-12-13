@@ -14,7 +14,8 @@ mod window;
 use std::future::Future;
 use std::time::Duration;
 
-use nurt_connector::wire::{TRANSPORT, v1};
+use nurt_connector::codes::TRANSPORT;
+use nurt_connector::wire::v1;
 use nurt_connector::{ConnectorError, ConnectorId, destination_factory};
 use nurt_host::remote::Client;
 use nurt_wire::tonic::{Response, Status};

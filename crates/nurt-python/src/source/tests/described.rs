@@ -1,9 +1,10 @@
 //! What a Python stream says of itself, and the catalog a Python source discovers.
 
 use arrow_schema::{DataType, Field as ArrowField, Schema, TimeUnit as ArrowTimeUnit};
+use nurt_connector::codes::{PARTITION_ID_INVALID, STREAM_NAME_INVALID};
 use nurt_connector::{
-    Catalog, ColumnPath, ConnectContext, ConnectorErrorKind, Field, LogicalType,
-    PARTITION_ID_INVALID, ReadMode, STREAM_NAME_INVALID, StreamName, TableSchema, TimeUnit,
+    Catalog, ColumnPath, ConnectContext, ConnectorErrorKind, Field, LogicalType, ReadMode,
+    StreamName, TableSchema, TimeUnit,
 };
 use pyo3::types::{PyAnyMethods as _, PyDict};
 use pyo3::{Py, PyAny, Python};

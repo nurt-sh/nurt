@@ -66,7 +66,8 @@ pub const MAX_TABLE_PATH_SEGMENT_BYTES: usize = {
 /// A source that builds its partitions' ids from what it reads, as a range's bounds, keeps each
 /// within it; one past it is refused, and
 /// [`partition_id_invalid`](crate::ConnectorError::partition_id_invalid) refusing it carries this
-/// limit.
+/// limit, in process and to a served source's host, under the protocol's name for it,
+/// [`Limit::PartitionIdBytes`].
 pub const MAX_PARTITION_ID_BYTES: usize = 256;
 
 /// Bytes: bounds a [`StreamName`](crate::StreamName)'s name, and its namespace apart.
@@ -114,6 +115,11 @@ pub const SENT_CAUSE_BYTES: u64 = 8 * 1024;
 /// Bytes: bounds the hint of an error a served connector sends its host, which a failed call's
 /// trailers carry beside its message and causes within the host's header limit.
 pub const SENT_HINT_BYTES: u64 = 8 * 1024;
+
+/// Bytes: bounds the subject of an error a served connector sends its host, which a failed
+/// call's trailers carry beside its message, causes and hint within the host's header limit; a
+/// longer one is sent in the message alone.
+pub const SENT_SUBJECT_BYTES: u64 = 8 * 1024;
 
 /// Bytes: bounds the JSON schema of a connector's configuration, as its handshake answers it.
 pub const MAX_CONFIG_SCHEMA_BYTES: usize = 1024 * 1024;

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import nurt
+from nurt import connector
 from nurt.connector import (
     COLUMN_MISSING,
     LIMIT_EXCEEDED,
@@ -266,6 +267,61 @@ def test_the_codes_of_what_a_connector_cannot_reach_are_the_rust_sdk_s() -> None
         "stream_name_invalid",
         "partition_id_invalid",
     )
+
+
+def test_the_codes_of_a_connection_and_a_configuration_are_the_rust_sdk_s() -> None:
+    texts = (
+        "config_invalid",
+        "cursor_invalid",
+        "database_missing",
+        "value_refused",
+        "connection_lost",
+        "login_failed",
+        "login_method_refused",
+        "tls_untrusted",
+        "tls_unavailable",
+        "tls_handshake_failed",
+        "too_many_connections",
+        "out_of_resources",
+        "disk_full",
+        "server_encoding_unsupported",
+        "server_read_only",
+        "lock_timeout",
+        "statement_timeout",
+        "transaction_timeout",
+        "deadlock",
+        "serialization_failed",
+        "statement_stale",
+    )
+    for text in texts:
+        name = text.upper()
+        assert getattr(connector, name) == text, name
+        assert name in connector.__all__, name
+
+
+def test_a_failure_is_about_one_subject_shown_once_and_first() -> None:
+    refused = InvalidData("holds a NUL", code="text_unstorable").context('column "note"')
+    about = refused.with_subject('table "orders"').with_subject('stream "orders"')
+    assert str(about) == 'table "orders": column "note": holds a NUL'
+    assert about.subject == 'table "orders"'
+    read = about.context("reading the rows")
+    assert str(read) == 'table "orders": reading the rows: column "note": holds a NUL'
+    assert read.with_subject("").subject == 'table "orders"'
+    assert InvalidData("refused").with_subject("").subject is None
+
+
+def test_without_hint_drops_the_hint_and_keeps_the_rest() -> None:
+    refused = InvalidConfig("refused", code="permission_denied", hint="grant it")
+    held = refused.context("table orders").with_kind(Transient).without_hint()
+    assert isinstance(held, Transient)
+    assert (held.code, held.hint, str(held)) == ("permission_denied", None, "table orders: refused")
+
+
+def test_a_failure_made_rate_limited_carries_the_wait_it_is_given() -> None:
+    limited = Transient("too many clients").with_kind(RateLimited).with_retry_after(5.0)
+    assert limited.retry_after == 5.0
+    assert limited.with_retry_after(None).retry_after == 5.0
+    assert limited.with_retry_after(9.0).retry_after == 9.0
 
 
 def test_in_quotes_names_a_value_as_the_rust_sdk_does() -> None:

@@ -1,7 +1,8 @@
 //! `D-DROP`: a commit drops the tables it names, releasing them to any pipeline.
 
 use super::{Bench, commit, expect_rows, meta, try_commit};
-use crate::error::{ConnectorError, ConnectorErrorKind, TABLE_OWNED};
+use crate::codes::TABLE_OWNED;
+use crate::error::{ConnectorError, ConnectorErrorKind};
 use crate::id::{PipelineId, SegmentId};
 use crate::testing::{Violation, bounded};
 use crate::{CommitMeta, OpenContext, OpenedSession, TableRef};

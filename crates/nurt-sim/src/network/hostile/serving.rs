@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
+use nurt_connector::codes::CONFIGURE_REPEATED;
 use nurt_connector::limits::ListenLimits;
-use nurt_connector::wire::{CONFIGURE_REPEATED, v1};
+use nurt_connector::wire::v1;
 use nurt_connector::{SchemaVersion, TablePath, TableRef};
 use nurt_host::remote::Client;
 use nurt_wire::Limits;

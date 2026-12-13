@@ -12,6 +12,7 @@ use super::catalog::{CATALOG, CATALOG_OBJECTS, CATALOG_OWNERS};
 use super::upsert::Row;
 use super::{SqlDialect, SqlPlanner, SqlValue, Statement};
 use crate::RESERVED_PREFIX;
+use crate::codes;
 use crate::destination::TableRef;
 use crate::error::{ConnectorError, Result};
 use crate::id::PipelineId;
@@ -221,7 +222,7 @@ fn unowned(name: &str, found: &str) -> ConnectorError {
              no pipeline's session changes it"
         )
     };
-    ConnectorError::config(message).with_code("table_unowned")
+    ConnectorError::config(message).with_code(codes::TABLE_UNOWNED)
 }
 
 impl<D: SqlDialect> SqlPlanner<D> {
@@ -236,7 +237,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
             return Err(ConnectorError::config(format!(
                 "{name:?} is a name the destination keeps for itself, which no table may take"
             ))
-            .with_code("table_name_reserved"));
+            .with_code(codes::TABLE_NAME_RESERVED));
         }
         Ok(())
     }
@@ -275,7 +276,7 @@ impl<D: SqlDialect> SqlPlanner<D> {
                 "the database takes the name {name}, which the destination keeps for itself, \
                  for {found:?}"
             ))
-            .with_code("table_name_clash")),
+            .with_code(codes::TABLE_NAME_CLASH)),
         }
     }
 

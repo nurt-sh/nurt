@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use arrow_array::{ArrayRef, Int64Array, RecordBatch};
 use arrow_schema::{DataType, Field, Schema};
+use nurt_connector::codes::{PARTITION_ID_INVALID, STREAM_NAME_INVALID};
 use nurt_connector::{
-    ConnectContext, ConnectorError, ConnectorErrorKind, Cursor, PARTITION_ID_INVALID, Push,
-    ReadRequest, STREAM_NAME_INVALID, Source, SourceEvent, StreamName, StreamState,
-    partition_channel, source_factory,
+    ConnectContext, ConnectorError, ConnectorErrorKind, Cursor, Push, ReadRequest, Source,
+    SourceEvent, StreamName, StreamState, partition_channel, source_factory,
 };
 use nurt_connector_reference::FilesSource;
 use serde_json::{Value, json};

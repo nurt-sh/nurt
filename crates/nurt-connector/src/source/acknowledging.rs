@@ -3,9 +3,8 @@
 use std::sync::Arc;
 
 use super::adapter::{Described, Factory, SourceAdapter, adapted, factory};
-use super::{
-    ACKNOWLEDGED_CODE, AcknowledgedReader, Acknowledging, Source, SourceConnector, SourceFactory,
-};
+use super::{AcknowledgedReader, Acknowledging, Source, SourceConnector, SourceFactory};
+use crate::codes;
 use crate::cursor::Cursor;
 use crate::error::{ConnectorError, ConnectorErrorKind, Result};
 use crate::id::{PartitionId, StreamName};
@@ -57,7 +56,7 @@ impl<C: SourceConnector> SourceFactory for AcknowledgingFactory<C> {
                     ConnectorErrorKind::Unsupported,
                     "this source does not tell where it stands outside the engine",
                 )
-                .with_code(ACKNOWLEDGED_CODE));
+                .with_code(codes::ACKNOWLEDGED));
             }
             // The reader is connected apart from the source it tells of, so it answers what the
             // source keeps beyond a connection, not what one connection was told.

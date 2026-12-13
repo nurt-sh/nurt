@@ -391,7 +391,7 @@ async fn a_frame_that_does_not_decode_fails_the_write_after_the_frames_before_it
     };
     assert_eq!(
         error.code.as_deref(),
-        Some(crate::wire::MALFORMED_FRAME),
+        Some(crate::codes::MALFORMED_FRAME),
         "{error:?}"
     );
 }
@@ -511,7 +511,7 @@ async fn a_frame_its_bounds_refuse_fails_the_write_with_its_refusal_after_the_fr
     let Ok(Ack::Error(refused)) = refused else {
         panic!("the write fails with the frame's refusal: {refused:?}");
     };
-    assert_eq!(refused.code.as_deref(), Some(crate::wire::TRANSPORT));
+    assert_eq!(refused.code.as_deref(), Some(crate::codes::TRANSPORT));
     assert!(refused.message.contains("too large"), "{refused:?}");
 }
 
@@ -528,7 +528,7 @@ async fn a_request_whose_body_fails_fails_the_write_after_the_frames_before_it()
     let Some(Ok(Ack::Error(failed))) = answers.last() else {
         panic!("the write fails with its body's error: {answers:?}");
     };
-    assert_eq!(failed.code.as_deref(), Some(crate::wire::TRANSPORT));
+    assert_eq!(failed.code.as_deref(), Some(crate::codes::TRANSPORT));
     assert!(failed.message.contains("reset"), "{failed:?}");
 }
 

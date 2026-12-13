@@ -64,6 +64,51 @@ Where more than one of the codes of refused values fits, the first of `LIMIT_EXC
 `TYPE_UNSTORABLE`, `TEXT_UNSTORABLE`, `VALUE_OUT_OF_RANGE` and this one wins, as in Rust.
 """
 
+# A connection's codes and the configuration's, as Rust's `nurt_connector::codes` names them: a
+# connector classifies its system's failure as one of these, of the kind each docstring says.
+CONFIG_INVALID = _native.CONFIG_INVALID
+"""The code of `InvalidConfig` refusing a configuration, naming the field and never its value."""
+CURSOR_INVALID = _native.CURSOR_INVALID
+"""The code of `InvalidData` for a stored cursor its stream cannot resume from."""
+DATABASE_MISSING = _native.DATABASE_MISSING
+"""The code of `InvalidConfig` naming a database the connector was told of that its server lacks."""
+VALUE_REFUSED = _native.VALUE_REFUSED
+"""The code of `InvalidData` for a value its server refused, where no code above tells which."""
+CONNECTION_LOST = _native.CONNECTION_LOST
+"""The code of `Transient` for a connection lost, never made within its timeout, or ended."""
+LOGIN_FAILED = _native.LOGIN_FAILED
+"""The code of `Unauthorized` for a login its server refused."""
+LOGIN_METHOD_REFUSED = _native.LOGIN_METHOD_REFUSED
+"""The code of `Unauthorized` where a server asks for a login the configuration does not allow."""
+TLS_UNTRUSTED = _native.TLS_UNTRUSTED
+"""The code of `InvalidConfig` for a server whose certificate does not verify."""
+TLS_UNAVAILABLE = _native.TLS_UNAVAILABLE
+"""The code of `InvalidConfig` for a server that offers no TLS where it is required."""
+TLS_HANDSHAKE_FAILED = _native.TLS_HANDSHAKE_FAILED
+"""The code of `InvalidConfig` for a TLS handshake failed other than by the certificate."""
+TOO_MANY_CONNECTIONS = _native.TOO_MANY_CONNECTIONS
+"""The code of `Transient`, or `RateLimited`, for a server at its limit of connections."""
+OUT_OF_RESOURCES = _native.OUT_OF_RESOURCES
+"""The code of `Transient` for a server out of memory or another resource it limits."""
+DISK_FULL = _native.DISK_FULL
+"""The code of `Transient` for a server whose disk is full."""
+SERVER_ENCODING_UNSUPPORTED = _native.SERVER_ENCODING_UNSUPPORTED
+"""The code of `InvalidConfig` for a database that stores text in an encoding not read."""
+SERVER_READ_ONLY = _native.SERVER_READ_ONLY
+"""The code of `Transient` for a server that takes no write, as a standby until promoted."""
+LOCK_TIMEOUT = _native.LOCK_TIMEOUT
+"""The code of `Transient` for a statement that waited for a lock past its timeout."""
+STATEMENT_TIMEOUT = _native.STATEMENT_TIMEOUT
+"""The code of `Transient` for a statement that ran past its timeout, or was cancelled."""
+TRANSACTION_TIMEOUT = _native.TRANSACTION_TIMEOUT
+"""The code of `Transient` for a transaction that ran past its server's timeout."""
+DEADLOCK = _native.DEADLOCK
+"""The code of `Transient` for a transaction its server aborted to break a deadlock."""
+SERIALIZATION_FAILED = _native.SERIALIZATION_FAILED
+"""The code of `Transient` for a transaction aborted so that another could go on."""
+STATEMENT_STALE = _native.STATEMENT_STALE
+"""The code of `Transient` for a statement kept prepared that no longer fits its table."""
+
 
 def in_quotes(text: object) -> str:
     """`text`, as `str()` says it, in double quotes as a reader may be shown it, naming it alone.
@@ -101,6 +146,8 @@ class ConnectorError(Exception):
     """
 
     kind: ClassVar[str] = "internal"
+    subject: str | None = None
+    """What the failure is about, where `with_subject` named it: the start of its message."""
 
     def __init__(self, message: str, *, code: str | None = None, hint: str | None = None) -> None:
         if code is not None and _CODE.fullmatch(code) is None:
@@ -124,8 +171,37 @@ class ConnectorError(Exception):
         `ConnectorError::context` keeps them: `raise error.context(f"table {name}") from error`.
         """
         named = copy.copy(self)
-        named.args = (f"{subject}: {self}",)
+        said = str(self)
+        if self.subject is None:
+            named.args = (f"{subject}: {said}",)
+        else:
+            # The subject stays first, as Rust's keeps it.
+            named.args = (f"{self.subject}: {subject}{said[len(self.subject) :]}",)
         return named
+
+    def with_subject(self, subject: object) -> Self:
+        """This failure about `subject`, as `table orders`, named first, as Rust's `with_subject`.
+
+        A failure is about one subject, and shows it once: one that names a subject keeps it, so
+        each layer may name the table it works on; where it arose within it is its `context`. An
+        empty subject is none.
+        """
+        named = str(subject)
+        if self.subject is not None or not named:
+            return self
+        about = copy.copy(self)
+        about.subject = named
+        about.args = (f"{named}: {self}",)
+        return about
+
+    def without_hint(self) -> Self:
+        """This failure with no hint, of its class, with its code and wait: Rust's `without_hint`.
+
+        A hint that no longer says how to mend it, as once it is made a kind a retry mends, goes.
+        """
+        cleared = copy.copy(self)
+        cleared.hint = None
+        return cleared
 
     def with_kind(self, kind: type[_Kind]) -> _Kind:
         """This failure as one of `kind`, a class of these, with its message, code, hint and wait.
@@ -175,6 +251,17 @@ class RateLimited(ConnectorError):
     ) -> None:
         super().__init__(message, code=code, hint=hint)
         self.retry_after = retry_after
+
+    def with_retry_after(self, seconds: float | None) -> Self:
+        """This failure asking a wait of `seconds` before a retry, as Rust's `with_retry_after`.
+
+        A failure made `RateLimited` where it was met, `error.with_kind(RateLimited)`, says the
+        wait so. It keeps its message, code and hint; `None` is no wait, and it keeps its own.
+        """
+        waiting = copy.copy(self)
+        if seconds is not None:
+            waiting.retry_after = seconds
+        return waiting
 
 
 class InvalidConfig(ConnectorError):

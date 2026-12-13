@@ -23,9 +23,10 @@ pub use recorded::merge_key;
 use super::catalog::CATALOG_SEGMENTS;
 use super::tables::STAGING_COLUMNS;
 use super::{Column, Owned, Sql, SqlDialect, SqlPlanner, SqlValue, Statement, integer};
+use crate::codes::{COLUMN_MISSING, COLUMN_UNSTAGED};
 use crate::commit::{ChildTable, SegmentSet};
 use crate::destination::{MergeKey, TableRef};
-use crate::error::{COLUMN_MISSING, ConnectorError, Result};
+use crate::error::{ConnectorError, Result};
 use crate::id::{Epoch, GenerationId, PipelineId, SegmentId};
 
 /// Rows staged for one table in a commit's segments: the table, the generation they fill, and how
@@ -537,7 +538,3 @@ impl<D: SqlDialect> SqlPlanner<D> {
 
 /// The columns of the segments catalog that say who staged a segment.
 const SEGMENT_COLUMNS: [&str; 3] = ["pipeline", "epoch", "segment"];
-
-/// The code of the error a merge's commit fails with where its table holds a column its staging
-/// lacks: the commit publishes nothing.
-const COLUMN_UNSTAGED: &str = "column_unstaged";

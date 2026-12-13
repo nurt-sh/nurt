@@ -39,15 +39,12 @@ pub use destination::RemoteDestination;
 pub use read::MAX_FREE_FRAMES;
 pub use source::RemoteSource;
 
-/// The code of the error a call fails with once the connector stops answering heartbeats.
-pub const CONNECTOR_LOST: &str = "connector_lost";
-
 /// The calls a connection carries for the engine at once: all it holds but its heartbeat's, which
 /// it holds for as long as the connection.
 pub(crate) const CALLS: NonZeroUsize =
     NonZeroUsize::new(MAX_CALLS as usize - 1).expect("a connection holds more than its heartbeat");
 
-pub use nurt_connector::DEADLINE_EXCEEDED;
+pub use nurt_connector::codes::{CONNECTOR_LOST, DEADLINE_EXCEEDED};
 
 /// How long each kind of call may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

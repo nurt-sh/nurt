@@ -11,10 +11,9 @@ use arrow_array::{
     Array, ArrayRef, BinaryArray, BooleanArray, Float64Array, Int64Array, RecordBatch, StringArray,
 };
 use arrow_schema::{DataType, Field, Schema};
+use nurt_connector::codes::{COLUMN_MISSING, TYPE_UNSTORABLE, VALUE_UNREPRESENTABLE};
 use nurt_connector::sqlgen::{Column, SqlDialect, Statement};
-use nurt_connector::{
-    COLUMN_MISSING, ConnectorError, Result, TYPE_UNSTORABLE, TableRef, VALUE_UNREPRESENTABLE,
-};
+use nurt_connector::{ConnectorError, Result, TableRef};
 use rusqlite::Connection;
 use rusqlite::types::{ToSqlOutput, Value, ValueRef};
 

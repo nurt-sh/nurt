@@ -4,9 +4,8 @@
 use std::collections::BTreeMap;
 
 use arrow_array::RecordBatch;
-use nurt_connector::{
-    ConnectorError, LogicalType, Result, SCHEMA_CONFLICT, TableChange, TableSchema,
-};
+use nurt_connector::codes::SCHEMA_CONFLICT;
+use nurt_connector::{ConnectorError, LogicalType, Result, TableChange, TableSchema};
 use nurt_testkit::lattice;
 
 /// A table's columns: identifier to stored type.
