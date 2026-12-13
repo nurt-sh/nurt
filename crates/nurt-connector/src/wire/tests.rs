@@ -1027,6 +1027,29 @@ fn a_status_carries_an_error_s_first_causes_each_cut_within_its_trailers_bound()
 }
 
 #[test]
+fn a_subject_within_its_bound_is_sent_as_its_own_part_and_a_longer_one_in_the_message_alone() {
+    let bound = usize::try_from(crate::limits::SENT_SUBJECT_BYTES).expect("fits");
+    for (length, own) in [(2 * 1024, true), (bound, true), (bound + 1, false)] {
+        let subject = "s".repeat(length);
+        let error = ConnectorError::data("refused").with_subject(&subject);
+        let sent = v1::Error::from(&error);
+        assert_eq!(
+            sent.subject.as_deref(),
+            own.then_some(subject.as_str()),
+            "{length}"
+        );
+        assert!(sent.message.starts_with(&subject), "{length}");
+    }
+    // One of a few KiB reads alike at its host.
+    let subject = "s".repeat(2 * 1024);
+    let error = ConnectorError::data("refused").with_subject(&subject);
+    assert_eq!(
+        crossed_error(&error).unwrap().subject(),
+        Some(subject.as_str())
+    );
+}
+
+#[test]
 fn a_cause_as_long_as_its_limit_is_sent_whole_and_a_byte_more_marked_cut() {
     let limit = usize::try_from(crate::limits::SENT_CAUSE_BYTES).expect("fits");
     let behind =
