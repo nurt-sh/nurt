@@ -480,9 +480,15 @@ Arguments:
           The pipeline's document
 
   [STREAMS]...
-          The streams reset, each as the pipeline's state shows it: its namespace, a dot and its name, or its name alone
+          The streams reset, each as the pipeline's state shows it: its namespace, a dot and its name, or its name alone; or by its identity, with --namespace or --no-namespace
 
 Options:
+      --namespace <NAMESPACE>
+          Names each stream given by its identity, a name in this namespace: for one of two recorded streams that show alike, as `a.b` + `c` beside `a` + `b.c`
+
+      --no-namespace
+          Names each stream given by its identity, a name in no namespace
+
       --tables
           Drops the streams' tables too
 

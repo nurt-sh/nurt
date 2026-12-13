@@ -22,8 +22,10 @@ generation.
     its name alone, or by its identity. It is resolved among the streams the pipeline's state
     records, never against the source's catalog. A shown name two recorded streams show as is
     refused as `stream_ambiguous`, never guessed: a namespace `a.b` with a name `c` and a namespace
-    `a` with a name `b.c` both show as `a.b.c`, and their identities tell them apart. The report
-    names each stream reset by its identity, in the order named.
+    `a` with a name `b.c` both show as `a.b.c`, and their identities tell them apart, which the
+    refusal names. `nurt state reset` names an identity as a name read in the namespace
+    `--namespace` gives, or in none with `--no-namespace`. The report names each stream reset by
+    its identity, in the order named.
   - **`ResetScope::Positions`** deletes each stream's phase, partition positions, full read in
     progress and completed reads. The next run reads the stream from its beginning into the tables
     it has; a replace stream fills a new generation, swapped in when complete, so its old rows stay

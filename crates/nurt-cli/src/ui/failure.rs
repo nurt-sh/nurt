@@ -11,7 +11,7 @@ use crate::output::{Failure, shown};
 
 /// The hints by the code the engine or the host gave a failure; a hint never recommends
 /// weakening a default without saying what that costs.
-const HINTS: [(&str, &str); 7] = [
+const HINTS: [(&str, &str); 8] = [
     (
         "connector_not_found",
         "`nurt connectors` lists the binaries the host finds; a connector is an executable \
@@ -49,6 +49,11 @@ const HINTS: [(&str, &str); 7] = [
          beginning; where nurt cannot read the state at all, as state of another format, \
          `nurt state reset <document> --all --tables` deletes it and drops every table the \
          pipeline owns, for the next run to load every stream again",
+    ),
+    (
+        "stream_ambiguous",
+        "name the one meant by its identity: `nurt state reset <document> --namespace \
+         <namespace> <name>`, or `--no-namespace <name>` for one in no namespace",
     ),
 ];
 

@@ -84,8 +84,10 @@ operates its host.
   streams the pipeline's state records rather than the catalog: a reset places the destination
   alone (`PipelineBuilder::reset`, `PipelineBuilder::reset_all`), so a pipeline whose source is
   not installed or does not answer resets too, and a stream it no longer selects. A shown name
-  two recorded streams show as is refused (`stream_ambiguous`), never guessed; text no stream
-  can show as is refused before anything is placed (`stream_invalid`) (ADR 0033).
+  two recorded streams show as is refused (`stream_ambiguous`), never guessed, naming each by its
+  identity; an identity is a `StreamName` in code and in Python, and on the command line a name
+  read in the namespace `--namespace` gives, or in none with `--no-namespace`. Text no stream can
+  show as is refused before anything is placed (`stream_invalid`) (ADR 0033).
 - **`build` checks everything that needs no data, in two passes.** Before a connector is placed:
   the document's version and names, its connectors' references, its commit, resources and retry,
   and each stream entry's modes, keys, columns, hints and transforms, with mask keys resolved,

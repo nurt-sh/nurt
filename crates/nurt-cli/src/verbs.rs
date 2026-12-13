@@ -149,10 +149,15 @@ async fn other(verb: Verb, host: HostArgs, mode: Mode, ui: &Ui) -> Result<Exit, 
                 StateAction::Reset {
                     document,
                     streams,
+                    namespace,
+                    no_namespace,
                     tables,
                     ..
                 },
-        } => state::reset(&document, &streams, tables, &host, mode, ui).await,
+        } => {
+            let selected = state::selected(&streams, namespace.as_deref(), no_namespace)?;
+            state::reset(&document, &selected, tables, &host, mode, ui).await
+        }
         Verb::Completions { shell } => {
             let mut text = Vec::new();
             clap_complete::generate(shell, &mut Cli::command(), "nurt", &mut text);

@@ -536,7 +536,9 @@ are the administrative calls of a built pipeline. A reset needs no build:
 `builder.reset(&host, streams, scope)` and `builder.reset_all(&host)` place the destination
 alone, since what a reset reads, the streams the pipeline recorded and whether each one's source
 can read it again, is in the destination's state; a pipeline whose source is not installed, or
-does not answer, resets all the same.
+does not answer, resets all the same. A reset names each stream as the pipeline's state shows it,
+or, where two show alike, as `a.b` + `c` beside `a` + `b.c`, by its identity: a `StreamName`, or
+on the command line `--namespace a.b c` (`--no-namespace` for one in no namespace).
 
 `pipeline.start()` returns a `Run`, a future of an `Outcome`; awaiting it runs the pipeline, and
 dropping it cancels the run. `run.events()` gives each subscriber its own stream of `Event`s

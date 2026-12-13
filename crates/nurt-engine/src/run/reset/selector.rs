@@ -73,7 +73,8 @@ impl StreamSelector {
     /// # Errors
     ///
     /// `stream_not_found` where state records no stream this names, and `stream_ambiguous` where
-    /// it records two that a shown name shows as. A shown name is named in the refusal as given.
+    /// it records more than one that a shown name shows as, each named in the refusal by its
+    /// identity. A shown name is named in the refusal as given.
     pub(crate) fn recorded(&self, state: &PipelineState) -> Result<StreamName, Error> {
         let recorded: BTreeSet<&StreamName> = state.streams.keys().chain(&state.resets).collect();
         let names = |stream: &&StreamName| match self {
@@ -87,11 +88,15 @@ impl StreamSelector {
                 codes::STREAM_NOT_FOUND,
                 "the pipeline recorded nothing of it",
             )),
-            [..] => Err(self.refused(
-                codes::STREAM_AMBIGUOUS,
-                "two streams the pipeline recorded show as it: name the one meant by its \
-                 identity, a StreamName",
-            )),
+            [..] => {
+                let detail = format!(
+                    "{} streams the pipeline recorded show as it, {}: name the one meant by its \
+                     identity, its namespace and its name apart",
+                    found.len(),
+                    identities(&found)
+                );
+                Err(self.refused(codes::STREAM_AMBIGUOUS, &detail))
+            }
         }
     }
 
@@ -106,6 +111,21 @@ impl StreamSelector {
             Some(named) => refused.with_stream(&named),
             None => refused,
         }
+    }
+}
+
+/// `streams` by their identities, each its name and its namespace apart: `` `c` in namespace
+/// `a.b` and `b.c` in namespace `a` ``.
+fn identities(streams: &[&StreamName]) -> String {
+    let identity = |stream: &&StreamName| match stream.namespace() {
+        Some(namespace) => format!("`{}` in namespace `{namespace}`", stream.name()),
+        None => format!("`{}` in no namespace", stream.name()),
+    };
+    let named: Vec<String> = streams.iter().map(identity).collect();
+    match named.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, before)) => format!("{} and {last}", before.join(", ")),
+        None => String::new(),
     }
 }
 
