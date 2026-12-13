@@ -83,7 +83,7 @@ fn an_ambiguous_shown_name_is_refused_naming_each_recorded_stream_by_its_identit
         .recorded(&state)
         .expect_err("three streams show as it");
     assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
-    // Its user is told each identity, which is what names the one meant.
+    // Its user is told each identity, by which a reset names a stream apart from another.
     let said = refused.to_string();
     for identity in [
         "`c` in namespace `a.b`",
