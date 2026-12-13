@@ -113,22 +113,14 @@ pub(super) fn written(shown: &str) -> Result<StreamName, Error> {
     })
 }
 
-/// The stream a reset names as `shown`, which neither its pipeline nor the catalog shows: read
-/// as [`written`] reads it, where only one namespace and name can be meant.
+/// Checks that `shown`, a stream a reset names, is how a stream can show: a name alone, or a
+/// namespace, a dot and a name; which stream it is, the pipeline's state says.
 ///
 /// # Errors
 ///
-/// `stream_ambiguous` for text that splits into a namespace and a name more than one way, since
-/// a guess could reset another stream's positions; `stream_invalid` as [`written`] says.
-pub(crate) fn unlisted(shown: &str) -> Result<StreamName, Error> {
-    if splits(shown).nth(1).is_some() {
-        let message = format!(
-            "stream {shown}: it reads as more than one namespace and name, and neither the \
-             pipeline nor the source's catalog says which: name it by its identity, a StreamName"
-        );
-        return Err(Error::config(nurt_engine::codes::STREAM_AMBIGUOUS, message).in_stream(shown));
-    }
-    written(shown)
+/// `stream_invalid` for text that is neither, as [`written`] refuses it.
+pub(crate) fn showable(shown: &str) -> Result<(), Error> {
+    written(shown).map(drop)
 }
 
 /// Each way `shown` reads as a namespace and a name, both valid.
@@ -171,7 +163,7 @@ fn displays_as(stream: &StreamName, name: &str) -> bool {
 ///
 /// `stream_ambiguous` where two streams show as `name`, a namespace `a.b` with a name `c` and a
 /// namespace `a` with a name `b.c`.
-pub(crate) fn resolved(name: &str, catalog: &Catalog) -> Result<Option<StreamName>, Error> {
+fn resolved(name: &str, catalog: &Catalog) -> Result<Option<StreamName>, Error> {
     let mut showing = catalog
         .iter()
         .map(StreamSpec::name)

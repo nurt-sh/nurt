@@ -540,7 +540,11 @@ def pipeline(
 
 
 class PipelineBuilder:
-    """A pipeline described and not yet built: `build(host)` checks it against the host."""
+    """A pipeline described and not yet built: `build(host)` checks it against the host.
+
+    Its streams are reset from its destination alone, with `reset(host, streams)` and
+    `reset_all(host)`, which need no build.
+    """
 
     def __init__(
         self,
@@ -579,25 +583,83 @@ class PipelineBuilder:
             nurt.Error: the subclass for the first mistake found, which never quotes a value.
             ValueError: a transform's name, or a connector class's id, the host gives another.
         """
-        if self._sources or self._destinations or self._transforms or self._held:
-            registered = host._transforms
-            for name, made in self._transforms:
-                registered = named_once(registered, name, made)
-            connectors = host._connectors
-            for role, answers, connector in self._connectors:
-                connectors = registered_once(connectors, role, answers, connector)
-            host = host._replaced(
-                _sources=(*host._sources, *self._sources),
-                _destinations=(*host._destinations, *self._destinations),
-                _transforms=registered,
-                _held=(*host._held, *self._held),
-                _connectors=connectors,
-            )
+        host = self._joined(host)
         native = host._native()
+        return Pipeline(self._native_builder().build(native), host)
+
+    def reset(
+        self,
+        host: Host,
+        streams: str | StreamName | Sequence[str | StreamName],
+        *,
+        tables: bool = False,
+    ) -> dict[str, Json]:
+        """Resets `streams`' committed state, and with `tables` drops their tables too.
+
+        Only the destination is placed, on `host`: which streams the pipeline recorded, and
+        whether each one's source can read it again, are in its state, so a pipeline whose source
+        connector is not installed, or whose source's server is down, resets all the same. Each
+        stream is named as the pipeline's state shows it, `namespace.name` or its name alone, or
+        by its identity, a `StreamName`, which tells apart two streams that show alike. A single
+        name is one stream. A reset is a write: it fences every run of the pipeline in progress.
+        Answers what it reset: `streams`, each by its identity, `{"namespace": n, "name": m}`,
+        `dropped`, each table by its path as state records it, `["rows"]`, or
+        `{"namespace": n, "segments": [...]}` for a stream in a namespace, and `epoch`.
+
+        Raises:
+            nurt.Error: the subclass for what refused it, as `stream_not_found` for a stream the
+                pipeline recorded nothing of.
+            ValueError: a transform's name, or a connector class's id, the host gives another.
+        """
+        selected = [streams] if isinstance(streams, (str, StreamName)) else list(streams)
+        native = self._joined(host)._native()
+        return _parse(self._native_builder().reset(native, selected, tables=tables))
+
+    def reset_all(self, host: Host) -> dict[str, Json]:
+        """Resets the whole pipeline whose state no run reads: deletes every record of its state.
+
+        Only the destination is placed, on `host`. It drops every table the destination names as
+        the pipeline's too, so the next run loads every stream again from its beginning; it is how
+        a pipeline whose state no run reads, as state of another format, starts again. State a
+        run reads is refused, as `reset_readable`: its streams are reset by name with
+        `reset(host, streams, tables=True)`. A reset is a write: it fences every run of the
+        pipeline in progress. Answers what it reset: `dropped`, each table by the identifier the
+        destination gave it, since the state it clears may not be read, `deleted` and `epoch`.
+
+        Raises:
+            nurt.Error: the subclass for what refused it, as `drop_unsupported` where the
+                destination drops no tables.
+            ValueError: a transform's name, or a connector class's id, the host gives another.
+        """
+        native = self._joined(host)._native()
+        return _parse(self._native_builder().reset_all(native))
+
+    def _joined(self, host: Host) -> Host:
+        """`host`, holding the connectors and transforms this builder's pipeline brought too."""
+        if not (self._sources or self._destinations or self._transforms or self._held):
+            return host
+        registered = host._transforms
+        for name, made in self._transforms:
+            registered = named_once(registered, name, made)
+        connectors = host._connectors
+        for role, answers, connector in self._connectors:
+            connectors = registered_once(connectors, role, answers, connector)
+        return host._replaced(
+            _sources=(*host._sources, *self._sources),
+            _destinations=(*host._destinations, *self._destinations),
+            _transforms=registered,
+            _held=(*host._held, *self._held),
+            _connectors=connectors,
+        )
+
+    def _native_builder(self) -> _native.PipelineBuilder:
+        """The document, read: from its file where the builder has a path.
+
+        Called once the host is made, so a host's mistake is raised before the document's.
+        """
         if self._path is not None:
-            return Pipeline(_native.Pipeline.build_path(self._path, native), host)
-        text = json.dumps(self._document, ensure_ascii=False)
-        return Pipeline(_native.Pipeline.build(text, native), host)
+            return _native.PipelineBuilder.read(self._path)
+        return _native.PipelineBuilder.parse(json.dumps(self._document, ensure_ascii=False))
 
 
 class Pipeline:
@@ -642,40 +704,6 @@ class Pipeline:
     def discover(self) -> Catalog:
         """The source's catalog."""
         return Catalog.from_json(self._native.discover())
-
-    def reset(
-        self, streams: str | StreamName | Sequence[str | StreamName], *, tables: bool = False
-    ) -> dict[str, Json]:
-        """Resets `streams`' committed state, and with `tables` drops their tables too.
-
-        Each stream is named as the source's catalog shows it, or by its identity, a `StreamName`.
-        A single name is one stream. A reset is a write: it fences every run of the pipeline in
-        progress. Answers what it reset: `streams`, each by its identity, `{"namespace": n,
-        "name": m}`, `dropped`, each table by its path as state records it, `["rows"]`, or
-        `{"namespace": n, "segments": [...]}` for a stream in a namespace, and `epoch`.
-
-        Raises:
-            nurt.Error: the subclass for what refused it.
-        """
-        selected = [streams] if isinstance(streams, (str, StreamName)) else list(streams)
-        return _parse(self._native.reset(selected, tables=tables))
-
-    def reset_all(self) -> dict[str, Json]:
-        """Resets the whole pipeline whose state no run reads: deletes every record of its state.
-
-        It drops every table the destination names as the pipeline's too, so the next run loads
-        every stream again from its beginning; it is how a pipeline whose state no run reads, as
-        state of another format, starts again. State a run reads is refused, as `reset_readable`:
-        its streams are reset by name with `reset(streams, tables=True)`. A reset is a write: it
-        fences every run of the pipeline in progress. Answers what it reset: `dropped`, each table
-        by the identifier the destination gave it, since the state it clears may not be read,
-        `deleted` and `epoch`.
-
-        Raises:
-            nurt.Error: the subclass for what refused it, as `drop_unsupported` where the
-                destination drops no tables.
-        """
-        return _parse(self._native.reset_all())
 
     def start(self) -> Run:
         """Starts a run; it is cancelled once every reference to it and to its events is dropped."""

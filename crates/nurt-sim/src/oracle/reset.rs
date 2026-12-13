@@ -4,10 +4,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use nurt_connector::{Destination, PipelineId, ReadMode, Source, StreamName};
-use nurt_engine::{Engine, ResetReport, ResetScope, WriteMode, codes};
+use nurt_connector::{Destination, PipelineId, ReadMode, StreamName};
+use nurt_engine::{Engine, ResetReport, ResetScope, StreamSelector, WriteMode, codes};
 
-use super::scenario::{Scenario, in_process};
+use super::scenario::{Scenario, in_process_destination};
 use super::{DISRUPTED, PIPELINES, Simulation};
 use crate::World;
 use crate::canary::Canary;
@@ -23,7 +23,7 @@ use crate::workload::SimStream;
 const TRIES: usize = 8;
 
 /// What a reset that faults kept from committing is tried again with.
-type Unfinished = (Engine, Arc<dyn Source>, Arc<dyn Destination>);
+type Unfinished = (Engine, Arc<dyn Destination>);
 
 /// A drawn reset: which pipeline's stream, how, and how long after the runs start.
 #[derive(Clone)]
@@ -34,21 +34,16 @@ struct Drawn {
     delay: Duration,
 }
 
-/// The simulated source and destination of the world registered as `world`: placed by `placing`
-/// where there is one, never on the peer that stalls, and through the host's registry in this
-/// process otherwise.
-async fn connected(
-    world: &str,
-    placing: Option<&Placing>,
-) -> (Arc<dyn Source>, Arc<dyn Destination>) {
+/// The simulated destination of the world registered as `world`, all a reset places: placed by
+/// `placing` where there is one, never on the peer that stalls, and through the host's registry
+/// in this process otherwise.
+async fn connected(world: &str, placing: Option<&Placing>) -> Arc<dyn Destination> {
     let Some(placing) = placing else {
-        return in_process(world).await;
+        return in_process_destination(world).await;
     };
-    let config = Canary::of(world).config();
-    (
-        placing.source(&config, false).await,
-        placing.destination(&config, false).await,
-    )
+    placing
+        .destination(&Canary::of(world).config(), false)
+        .await
 }
 
 /// Tries `racing` after its delay, up to [`TRIES`] times while faults fail it; the connectors a
@@ -60,18 +55,10 @@ async fn resetting(
     racing: Drawn,
 ) -> Option<Unfinished> {
     tokio::time::sleep(racing.delay).await;
-    let (source, destination) = connected(&name, placing.as_ref()).await;
+    let destination = connected(&name, placing.as_ref()).await;
     for _ in 0..TRIES {
         let recorded = records(&world, &racing.pipeline, &racing.streams[0]);
-        match tried(
-            &engine,
-            &racing,
-            &source,
-            &destination,
-            (&*world, name.as_str()),
-        )
-        .await
-        {
+        match tried(&engine, &racing, &destination, (&*world, name.as_str())).await {
             Ok(_) => return None,
             Err(error) if refused(&error) => {
                 world.reach(Reach::ResetRefused);
@@ -86,7 +73,7 @@ async fn resetting(
             Err(_) => {}
         }
     }
-    Some((engine, source, destination))
+    Some((engine, destination))
 }
 
 impl Simulation {
@@ -150,15 +137,15 @@ impl Simulation {
     /// Resets again, without faults, what faults kept from committing: it must now, or refuse a
     /// stream the pipeline recorded nothing of.
     async fn settle(&self, seed: Seed, drawn: &Drawn, unfinished: Unfinished) {
-        let (engine, mut source, mut destination) = unfinished;
+        let (engine, mut destination) = unfinished;
         self.world.set_faulty(false);
         if self.placing.is_some() {
             // A network that healed may have cut the connections the faulty tries held.
-            (source, destination) = connected(&self.name, self.placing.as_ref()).await;
+            destination = connected(&self.name, self.placing.as_ref()).await;
         }
         let recorded = records(&self.world, &drawn.pipeline, &drawn.streams[0]);
         let watch = (&*self.world, self.name.as_str());
-        let answer = tried(&engine, drawn, &source, &destination, watch).await;
+        let answer = tried(&engine, drawn, &destination, watch).await;
         if answer.as_ref().is_err_and(refused) {
             self.world.reach(Reach::ResetRefused);
         }
@@ -192,9 +179,9 @@ impl Simulation {
             delay: Duration::ZERO,
         };
         self.world.set_faulty(false);
-        let (source, destination) = connected(&self.name, self.placing.as_ref()).await;
+        let destination = connected(&self.name, self.placing.as_ref()).await;
         let watch = (&*self.world, self.name.as_str());
-        let answer = tried(&self.runs.engine(), &drawn, &source, &destination, watch).await;
+        let answer = tried(&self.runs.engine(), &drawn, &destination, watch).await;
         assert!(
             answer.is_ok(),
             "seed {}: resetting {name} with its tables, as its refusal says, answered {answer:?}",
@@ -240,20 +227,19 @@ impl Simulation {
     }
 }
 
-/// Tries `drawn` once, with `engine`.
+/// Tries `drawn` once, with `engine`, naming its stream by its identity.
 async fn tried(
     engine: &Engine,
     drawn: &Drawn,
-    source: &Arc<dyn Source>,
     destination: &Arc<dyn Destination>,
     (world, name): (&World, &str),
 ) -> Result<ResetReport, nurt_engine::Error> {
+    let streams = drawn.streams.clone().map(StreamSelector::from);
     let answer = engine
         .reset(
             &drawn.pipeline,
-            &drawn.streams,
+            &streams,
             drawn.scope,
-            Arc::clone(source),
             Arc::clone(destination),
         )
         .await;

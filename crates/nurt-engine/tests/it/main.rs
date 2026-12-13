@@ -59,6 +59,7 @@ mod traced;
 mod transformed;
 mod unbounded;
 mod unheld;
+mod unreplayable;
 mod widened;
 
 /// Tracks the heap's peak, for the memory bound.

@@ -95,6 +95,7 @@ pub use report::{
 };
 pub use run::{
     Engine, ResetAllReport, ResetReport, ResetScope, RunControl, RunHandle, RunOutcome, StopMode,
+    StreamSelector,
 };
 pub use status::{
     Call, MemoryHeld, OpenWaits, Partitions, Phase, Quiet, Status, Step, StreamStatus, WriterCall,

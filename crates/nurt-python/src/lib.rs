@@ -72,6 +72,7 @@ fn register(module: &Bound<'_, PyModule>) -> Result<(), PyErr> {
     }
     module.add_class::<host::NativeHost>()?;
     module.add_class::<pipeline::NativePipeline>()?;
+    module.add_class::<pipeline::NativePipelineBuilder>()?;
     module.add_class::<run::NativeRun>()?;
     module.add_class::<run::NativeEvents>()?;
     module.add_class::<source::context::NativeStreamContext>()?;

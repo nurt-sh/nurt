@@ -76,9 +76,12 @@ operates its host.
   name holding `*` or `?` selects each stream of the catalog it matches, a stream named outright
   wins over a pattern, and a pattern that matches no stream of the catalog is refused
   (`pattern_unmatched`).
-  A reset names a stream the same way, against the catalog as it is then, or by its identity
-  (`StreamSelector`), for a namespaced stream neither the plan nor the catalog holds any more;
-  a shown name that splits more than one way with neither to say which is refused, never guessed.
+  A reset names a stream the same way, or by its identity (`StreamSelector`), against the
+  streams the pipeline's state records rather than the catalog: a reset places the destination
+  alone (`PipelineBuilder::reset`, `PipelineBuilder::reset_all`), so a pipeline whose source is
+  not installed or does not answer resets too, and a stream it no longer selects. A shown name
+  two recorded streams show as is refused (`stream_ambiguous`), never guessed; text no stream
+  can show as is refused before anything is placed (`stream_invalid`) (ADR 0033).
 - **`build` checks everything that needs no data, in two passes.** Before a connector is placed:
   the document's version and names, its connectors' references, its commit, resources and retry,
   and each stream entry's modes, keys, columns, hints and transforms, with mask keys resolved,
@@ -92,8 +95,9 @@ operates its host.
   (`Engine::check`, which opens no session). A source placed for its catalog alone
   (`PipelineBuilder::discover`) is told the same limits; a connector asked only what it is
   (`Host::spec`), those of the engine's defaults. What depends on what earlier runs committed,
-  such as a stream's key against its table's, a run's start checks. A reset opens a session and
-  so fences a run in progress, as a write should. Nothing reads state back until the destination
+  such as a stream's key against its table's, a run's start checks. A reset needs no build: it
+  opens a session and so fences a run in progress, as a write should, and every refusal that
+  reads state comes after that fence. Nothing else reads state back until the destination
   contract has a read that fences nothing.
 - **Errors.** One `Error` covers building and running, with the engine's kinds; the host's and
   the facade's codes join the engine's, which an embedder reads and never makes; a connector's
@@ -137,8 +141,9 @@ operates its host.
   report says whether the stop was clean. A run's events and notes are written by tasks of their
   own, so a reader that stops reading holds up neither the run nor its signals, and the process
   ends without waiting on the runtime's blocking pool, so a hung read cannot hold its exit.
-  `nurt state reset` opens a session and so fences a run in progress, as a write should; no verb
-  reads state back until the destination contract has a read that fences nothing.
+  `nurt state reset` places the destination alone and opens a session, and so fences a run in
+  progress, as a write should; no verb reads state back until the destination contract has a
+  read that fences nothing.
   `nurt connector install` installs by file name and runs nothing: a `.whl` as a directory
   connector (ADR 0055), any other file as a native binary, placed under its own name,
   `nurt-connector-<name>`, which is how the host finds the connector whose id's last segment is

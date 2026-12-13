@@ -313,6 +313,46 @@ async fn a_newer_session_fences_a_running_pipeline_which_exits_7() {
     assert_eq!(status.code(), Some(7));
 }
 
+/// A reset places the destination alone: a document whose source connector is not installed
+/// still resets what its pipeline committed.
+#[tokio::test]
+async fn a_reset_needs_no_source_connector() {
+    let scratch = reference_connectors();
+    let memory = "{ connector: sh.nurt.memory, config: { streams: { users: [{ id: 1 }] } } }";
+    let loaded = document(
+        &scratch,
+        "unsourced",
+        memory,
+        "streams: [{ name: users }]\n",
+    );
+    let run = scratch.nurt(&["run", &loaded]).await;
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let database = scratch.path().join("unsourced.db");
+    let text = format!(
+        "version: 1\npipeline: unsourced\nsource: {{ connector: io.test.absent }}\ndestination:\n  connector: sh.nurt.sqlite\n  config: {{ path: {} }}\nstreams: [{{ name: users }}]\n",
+        database.display()
+    );
+    let unsourced = scratch.document("absent.yaml", &text);
+    let unsourced = unsourced.to_str().expect("a UTF-8 path");
+    let reset = scratch
+        .nurt(&["state", "reset", unsourced, "users", "--output", "json"])
+        .await;
+    assert_eq!(
+        reset.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&reset.stderr)
+    );
+    let said: serde_json::Value = serde_json::from_slice(&reset.stdout).expect("one JSON value");
+    let users = serde_json::json!([{ "namespace": null, "name": "users" }]);
+    assert_eq!(said["streams"], users, "{said}");
+}
+
 #[tokio::test]
 async fn results_go_to_stdout_and_notes_to_stderr() {
     let scratch = reference_connectors();

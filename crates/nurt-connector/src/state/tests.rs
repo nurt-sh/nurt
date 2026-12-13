@@ -43,6 +43,7 @@ fn sample_state() -> PipelineState {
     }
     orders.completed = vec![GenerationId(0), GenerationId(1)];
     state.resets.insert(stream("orders"));
+    state.unreplayable.insert(stream("orders"));
     let mut names = NameMap::default();
     names.insert(ColumnPath::from("id"), "id").unwrap();
     let variant = ColumnKey::Variant {
@@ -98,6 +99,11 @@ fn records_of(state: &PipelineState) -> Vec<StateRecord> {
     }
     for stream in &state.resets {
         entries.push(StateEntry::Reset {
+            stream: stream.clone(),
+        });
+    }
+    for stream in &state.unreplayable {
+        entries.push(StateEntry::Unreplayable {
             stream: stream.clone(),
         });
     }
@@ -227,6 +233,24 @@ fn a_stream_s_reset_marker_is_kept_apart_from_its_position_and_deleting_it_forge
     state.apply(&StateChange::Put(marker.to_record())).unwrap();
     assert!(state.resets.contains(&stream("events")));
     assert!(!state.streams.contains_key(&stream("events")));
+}
+
+#[test]
+fn a_stream_s_unreplayable_mark_is_kept_apart_from_its_position_and_deleting_it_forgets_it() {
+    let mut state = sample_state();
+    let key = StateKey::Unreplayable(stream("orders"));
+    assert!(state.unreplayable.contains(&stream("orders")));
+    state.apply(&StateChange::Delete(key.encode())).unwrap();
+    assert!(state.unreplayable.is_empty());
+    assert_eq!(state.streams[&stream("orders")].phase, Some(1));
+    assert!(state.resets.contains(&stream("orders")));
+    let mark = StateEntry::Unreplayable {
+        stream: stream("events"),
+    };
+    state.apply(&StateChange::Put(mark.to_record())).unwrap();
+    assert!(state.unreplayable.contains(&stream("events")));
+    assert!(!state.streams.contains_key(&stream("events")));
+    assert!(!state.resets.contains(&stream("events")));
 }
 
 #[test]
@@ -522,13 +546,14 @@ fn states() -> impl Strategy<Value = PipelineState> {
         ),
         0..3,
     );
-    let resets =
-        proptest::collection::btree_set(prop_oneof![Just("a"), Just("b"), Just("e")], 0..3);
-    (any::<u64>(), streams, resets)
-        .prop_map(|(epoch, streams, resets)| {
+    let marked =
+        || proptest::collection::btree_set(prop_oneof![Just("a"), Just("b"), Just("e")], 0..3);
+    (any::<u64>(), streams, marked(), marked())
+        .prop_map(|(epoch, streams, resets, unreplayable)| {
             let mut state = PipelineState {
                 epoch: Epoch(epoch),
                 resets: resets.into_iter().map(stream).collect(),
+                unreplayable: unreplayable.into_iter().map(stream).collect(),
                 ..PipelineState::default()
             };
             for (name, (phase, partitions, read, completed)) in streams {
@@ -1128,13 +1153,16 @@ fn a_table_s_entries() -> [StateEntry; 3] {
 }
 
 #[test]
-fn a_stream_s_full_read_and_reset_marker_are_this_json() {
+fn a_stream_s_full_read_reset_marker_and_unreplayable_mark_are_this_json() {
     let full_read = StateEntry::Generation {
         stream: stream("orders"),
         generation: GenerationId(7),
         fills: Fills::Generation,
     };
     let reset = StateEntry::Reset {
+        stream: stream("orders"),
+    };
+    let unreplayable = StateEntry::Unreplayable {
         stream: stream("orders"),
     };
     let expected = [
@@ -1150,6 +1178,11 @@ fn a_stream_s_full_read_and_reset_marker_are_this_json() {
             reset,
             r#"{"reset":{"namespace":null,"name":"orders"}}"#,
             r#"{"v":7,"entry":{"reset":{"stream":{"namespace":null,"name":"orders"}}}}"#,
+        ),
+        (
+            unreplayable,
+            r#"{"unreplayable":{"namespace":null,"name":"orders"}}"#,
+            r#"{"v":7,"entry":{"unreplayable":{"stream":{"namespace":null,"name":"orders"}}}}"#,
         ),
     ];
     for (entry, key, value) in expected {

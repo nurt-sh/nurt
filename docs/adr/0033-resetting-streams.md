@@ -12,9 +12,18 @@ generation.
 
 ## Decision
 
-- **`Engine::reset(pipeline, streams, scope, source, destination) -> ResetReport`**, on the
-  engine's API. One admin commit: the first of a session of its own, expecting the key the open
-  found landed, with no segments.
+- **`Engine::reset(pipeline, streams, scope, destination) -> ResetReport`**, on the engine's API.
+  One admin commit: the first of a session of its own, expecting the key the open found landed,
+  with no segments. The source takes no part: a reset reads what it needs from the pipeline's state
+  at the destination, the streams the pipeline recorded and whether each one's source can read it
+  again (the unreplayable mark, below), so a pipeline resets though its source connector is not
+  installed, its source's server is down, or the source's grants are gone.
+  - **A stream is named by a `StreamSelector`**: as it shows, its namespace, a dot and its name, or
+    its name alone, or by its identity. It is resolved among the streams the pipeline's state
+    records, never against the source's catalog. A shown name two recorded streams show as is
+    refused as `stream_ambiguous`, never guessed: a namespace `a.b` with a name `c` and a namespace
+    `a` with a name `b.c` both show as `a.b.c`, and their identities tell them apart. The report
+    names each stream reset by its identity, in the order named.
   - **`ResetScope::Positions`** deletes each stream's phase, partition positions, full read in
     progress and completed reads. The next run reads the stream from its beginning into the tables
     it has; a replace stream fills a new generation, swapped in when complete, so its old rows stay
@@ -25,26 +34,46 @@ generation.
     tables are those in its namespace whose path begins with its name (ADR 0056), so a reset
     never reaches the tables of another stream, however it is shown.
   - A stream the pipeline recorded nothing of is refused as `stream_not_found`, so a typo in a
-    command that deletes never passes silently. The source's catalog decides nothing here: a stream
-    the source no longer serves can be reset. A stream is recorded only by state keyed by its own
-    name, never by a table's path. An incremental stream that no earlier reset marked and none of
-    whose partitions has had a position committed is recorded nowhere, though a run may have
-    created its table, and its reset is refused alike; a partition that never held a row can still
-    have a position, which a read that follows it sends as it waits.
+    command that deletes never passes silently. A stream the source no longer serves, or a
+    document no longer selects, can be reset. A stream is recorded only by where its reads stand
+    or by a reset's marker, both keyed by its own name, never by a table's path or by its
+    unreplayable mark. An incremental stream that no earlier reset marked and none of whose
+    partitions has had a position committed is recorded nowhere, though a run may have created its
+    table, and its reset is refused alike; a partition that never held a row can still have a
+    position, which a read that follows it sends as it waits.
     The simulation requires the refusal exactly where the pipeline's state at the destination
     records nothing of the stream.
-  - A stream whose source cannot read again is refused as `reset_unreplayable`. Read from its
-    beginning, it would wait for rows its source forgot.
-  - A destination that does not declare `drop_tables` refuses a `Tables` reset as
-    `drop_unsupported`, and a reset naming no streams is refused as `no_streams`.
-  - These refusals, and `reset_unreplayable`, come before the destination opens, fencing
-    nothing. `stream_not_found` can only come after: the pipeline's state is read by opening the
-    destination, which fences its older sessions as any reset does.
+  - A stream the pipeline's state marks as its source cannot read again is refused as
+    `reset_unreplayable`. Read from its beginning, it would wait for rows its source forgot.
+  - **Where each refusal falls.** Before the destination opens, fencing nothing: a reset naming no
+    streams (`no_streams`), a `Tables` reset at a destination that does not declare `drop_tables`
+    (`drop_unsupported`), and identifier rules the destination declares that the engine refuses
+    (`capabilities_invalid`); the facade refuses, before it places the destination, text no
+    stream can show as (`stream_invalid`). Every refusal that reads state comes once the
+    destination opened, which fences the pipeline's older sessions as any reset does, so a run in
+    progress fails its next commit: state no run reads (`state_invalid`), then, for each stream in
+    the order named, `stream_not_found`, `stream_ambiguous` and `reset_unreplayable`. Every
+    stream is checked before anything changes, so a refused reset commits nothing.
   - A full read a run began before the stream was reset is over: the reset deleted its record, so
     a retry of that run, which the reset fenced, starts a new read, in a generation of its own as
     every new read is (ADR 0004), rather than resuming the one it remembered, whose rows were the
     stream's before the reset.
   - A connector that panics fails the reset as an internal error, as it fails an attempt.
+- **The unreplayable mark.** `StateKey::Unreplayable(stream)` marks a stream whose source cannot
+  read again what it acknowledged (ADR 0034). A run plans each stream against the source's
+  catalog; where the state's mark says otherwise, the attempt's first commit puts the mark, or
+  deletes it once the source can read again, as it records a table's sequences. Every position of
+  the stream lands in that commit or after it, so state never records where such a stream's reads
+  stand unmarked; a commit that would carry nothing else carries the mark alone. A stream whose
+  source can read again, which state does not mark, costs nothing. State holds what the last run
+  to commit found of the source: a stream whose source changed since then is marked as it was
+  until the next run's first commit.
+- **The facade places the destination alone.** `PipelineBuilder::reset(host, streams, scope)` and
+  `PipelineBuilder::reset_all(host)` read the document's version, pipeline name, commit, resources
+  and retry, and its destination, which they place as a build would; the source's reference and
+  the streams' entries take no part. A reset needs no build, so it is the builder's alone. The
+  command line's `nurt state reset` makes them, and Python's `PipelineBuilder.reset(host,
+  streams, tables=)` and `reset_all(host)`.
 - **`Engine::reset_all(pipeline, destination) -> ResetAllReport`**, the reset of a whole pipeline,
   whose state no run reads: state that does not decode, or that records a table or column under a
   name the destination's rules do not give, both of which a run refuses as `state_invalid`. Every
@@ -75,7 +104,7 @@ generation.
     stream whose source cannot read again then reads from its beginning, which its source may
     refuse (ADR 0034) until its own position is reset outside nurt.
   - The command line's `nurt state reset <document> --all --tables` makes it, and Python's
-    `Pipeline.reset_all()`.
+    `PipelineBuilder.reset_all(host)`, each placing the destination alone.
 - **The reset marker.** The reset commit puts `StateKey::Reset(stream)`, which names the stream.
   Opening the reset's session fences every older session, by epochs the destination orders per
   pipeline, with no clocks, so a run still loading fails its next commit, and nothing it read
@@ -117,19 +146,21 @@ generation.
   `D-OWNED` also refuses a generation swap into another pipeline's table, unless it changes
   nothing.
 - **The simulation's `reset` feature**, drawn apart from the seed's generator: once every phase
-  converged, a stream is reset, from its beginning or with its tables, while a run of every pipeline
-  loads, the network disrupted meanwhile where the seed has it and faults, and the phase converges
-  again on what the model says. Only resets after which the model's rows still hold are drawn:
-  streams the source can read again, whose columns and key do not drift, whose partitions share no
-  keys, never appended to again, and whose tables are dropped only where the read is incremental or
-  replaces them.
+  converged, a stream is reset, from its beginning or with its tables, its destination placed
+  alone, while a run of every pipeline loads, the network disrupted meanwhile where the seed has it
+  and faults, and the phase converges again on what the model says. Only resets after which the
+  model's rows still hold are drawn: streams the source can read again, whose columns and key do
+  not drift, whose partitions share no keys, never appended to again, and whose tables are dropped
+  only where the read is incremental or replaces them.
 
 ## Consequences
 
 - An operator can reload a stream from its beginning, move a merge table to a change stream, or
-  hand a table to another pipeline.
+  hand a table to another pipeline, with the destination alone: the source's connector, server and
+  grants take no part.
 - A stream loaded from a source that cannot read again cannot be reset: rows its source
-  acknowledged are gone, so there is nothing to read again.
+  acknowledged are gone, so there is nothing to read again. Its refusal, as every refusal that
+  reads state, has fenced the pipeline's older sessions.
 - `Engine` is `Clone`: it holds its configuration and environment behind `Arc`s.
 - A state inspection that does not fence running loads needs a destination call the contract
   does not have.
