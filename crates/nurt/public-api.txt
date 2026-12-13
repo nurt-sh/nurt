@@ -828,8 +828,10 @@ impl !core::panic::unwind_safe::UnwindSafe for nurt::Events
 pub struct nurt::Host
 impl nurt::Host
 pub fn nurt::Host::allow_env(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
-pub fn nurt::Host::allow_files(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<std::path::PathBuf>>) -> Self
 pub fn nurt::Host::allow_network(self) -> Self
+pub fn nurt::Host::allow_read(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn nurt::Host::allow_secret_files(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<std::path::PathBuf>>) -> Self
+pub fn nurt::Host::allow_write(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 pub fn nurt::Host::always_readable(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 pub fn nurt::Host::build_wait(self, core::time::Duration) -> Self
 pub fn nurt::Host::compute_of(self, &nurt::Host) -> Self
@@ -840,7 +842,6 @@ pub fn nurt::Host::guarded_dir(self, impl core::convert::Into<std::path::PathBuf
 pub fn nurt::Host::kills(self, &nurt_host::kills::Kills) -> Self
 pub fn nurt::Host::new() -> Self
 pub fn nurt::Host::on_spawn(self, impl core::ops::function::Fn(u32) + core::marker::Send + core::marker::Sync + 'static) -> Self
-pub fn nurt::Host::readable(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 pub fn nurt::Host::remote(self, nurt::Tls) -> Self
 pub fn nurt::Host::secret_store(self, impl nurt_host::secrets::resolve::SecretResolver + 'static) -> Self
 pub fn nurt::Host::source<C: nurt_connector::source::SourceConnector>(self) -> Self
@@ -849,7 +850,6 @@ pub async fn nurt::Host::spec(&self, &nurt::Connector, nurt_connector::spec::Rol
 pub fn nurt::Host::transform(self, impl core::convert::Into<alloc::string::String>, impl nurt_engine::transform::Transform) -> Self
 pub fn nurt::Host::trust_binaries(self) -> Self
 pub fn nurt::Host::usable(&self) -> core::result::Result<(), nurt::Error>
-pub fn nurt::Host::writable(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 impl core::default::Default for nurt::Host
 pub fn nurt::Host::default() -> Self
 impl core::fmt::Debug for nurt::Host
@@ -863,14 +863,14 @@ impl !core::panic::unwind_safe::RefUnwindSafe for nurt::Host
 impl !core::panic::unwind_safe::UnwindSafe for nurt::Host
 #[non_exhaustive] pub struct nurt::HostFile
 pub nurt::HostFile::allow_env: alloc::vec::Vec<alloc::string::String>
-pub nurt::HostFile::allow_files: alloc::vec::Vec<std::path::PathBuf>
 pub nurt::HostFile::allow_network: bool
+pub nurt::HostFile::allow_read: alloc::vec::Vec<std::path::PathBuf>
+pub nurt::HostFile::allow_secret_files: alloc::vec::Vec<std::path::PathBuf>
+pub nurt::HostFile::allow_write: alloc::vec::Vec<std::path::PathBuf>
 pub nurt::HostFile::always_readable: alloc::vec::Vec<std::path::PathBuf>
 pub nurt::HostFile::connectors: alloc::vec::Vec<std::path::PathBuf>
-pub nurt::HostFile::readable: alloc::vec::Vec<std::path::PathBuf>
 pub nurt::HostFile::remote: core::option::Option<nurt::RemoteFiles>
 pub nurt::HostFile::trust_binaries: bool
-pub nurt::HostFile::writable: alloc::vec::Vec<std::path::PathBuf>
 impl nurt::HostFile
 pub async fn nurt::HostFile::from_path(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, nurt::Error>
 pub async fn nurt::HostFile::host(&self) -> core::result::Result<nurt::Host, nurt::Error>

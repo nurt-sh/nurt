@@ -10,7 +10,7 @@ from nurt.connector import Cursor, ReadStream
 
 def host(tmp_path: Path, connectors: Path) -> nurt.Host:
     """A host of the reference connectors in `connectors`, writing in `tmp_path`."""
-    return nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    return nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
 
 
 def into_sqlite(tmp_path: Path) -> nurt.Connector:

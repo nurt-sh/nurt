@@ -18,9 +18,9 @@ pub(crate) fn settings_holding(
     destinations: &str,
 ) -> Settings {
     let code = format!(
-        "__import__('types').SimpleNamespace(connectors=(), writable=(), readable=(), \
+        "__import__('types').SimpleNamespace(connectors=(), allow_write=(), allow_read=(), \
          always_readable=(), allow_network=False, build_wait={build_wait}, \
-         allow_env=({allow_env:?},), allow_files=(), _weak_secret_store=None, remote=None, \
+         allow_env=({allow_env:?},), allow_secret_files=(), _weak_secret_store=None, remote=None, \
          trust_binaries=False, _sources=(), _destinations={destinations}, \
          _native_transforms=())"
     );

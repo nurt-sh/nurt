@@ -45,7 +45,7 @@ fn a_failure_says_who_failed_why_and_a_hint() {
         unwrapped,
         "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open \
          database file\n  the host's code: grant_outside\n  hint: the sandbox can write only \
-         what you grant; pass --writable naming a root that holds the path\n"
+         what you grant; pass --allow-write naming a root that holds the path\n"
     );
     assert!(text.starts_with(
         "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open database file\n  the host's code: grant_outside\n  hint: "

@@ -163,7 +163,7 @@ def built(
     form: Form, read: Read, write: Write, reading: Reading, *, into: Path, connectors: Path
 ) -> tuple[nurt.PipelineBuilder, nurt.Host]:
     """The pipeline `form` makes, read and written as said, into `into`, and the host it needs."""
-    host = nurt.Host(connectors=connectors, writable=[into], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[into], trust_binaries=True)
     mode, written = WRITES[write]
     if form == "document":
         document: dict[str, nurt.Json] = {
@@ -275,7 +275,9 @@ def test_a_spawned_connector_s_read_lands_what_its_read_mode_and_its_end_say_in_
     case: tuple[Read, End, list[Run]], tmp_path: Path, connectors: Path, launchers: Path
 ) -> None:
     read, end, runs = case
-    host = nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(
+        connectors=[connectors, launchers], allow_write=[tmp_path], trust_binaries=True
+    )
     found: list[Run] = []
     for rows in AVAILABLE:
         pipeline = nurt.pipeline(

@@ -49,7 +49,7 @@ def test_a_rate_limit_s_retry_after_is_the_engine_s_retry_delay(
             raise RateLimited("HTTP 429", retry_after=2.0, code="http_429")
         yield {"n": 1}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     run = (
         nurt.pipeline(
             "limited",
@@ -83,7 +83,7 @@ def test_invalid_data_fails_the_run_as_data_and_is_not_retried(
         raise InvalidData("row 7 has no id", code="missing_id")
         yield {}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built = nurt.pipeline(
         "malformed",
         source=malformed,
@@ -107,7 +107,7 @@ def test_a_failure_s_hint_reaches_the_report_as_the_connector_s_apart_from_its_m
         raise InvalidConfig("the schema is not listed", hint="list fewer schemas\x1b[2J")
         yield {}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built = nurt.pipeline("unlisted", source=unlisted, destination=into_sqlite(tmp_path))
     with pytest.raises(nurt.ConfigError) as raised:
         built.build(host).run()
@@ -184,7 +184,7 @@ def test_a_re_kinded_failure_reaches_the_host_as_its_new_kind_with_its_code_and_
         raise refused.with_kind(InvalidConfig)
         yield {}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built = nurt.pipeline("restarting", source=restarting, destination=into_sqlite(tmp_path))
     with pytest.raises(nurt.ConfigError) as raised:
         built.build(host).run()
@@ -207,7 +207,7 @@ def test_a_wait_a_re_kind_kept_is_the_engine_s_retry_delay(
             raise waited.with_kind(Transient).with_kind(RateLimited)
         yield {"n": 1}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     run = (
         nurt.pipeline(
             "limited",

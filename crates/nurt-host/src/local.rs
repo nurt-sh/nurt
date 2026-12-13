@@ -135,7 +135,7 @@ impl Local {
     /// access lies within the roots its operator names, and none is given where none is
     /// named.
     #[must_use]
-    pub fn readable(mut self, root: impl Into<PathBuf>) -> Self {
+    pub fn allow_read(mut self, root: impl Into<PathBuf>) -> Self {
         self.roots.read.push(root.into());
         self
     }
@@ -150,7 +150,7 @@ impl Local {
     /// are read from; nor while it holds a file the host keeps
     /// ([`guarded_file`](Self::guarded_file)) or the directory it is named in.
     #[must_use]
-    pub fn writable(mut self, root: impl Into<PathBuf>) -> Self {
+    pub fn allow_write(mut self, root: impl Into<PathBuf>) -> Self {
         self.roots.write.push(root.into());
         self
     }

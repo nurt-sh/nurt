@@ -39,7 +39,7 @@ fn executable_script(path: &Path, interpreter: &Path) {
 async fn no_placement_is_made_while_a_root_that_may_be_written_holds_what_the_host_runs_or_keeps() {
     let root = tempfile::tempdir().expect("a temporary directory");
     let held = dir(root.path(), "held");
-    let under = || local().writable(&held);
+    let under = || local().allow_write(&held);
     let binary = copied(&held.join("nurt-connector-scripted"));
     let interpreter = held.join("sh");
     std::fs::copy("/bin/sh", &interpreter).expect("the shell copies");
@@ -61,14 +61,14 @@ async fn no_placement_is_made_while_a_root_that_may_be_written_holds_what_the_ho
             "the host's state",
         ),
         (
-            under().secrets(Secrets::new().allow_files([held.join("secrets")])),
+            under().secrets(Secrets::new().allow_secret_files([held.join("secrets")])),
             alone.clone(),
             "secrets",
         ),
         (under(), scripted().path(&binary), "a binary placed by path"),
         (under(), scripted().path(&script), "a script's interpreter"),
         (
-            local().writable(host),
+            local().allow_write(host),
             alone.clone(),
             "the host's executable",
         ),
@@ -80,7 +80,7 @@ async fn no_placement_is_made_while_a_root_that_may_be_written_holds_what_the_ho
         );
     }
     // A root that may only be read may hold them, and so may a root beside them.
-    let reading = local().readable(&held).guarded_dir(held.join("wal"));
+    let reading = local().allow_read(&held).guarded_dir(held.join("wal"));
     drop(
         reading
             .source(&scripted().path(&binary), &serde_json::json!({}))
@@ -88,7 +88,7 @@ async fn no_placement_is_made_while_a_root_that_may_be_written_holds_what_the_ho
             .expect("placed"),
     );
     let beside = local()
-        .writable(dir(root.path(), "beside"))
+        .allow_write(dir(root.path(), "beside"))
         .guarded_dir(held.join("wal"));
     drop(
         beside
@@ -117,7 +117,7 @@ mod confined {
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
         let (readable, writable) = (dir(root.path(), "readable"), dir(root.path(), "writable"));
-        let rooted = || unlaunched().readable(&readable).writable(&writable);
+        let rooted = || unlaunched().allow_read(&readable).allow_write(&writable);
         for (local, reference) in [
             // None named, none granted.
             (unlaunched(), alone.clone().read(&readable)),
@@ -145,7 +145,7 @@ mod confined {
         let usr = lib.parent().expect("the directory the link leads into");
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
-        let local = unlaunched().readable(usr);
+        let local = unlaunched().allow_read(usr);
         let (reference, config) = (alone.read("/lib/../share"), serde_json::json!({}));
         let refused = local
             .source(&reference, &config)
@@ -169,7 +169,7 @@ mod confined {
         let read = dir(root.path(), "read");
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
-        let local = unlaunched().always_readable(&read).writable(root.path());
+        let local = unlaunched().always_readable(&read).allow_write(root.path());
         let reference = alone.write(dir(&read, "inner"));
         assert_eq!(refused(&local, &reference).await, "grant_overlap");
     }
@@ -180,7 +180,7 @@ mod confined {
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
         let local =
-            Local::sandboxed(Bubblewrap::at(root.path().join("bwrap"))).writable(root.path());
+            Local::sandboxed(Bubblewrap::at(root.path().join("bwrap"))).allow_write(root.path());
         assert_eq!(refused(&local, &alone).await, "grant_root_guarded");
     }
 
@@ -196,7 +196,7 @@ mod confined {
             .await
             .expect("it runs");
         // Another provider's grant over the program it runs is refused.
-        let other = unlaunched().writable(root.path());
+        let other = unlaunched().allow_write(root.path());
         let refusal = refused(&other, &alone.write(&bin)).await;
         assert_eq!(refusal, "grant_covers");
         drop(running);
@@ -212,7 +212,7 @@ mod confined {
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
         let writing = local
-            .writable(&data)
+            .allow_write(&data)
             .source(&alone.write(&data), &serde_json::json!({}))
             .await
             .expect("it runs");
@@ -230,7 +230,7 @@ mod confined {
         let data = tempfile::tempdir().expect("a temporary directory");
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
-        let local = local.writable(data.path());
+        let local = local.allow_write(data.path());
         let (a, b) = (dir(data.path(), "a"), dir(data.path(), "b"));
         std::fs::write(b.join("table"), "b's rows").expect("it writes");
         // Pipeline B's connector runs, granted its own directory.
@@ -284,7 +284,7 @@ mod confined {
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let private = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(elsewhere.path(), private).expect("its mode is set");
-        let local = local.writable(data.path());
+        let local = local.allow_write(data.path());
         let writing = scripted_in(elsewhere.path()).write(dir(data.path(), "a"));
         let wire = local
             .wire(&writing)
@@ -308,7 +308,7 @@ mod confined {
         let data = tempfile::tempdir().expect("a temporary directory");
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         let alone = scripted_in(elsewhere.path());
-        let local = local.writable(data.path());
+        let local = local.allow_write(data.path());
         let shared = alone.clone().write(data.path()).share_access();
         let config = serde_json::json!({});
         let _one = local.source(&shared, &config).await.expect("one starts");
@@ -340,7 +340,7 @@ mod confined {
         let reference = reference.write(&write);
         let reaching = serde_json::json!({ "readable": readable, "writes": write.join("made") });
         let source = local
-            .writable(root.path())
+            .allow_write(root.path())
             .source(&reference, &reaching)
             .await
             .expect("it starts");
@@ -366,7 +366,7 @@ mod confined {
         let kills = Kills::new();
         let writing = serde_json::json!({ "writes": link.join("made") });
         let source = local
-            .writable(root.path())
+            .allow_write(root.path())
             .kills(&kills)
             .source(&alone.write(&link), &writing)
             .await

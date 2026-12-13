@@ -18,13 +18,13 @@ operates its host.
   the same error from code or a file. The engine parses no configuration: the document's types
   are the facade's, each word mapped onto the engine's, and `Document::json_schema` gives their
   JSON Schema.
-- **One vocabulary.** Host: `connectors`, `trust_binaries`, `allow_network`, `writable`,
-  `readable`, `always_readable`, `allow_env`, `allow_files`, `secret_store`, `remote`, `source`,
-  `destination`, `transform`. Author: `access: { read, write, network }`, secret references,
-  `connector: <id>` or `{ id, version, digest, endpoint }`, `transform: [{ code: name }]`.
-  `nurt-host`'s builders use the same words; its `Registry` keeps `trusted_source`, as `source`
-  is its `Provider` method. The engine's concurrent destination writers are writers, each holding
-  a table writer per table it writes.
+- **One vocabulary.** Host: `connectors`, `trust_binaries`, `allow_read`, `allow_write`,
+  `allow_network`, `always_readable`, `allow_env`, `allow_secret_files`, `secret_store`, `remote`,
+  `source`, `destination`, `transform`. Author: `access: { read, write, network }`, secret
+  references, `connector: <id>` or `{ id, version, digest, endpoint }`,
+  `transform: [{ code: name }]`. `nurt-host`'s builders use the same words; its `Registry` keeps
+  `trusted_source`, as `source` is its `Provider` method. The engine's concurrent destination
+  writers are writers, each holding a table writer per table it writes.
 - **Placement follows the reference.** A registered id runs in process, a reference with an
   endpoint runs remotely, anything else is a local binary from the host's connector directories.
   A placement the host was not given is refused (`placement_refused`), never made another way.

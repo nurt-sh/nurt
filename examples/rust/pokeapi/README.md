@@ -98,11 +98,11 @@ source, with `access: { network: true }`, which the host allows with `--allow-ne
 cargo build -p pokeapi --bin nurt-connector-pokeapi
 nurt connector install ../../target/debug/nurt-connector-pokeapi
 mkdir -p /tmp/pokeapi
-nurt run pokeapi/nurt.yaml --writable /tmp/pokeapi --allow-network
+nurt run pokeapi/nurt.yaml --allow-write /tmp/pokeapi --allow-network
 ```
 
 On Linux both connectors run in bubblewrap, the source with the host's network. macOS has no
-sandbox: pass `--trust-binaries` there instead of `--writable`, which runs the connectors with
+sandbox: pass `--trust-binaries` there instead of `--allow-write`, which runs the connectors with
 your own access.
 
 ## Certification and tests

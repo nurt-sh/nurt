@@ -50,7 +50,7 @@ from nurt.connector._streams import Stream
 
 
 def host(tmp_path: Path, connectors: Path) -> nurt.Host:
-    return nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    return nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
 
 
 def into_sqlite(tmp_path: Path) -> nurt.Connector:
@@ -936,7 +936,7 @@ def loaded(
     """What landed from `source`: the rows, or the refusal both sides fail with alike."""
     built = nurt.pipeline(name, source=source, destination=into_sqlite(into), streams=streams)
     try:
-        built.build(nurt.Host(connectors=connectors, writable=[into], trust_binaries=True)).run()
+        built.build(nurt.Host(connectors=connectors, allow_write=[into], trust_binaries=True)).run()
     except nurt.DestinationError as refused:
         report = refused.report()
         return (type(refused), report.code, report.connector_code)
@@ -980,7 +980,7 @@ def exits_with_seven(tmp_path: Path, connectors: Path, streamed: str) -> int:
             "started = threading.Event()",
             textwrap.dedent(streamed),
             "",
-            f"host = nurt.Host(connectors={str(connectors)!r}, writable=[{tmp!r}],",
+            f"host = nurt.Host(connectors={str(connectors)!r}, allow_write=[{tmp!r}],",
             "                 trust_binaries=True)",
             f'sqlite = nurt.Connector("sh.nurt.sqlite", config={{"path": {out!r}}},',
             f"                        access=nurt.Access(write=[{tmp!r}]))",

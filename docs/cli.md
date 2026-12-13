@@ -32,10 +32,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -44,8 +44,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -114,10 +114,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -126,8 +126,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -189,10 +189,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -201,8 +201,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -264,10 +264,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -276,8 +276,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -341,10 +341,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -353,8 +353,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -416,10 +416,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -428,8 +428,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -498,10 +498,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -510,8 +510,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -578,10 +578,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -590,8 +590,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -647,10 +647,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -659,8 +659,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -715,7 +715,7 @@ Options:
           [possible values: source, destination]
 
       --config-file <PATH>
-          A file holding the connector's configuration, as JSON, or `-` to read it from standard input; an empty object without it; a text value may refer to a secret as `${env:NAME}` or `${file:/absolute/path}`, where `--allow-env` and `--allow-files` allow it, and no report then shows the secret
+          A file holding the connector's configuration, as JSON, or `-` to read it from standard input; an empty object without it; a text value may refer to a secret as `${env:NAME}` or `${file:/absolute/path}`, where `--allow-env` and `--allow-secret-files` allow it, and no report then shows the secret
 
       --network
           Lets the sandboxed connector reach the network
@@ -759,10 +759,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -771,8 +771,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -835,10 +835,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -847,8 +847,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -917,10 +917,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -929,8 +929,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -1002,10 +1002,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -1014,8 +1014,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors
@@ -1075,10 +1075,10 @@ Options:
       --trust-binaries
           Runs local connectors with your own access, in no sandbox
 
-      --writable <PATH>
+      --allow-write <PATH>
           A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
-      --readable <PATH>
+      --allow-read <PATH>
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
@@ -1087,8 +1087,8 @@ Options:
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
 
-      --allow-files <DIR>
-          A private directory a configuration's `${file:/path}` may reach beneath
+      --allow-secret-files <DIR>
+          A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
 
       --tls-cert <PATH>
           The host's certificate chain, in PEM, for remote connectors

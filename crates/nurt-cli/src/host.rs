@@ -67,10 +67,10 @@ async fn read(args: &HostArgs, config: Option<&Path>) -> Result<nurt::HostFile, 
     };
     let mut policy = file.unwrap_or_default();
     replaced(&mut policy.connectors, &args.connectors);
-    replaced(&mut policy.writable, &args.writable);
-    replaced(&mut policy.readable, &args.readable);
+    replaced(&mut policy.allow_write, &args.allow_write);
+    replaced(&mut policy.allow_read, &args.allow_read);
     replaced(&mut policy.allow_env, &args.allow_env);
-    replaced(&mut policy.allow_files, &args.allow_files);
+    replaced(&mut policy.allow_secret_files, &args.allow_secret_files);
     if policy.connectors.is_empty() {
         policy
             .connectors

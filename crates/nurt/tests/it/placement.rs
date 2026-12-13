@@ -78,7 +78,7 @@ async fn sandboxed_local() {
     let database = out.path().join("sandboxed.db");
     let host = Host::new()
         .connectors(connectors.path())
-        .writable(out.path());
+        .allow_write(out.path());
     let source = rows(Connector::new("sh.nurt.memory"));
     let destination = Side::new(Connector::new("sh.nurt.sqlite"))
         .config(serde_json::json!({ "path": database }))

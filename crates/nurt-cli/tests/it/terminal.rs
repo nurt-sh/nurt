@@ -787,7 +787,7 @@ async fn a_database_that_cannot_be_opened_gets_a_hint_that_allows_the_path_is_wr
     assert_eq!(finished.status.code(), Some(2));
     let text = finished.screen().contents();
     assert!(text.contains("the path may be wrong"), "{text}");
-    assert!(text.contains("--writable"), "{text}");
+    assert!(text.contains("--allow-write"), "{text}");
 }
 
 /// Off a terminal `--quiet` drops the event lines and keeps the result.

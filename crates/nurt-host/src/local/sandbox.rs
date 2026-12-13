@@ -11,7 +11,7 @@ use std::process::Command;
 /// A pipeline asks for what its own connector needs, on the reference that places it
 /// ([`ConnectorRef::write`](crate::ConnectorRef::write)), and is given it only
 /// within the roots the provider's operator names
-/// ([`Local::writable`](crate::Local::writable)); a provider gives every connector it spawns
+/// ([`Local::allow_write`](crate::Local::allow_write)); a provider gives every connector it spawns
 /// only paths it may read ([`Local::always_readable`](crate::Local::always_readable)).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Access {

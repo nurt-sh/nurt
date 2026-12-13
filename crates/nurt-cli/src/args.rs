@@ -89,11 +89,11 @@ pub(crate) struct HostArgs {
     /// A root a document may let its connectors write beneath; `nurt certify` grants each root to
     /// its connector, so give it roots side by side, none beneath another.
     #[arg(long, value_name = "PATH", global = true)]
-    pub(crate) writable: Vec<PathBuf>,
+    pub(crate) allow_write: Vec<PathBuf>,
     /// A root a document may let its connectors read beneath; `nurt certify` grants each root to
     /// its connector, so give it roots side by side, none beneath another.
     #[arg(long, value_name = "PATH", global = true)]
-    pub(crate) readable: Vec<PathBuf>,
+    pub(crate) allow_read: Vec<PathBuf>,
     /// Lets a document let its sandboxed connectors share this host's network, its loopback
     /// services included.
     #[arg(long, global = true)]
@@ -101,9 +101,10 @@ pub(crate) struct HostArgs {
     /// An environment variable a configuration's `${env:NAME}` may reach.
     #[arg(long, value_name = "NAME", global = true)]
     pub(crate) allow_env: Vec<String>,
-    /// A private directory a configuration's `${file:/path}` may reach beneath.
+    /// A private directory a configuration's `${file:/path}` may reach beneath, which the host
+    /// reads, never a connector.
     #[arg(long, value_name = "DIR", global = true)]
-    pub(crate) allow_files: Vec<PathBuf>,
+    pub(crate) allow_secret_files: Vec<PathBuf>,
     /// The host's certificate chain, in PEM, for remote connectors.
     #[arg(long, value_name = "PATH", global = true, requires_all = ["tls_key", "tls_ca"])]
     pub(crate) tls_cert: Option<PathBuf>,

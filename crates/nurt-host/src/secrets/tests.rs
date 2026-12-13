@@ -670,7 +670,7 @@ async fn a_configuration_author_reaches_no_secret_of_the_host_the_operator_did_n
     });
     let scoped = Secrets::new()
         .allow_env(["PGPASSWORD"])
-        .allow_files([listed.path()]);
+        .allow_secret_files([listed.path()]);
     for secrets in [Secrets::new(), scoped.clone()] {
         let redactions = Redactions::new();
         let sent = Config::from(&document)
@@ -787,7 +787,7 @@ async fn a_private_file_resolves_to_its_text_without_the_line_end_at_its_end() {
         ("empty", b"", ""),
     ] {
         let files = FileSecrets::within([directory.path()]);
-        let secrets = Secrets::new().allow_files([directory.path()]);
+        let secrets = Secrets::new().allow_secret_files([directory.path()]);
         for resolver in [&files as &dyn SecretResolver, &secrets] {
             let found = resolve(resolver, SecretKind::File, &at(name, text)).await;
             assert_eq!(found.expect("it reads"), secret, "{name}");
@@ -1214,7 +1214,7 @@ fn the_resolvers_list_every_directory_they_read_secrets_from() {
     let (listed, stored) = (std::path::PathBuf::from("/files"), "/stored".into());
     let both = Secrets::new()
         .allow_env(["HOME"])
-        .allow_files([listed.clone()])
+        .allow_secret_files([listed.clone()])
         .secret_store(Filed(std::path::PathBuf::from("/stored")));
     assert_eq!(both.directories(), [listed.clone(), stored]);
     assert_eq!(
@@ -1315,7 +1315,7 @@ async fn a_host_reaches_the_variables_files_and_store_it_allows_and_nothing_else
         .allow_env(["NURT_TEST_UNSET_A"])
         .allow_env(["NURT_TEST_UNSET_B"])
         .allow_env_prefix("NURT_TEST_PREFIXED_")
-        .allow_files([files.path()])
+        .allow_secret_files([files.path()])
         .secret_store(EnvSecrets::named("NURT_TEST_STORE_"));
     let absent = files.path().join("absent");
     let reached = [

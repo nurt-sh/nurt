@@ -104,12 +104,12 @@ async fn no_root_that_may_be_written_holds_a_directory_connector_or_lies_within_
     let root = tempfile::tempdir().expect("a temporary directory");
     let tree = directory_connector(root.path(), "held", "");
     let by_path = scripted().path(&tree);
-    let holding = placed(&local().writable(root.path()), &by_path).await;
+    let holding = placed(&local().allow_write(root.path()), &by_path).await;
     assert_eq!(holding.expect_err("refused").code(), "grant_root_guarded");
-    let within = placed(&local().writable(tree.join("share")), &by_path).await;
+    let within = placed(&local().allow_write(tree.join("share")), &by_path).await;
     assert_eq!(within.expect_err("refused").code(), "grant_root_guarded");
     let beside = tempfile::tempdir().expect("a temporary directory");
-    placed(&local().writable(beside.path()), &by_path)
+    placed(&local().allow_write(beside.path()), &by_path)
         .await
         .expect("a root beside the tree is no concern of it");
 }
@@ -176,7 +176,7 @@ mod confined {
         let elsewhere = tempfile::tempdir().expect("a temporary directory");
         private_dir(elsewhere.path());
         let writing = crate::process::scripted_in(elsewhere.path()).write(tree.join("share"));
-        let refused = placed(&sandbox.writable(&tree), &writing).await;
+        let refused = placed(&sandbox.allow_write(&tree), &writing).await;
         let refused = refused.expect_err("a grant within the running connector's tree");
         assert_eq!(refused.code(), "grant_overlap", "{refused}");
         drop(running);
@@ -197,7 +197,7 @@ mod confined {
         private_dir(data.path());
         let writing = scripted().path(&tree).write(data.path().join("a"));
         private_dir(&data.path().join("a"));
-        let sandbox = sandbox.writable(data.path());
+        let sandbox = sandbox.allow_write(data.path());
         let first = sandbox
             .source(&writing, &serde_json::json!({}))
             .await

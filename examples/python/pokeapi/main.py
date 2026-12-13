@@ -15,7 +15,9 @@ def main(connectors: Path, data: Path, base_url: str | None = None) -> nurt.Outc
     The source reads from `base_url`, or from its own root, PokeAPI's, where none is given.
     """
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    host = nurt.Host(
+        connectors=connectors, allow_write=data, trust_binaries=sys.platform == "darwin"
+    )
     source = nurt.local(PokeApi, config={} if base_url is None else {"base_url": base_url})
     sqlite = nurt.Connector(
         "sh.nurt.sqlite",

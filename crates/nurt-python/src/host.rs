@@ -20,13 +20,13 @@ use crate::{errors, runtime};
 #[derive(FromPyObject)]
 pub(crate) struct Settings {
     connectors: Vec<PathBuf>,
-    writable: Vec<PathBuf>,
-    readable: Vec<PathBuf>,
+    allow_write: Vec<PathBuf>,
+    allow_read: Vec<PathBuf>,
     always_readable: Vec<PathBuf>,
     allow_network: bool,
     build_wait: Option<Duration>,
     allow_env: Vec<String>,
-    allow_files: Vec<PathBuf>,
+    allow_secret_files: Vec<PathBuf>,
     #[pyo3(attribute("_weak_secret_store"))]
     secret_store: Option<Py<PyAny>>,
     remote: Option<TlsFiles>,
@@ -98,17 +98,17 @@ impl NativeHost {
         for dir in &settings.connectors {
             host = host.connectors(dir.clone());
         }
-        for root in &settings.writable {
-            host = host.writable(root.clone());
+        for root in &settings.allow_write {
+            host = host.allow_write(root.clone());
         }
-        for root in &settings.readable {
-            host = host.readable(root.clone());
+        for root in &settings.allow_read {
+            host = host.allow_read(root.clone());
         }
         for path in &settings.always_readable {
             host = host.always_readable(path.clone());
         }
         host = host.allow_env(settings.allow_env.iter().cloned());
-        host = host.allow_files(settings.allow_files.iter().cloned());
+        host = host.allow_secret_files(settings.allow_secret_files.iter().cloned());
         if let Some(store) = &settings.secret_store {
             host = host.secret_store(PythonSecrets::new(store.clone_ref(py)));
         }

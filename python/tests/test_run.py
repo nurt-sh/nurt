@@ -24,7 +24,7 @@ from tests.documents import generated
 
 
 def host(tmp_path: Path, connectors: Path) -> nurt.Host:
-    return nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    return nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
 
 
 def endless(tmp_path: Path) -> dict[str, Json]:
@@ -423,7 +423,7 @@ def test_a_forked_child_may_not_read_its_parent_s_events(tmp_path: Path, connect
         from tests.documents import generated
         host = nurt.Host(
             connectors={str(connectors)!r},
-            writable=[{str(tmp_path)!r}],
+            allow_write=[{str(tmp_path)!r}],
             trust_binaries=True,
         )
         database = pathlib.Path({str(tmp_path / "out.db")!r})
@@ -459,7 +459,7 @@ def test_a_forked_child_may_not_take_its_parent_s_next_event(
         from tests.documents import generated
         host = nurt.Host(
             connectors={str(connectors)!r},
-            writable=[{str(tmp_path)!r}],
+            allow_write=[{str(tmp_path)!r}],
             trust_binaries=True,
         )
         database = pathlib.Path({str(tmp_path / "out.db")!r})
@@ -514,7 +514,7 @@ def test_a_forked_child_may_not_stop_or_cancel_its_parent_s_run(
         from tests.documents import generated
         host = nurt.Host(
             connectors={str(connectors)!r},
-            writable=[{str(tmp_path)!r}],
+            allow_write=[{str(tmp_path)!r}],
             trust_binaries=True,
         )
         database = pathlib.Path({str(tmp_path / "out.db")!r})

@@ -86,7 +86,9 @@ def pipeline(connectors: Path, data: Path) -> nurt.Pipeline:
     It reads on from where the last run stopped, and commits every 50,000 rows.
     """
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    host = nurt.Host(
+        connectors=connectors, allow_write=data, trust_binaries=sys.platform == "darwin"
+    )
     sqlite = nurt.Connector(
         "sh.nurt.sqlite",
         config={"path": str(data / "observing.db")},

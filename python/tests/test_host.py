@@ -24,7 +24,7 @@ from tests.sandboxes import NO_SANDBOX, without_sandbox
 
 
 def test_a_document_builds_and_checks_against_the_host(tmp_path: Path, connectors: Path) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document = generated("checked", 10, tmp_path / "out.db")
     pipeline = nurt.Pipeline.from_document(document).build(host)
     pipeline.check()
@@ -34,7 +34,7 @@ def test_a_document_builds_and_checks_against_the_host(tmp_path: Path, connector
 def test_a_write_outside_every_writable_root_is_refused(tmp_path: Path, connectors: Path) -> None:
     (tmp_path / "elsewhere").mkdir()
     # Sandboxed: a trusted binary has the host's own access, so nothing it asks for is checked.
-    host = nurt.Host(connectors=connectors, writable=[tmp_path / "elsewhere"])
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path / "elsewhere"])
     document = generated("outside", 10, tmp_path / "out.db")
     with pytest.raises(nurt.ConfigError) as refused:
         nurt.Pipeline.from_document(document).build(host)
@@ -58,7 +58,7 @@ def test_a_yaml_document_builds_from_its_path(tmp_path: Path, connectors: Path) 
         f"  access: {{ write: [{tmp_path}] }}\n"
         "streams: [{ name: rows }]\n"
     )
-    host = nurt.Host(connectors=[connectors], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=[connectors], allow_write=[tmp_path], trust_binaries=True)
     nurt.Pipeline.from_path(path).build(host).check()
 
 
@@ -89,7 +89,7 @@ def test_a_name_that_is_no_text_is_refused() -> None:
 def test_a_named_secret_resolves_through_the_store(tmp_path: Path, connectors: Path) -> None:
     store = {"out": str(tmp_path / "out.db")}
     host = nurt.Host(
-        connectors=connectors, writable=[tmp_path], trust_binaries=True, secret_store=store.get
+        connectors=connectors, allow_write=[tmp_path], trust_binaries=True, secret_store=store.get
     )
     document = generated("stored", 10, tmp_path / "out.db")
     document["destination"] = {
@@ -124,7 +124,7 @@ def test_a_host_that_allows_the_network_does_not_refuse_it(
         "config": {"seed": 1, "streams": [{"name": "rows", "rows": 1}]},
         "access": {"network": True},
     }
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], allow_network=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], allow_network=True)
     try:
         nurt.Pipeline.from_document(document).build(host)
     except nurt.Error as error:
@@ -165,7 +165,7 @@ class SlowPath:
 
 
 def test_concurrent_first_builds_of_a_host_get_one_handle(tmp_path: Path) -> None:
-    host = nurt.Host(connectors=SlowPath(tmp_path), writable=[tmp_path])
+    host = nurt.Host(connectors=SlowPath(tmp_path), allow_write=[tmp_path])
     barrier = threading.Barrier(8)
 
     def first_build() -> object:
@@ -196,7 +196,10 @@ def test_a_secret_store_holding_its_own_pipeline_is_collected(
 ) -> None:
     holder = Holder()
     host = nurt.Host(
-        connectors=connectors, writable=[tmp_path], trust_binaries=True, secret_store=holder.store
+        connectors=connectors,
+        allow_write=[tmp_path],
+        trust_binaries=True,
+        secret_store=holder.store,
     )
     document = generated("cycle", 1, tmp_path / "out.db")
     holder.pipeline = nurt.Pipeline.from_document(document).build(host)
@@ -211,7 +214,10 @@ def test_a_built_pipeline_and_its_run_keep_the_secret_store(
 ) -> None:
     holder = Holder()
     host = nurt.Host(
-        connectors=connectors, writable=[tmp_path], trust_binaries=True, secret_store=holder.store
+        connectors=connectors,
+        allow_write=[tmp_path],
+        trust_binaries=True,
+        secret_store=holder.store,
     )
     document = generated("kept", 1, tmp_path / "out.db")
     pipeline = nurt.Pipeline.from_document(document).build(host)
@@ -232,10 +238,11 @@ def test_a_host_shows_nothing_of_its_secret_store() -> None:
 
 
 def test_a_single_path_or_name_is_one_entry_not_its_letters() -> None:
-    host = nurt.Host(writable="/data", allow_env="DB_PASSWORD", allow_files="/run/secrets")
-    assert host.writable == ("/data",)
+    directory = "/run/secrets"
+    host = nurt.Host(allow_write="/data", allow_env="DB_PASSWORD", allow_secret_files=directory)
+    assert host.allow_write == ("/data",)
     assert host.allow_env == ("DB_PASSWORD",)
-    assert host.allow_files == ("/run/secrets",)
+    assert host.allow_secret_files == (directory,)
 
 
 def test_a_builder_and_a_pipeline_show_only_their_name(tmp_path: Path, connectors: Path) -> None:
@@ -243,7 +250,7 @@ def test_a_builder_and_a_pipeline_show_only_their_name(tmp_path: Path, connector
     builder = nurt.Pipeline.from_document(document)
     assert repr(builder) == "PipelineBuilder('named')"
     assert "PipelineBuilder(path=" in repr(nurt.Pipeline.from_path("orders.yaml"))
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     assert repr(builder.build(host)) == "Pipeline('named')"
 
 
@@ -259,7 +266,7 @@ def test_a_first_build_held_at_a_fork_leaves_the_child_refused_not_hung(
         from tests.documents import generated
         settings = dict(
             connectors={str(connectors)!r},
-            writable=[{str(tmp_path)!r}],
+            allow_write=[{str(tmp_path)!r}],
             trust_binaries=True,
         )
         document = generated("forked", 1, pathlib.Path({str(tmp_path / "out.db")!r}))
@@ -299,7 +306,7 @@ def test_a_secret_store_that_answers_a_coroutine_is_refused_and_the_coroutine_cl
         return cast("str | None", answered[-1])
 
     host = nurt.Host(
-        connectors=connectors, writable=[tmp_path], trust_binaries=True, secret_store=store
+        connectors=connectors, allow_write=[tmp_path], trust_binaries=True, secret_store=store
     )
     document = generated("awaited", 10, tmp_path / "out.db")
     document["destination"] = {

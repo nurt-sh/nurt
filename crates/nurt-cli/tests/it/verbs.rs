@@ -251,7 +251,7 @@ async fn the_starter_loads_for_real_in_the_sandbox() {
         "work/nurt.yaml",
         "--connectors",
         connectors.to_str().unwrap(),
-        "--writable",
+        "--allow-write",
         work.to_str().unwrap(),
     ]);
     let output = output_of(&mut run).await;
@@ -324,7 +324,7 @@ async fn a_destination_beneath_tmp_fails_in_the_sandbox_unless_it_is_granted() {
     );
     let document = into_sqlite(&scratch, "tmp-granted", kept.to_str().unwrap(), &access);
     let mut run = run_sandboxed(&scratch, &document);
-    run.args(["--writable", granted.path().to_str().unwrap()]);
+    run.args(["--allow-write", granted.path().to_str().unwrap()]);
     let output = output_of(&mut run).await;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{stderr}");
@@ -361,7 +361,7 @@ async fn a_document_s_relative_paths_are_its_directory_s_wherever_it_runs_from()
     std::fs::write(pipeline.join("nurt.yaml"), body).unwrap();
     // From the scratch directory, which is not the document's.
     let mut run = run_sandboxed(&scratch, std::path::Path::new("pipeline/nurt.yaml"));
-    run.args(["--writable", data.to_str().unwrap()]);
+    run.args(["--allow-write", data.to_str().unwrap()]);
     let output = output_of(&mut run).await;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{stderr}");
@@ -432,10 +432,9 @@ async fn a_host_file_with_a_flag_over_it_says_what_the_host_allows() {
     let elsewhere = scratch.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     // The file finds no connector; the flag `Scratch::command` passes stands in place of it.
-    let file = scratch.document(
-        "host.yaml",
-        &format!("connectors: [{}]\nreadable: [/data]\n", elsewhere.display()),
-    );
+    let named = elsewhere.display();
+    let text = format!("connectors: [{named}]\nallow_read: [/data]\n");
+    let file = scratch.document("host.yaml", &text);
     let listed = scratch
         .nurt(&[
             "connectors",

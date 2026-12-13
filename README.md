@@ -120,17 +120,17 @@ which a document's `digest` can require.
 generator into a SQLite file beside it. `nurt check` does everything a run does before moving
 data: it reads the document, places both connectors and checks them. `nurt run` then loads the
 rows. Local connectors run in the sandbox, which lets a pipeline write only where its operator
-allows, so `--writable` names the new directory the document is written in:
+allows, so `--allow-write` names the new directory the document is written in:
 
 ```sh
 mkdir starter && cd starter
 nurt init
-nurt check nurt.yaml --writable "$PWD"
-nurt run nurt.yaml --writable "$PWD"
+nurt check nurt.yaml --allow-write "$PWD"
+nurt run nurt.yaml --allow-write "$PWD"
 ```
 
 On macOS, which has no sandbox, or where bubblewrap is not installed, pass `--trust-binaries`
-instead of `--writable`, which runs the connectors with your own access. `nurt run` exits 0 once
+instead of `--allow-write`, which runs the connectors with your own access. `nurt run` exits 0 once
 every row is committed; [docs/cli.md](docs/cli.md) has the exit codes, `--output json`, and every
 other verb.
 
@@ -269,7 +269,9 @@ def users(since: Since) -> Iterator[object]:
 def main(connectors: Path, data: Path) -> nurt.Outcome:
     """Loads `users` into `users.db` in `data`, with the SQLite connector in `connectors`."""
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    host = nurt.Host(
+        connectors=connectors, allow_write=data, trust_binaries=sys.platform == "darwin"
+    )
     sqlite = nurt.Connector(
         "sh.nurt.sqlite",
         config={"path": str(data / "users.db")},
@@ -466,12 +468,12 @@ its host allows. Both sides use the same words:
 |---|---|---|
 | Where local connector binaries are found | `.connectors(dir)` / `--connectors` | — |
 | How local binaries run | `Host::new()` sandboxed by default; `.trust_binaries()` | — |
-| Paths a connector may be let write | `.writable(path)` / `--writable` | `access: { write: [path] }` |
-| Paths a connector may be let read | `.readable(path)` / `--readable` | `access: { read: [path] }` |
+| Paths a connector may be let write | `.allow_write(path)` / `--allow-write` | `access: { write: [path] }` |
+| Paths a connector may be let read | `.allow_read(path)` / `--allow-read` | `access: { read: [path] }` |
 | Paths every connector reads | `.always_readable(path)` | — |
 | Network for a sandboxed connector | `.allow_network()` / `--allow-network` | `access: { network: true }` |
 | Secrets from the environment | `.allow_env([name])` / `--allow-env` | `"${env:NAME}"` |
-| Secrets from files | `.allow_files(dir)` / `--allow-files` | `"${file:/dir/name}"` |
+| Secrets from files | `.allow_secret_files(dir)` / `--allow-secret-files` | `"${file:/dir/name}"` |
 | A secret store | `.secret_store(resolver)` | `"${secret:name}"` |
 | Remote connectors | `.remote(Tls)` / `--tls-cert`, `--tls-key`, `--tls-ca` | `connector: { id, endpoint }` |
 | Compiled-in connectors (trusted) | `.source::<C>()`, `.destination::<C>()` | `connector: <id>` |
@@ -1050,7 +1052,7 @@ passed: 15 passed, 0 failed, 0 not observed, 1 not applicable
 ```
 
 `--trust-binaries` runs the binary outside any sandbox. On Linux, leave it out and the binary runs
-in bubblewrap with only what `--readable`, `--writable` and `--network` give it. nurt has no
+in bubblewrap with only what `--allow-read`, `--allow-write` and `--network` give it. nurt has no
 sandbox for macOS: leave `--trust-binaries` out there and the certifier refuses the binary and
 exits 74.
 A listening connector is certified at its endpoint with the host's certificate:
@@ -1100,11 +1102,11 @@ A placement the host was not given is refused (`placement_refused`), never made 
 `Host::new()` runs a local binary under bubblewrap; `.trust_binaries()` is the visible opt-out,
 which on macOS, where there is no sandbox, a local binary needs. A document names the paths its
 connectors want with `access: { read, write }`, each within a root the operator named on the host
-(`Host::readable`, `Host::writable`, `Host::always_readable`), and the secrets it refers to resolve
-only as the host's `allow_env`, `allow_files` and `secret_store` allow. A connector compiled in
-runs with the host's own rights and holds every grant already, so it takes a document's `access`
-as it is: one document runs with its connectors compiled in, from a program, and as local
-binaries, from `nurt run`.
+(`Host::allow_read`, `Host::allow_write`, `Host::always_readable`), and the secrets it refers to
+resolve only as the host's `allow_env`, `allow_secret_files` and `secret_store` allow. A connector
+compiled in runs with the host's own rights and holds every grant already, so it takes a
+document's `access` as it is: one document runs with its connectors compiled in, from a program,
+and as local binaries, from `nurt run`.
 
 `Host::kills(&kills)` has `kills.kill()` end each connector the host spawned, with its process
 group and no grace, and cut its connections to remote ones; `Host::on_spawn` tells it each spawned
@@ -1174,7 +1176,7 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
     let secrets = Secrets::new().allow_env(["DB_PASSWORD"]);
     let sandboxed = Local::sandboxed(Bubblewrap::new())
         .connectors("/opt/nurt/bin")
-        .writable("/data")
+        .allow_write("/data")
         .options(options)
         .secrets(secrets.clone());
     let identity = Identity {
@@ -1229,19 +1231,19 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Host enforcement
 
-- A sandboxed connector reaches the system directories, the paths the host lets every connector
-  read (`Host::always_readable`, `Local::always_readable`), and the access its document or reference
-  asks for (`access`, `ConnectorRef::read`, `write`, `network`) within a root the host names
-  (`Host::readable`, `writable`; `Local::readable`, `writable`). By default no root is named and no
-  access is given. Network access shares the host's network namespace whole: every interface and
-  route, the host's loopback services and its abstract Unix sockets. It also gives, read only,
-  the host's files that resolve names (`/etc/resolv.conf`, `/etc/hosts`, `/etc/nsswitch.conf`)
-  and its stores of the certificate authorities TLS clients trust, so a connector can reach a
-  service by name over TLS. A change the host makes in place shows, and so does one within a
-  bound directory, such as a certificate added to `/etc/ssl/certs`; a file bound itself, such as
-  `/etc/resolv.conf`, that the host replaces with another keeps the copy the connector started
-  with. None is meant to hold a secret, and
-  each is read with the host user's own permissions.
+- A sandboxed connector reaches the system directories, the paths the host lets every connector read
+  (`Host::always_readable`, `Local::always_readable`), and the access its document or reference asks
+  for (`access`, `ConnectorRef::read`, `write`, `network`) within a root the host names
+  (`Host::allow_read`, `allow_write`; `Local::allow_read`, `allow_write`). By default no root is
+  named and no access is given. Network access shares the host's network namespace whole: every
+  interface and route, the host's loopback services and its abstract Unix sockets. It also gives,
+  read only, the host's files that resolve names (`/etc/resolv.conf`, `/etc/hosts`,
+  `/etc/nsswitch.conf`) and its stores of the certificate authorities TLS clients trust, so a
+  connector can reach a service by name over TLS. A change the host makes in place shows, and so
+  does one within a bound directory, such as a certificate added to `/etc/ssl/certs`; a file bound
+  itself, such as `/etc/resolv.conf`, that the host replaces with another keeps the copy the
+  connector started with. None is meant to hold a secret, and each is read with the host user's own
+  permissions.
 - A reference asks for 64 paths at most, and a path it asks for twice is granted once.
 - No path a connector is given is reached through another it is given, whatever `..` it holds,
   nor through a link the sandbox makes, as `/lib`: paths are granted side by side.
@@ -1313,24 +1315,23 @@ at the `grpcs://` endpoint its reference names.
 
 ### Secrets
 
-A configuration's text values may hold the secret references `${env:NAME}`,
-`${file:/absolute/path}` and `${secret:name}`, and `$${` writes a literal `${`. None resolves by
-default: `${env:..}` resolves only for the variables `Host::allow_env` allows, `${file:..}` only
-beneath the private directories `allow_files` names, and `${secret:..}` only from the `secret_store`
-the operator gives (`nurt_host::Secrets` underneath, with `allow_env_prefix` besides). A spawned or
-remote connector's references resolve only after the handshake has shown which connector it is,
-and an in-process one's once its id and version match the reference. A mask's key resolves the same
-way when the pipeline is built.
-Each resolved value then appears only as `***` in the connector's errors and output, in the message
-of an in-process connector's panic, in the engine's reports and in certification reports. A catalog
-or partition plan in which a stream's, a column's or a partition's name contains a resolved value
-is refused, coded `named_by_secret`: a name is shown as it is, never scrubbed. The host wraps the
-process's panic hook as it first calls an in-process connector, unless the decoder's first use
-did, so the hook is shown that connector's panic scrubbed too, raised again by the host where its
-message held a value and saying where it was raised. A hook installed after that first wrap sees
-each panic as it was raised, whether or not it calls the one it replaced, so an embedder installs
-its own before it builds a pipeline or calls a connector; and a panic on a thread or task the
-connector started itself reaches the hook, and whatever catches it, as it was raised
+A configuration's text values may hold the secret references `${env:NAME}`, `${file:/absolute/path}`
+and `${secret:name}`, and `$${` writes a literal `${`. None resolves by default: `${env:..}`
+resolves only for the variables `Host::allow_env` allows, `${file:..}` only beneath the private
+directories `allow_secret_files` names, and `${secret:..}` only from the `secret_store` the operator
+gives (`nurt_host::Secrets` underneath, with `allow_env_prefix` besides). A spawned or remote
+connector's references resolve only after the handshake has shown which connector it is, and an
+in-process one's once its id and version match the reference. A mask's key resolves the same way
+when the pipeline is built. Each resolved value then appears only as `***` in the connector's errors
+and output, in the message of an in-process connector's panic, in the engine's reports and in
+certification reports. A catalog or partition plan in which a stream's, a column's or a partition's
+name contains a resolved value is refused, coded `named_by_secret`: a name is shown as it is, never
+scrubbed. The host wraps the process's panic hook as it first calls an in-process connector, unless
+the decoder's first use did, so the hook is shown that connector's panic scrubbed too, raised again
+by the host where its message held a value and saying where it was raised. A hook installed after
+that first wrap sees each panic as it was raised, whether or not it calls the one it replaced, so an
+embedder installs its own before it builds a pipeline or calls a connector; and a panic on a thread
+or task the connector started itself reaches the hook, and whatever catches it, as it was raised
 ([ADR 0043](docs/adr/0043-placement-policy-and-secrets.md), [SECURITY.md](SECURITY.md)).
 
 ## Exactly-once delivery

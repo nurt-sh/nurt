@@ -412,7 +412,7 @@ fn host(files: &Path, connectors: &Path, in_process: bool) -> Host {
         .trust_binaries()
         .connectors(connectors)
         .secret_store(Stored)
-        .allow_files([files])
+        .allow_secret_files([files])
         .source::<MemorySource>()
         .destination::<MemoryDestination>();
     if in_process {

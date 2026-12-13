@@ -124,7 +124,7 @@ def test_a_scaffolded_connector_installs_runs_and_certifies(
     launcher = tree / "bin" / "nurt-connector"
     assert launcher.is_file()
     sandboxed = sys.platform == "linux" and os.environ.get("NURT_REQUIRE_SANDBOX") == "1"
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=not sandboxed)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=not sandboxed)
     built = nurt.pipeline(
         "installed",
         source=nurt.Connector("io.example.tickets", config={"rows": 100}),
@@ -215,7 +215,7 @@ def test_a_wheel_naming_a_source_and_a_destination_installs_one_connector_of_bot
         timeout=900,
     )
     sandboxed = sys.platform == "linux" and os.environ.get("NURT_REQUIRE_SANDBOX") == "1"
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=not sandboxed)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=not sandboxed)
     path = tmp_path / "both.db"
     built = nurt.pipeline(
         "both",

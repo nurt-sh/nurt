@@ -27,7 +27,7 @@ from tests.documents import generated
 
 
 def host(tmp_path: Path, connectors: Path) -> nurt.Host:
-    return nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    return nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
 
 
 def into_sqlite(tmp_path: Path) -> nurt.Connector:
@@ -539,7 +539,7 @@ built = nurt.pipeline(
     ),
     streams=[nurt.stream("orders", transform=[slow])],
     commit=nurt.Commit(rows=100),
-).build(nurt.Host(connectors=@@CONNECTORS@@, writable=[@@TMP@@], trust_binaries=True))
+).build(nurt.Host(connectors=@@CONNECTORS@@, allow_write=[@@TMP@@], trust_binaries=True))
 run = built.start()
 if not started.wait(30):
     sys.exit(3)
@@ -582,7 +582,7 @@ def into(name):
 
 
 def host():
-    return nurt.Host(connectors=connectors, writable=[tmp], trust_binaries=True)
+    return nurt.Host(connectors=connectors, allow_write=[tmp], trust_binaries=True)
 
 
 @nurt.connector.stream(name="orders")

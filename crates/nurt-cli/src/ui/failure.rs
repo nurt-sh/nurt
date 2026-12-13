@@ -25,7 +25,7 @@ const HINTS: [(&str, &str); 7] = [
     ),
     (
         "grant_outside",
-        "the sandbox can write only what you grant; pass --writable naming a root that holds \
+        "the sandbox can write only what you grant; pass --allow-write naming a root that holds \
          the path",
     ),
     (
@@ -57,7 +57,7 @@ const HINTS: [(&str, &str); 7] = [
 const CONNECTOR_HINTS: [(&str, &str); 1] = [(
     "database_not_found",
     "the path may be wrong; a sandboxed connector can also reach only what the document's \
-     `access` grants and --writable allows",
+     `access` grants and --allow-write allows",
 )];
 
 /// The text a terminal is shown for `failure`.

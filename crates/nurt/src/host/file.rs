@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, Host, codes};
 
 /// What an operator allows a host, as a file says it: `connectors`, `trust_binaries`,
-/// `writable`, `readable`, `always_readable`, `allow_env`, `allow_files`, `allow_network` and
-/// `remote`.
+/// `allow_write`, `allow_read`, `always_readable`, `allow_env`, `allow_secret_files`,
+/// `allow_network` and `remote`.
 ///
 /// ```
 /// # async fn example() -> Result<(), nurt::Error> {
-/// let file = nurt::HostFile::parse("connectors: [/opt/nurt/bin]\nwritable: [/data]\n")?;
+/// let file = nurt::HostFile::parse("connectors: [/opt/nurt/bin]\nallow_write: [/data]\n")?;
 /// let host = file.host().await?;
 /// # drop(host);
 /// # Ok(())
@@ -42,14 +42,14 @@ pub struct HostFile {
         skip_serializing_if = "Vec::is_empty",
         deserialize_with = "crate::document::paths"
     )]
-    pub writable: Vec<PathBuf>,
+    pub allow_write: Vec<PathBuf>,
     /// Roots a pipeline may let its connectors read beneath.
     #[serde(
         default,
         skip_serializing_if = "Vec::is_empty",
         deserialize_with = "crate::document::paths"
     )]
-    pub readable: Vec<PathBuf>,
+    pub allow_read: Vec<PathBuf>,
     /// Paths every sandboxed connector reads.
     #[serde(
         default,
@@ -70,7 +70,7 @@ pub struct HostFile {
         skip_serializing_if = "Vec::is_empty",
         deserialize_with = "crate::document::paths"
     )]
-    pub allow_files: Vec<PathBuf>,
+    pub allow_secret_files: Vec<PathBuf>,
     /// Whether a pipeline may let its connectors share the host's network, in the sandbox too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub allow_network: bool,
@@ -157,7 +157,7 @@ impl HostFile {
         self.refuse_unbuilt(cfg!(feature = "local"), cfg!(feature = "remote"))?;
         let host = Host::new()
             .allow_env(self.allow_env.iter().cloned())
-            .allow_files(self.allow_files.iter().cloned());
+            .allow_secret_files(self.allow_secret_files.iter().cloned());
         #[cfg(feature = "local")]
         let host = self.local(host);
         #[cfg(feature = "remote")]
@@ -187,8 +187,8 @@ impl HostFile {
             let set = [
                 ("connectors", !self.connectors.is_empty()),
                 ("trust_binaries", self.trust_binaries),
-                ("writable", !self.writable.is_empty()),
-                ("readable", !self.readable.is_empty()),
+                ("allow_write", !self.allow_write.is_empty()),
+                ("allow_read", !self.allow_read.is_empty()),
                 ("always_readable", !self.always_readable.is_empty()),
                 ("allow_network", self.allow_network),
             ];
@@ -214,11 +214,11 @@ impl HostFile {
         for dir in &self.connectors {
             host = host.connectors(dir);
         }
-        for root in &self.writable {
-            host = host.writable(root);
+        for root in &self.allow_write {
+            host = host.allow_write(root);
         }
-        for root in &self.readable {
-            host = host.readable(root);
+        for root in &self.allow_read {
+            host = host.allow_read(root);
         }
         for path in &self.always_readable {
             host = host.always_readable(path);

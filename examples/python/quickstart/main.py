@@ -27,7 +27,9 @@ def users(since: Since) -> Iterator[object]:
 def main(connectors: Path, data: Path) -> nurt.Outcome:
     """Loads `users` into `users.db` in `data`, with the SQLite connector in `connectors`."""
     # Sandboxed on Linux, where the connector may write in `data` alone; macOS has no sandbox.
-    host = nurt.Host(connectors=connectors, writable=data, trust_binaries=sys.platform == "darwin")
+    host = nurt.Host(
+        connectors=connectors, allow_write=data, trust_binaries=sys.platform == "darwin"
+    )
     sqlite = nurt.Connector(
         "sh.nurt.sqlite",
         config={"path": str(data / "users.db")},

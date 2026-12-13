@@ -94,7 +94,7 @@ def main(connectors: Path, data: Path) -> None:
     # sandbox. The mask's key comes from the environment variable the host allows by name.
     host = nurt.Host(
         connectors=connectors,
-        writable=data,
+        allow_write=data,
         allow_env="ORDERS_KEY",
         trust_binaries=sys.platform == "darwin",
     )

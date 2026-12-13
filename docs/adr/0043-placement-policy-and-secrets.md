@@ -58,7 +58,7 @@ given. A host enforces that only where it closes each of these:
     (`Local::always_readable`). What one connector may write, read beyond those, or reach on
     the network is asked for on the reference that places it (`ConnectorRef::write`, `read`,
     `network`). A pipeline's author may write that reference, so a path is given only
-    within a root the operator names on the provider (`Local::readable`, `writable`): a read within a read or a write root, a write within a write root, or
+    within a root the operator names on the provider (`Local::allow_read`, `allow_write`): a read within a read or a write root, a write within a write root, or
     the placement is refused (`grant_outside`). By default no root is named, and nothing is
     granted. A reference asks for 64 paths at most, read and written together, counted before
     any is opened (`grant_too_many`): each holds a descriptor of the host while its placement
@@ -262,7 +262,7 @@ given. A host enforces that only where it closes each of these:
     their pipelines, and a reference sends what it names to a connector the author may
     control. `Secrets::new()` therefore resolves nothing. The operator gives each resolver,
     scoped: `Secrets::allow_env` the variables listed, or `allow_env_prefix` those under a
-    non-empty prefix; `allow_files` the private directories listed, beneath which a
+    non-empty prefix; `allow_secret_files` the private directories listed, beneath which a
     file is reached one name at a time through no link, and through no directory another user
     may write, `..` refused; and for `${secret:..}`
     a store of named secrets (`Secrets::secret_store`; `EnvSecrets::named("NURT_SECRET_")` reads
@@ -319,11 +319,11 @@ given. A host enforces that only where it closes each of these:
     `named_by_secret`, is the host's: the error's cause is a `HostRefusal`, which the host gives
     and a connector's own causes, kept only as text, never are.
   - `nurt certify` reads a configuration from a file or standard input, never the command
-    line, resolves the references `--allow-env` and `--allow-files` allow, scrubs what the
+    line, resolves the references `--allow-env` and `--allow-secret-files` allow, scrubs what the
     connector says, its errors and its output, of them before any of it is shown, as a host
     does, and its report's texts before JSON escapes them, and certifies a binary inside the
-    sandbox, with the access `--readable`,
-    `--writable` and `--network` give, unless told it is trusted with `--trust-binaries`.
+    sandbox, with the access `--allow-read`,
+    `--allow-write` and `--network` give, unless told it is trusted with `--trust-binaries`.
 
 Rejected:
 - **Covering the host's inheritable descriptors with the null device in the child**, from a

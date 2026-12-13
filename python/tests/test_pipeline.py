@@ -134,21 +134,21 @@ def test_a_merge_and_a_history_name_their_key_and_need_one() -> None:
 
 
 def test_a_built_pipeline_discovers_its_source_s_streams(tmp_path: Path, connectors: Path) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     catalog = built_in_code(tmp_path).build(host).discover()
     assert [stream.name for stream in catalog.streams] == ["rows"]
     assert nurt.ReadMode.FULL in catalog.streams[0].read_modes
 
 
 def test_a_reset_of_a_stream_never_committed_is_refused(tmp_path: Path, connectors: Path) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     with pytest.raises(nurt.ConfigError) as refused:
         built_in_code(tmp_path).reset(host, ["rows"])
     assert refused.value.code == "stream_not_found"
 
 
 def test_an_unknown_stream_in_the_builder_fails_the_build(tmp_path: Path, connectors: Path) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document = generated("unknown", 10, tmp_path / "out.db")
     document["streams"] = [{"name": "absent", "write": "append"}]
     with pytest.raises(nurt.ConfigError):
@@ -158,7 +158,7 @@ def test_an_unknown_stream_in_the_builder_fails_the_build(tmp_path: Path, connec
 def test_an_empty_include_is_a_restriction_the_plan_refuses(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document = generated("empty-include", 10, tmp_path / "out.db")
     document["streams"] = [{"name": "rows", "include": []}]
     with pytest.raises(nurt.ConfigError):
@@ -251,7 +251,7 @@ def test_a_path_like_grant_is_its_path() -> None:
 def test_text_beyond_the_basic_multilingual_plane_reaches_the_document(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document = generated("wide", 1, tmp_path / "out.db")
     wide = str(tmp_path / "out-\U0001f600.db")
     document["destination"] = {
@@ -264,7 +264,7 @@ def test_text_beyond_the_basic_multilingual_plane_reaches_the_document(
 
 
 def test_a_lone_surrogate_is_refused_quoting_nothing(tmp_path: Path, connectors: Path) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document = generated("lonely", 1, tmp_path / "out.db")
     document["destination"] = {
         "connector": "sh.nurt.sqlite",
@@ -280,7 +280,7 @@ def test_a_lone_surrogate_is_refused_quoting_nothing(tmp_path: Path, connectors:
 def test_a_mask_key_written_out_is_refused_quoting_nothing(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document = generated("masked", 1, tmp_path / "out.db")
     mask: dict[str, Json] = {
         "mask": {"columns": ["name"], "with": "hmac_sha256", "key": "hunter2-literal"}
@@ -302,7 +302,7 @@ def test_a_forked_child_is_refused(tmp_path: Path, connectors: Path) -> None:
         from tests.documents import generated
         host = nurt.Host(
             connectors={str(connectors)!r},
-            writable=[{str(tmp_path)!r}],
+            allow_write=[{str(tmp_path)!r}],
             trust_binaries=True,
         )
         document = generated("forked", 1, __import__("pathlib").Path({str(tmp_path / "out.db")!r}))

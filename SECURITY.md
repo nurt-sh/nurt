@@ -76,7 +76,7 @@ anything runs; none is ignored.
     connector only paths to read, as system directories; what a connector may write, or read
     beyond those, is asked for on the reference that places it, which a pipeline's author may
     write, and granted only within the roots the operator names on the provider
-    (`Local::readable`, `writable`). By default none is named and nothing is granted.
+    (`Local::allow_read`, `allow_write`). By default none is named and nothing is granted.
   - A root that may be written may lie within no connector directory or directory connector's
     tree, and may hold nothing that decides what the host runs or keeps: no connector
     directory, binary or tree, no script's interpreter, no launcher, not the host's
@@ -144,8 +144,8 @@ anything runs; none is ignored.
 - **Whoever writes a pipeline's configuration is not trusted with the host's secrets.** A
   configuration value may refer to a secret, `${env:NAME}`, `${file:/absolute/path}` or
   `${secret:name}`, and reaches only what the operator lists: the variables `allow_env` and
-  `allow_env_prefix` name, files beneath the private directories `allow_files` names, reached
-  through no link and no directory another user may write, and the named secrets of the
+  `allow_env_prefix` name, files beneath the private directories `allow_secret_files` names,
+  reached through no link and no directory another user may write, and the named secrets of the
   `secret_store` the operator gives. By default no reference resolves. A value given as
   `${env:..}` is a secret even when it is none, scrubbed from every text and refused in every
   name: write a value that is no secret in the configuration as it is. `${file:..}` cannot read

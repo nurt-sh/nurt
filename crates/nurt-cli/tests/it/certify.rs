@@ -26,8 +26,8 @@ async fn certify(args: &[&str]) -> Output {
         .first()
         .is_some_and(|target| std::path::Path::new(target).is_file());
     let confined = given.iter().any(|arg| {
-        arg.starts_with("--readable")
-            || arg.starts_with("--writable")
+        arg.starts_with("--allow-read")
+            || arg.starts_with("--allow-write")
             || *arg == "--network"
             || *arg == "--sandboxed"
     });
@@ -610,8 +610,8 @@ async fn a_wrong_command_line_exits_sixty_four() {
         // No configuration is taken on the command line, where every user can read it.
         &["connector", "--trust-binaries", "--config", "{}"],
         &["connector", "--trust-binaries", "--network"],
-        &["connector", "--trust-binaries", "--readable", "/usr"],
-        &["connector", "--trust-binaries", "--writable", "/tmp"],
+        &["connector", "--trust-binaries", "--allow-read", "/usr"],
+        &["connector", "--trust-binaries", "--allow-write", "/tmp"],
         &["grpcs://localhost:1"],
         &["connector", "--role", "sink"],
         &no_port,
@@ -1104,7 +1104,12 @@ async fn a_secret_the_configuration_refers_to_is_in_no_report_however_the_connec
         .expect("the secret is private");
     let by_file = format!("${{file:{}}}", file.display());
     let dir = directory.path().to_str().expect("a UTF-8 path");
-    let allowed = ["--allow-env", "NURT_TEST_CANARY", "--allow-files", dir];
+    let allowed = [
+        "--allow-env",
+        "NURT_TEST_CANARY",
+        "--allow-secret-files",
+        dir,
+    ];
     for reference in ["${env:NURT_TEST_CANARY}", by_file.as_str()] {
         // A path that holds the secret, which the connector quotes back in each failure.
         let config = serde_json::json!({ "path": format!("/nonexistent/{reference}/store.db") });
@@ -1205,14 +1210,18 @@ async fn a_sandboxed_destination_writes_only_where_it_is_granted() {
     assert_eq!(code(&confined), Some(1));
     assert!(!directory.path().join("store.db").exists());
     // Granted the directory, it writes its store there.
-    let granted = [&common[..], &["--writable", store]].concat();
+    let granted = [&common[..], &["--allow-write", store]].concat();
     let granted = certify_given(&granted, &config, &[]).await;
     let report: serde_json::Value =
         serde_json::from_slice(&granted.stdout).expect("the report is JSON");
     assert_ne!(report["verdict"], "failed", "{report}");
     assert!(directory.path().join("store.db").exists());
     // Not where a secret directory it names lies: whoever writes there decides its secrets.
-    let guarded = [&common[..], &["--writable", store, "--allow-files", store]].concat();
+    let guarded = [
+        &common[..],
+        &["--allow-write", store, "--allow-secret-files", store],
+    ]
+    .concat();
     let guarded = certify_given(&guarded, &config, &[]).await;
     assert_eq!(code(&guarded), Some(1));
     let said = String::from_utf8_lossy(&guarded.stdout);
@@ -1246,7 +1255,7 @@ async fn a_certified_connector_may_not_write_where_the_host_keeps_its_file() {
         "-",
         "--output",
         "json",
-        "--writable",
+        "--allow-write",
         writable,
     ];
     let guarded = certify_given(&args, &store, &[("XDG_CONFIG_HOME", config)]).await;
