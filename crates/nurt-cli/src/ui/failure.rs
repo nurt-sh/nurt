@@ -11,7 +11,7 @@ use crate::output::{Failure, shown};
 
 /// The hints by the code the engine or the host gave a failure; a hint never recommends
 /// weakening a default without saying what that costs.
-const HINTS: [(&str, &str); 8] = [
+const HINTS: [(&str, &str); 7] = [
     (
         "connector_not_found",
         "`nurt connectors` lists the binaries the host finds; a connector is an executable \
@@ -22,11 +22,6 @@ const HINTS: [(&str, &str); 8] = [
         "keep reading it in full; where its source ends each read that is not full on a \
          checkpoint, `nurt state reset <document> <stream> --tables` drops the stream's tables \
          for the next run to load again from its beginning",
-    ),
-    (
-        "grant_outside",
-        "the sandbox can write only what you grant; pass --allow-write naming a root that holds \
-         the path",
     ),
     (
         "sandbox_missing",

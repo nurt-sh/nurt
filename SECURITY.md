@@ -76,7 +76,8 @@ anything runs; none is ignored.
     connector only paths to read, as system directories; what a connector may write, or read
     beyond those, is asked for on the reference that places it, which a pipeline's author may
     write, and granted only within the roots the operator names on the provider
-    (`Local::allow_read`, `allow_write`). By default none is named and nothing is granted.
+    (`Local::allow_read`, `allow_write`). By default none is named and nothing is granted. A
+    root that is not there admits nothing.
   - A root that may be written may lie within no connector directory or directory connector's
     tree, and may hold nothing that decides what the host runs or keeps: no connector
     directory, binary or tree, no script's interpreter, no launcher, not the host's

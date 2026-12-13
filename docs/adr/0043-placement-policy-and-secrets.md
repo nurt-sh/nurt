@@ -59,8 +59,12 @@ given. A host enforces that only where it closes each of these:
     the network is asked for on the reference that places it (`ConnectorRef::write`, `read`,
     `network`). A pipeline's author may write that reference, so a path is given only
     within a root the operator names on the provider (`Local::allow_read`, `allow_write`): a read within a read or a write root, a write within a write root, or
-    the placement is refused (`grant_outside`). By default no root is named, and nothing is
-    granted. A reference asks for 64 paths at most, read and written together, counted before
+    the placement is refused (`grant_outside`), saying whether the path was asked to be read or
+    written and so which root allows it. A root that is not there holds nothing and admits no
+    grant, so it refuses no placement: a source that asks for nothing is placed beside a
+    destination whose root is not made yet. A root that is no absolute path, or that cannot be
+    opened, refuses every placement (`grant_root_unusable`). By default no root is named, and
+    nothing is granted. A reference asks for 64 paths at most, read and written together, counted before
     any is opened (`grant_too_many`): each holds a descriptor of the host while its placement
     lives, and its author may be a tenant. A path asked for twice is granted once, and one asked
     to be both read and written is granted to be written.

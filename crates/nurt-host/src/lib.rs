@@ -30,8 +30,9 @@ mod wire;
 pub use connect::{Connect, Open};
 pub use kills::Kills;
 pub use local::{
-    Access, Bubblewrap, Confined, Interrupts, LastWords, Launcher, Lingering, Local, NetworkAccess,
-    OsError, Sandbox, SandboxError, Stops, StopsSpawned, Witness, spawned, stop_spawned,
+    Access, Bubblewrap, Confined, GrantKind, Interrupts, LastWords, Launcher, Lingering, Local,
+    NetworkAccess, OsError, Sandbox, SandboxError, Stops, StopsSpawned, Witness, spawned,
+    stop_spawned,
 };
 #[cfg(feature = "sim")]
 pub use local::{Ended, Played, Playing};
