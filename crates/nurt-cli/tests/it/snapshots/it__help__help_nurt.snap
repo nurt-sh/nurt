@@ -25,7 +25,7 @@ Options:
       --trust-binaries            Runs local connectors with your own access, in no sandbox
       --allow-write <PATH>        A root a document may let its connectors write beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
       --allow-read <PATH>         A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
-      --allow-network             Lets a document let its sandboxed connectors share this host's network, its loopback services included
+      --allow-network             Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
       --allow-env <NAME>          An environment variable a configuration's `${env:NAME}` may reach
       --allow-secret-files <DIR>  A private directory a configuration's `${file:/path}` may reach beneath, which the host reads, never a connector
       --tls-cert <PATH>           The host's certificate chain, in PEM, for remote connectors

@@ -39,7 +39,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -121,7 +121,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -196,7 +196,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -271,7 +271,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -348,7 +348,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -423,7 +423,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -511,7 +511,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -591,7 +591,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -660,7 +660,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -723,11 +723,8 @@ Options:
       --config-file <PATH>
           A file holding the connector's configuration, as JSON, or `-` to read it from standard input; an empty object without it; a text value may refer to a secret as `${env:NAME}` or `${file:/absolute/path}`, where `--allow-env` and `--allow-secret-files` allow it, and no report then shows the secret
 
-      --network
-          Lets the sandboxed connector reach the network
-
-      --env <NAME>
-          An environment variable a spawned connector keeps; it otherwise starts with glibc's malloc tunables alone, and in a sandbox `TMPDIR` names its scratch directory, whatever it was
+      --pass-env <NAME>
+          An environment variable passed to a spawned connector's own environment, which otherwise holds glibc's malloc tunables alone, and in a sandbox `TMPDIR` naming its scratch directory, whatever it was; unlike `--allow-env`, it gives the connector the variable
 
       --kill-seed <SEED>
           Kills the connector at the points this seed draws, as a failed kill clause reports, to reproduce the failure
@@ -772,7 +769,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -848,7 +845,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -930,7 +927,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -1015,7 +1012,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach
@@ -1088,7 +1085,7 @@ Options:
           A root a document may let its connectors read beneath; `nurt certify` grants each root to its connector, so give it roots side by side, none beneath another
 
       --allow-network
-          Lets a document let its sandboxed connectors share this host's network, its loopback services included
+          Lets a document let its sandboxed connectors share this host's network, its loopback services included; `nurt certify` grants it to its connector
 
       --allow-env <NAME>
           An environment variable a configuration's `${env:NAME}` may reach

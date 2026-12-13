@@ -335,7 +335,10 @@ given. A host enforces that only where it closes each of these:
     connector says, its errors and its output, of them before any of it is shown, as a host
     does, and its report's texts before JSON escapes them, and certifies a binary inside the
     sandbox, with the access `--allow-read`,
-    `--allow-write` and `--network` give, unless told it is trusted with `--trust-binaries`.
+    `--allow-write` and `--allow-network` give, unless told it is trusted with
+    `--trust-binaries`. `--allow-env` lets its configuration's `${env:NAME}` reach a variable
+    the certifier resolves, as a host's does; `--pass-env` gives the connector's own environment
+    a variable, which is a different reach, so it is named for what it does.
 
 Rejected:
 - **Covering the host's inheritable descriptors with the null device in the child**, from a

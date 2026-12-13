@@ -143,7 +143,7 @@ pub(crate) struct HostArgs {
     #[arg(long, value_name = "PATH", global = true, value_parser = path())]
     pub(crate) allow_read: Vec<PathBuf>,
     /// Lets a document let its sandboxed connectors share this host's network, its loopback
-    /// services included.
+    /// services included; `nurt certify` grants it to its connector.
     #[arg(long, global = true)]
     pub(crate) allow_network: bool,
     /// An environment variable a configuration's `${env:NAME}` may reach.

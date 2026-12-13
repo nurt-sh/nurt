@@ -64,7 +64,7 @@ in process:
   answer per ping, whatever the answers' stream does after; a streaming call's refusal is read
   whether it comes before its answer's headers or as its first message; a clause that never ends is
   pinned to its bound; the binary refuses a URL other than `grpcs://`, TLS flags with a binary, and
-  `--env` with an endpoint as usage errors, and a connector file that cannot be executed as an I/O
+  `--pass-env` with an endpoint as usage errors, and a connector file that cannot be executed as an I/O
   error.
 
 ## Consequences

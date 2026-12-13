@@ -51,14 +51,11 @@ pub(crate) struct CertifyArgs {
     /// report then shows the secret.
     #[arg(long, value_name = "PATH", value_parser = crate::args::path_or_standard())]
     config_file: Option<PathBuf>,
-    /// Lets the sandboxed connector reach the network.
-    #[arg(long)]
-    network: bool,
-    /// An environment variable a spawned connector keeps; it otherwise starts with glibc's
-    /// malloc tunables alone, and in a sandbox `TMPDIR` names its scratch directory, whatever it
-    /// was.
-    #[arg(long = "env", value_name = "NAME")]
-    env: Vec<String>,
+    /// An environment variable passed to a spawned connector's own environment, which otherwise
+    /// holds glibc's malloc tunables alone, and in a sandbox `TMPDIR` naming its scratch
+    /// directory, whatever it was; unlike `--allow-env`, it gives the connector the variable.
+    #[arg(long, value_name = "NAME")]
+    pass_env: Vec<String>,
     /// Kills the connector at the points this seed draws, as a failed kill clause reports, to
     /// reproduce the failure.
     #[arg(long, value_name = "SEED")]
@@ -99,7 +96,7 @@ pub(crate) struct CertifyArgs {
         long,
         value_name = "MIB",
         value_parser = clap::value_parser!(u64).range(1..),
-        display_order = 7
+        display_order = 6
     )]
     clause_memory: Option<u64>,
 }
@@ -188,11 +185,11 @@ pub(crate) fn redactions() -> &'static Redactions {
 }
 
 fn run(args: &CertifyArgs, host: &HostArgs, mode: Mode, ui: &Ui) -> Result<Exit, Ended> {
-    if host.file.is_some() || !host.connectors.is_empty() || host.allow_network {
+    if host.file.is_some() || !host.connectors.is_empty() {
         return Err(Ended::Failed(
             Exit::Usage,
-            "--host, --connectors and --allow-network are for a pipeline's host: \
-             certify takes what its connector may reach from its own flags"
+            "--host and --connectors are for a pipeline's host: certify places the connector it \
+             is named, with what --allow-read, --allow-write and --allow-network grant it"
                 .to_owned(),
         ));
     }
@@ -613,8 +610,10 @@ fn target(args: &CertifyArgs, host: &HostArgs) -> Result<Target, Ended> {
     if named.starts_with("grpcs://") {
         Endpoint::parse(named)
             .map_err(|error| usage(&format!("{error}: an endpoint is `grpcs://host:port`")))?;
-        if !args.env.is_empty() {
-            return Err(usage("--env is for a spawned connector, not an endpoint"));
+        if !args.pass_env.is_empty() {
+            return Err(usage(
+                "--pass-env is for a spawned connector, not an endpoint",
+            ));
         }
         let (Some(cert), Some(key), Some(ca)) = (&host.tls_cert, &host.tls_key, &host.tls_ca)
         else {
@@ -661,16 +660,16 @@ fn target(args: &CertifyArgs, host: &HostArgs) -> Result<Target, Ended> {
     }
     Ok(Target::spawned(
         local(args, host)?,
-        granted(args, host, ConnectorRef::new(id).path(path)),
+        granted(host, ConnectorRef::new(id).path(path)),
     ))
 }
 
 /// `reference` with what the command line grants its connector, shared among its spawns: a
 /// certification spawns its connector many times, at once too.
-fn granted(args: &CertifyArgs, host: &HostArgs, reference: ConnectorRef) -> ConnectorRef {
+fn granted(host: &HostArgs, reference: ConnectorRef) -> ConnectorRef {
     let reference = host.allow_read.iter().fold(reference, ConnectorRef::read);
     let reference = host.allow_write.iter().fold(reference, ConnectorRef::write);
-    let reference = if args.network {
+    let reference = if host.allow_network {
         reference.network()
     } else {
         reference
@@ -681,7 +680,8 @@ fn granted(args: &CertifyArgs, host: &HostArgs, reference: ConnectorRef) -> Conn
 /// What spawns the connector's binary: inside a sandbox, unless the command line states the
 /// binary is trusted.
 fn local(args: &CertifyArgs, host: &HostArgs) -> Result<Local, Ended> {
-    let granting = args.network || !host.allow_read.is_empty() || !host.allow_write.is_empty();
+    let granting =
+        host.allow_network || !host.allow_read.is_empty() || !host.allow_write.is_empty();
     if host.trust_binaries && granting {
         let message = "--trust-binaries gives a connector your own access: grant it nothing";
         return Err(Ended::Failed(Exit::Usage, message.to_owned()));
@@ -707,7 +707,7 @@ fn local(args: &CertifyArgs, host: &HostArgs) -> Result<Local, Ended> {
         .fold(local, Local::guarded_dir);
     let kept = crate::host::kept();
     let local = kept.into_iter().fold(local, Local::guarded_dir);
-    Ok(args.env.iter().fold(local, Local::env_passthrough))
+    Ok(args.pass_env.iter().fold(local, Local::env_passthrough))
 }
 
 /// Prints `text` on standard output, scrubbed of the configuration's secrets: a closed pipe

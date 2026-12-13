@@ -1060,9 +1060,9 @@ passed: 15 passed, 0 failed, 0 not observed, 1 not applicable
 ```
 
 `--trust-binaries` runs the binary outside any sandbox. On Linux, leave it out and the binary runs
-in bubblewrap with only what `--allow-read`, `--allow-write` and `--network` give it. nurt has no
-sandbox for macOS: leave `--trust-binaries` out there and the certifier refuses the binary and
-exits 74.
+in bubblewrap with only what `--allow-read`, `--allow-write` and `--allow-network` give it. nurt
+has no sandbox for macOS: leave `--trust-binaries` out there and the certifier refuses the binary
+and exits 74.
 A listening connector is certified at its endpoint with the host's certificate:
 
 ```sh
