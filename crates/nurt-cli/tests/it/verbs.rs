@@ -508,6 +508,25 @@ async fn with_no_host_file_or_flag_connectors_come_from_the_default_directory() 
 }
 
 #[tokio::test]
+async fn a_secret_the_host_does_not_allow_is_refused_naming_what_allows_it() {
+    let scratch = reference_connectors();
+    let rows = r#"[{ id: 1, token: "${env:NURT_UNALLOWED_TOKEN}" }]"#;
+    let document = memory_document(&scratch, "unallowed", rows);
+    let document = document.to_str().unwrap();
+    let refused = output_of(&mut scratch.command(&["check", document, "--output", "json"])).await;
+    assert_eq!(
+        refused.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    let said: serde_json::Value = serde_json::from_slice(&refused.stdout).unwrap();
+    // The variable's name is no secret: it is named, with the flag and the key that allow it.
+    let causes = serde_json::to_string_pretty(&said["error"]["causes"]).unwrap();
+    insta::assert_snapshot!("secret_refused", causes);
+}
+
+#[tokio::test]
 async fn a_document_asking_the_network_of_a_host_that_does_not_allow_it_is_refused() {
     let scratch = reference_connectors();
     let database = scratch.path().join("net.db");
@@ -530,6 +549,9 @@ async fn a_document_asking_the_network_of_a_host_that_does_not_allow_it_is_refus
     );
     let said: serde_json::Value = serde_json::from_slice(&refused.stdout).unwrap();
     assert_eq!(said["error"]["code"], "placement_refused", "{said}");
+    // It names the side that asked, and what allows it on the command line and in a host file.
+    let message = said["error"]["message"].as_str().expect("a message");
+    insta::assert_snapshot!("network_refused", message);
     let found = output_of(&mut scratch.command(&["discover", document, "--output", "json"])).await;
     assert_eq!(
         found.status.code(),
