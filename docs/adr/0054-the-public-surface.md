@@ -53,8 +53,10 @@ operates its host.
   and its paths are its own to read, from the directory it starts in. The host's paths mean the
   same wherever it runs from too: a host file's relative path is taken from the host file's
   directory (`HostFile::from_path`), and one read from text refuses it (`host_path_relative`); the
-  command line takes a flag's relative path from its working directory as it parses it, as any
-  command does, so everything after sees a path from the root.
+  command line takes a flag's relative path from its working directory, as any command does,
+  making the connector directories and the grants absolute as it parses them, since the sandbox
+  and the secret resolver take paths from the root, and keeping every other path as it was typed,
+  which it shows so: a path is resolved for the program's use, not shown differently.
 - **Code is named, never embedded.** A document refers to in-process connectors and code
   transforms by the names the host registered.
 - **A mask key is a secret reference.** It is one `${env:NAME}`, `${file:/path}` or

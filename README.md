@@ -480,8 +480,10 @@ its host allows. Both sides use the same words:
 | Code transforms (trusted) | `.transform(name, t)` | `transform: [{ code: name }]` |
 
 The host's paths mean the same wherever it runs from. A relative path a flag names is taken from
-the working directory as the command line parses it, as any command takes one, and one a host file
-names from the host file's directory (`HostFile::from_path`), as a document's are from its own; a
+the working directory, as any command takes one: the connector directories and the grants are made
+absolute as the command line parses them, for the sandbox and the secret resolver, and every other
+path is opened from where the command runs and shown as it was typed. One a host file names is
+taken from the host file's directory (`HostFile::from_path`), as a document's are from its own; a
 host file read from text has no directory, and refuses a relative path (`host_path_relative`).
 `Host`'s builders take paths from the root.
 

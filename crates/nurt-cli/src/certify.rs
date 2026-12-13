@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use clap::ValueEnum;
-use clap::builder::TypedValueParser as _;
 use nurt_certify::{
     CREDIT_WATCH, ClauseResult, DESTINATION_CLAUSES, Held, KILL_CLAUSES, Observed, Outcome,
     PROTOCOL_CLAUSES, Probe, RUN_TIMEOUT, Report, SOURCE_CLAUSES, SourceOptions, Target, Unprobed,
@@ -37,10 +36,7 @@ use crate::ui::{self, Clause, Std, Ui};
 pub(crate) struct CertifyArgs {
     /// The connector: its binary's path, a directory connector's, or the `grpcs://host:port`
     /// endpoint it listens at.
-    #[arg(
-        required_unless_present = "clauses",
-        value_parser = clap::builder::StringValueParser::new().try_map(named)
-    )]
+    #[arg(required_unless_present = "clauses")]
     target: Option<String>,
     /// Certify this role alone; by default, every role the connector serves.
     #[arg(long, value_enum)]
@@ -49,7 +45,7 @@ pub(crate) struct CertifyArgs {
     /// input; an empty object without it; a text value may refer to a secret as `${env:NAME}`
     /// or `${file:/absolute/path}`, where `--allow-env` and `--allow-secret-files` allow it, and no
     /// report then shows the secret.
-    #[arg(long, value_name = "PATH", value_parser = crate::args::path_or_standard())]
+    #[arg(long, value_name = "PATH")]
     config_file: Option<PathBuf>,
     /// An environment variable passed to a spawned connector's own environment, which otherwise
     /// holds glibc's malloc tunables alone, and in a sandbox `TMPDIR` naming its scratch
@@ -584,19 +580,6 @@ fn ran(report: &Report) -> bool {
         .results
         .iter()
         .any(|result| !matches!(result.outcome, Outcome::Inapplicable(_)))
-}
-
-/// The connector `text` names: what reads as an endpoint, `scheme://...`, as it is typed, and a
-/// path from the root, as the command line takes every path.
-fn named(text: String) -> std::io::Result<String> {
-    if text.contains("://") {
-        return Ok(text);
-    }
-    let path = crate::args::from_here(text.into())?;
-    path.into_os_string().into_string().map_err(|_| {
-        let message = "the working directory's path is not UTF-8";
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, message)
-    })
 }
 
 /// The connector the command line names, and how to reach it.
