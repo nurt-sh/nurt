@@ -69,6 +69,32 @@ fn streams_shown_alike_are_each_reset_by_identity_and_neither_by_the_name_they_s
 }
 
 #[test]
+fn an_ambiguous_shown_name_is_refused_naming_each_recorded_stream_by_its_identity() {
+    let within =
+        |namespace, name| StreamName::with_namespace(namespace, name).expect("a valid stream");
+    let mut state = PipelineState::default();
+    state
+        .streams
+        .insert(within("a.b", "c"), StreamState::default());
+    state.resets.insert(within("a", "b.c"));
+    let bare = StreamName::new("a.b.c").expect("a valid stream");
+    state.streams.insert(bare, StreamState::default());
+    let refused = StreamSelector::from("a.b.c")
+        .recorded(&state)
+        .expect_err("three streams show as it");
+    assert_eq!(refused.code(), Some(codes::STREAM_AMBIGUOUS));
+    // Its user is told each identity, by which a reset names a stream apart from another.
+    let said = refused.to_string();
+    for identity in [
+        "`c` in namespace `a.b`",
+        "`b.c` in namespace `a`",
+        "`a.b.c` in no namespace",
+    ] {
+        assert!(said.contains(identity), "{said}");
+    }
+}
+
+#[test]
 fn a_shown_name_is_the_one_recorded_stream_that_shows_as_it() {
     let recorded_streams = [
         StreamName::with_namespace("a.b", "c"),

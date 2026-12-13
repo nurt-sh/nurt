@@ -52,7 +52,7 @@ pub(super) fn config(args: &CertifyArgs, host: &HostArgs) -> Result<serde_json::
         })?;
     let secrets = nurt_host::Secrets::new()
         .allow_env(host.allow_env.iter().cloned())
-        .allow_files(host.allow_files.iter().cloned());
+        .allow_secret_files(host.allow_secret_files.iter().cloned());
     let resolved = resolving
         .block_on(held.resolved(&secrets, redactions()))
         .map_err(&unusable)?;

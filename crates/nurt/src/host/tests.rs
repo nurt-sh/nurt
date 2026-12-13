@@ -164,8 +164,8 @@ fn a_host_gives_local_placement_the_directories_and_roots_it_allows() {
     let host = Host::new()
         .connectors("/opt/nurt/bin")
         .connectors("/opt/nurt/more")
-        .writable("/data")
-        .readable("/in")
+        .allow_write("/data")
+        .allow_read("/in")
         .always_readable("/etc/ssl");
     let shown = local(&host);
     for part in [
@@ -205,7 +205,7 @@ async fn no_root_a_pipeline_may_write_beneath_holds_what_the_host_keeps() {
     std::fs::create_dir(&config).unwrap();
     let file = config.join("host.yaml");
     let allowing = format!(
-        "trust_binaries: true\nconnectors: [{}]\nwritable: [{}]\n",
+        "trust_binaries: true\nconnectors: [{}]\nallow_write: [{}]\n",
         connectors.path().display(),
         root.path().display()
     );
@@ -218,13 +218,13 @@ async fn no_root_a_pipeline_may_write_beneath_holds_what_the_host_keeps() {
     let state = root.path().join("state");
     let hosts = [
         ("its host file", read.host().await.unwrap()),
-        ("its TLS files", remote.writable(pki.dir())),
+        ("its TLS files", remote.allow_write(pki.dir())),
         (
             "its state",
             Host::new()
                 .trust_binaries()
                 .guarded_dir(&state)
-                .writable(root.path()),
+                .allow_write(root.path()),
         ),
     ];
     for (what, host) in hosts {
@@ -251,7 +251,7 @@ async fn a_configuration_reaches_a_private_file_only_beneath_a_directory_the_hos
     let side = Side::new(Connector::new("sh.nurt.memory"));
     let reference = crate::lower::reference(&side, Role::Source, None).unwrap();
     let allowed = Host::new()
-        .allow_files([directory.path()])
+        .allow_secret_files([directory.path()])
         .source::<MemorySource>();
     let placed = allowed
         .provider(&EngineConfig::default(), None)

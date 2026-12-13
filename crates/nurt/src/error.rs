@@ -17,8 +17,9 @@ use crate::codes;
 /// Why a pipeline could not be built, or why its run failed: a kind, who failed, a code and the
 /// stream it belongs to, as the engine's own errors say them.
 ///
-/// Its text never holds a value of a document or a resolved secret, and a connector's words in
-/// it are shown and bounded as the host shows them.
+/// Its text never holds a resolved secret, nor a value of a document but a secret reference the
+/// host refuses, which says where a secret is kept and holds none; a connector's words in it are
+/// shown and bounded as the host shows them.
 pub struct Error(Box<Inner>);
 
 enum Inner {
@@ -230,7 +231,8 @@ impl Error {
         })))
     }
 
-    /// A secret reference the host would not, or could not, resolve: the field, never the value.
+    /// A secret reference the host would not, or could not, resolve: the field, and the reference
+    /// where the host refuses it, never what it resolves to.
     pub(crate) fn secret(error: SecretError) -> Self {
         let message = format!("resolving a mask key: {error}");
         Self::config_caused(Code::new(error.code()), message, error)

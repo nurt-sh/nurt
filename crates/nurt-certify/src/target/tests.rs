@@ -111,7 +111,7 @@ async fn a_placement_refused_shows_the_words_of_the_check_that_refused_it_in_eve
     fs::set_permissions(&script, Permissions::from_mode(0o755)).expect("the script is executable");
     // Grants may write where the connector's binary lies, so a writer there would choose what
     // runs: the guard refuses the placement, or, on a platform with no sandbox, the platform does.
-    let local = Local::sandboxed(Unlaunched).writable(directory.path());
+    let local = Local::sandboxed(Unlaunched).allow_write(directory.path());
     let refused = if cfg!(target_os = "linux") {
         SandboxError::Guarded {
             path: directory.path().to_owned(),

@@ -37,14 +37,14 @@ def count(tmp_path: Path) -> int:
 def test_a_connector_runs_in_process_with_its_configuration(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     local = nurt.local(Tickets, config={"pages": 5, "token": "t0ken"})
     nurt.pipeline("tickets", source=local, destination=into_sqlite(tmp_path)).build(host).run()
     assert count(tmp_path) == 50
 
 
 def test_a_document_names_a_connector_the_host_registered(tmp_path: Path, connectors: Path) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True).source(
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True).source(
         Tickets
     )
     document: dict[str, nurt.Json] = {
@@ -65,7 +65,7 @@ def test_a_document_names_a_connector_the_host_registered(tmp_path: Path, connec
 def test_a_refused_configuration_is_a_config_error_naming_no_value(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     local = nurt.local(Tickets, config={"pages": "hunter2-pages", "token": "t0ken"})
     with pytest.raises(nurt.ConfigError) as raised:
         nurt.pipeline("refused", source=local, destination=into_sqlite(tmp_path)).build(host)
@@ -82,7 +82,7 @@ def test_a_secret_in_a_source_exception_is_scrubbed(
     monkeypatch.setenv("NURT_TEST_TOKEN", _PLANTED)
     host = nurt.Host(
         connectors=connectors,
-        writable=[tmp_path],
+        allow_write=[tmp_path],
         allow_env=["NURT_TEST_TOKEN"],
         trust_binaries=True,
     )
@@ -110,7 +110,7 @@ def test_a_secret_in_a_failure_s_hint_is_scrubbed(
     monkeypatch.setenv("NURT_TEST_TOKEN", _PLANTED)
     host = nurt.Host(
         connectors=connectors,
-        writable=[tmp_path],
+        allow_write=[tmp_path],
         allow_env=["NURT_TEST_TOKEN"],
         trust_binaries=True,
     )
@@ -163,7 +163,7 @@ def test_a_stream_can_name_the_method_that_answers_its_partitions(
             for page in range(since.after + 1, self.pages):
                 yield [{"id": f"{ctx.partition.id}-{page}"}]
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     placed = nurt.local(Parted, config={"pages": 2})
     nurt.pipeline("parted", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
     with sqlite3.connect(tmp_path / "out.db") as database:
@@ -220,7 +220,7 @@ def test_a_connector_reaching_its_pipeline_is_collected_with_its_connector_proce
     gc.collect()
     before = children()
     holder = _HOLDERS.setdefault("local", _Holder())
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     holder.pipeline = nurt.pipeline(
         "cycle",
         source=nurt.local(HeldTickets, config={"pages": 1, "holder": "local"}),
@@ -241,7 +241,7 @@ def test_a_connector_a_host_registers_reaching_its_pipeline_is_collected(
     gc.collect()
     before = children()
     holder = _HOLDERS.setdefault("registered", _Holder())
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     document: dict[str, nurt.Json] = {
         "version": 1,
         "pipeline": "cycle",
@@ -276,7 +276,7 @@ def test_a_built_pipeline_and_its_run_keep_its_connector(tmp_path: Path, connect
         def rows(self) -> Iterator[object]:
             yield {"id": self.pages}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built = nurt.pipeline(
         "kept", source=nurt.local(Kept, config={"pages": 1}), destination=into_sqlite(tmp_path)
     ).build(host)
@@ -306,7 +306,7 @@ def test_a_local_connector_never_shows_its_configuration(tmp_path: Path, connect
     for shown in (repr(placed), str(placed), f"{[placed]}"):
         assert _INLINE not in shown
     assert isinstance(hash(placed), int)
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     with pytest.raises(nurt.ConfigError) as raised:
         nurt.pipeline("shown", source=placed, destination=into_sqlite(tmp_path)).build(host)
     report = raised.value.report()
@@ -345,7 +345,7 @@ def test_streams_narrows_what_a_local_connector_loads(tmp_path: Path, connectors
     )
     entries = cast("list[dict[str, nurt.Json]]", built.document()["streams"])
     assert [entry["name"] for entry in entries] == ["wanted"]
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built.build(host).run()
     tables = _tables(tmp_path)
     assert "wanted" in tables
@@ -372,7 +372,9 @@ def _twin() -> type:
 
 def test_two_classes_under_one_id_are_refused(tmp_path: Path, connectors: Path) -> None:
     first, second = _twin(), _twin()
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True).source(first)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True).source(
+        first
+    )
     host.source(first)
     with pytest.raises(ValueError, match=r"io\.example\.twin"):
         host.source(second)
@@ -411,7 +413,7 @@ def test_a_subclass_reads_its_base_s_streams_and_a_stream_stays_a_method(
         def own(self) -> Iterator[object]:
             yield from self.inherited()
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     placed = nurt.local(Derived, config={"pages": 3})
     nurt.pipeline("derived", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
     with sqlite3.connect(tmp_path / "out.db") as database:
@@ -473,7 +475,7 @@ def test_a_class_whose_init_names_context_is_told_its_connect_context(
         def rows(self) -> Iterator[object]:
             yield {"id": self.pages}
 
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     placed = nurt.local(Told, config={"pages": 1})
     nurt.pipeline("told", source=placed, destination=into_sqlite(tmp_path)).build(host).run()
     assert told

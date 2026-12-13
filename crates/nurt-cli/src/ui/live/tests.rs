@@ -7,7 +7,7 @@ use nurt::{
     Step, StreamReport,
 };
 
-use super::{RunProgress, RunTitle, Size, Stop, View, clock, counts, phase_words, rate, step_word};
+use super::{RunProgress, RunTitle, Size, Stop, View, counts, phase_words, rate, step_word};
 use crate::args::Color;
 use crate::ui::{ASCII, Asked, Found, Looks, UNICODE};
 
@@ -88,7 +88,7 @@ fn a_run_s_first_lines_say_where_it_goes_and_how_it_stands() {
         None,
     );
     let lines = view.lines(0, looks(), ROOMY);
-    assert_eq!(lines[0], "⠋ orders  postgres → sqlite  00:10");
+    assert_eq!(lines[0], "⠋ orders  postgres → sqlite  10s");
     assert_eq!(
         lines[1],
         "  Reading    1,500 rows committed · 150 rows/s · 2 commits · 5/8 partitions"
@@ -232,12 +232,12 @@ fn each_phase_has_its_words() {
     assert_eq!(phase_words(&Phase::Stopping, 1), "Stopping");
     // The seconds round up, and a loaded runner may stall a moment before asking.
     let seconds: u64 = phase_words(&backoff, 3)
-        .strip_prefix("Backing off ")
+        .strip_prefix("Backing off 1m ")
         .and_then(|rest| rest.strip_suffix("s (attempt 3)"))
         .expect("the words of a back-off")
         .parse()
         .expect("whole seconds");
-    assert!((80..=90).contains(&seconds), "{seconds}");
+    assert!((20..=30).contains(&seconds), "{seconds}");
     let moment = Phase::BackingOff {
         until: SystemTime::now() + Duration::from_millis(1),
     };
@@ -324,16 +324,6 @@ fn a_rate_is_scaled_and_none_before_any_time_has_passed() {
     assert_eq!(rate(1_500, second).as_deref(), Some("1.5k rows/s"));
     assert_eq!(rate(84_500, second).as_deref(), Some("84.5k rows/s"));
     assert_eq!(rate(2_500_000, second).as_deref(), Some("2.5M rows/s"));
-}
-
-#[test]
-fn the_clock_reads_minutes_and_seconds_then_hours() {
-    assert_eq!(clock(Duration::from_secs(12)), "00:12");
-    assert_eq!(clock(Duration::from_secs(95)), "01:35");
-    assert_eq!(clock(Duration::from_secs(60)), "01:00");
-    assert_eq!(clock(Duration::from_secs(3_599)), "59:59");
-    assert_eq!(clock(Duration::from_secs(3_600)), "1:00:00");
-    assert_eq!(clock(Duration::from_secs(3_725)), "1:02:05");
 }
 
 #[test]

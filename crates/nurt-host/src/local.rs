@@ -29,7 +29,8 @@ use process::{Launch, Process};
 pub(crate) use provide::refused;
 use provide::{binary_name, handshake_failed, spawn_failed};
 pub use sandbox::{
-    Access, Bind, Confined, Launcher, NetworkAccess, OsError, Sandbox, SandboxError, Stops,
+    Access, Bind, Confined, GrantKind, Launcher, NetworkAccess, OsError, Sandbox, SandboxError,
+    Stops,
 };
 
 use crate::provider::{ConnectorRef, Digest, Honours, Isolation, ProviderError};
@@ -134,13 +135,17 @@ impl Local {
     /// Lets a reference ask to read within `root`, an absolute path: a reference's
     /// access lies within the roots its operator names, and none is given where none is
     /// named.
+    ///
+    /// A root that is not there admits nothing and refuses no placement; one that is no absolute
+    /// path, or cannot be opened, refuses every placement.
     #[must_use]
-    pub fn readable(mut self, root: impl Into<PathBuf>) -> Self {
+    pub fn allow_read(mut self, root: impl Into<PathBuf>) -> Self {
         self.roots.read.push(root.into());
         self
     }
 
-    /// Lets a reference ask to read and write within `root`, an absolute path.
+    /// Lets a reference ask to read and write within `root`, an absolute path, as
+    /// [`allow_read`](Self::allow_read) lets it read.
     ///
     /// No placement is made while `root` holds, or lies within, what decides what the host
     /// runs or keeps: a connector directory, a binary placed or its directory, a directory
@@ -150,7 +155,7 @@ impl Local {
     /// are read from; nor while it holds a file the host keeps
     /// ([`guarded_file`](Self::guarded_file)) or the directory it is named in.
     #[must_use]
-    pub fn writable(mut self, root: impl Into<PathBuf>) -> Self {
+    pub fn allow_write(mut self, root: impl Into<PathBuf>) -> Self {
         self.roots.write.push(root.into());
         self
     }

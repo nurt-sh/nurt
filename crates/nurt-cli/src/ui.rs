@@ -27,7 +27,7 @@ pub(crate) use failure::{certify_failure, code_hint, failure};
 pub(crate) use live::{RunTitle, Stop};
 pub(crate) use painter::Std;
 pub(crate) use render::{
-    LocalConnector, Remotes, Sandboxing, catalog, check, connectors, created, installed,
+    LocalConnector, Remotes, Sandboxing, catalog, check, connectors, created, duration, installed,
     plain_line, reset, run_summary,
 };
 

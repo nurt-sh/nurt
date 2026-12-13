@@ -24,11 +24,6 @@ const HINTS: [(&str, &str); 7] = [
          for the next run to load again from its beginning",
     ),
     (
-        "grant_outside",
-        "the sandbox can write only what you grant; pass --writable naming a root that holds \
-         the path",
-    ),
-    (
         "sandbox_missing",
         "install bubblewrap (`bwrap`), or pass --trust-binaries, which runs connectors with \
          your own access",
@@ -50,6 +45,11 @@ const HINTS: [(&str, &str); 7] = [
          `nurt state reset <document> --all --tables` deletes it and drops every table the \
          pipeline owns, for the next run to load every stream again",
     ),
+    (
+        "stream_ambiguous",
+        "name the one meant by its identity: `nurt state reset <document> --namespace \
+         <namespace> <name>`, or `--no-namespace <name>` for one in no namespace",
+    ),
 ];
 
 /// The hints by a connector's own code: a table of its own, as a connector is untrusted and
@@ -57,7 +57,7 @@ const HINTS: [(&str, &str); 7] = [
 const CONNECTOR_HINTS: [(&str, &str); 1] = [(
     "database_not_found",
     "the path may be wrong; a sandboxed connector can also reach only what the document's \
-     `access` grants and --writable allows",
+     `access` grants and --allow-write allows",
 )];
 
 /// The text a terminal is shown for `failure`.

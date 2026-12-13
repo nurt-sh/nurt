@@ -86,19 +86,19 @@ class Host:
     """What a pipeline's operator allows; nothing a pipeline says widens it.
 
     Local connectors run sandboxed unless `trust_binaries`; a connector is found only in
-    `connectors`; a pipeline may let a connector write only beneath `writable`, read only beneath
-    `readable` or `writable`, and reach the network only where `allow_network`; `${env:NAME}`
-    resolves only for `allow_env`'s names, `${file:...}` only beneath `allow_files`, and
-    `${secret:name}` only through `secret_store`.
+    `connectors`; a pipeline may let a connector write only beneath `allow_write`, read only
+    beneath `allow_read` or `allow_write`, and reach the network only where `allow_network`;
+    `${env:NAME}` resolves only for `allow_env`'s names, `${file:...}` only beneath
+    `allow_secret_files`, and `${secret:name}` only through `secret_store`.
 
     Each list also takes a single path or name.
     """
 
     connectors: StrPath | Sequence[StrPath] = ()
     """Where local connector binaries are found, and nowhere else."""
-    writable: StrPath | Sequence[StrPath] = ()
+    allow_write: StrPath | Sequence[StrPath] = ()
     """Paths a pipeline may let a connector write beneath."""
-    readable: StrPath | Sequence[StrPath] = ()
+    allow_read: StrPath | Sequence[StrPath] = ()
     """Paths a pipeline may let a connector read beneath."""
     always_readable: StrPath | Sequence[StrPath] = ()
     """Paths every connector reads."""
@@ -109,7 +109,7 @@ class Host:
     placement, a mask key's secret; the facade's default where it says nothing."""
     allow_env: str | Sequence[str] = ()
     """The environment variables `${env:NAME}` may name."""
-    allow_files: StrPath | Sequence[StrPath] = ()
+    allow_secret_files: StrPath | Sequence[StrPath] = ()
     """The directories `${file:/dir/name}` may name files beneath."""
     secret_store: Callable[[str], str | None] | None = field(default=None, repr=False)
     """Answers `${secret:name}`: the secret's text, or `None` where none is set."""
@@ -135,7 +135,8 @@ class Host:
     _handle: _native.Host | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        for name in ("connectors", "writable", "readable", "always_readable", "allow_files"):
+        paths = ("connectors", "allow_write", "allow_read", "always_readable", "allow_secret_files")
+        for name in paths:
             object.__setattr__(self, name, _paths(getattr(self, name)))
         object.__setattr__(self, "allow_env", _names(self.allow_env))
         if self.secret_store is not None:

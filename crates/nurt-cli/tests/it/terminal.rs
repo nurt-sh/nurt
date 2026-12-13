@@ -787,7 +787,7 @@ async fn a_database_that_cannot_be_opened_gets_a_hint_that_allows_the_path_is_wr
     assert_eq!(finished.status.code(), Some(2));
     let text = finished.screen().contents();
     assert!(text.contains("the path may be wrong"), "{text}");
-    assert!(text.contains("--writable"), "{text}");
+    assert!(text.contains("--allow-write"), "{text}");
 }
 
 /// Off a terminal `--quiet` drops the event lines and keeps the result.
@@ -897,7 +897,7 @@ async fn off_a_terminal_no_verb_writes_an_escape_byte() {
         config,
         "--require",
         "partial",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--trust-binaries",
     ];
@@ -1043,7 +1043,7 @@ fn certifying_target(
         .arg(target)
         .args(["--role", "source", "--trust-binaries", "--config-file"])
         .arg(file)
-        .args(["--env", "LLVM_PROFILE_FILE"])
+        .args(["--pass-env", "LLVM_PROFILE_FILE"])
         .args(args)
         .env(
             "LLVM_PROFILE_FILE",
@@ -1140,7 +1140,7 @@ async fn a_role_the_connector_does_not_serve_says_nothing_at_a_terminal() {
         .arg(example("serve_source"))
         .args(["--trust-binaries", "--require", "partial", "--config-file"])
         .arg(file)
-        .args(["--env", "LLVM_PROFILE_FILE"])
+        .args(["--pass-env", "LLVM_PROFILE_FILE"])
         .env(
             "LLVM_PROFILE_FILE",
             std::env::var_os("LLVM_PROFILE_FILE").unwrap_or_default(),

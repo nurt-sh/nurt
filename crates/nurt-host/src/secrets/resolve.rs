@@ -123,7 +123,7 @@ fn admit(bytes: usize) -> Result<(), SecretFault> {
 ///
 /// `${env:NAME}` reaches the variables [`allow_env`](Self::allow_env) and
 /// [`allow_env_prefix`](Self::allow_env_prefix) allow, `${file:/path}` the directories
-/// [`allow_files`](Self::allow_files) allows, and `${secret:name}` the
+/// [`allow_secret_files`](Self::allow_secret_files) allows, and `${secret:name}` the
 /// [`secret_store`](Self::secret_store); every other reference is refused.
 #[derive(Clone, Default)]
 pub struct Secrets {
@@ -167,7 +167,7 @@ impl Secrets {
     /// Lets `${file:/path}` reach private files beneath each of `directories`, each an absolute
     /// path, beside those allowed before.
     #[must_use]
-    pub fn allow_files(
+    pub fn allow_secret_files(
         mut self,
         directories: impl IntoIterator<Item = impl Into<PathBuf>>,
     ) -> Self {

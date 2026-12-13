@@ -49,7 +49,9 @@ def into_sqlite(tmp_path: Path) -> nurt.Connector:
 def test_a_host_spawns_and_loads_a_served_python_connector(
     tmp_path: Path, connectors: Path, launchers: Path
 ) -> None:
-    host = nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(
+        connectors=[connectors, launchers], allow_write=[tmp_path], trust_binaries=True
+    )
     built = nurt.pipeline(
         "served",
         source=nurt.Connector("io.example.tickets", config={"pages": 4, "token": "t0ken"}),
@@ -84,7 +86,7 @@ def test_a_host_spawns_a_python_connector_installed_as_a_directory_in_its_sandbo
     # the environment with the package and the connector's module.
     held = [installation(), sys.prefix, TESTS]
     host = nurt.Host(
-        connectors=[connectors, tree.parent], writable=[tmp_path], always_readable=held
+        connectors=[connectors, tree.parent], allow_write=[tmp_path], always_readable=held
     )
     built = nurt.pipeline(
         "sandboxed",
@@ -105,7 +107,7 @@ def test_a_host_spawns_and_loads_into_a_served_python_destination(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     served = pysqlite_launcher(tmp_path_factory.mktemp("launchers")).parent
-    host = nurt.Host(connectors=[connectors, served], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=[connectors, served], allow_write=[tmp_path], trust_binaries=True)
     path = tmp_path / "served.db"
     built = nurt.pipeline(
         "served-pysqlite",
@@ -127,7 +129,7 @@ def test_one_launcher_serves_a_source_and_a_destination_a_host_spawns(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     served = both_launcher(tmp_path_factory.mktemp("launchers")).parent
-    host = nurt.Host(connectors=[connectors, served], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=[connectors, served], allow_write=[tmp_path], trust_binaries=True)
     path = tmp_path / "both.db"
     built = nurt.pipeline(
         "both",
@@ -231,7 +233,7 @@ def test_a_failure_s_code_is_the_same_in_process_and_served(
         streams=[nurt.stream("tickets", read="incremental")],
         retry=nurt.Retry(max_attempts=1),
     )
-    host = nurt.Host(connectors=directories, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=directories, allow_write=[tmp_path], trust_binaries=True)
     with pytest.raises(nurt.SourceError) as raised:
         built.build(host).run()
     assert raised.value.report().connector_code == code

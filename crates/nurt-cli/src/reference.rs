@@ -57,6 +57,13 @@ wraps goes on deeper than these labels, so no text a connector chose reads as on
 it is one line beginning `nurt:`, its causes after the message and then the same codes and hint,
 each after `; `, as in `; the source's code: cursor_null; the source's hint: …`.
 
+Every duration it prints, a run's time in its summary and in its progress, a back-off and a
+clause's time, reads one way: under a minute in seconds to the tenth, a whole number without its
+tenth (`0.8s`, `2s`, `59.9s`); from a minute in minutes and whole seconds (`1m 5s`); and from an
+hour in hours, minutes and whole seconds (`1h 2m 5s`). A clause's time, sampled each
+quarter-second, shows from a second on, cut to whole seconds, and a back-off counts down in whole
+seconds, rounded up.
+
 `--quiet` drops progress, notes and event lines; results and failures always print. Text a
 connector or a document supplies is shown with every control sequence escaped, on a terminal and
 off it.

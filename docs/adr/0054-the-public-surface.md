@@ -18,13 +18,13 @@ operates its host.
   the same error from code or a file. The engine parses no configuration: the document's types
   are the facade's, each word mapped onto the engine's, and `Document::json_schema` gives their
   JSON Schema.
-- **One vocabulary.** Host: `connectors`, `trust_binaries`, `allow_network`, `writable`,
-  `readable`, `always_readable`, `allow_env`, `allow_files`, `secret_store`, `remote`, `source`,
-  `destination`, `transform`. Author: `access: { read, write, network }`, secret references,
-  `connector: <id>` or `{ id, version, digest, endpoint }`, `transform: [{ code: name }]`.
-  `nurt-host`'s builders use the same words; its `Registry` keeps `trusted_source`, as `source`
-  is its `Provider` method. The engine's concurrent destination writers are writers, each holding
-  a table writer per table it writes.
+- **One vocabulary.** Host: `connectors`, `trust_binaries`, `allow_read`, `allow_write`,
+  `allow_network`, `always_readable`, `allow_env`, `allow_secret_files`, `secret_store`, `remote`,
+  `source`, `destination`, `transform`. Author: `access: { read, write, network }`, secret
+  references, `connector: <id>` or `{ id, version, digest, endpoint }`,
+  `transform: [{ code: name }]`. `nurt-host`'s builders use the same words; its `Registry` keeps
+  `trusted_source`, as `source` is its `Provider` method. The engine's concurrent destination
+  writers are writers, each holding a table writer per table it writes.
 - **Placement follows the reference.** A registered id runs in process, a reference with an
   endpoint runs remotely, anything else is a local binary from the host's connector directories.
   A placement the host was not given is refused (`placement_refused`), never made another way.
@@ -32,8 +32,9 @@ operates its host.
   sandbox exists, the refusal names both remedies.
 - **The network is the operator's to allow.** Nothing a document says widens what its host
   allows: `access: { network: true }` on a sandboxed local connector is refused
-  (`placement_refused`, naming the setting) unless the host calls `allow_network`, as its paths
-  lie within the roots the host names. Only a connector the host confines is held to what the
+  (`placement_refused`, naming the side that asked, `--allow-network` and the host file's
+  `allow_network`) unless the host calls `allow_network`, as its paths lie within the roots the
+  host names. Only a connector the host confines is held to what the
   host allows, and the facade decides which by the placement the registry gives it: a
   connector compiled in and a trusted binary run with the host's own rights, so each holds
   every grant a document's `access` makes already, and in-process placement takes it as it is;
@@ -49,7 +50,13 @@ operates its host.
   only paths: a secret's file stays named from the root (`${file:/path}`), as the host resolves
   it beneath the operator's directories, through no link, and a document is often kept where
   others read it, which a secret beside it would join. A connector's configuration is its own,
-  and its paths are its own to read, from the directory it starts in.
+  and its paths are its own to read, from the directory it starts in. The host's paths mean the
+  same wherever it runs from too: a host file's relative path is taken from the host file's
+  directory (`HostFile::from_path`), and one read from text refuses it (`host_path_relative`); the
+  command line takes a flag's relative path from its working directory, as any command does,
+  making the connector directories and the grants absolute as it parses them, since the sandbox
+  and the secret resolver take paths from the root, and keeping every other path as it was typed,
+  which it shows so: a path is resolved for the program's use, not shown differently.
 - **Code is named, never embedded.** A document refers to in-process connectors and code
   transforms by the names the host registered.
 - **A mask key is a secret reference.** It is one `${env:NAME}`, `${file:/path}` or
@@ -80,8 +87,10 @@ operates its host.
   streams the pipeline's state records rather than the catalog: a reset places the destination
   alone (`PipelineBuilder::reset`, `PipelineBuilder::reset_all`), so a pipeline whose source is
   not installed or does not answer resets too, and a stream it no longer selects. A shown name
-  two recorded streams show as is refused (`stream_ambiguous`), never guessed; text no stream
-  can show as is refused before anything is placed (`stream_invalid`) (ADR 0033).
+  two recorded streams show as is refused (`stream_ambiguous`), never guessed, naming each by its
+  identity; an identity is a `StreamName` in code and in Python, and on the command line a name
+  read in the namespace `--namespace` gives, or in none with `--no-namespace`. Text no stream can
+  show as is refused before anything is placed (`stream_invalid`) (ADR 0033).
 - **`build` checks everything that needs no data, in two passes.** Before a connector is placed:
   the document's version and names, its connectors' references, its commit, resources and retry,
   and each stream entry's modes, keys, columns, hints and transforms, with mask keys resolved,

@@ -418,3 +418,49 @@ fn a_failure_is_written_as_a_document_unless_standard_output_failed_to_take_a_wr
     };
     assert_eq!(said, format!("{}; a group lingers", message()));
 }
+
+#[test]
+fn a_connector_s_path_and_its_configuration_s_are_kept_as_they_were_typed() {
+    use clap::Parser as _;
+    let certified = |asked: &[&str]| {
+        let args = [&["nurt", "certify"][..], asked].concat();
+        let cli = crate::args::Cli::try_parse_from(args).unwrap();
+        let crate::args::Verb::Certify(args) = cli.verb else {
+            panic!("certify parses as certify");
+        };
+        (args.target, args.config_file)
+    };
+    let (target, config) = certified(&["./connector", "--config-file", "config.json"]);
+    assert_eq!(target.as_deref(), Some("./connector"));
+    assert_eq!(config, Some(std::path::PathBuf::from("config.json")));
+    let endpoint = "grpcs://connector.example.internal:7443";
+    let (target, config) = certified(&[endpoint, "--config-file", "-"]);
+    assert_eq!(target.as_deref(), Some(endpoint));
+    assert_eq!(config, Some(std::path::PathBuf::from("-")));
+}
+
+#[test]
+fn certify_takes_the_host_s_grants_in_their_own_words() {
+    use clap::Parser as _;
+    let parsed = |asked: &[&str]| {
+        let args = [&["nurt", "certify", "connector"][..], asked].concat();
+        crate::args::Cli::try_parse_from(args)
+    };
+    let cli = parsed(&[
+        "--allow-network",
+        "--allow-env",
+        "DSN",
+        "--pass-env",
+        "LLVM_PROFILE_FILE",
+    ])
+    .expect("certify takes the host's grants");
+    assert!(cli.host.allow_network);
+    assert_eq!(cli.host.allow_env, ["DSN"]);
+    let crate::args::Verb::Certify(args) = cli.verb else {
+        panic!("certify parses as certify");
+    };
+    assert_eq!(args.pass_env, ["LLVM_PROFILE_FILE"]);
+    // One word for one grant: the words certify had of its own are gone.
+    assert!(parsed(&["--network"]).is_err());
+    assert!(parsed(&["--env", "HOME"]).is_err());
+}

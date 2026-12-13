@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 use indicatif::HumanCount;
 use nurt::{Partitions, Phase, Status, Step};
 
-use super::{Looks, Tone, counted, fit};
+use super::{Looks, Tone, counted, duration, fit};
 use crate::output::shown;
 
 /// The columns the phase's word takes, so the counts beside it stay put as the phase changes.
@@ -100,7 +100,7 @@ impl RunProgress {
         lines
     }
 
-    /// `⠹ orders  postgres → sqlite  00:12`.
+    /// `⠹ orders  postgres → sqlite  12.3s`.
     fn header(&self, spinner: &str, looks: Looks) -> String {
         let brush = looks.err();
         let title = &self.title;
@@ -110,7 +110,7 @@ impl RunProgress {
             title.source,
             looks.marks().arrow,
             title.destination,
-            brush.paint(Tone::Dim, clock(self.status.report.elapsed)),
+            brush.paint(Tone::Dim, duration(self.status.report.elapsed)),
         )
     }
 
@@ -187,7 +187,8 @@ fn phase_words(phase: &Phase, attempt: u64) -> String {
                 .unwrap_or(Duration::ZERO);
             // Rounded up: `0s` would claim the wait is over while it is not.
             let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
-            format!("Backing off {seconds}s (attempt {attempt})")
+            let left = duration(Duration::from_secs(seconds));
+            format!("Backing off {left} (attempt {attempt})")
         }
         Phase::Stopping => "Stopping".to_owned(),
         Phase::Ended { .. } => "Ended".to_owned(),
@@ -242,15 +243,4 @@ pub(super) fn rate(rows: u64, elapsed: Duration) -> Option<String> {
     } else {
         format!("{per_second:.0} rows/s")
     })
-}
-
-/// `elapsed` as a clock: `mm:ss`, or `h:mm:ss` from an hour on.
-fn clock(elapsed: Duration) -> String {
-    let seconds = elapsed.as_secs();
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes:02}:{seconds:02}")
-    }
 }

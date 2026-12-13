@@ -3,15 +3,22 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::os::fd::{OwnedFd, RawFd};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use nurt_connector::text::shown;
+
+use crate::pasted;
+
+/// Bytes: bounds a path a refusal shows.
+const SHOWN_PATH_BYTES: usize = 1024;
 
 /// What a sandboxed connector may reach beyond its own program: nothing unless it has access.
 ///
 /// A pipeline asks for what its own connector needs, on the reference that places it
 /// ([`ConnectorRef::write`](crate::ConnectorRef::write)), and is given it only
 /// within the roots the provider's operator names
-/// ([`Local::writable`](crate::Local::writable)); a provider gives every connector it spawns
+/// ([`Local::allow_write`](crate::Local::allow_write)); a provider gives every connector it spawns
 /// only paths it may read ([`Local::always_readable`](crate::Local::always_readable)).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Access {
@@ -70,7 +77,7 @@ pub struct Confined<'a> {
     /// The directory it starts in, an absolute path, which is there for it though nothing it is
     /// granted holds it, and written only where a grant is; the sandbox's root where none is
     /// named.
-    pub dir: Option<&'a std::path::Path>,
+    pub dir: Option<&'a Path>,
 }
 
 /// A path a connector is granted, open at a descriptor the launcher finds it at: what was
@@ -80,7 +87,7 @@ pub struct Bind<'a> {
     /// The descriptor the launcher finds what is granted at, open as a location alone.
     pub fd: RawFd,
     /// Where the connector finds it: the path as it was granted.
-    pub at: &'a std::path::Path,
+    pub at: &'a Path,
     /// Whether the connector may write it.
     pub write: bool,
 }
@@ -181,11 +188,23 @@ pub enum SandboxError {
         instead: PathBuf,
     },
     /// A path granted lies within no root its operator lets grants be made in: one to be
-    /// written within no root that may be written.
-    #[error("the granted path {} lies outside every path grants may be made in", path.display())]
+    /// written within no root that may be written; the refusal says what allows it.
+    #[error("{}", outside(.path, *.kind))]
     Outside {
         /// The path.
         path: PathBuf,
+        /// What the path was asked for.
+        kind: GrantKind,
+    },
+    /// A root its operator names, that grants may be made in, is not an absolute path to
+    /// something this process may open; a root that is not there admits nothing and refuses
+    /// nothing.
+    #[error("{}", unusable(.path, *.kind))]
+    Root {
+        /// The root.
+        path: PathBuf,
+        /// What grants within it may do.
+        kind: GrantKind,
     },
     /// A root grants may write within holds, or lies within, what decides what a host runs or
     /// keeps: a connector directory or binary, the sandbox's launcher, the host's executable,
@@ -244,7 +263,7 @@ pub enum SandboxError {
 
 impl SandboxError {
     /// The launcher at `path` could not be run, as `error` says.
-    pub(crate) fn failed(path: &std::path::Path, error: std::io::Error) -> Self {
+    pub(crate) fn failed(path: &Path, error: std::io::Error) -> Self {
         Self::Failed {
             path: path.to_owned(),
             source: OsError(std::sync::Arc::new(error)),
@@ -263,6 +282,7 @@ impl SandboxError {
             Self::Nested { .. } => "grant_nested",
             Self::Linked { .. } => "grant_linked",
             Self::Outside { .. } => "grant_outside",
+            Self::Root { .. } => "grant_root_unusable",
             Self::Guarded { .. } => "grant_root_guarded",
             Self::Overlap { .. } => "grant_overlap",
             Self::Covers { .. } => "grant_covers",
@@ -271,6 +291,66 @@ impl SandboxError {
             Self::Shared { .. } => "sandbox_launcher_shared",
         }
     }
+}
+
+/// What a grant lets a connector do with a path: read it, or read and write it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrantKind {
+    /// Read it.
+    Read,
+    /// Read and write it.
+    Write,
+}
+
+impl GrantKind {
+    /// The command line's flag and the host file's key that name a root of this kind.
+    fn allowed_by(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Read => ("--allow-read", "allow_read"),
+            Self::Write => ("--allow-write", "allow_write"),
+        }
+    }
+}
+
+impl fmt::Display for GrantKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Read => "read",
+            Self::Write => "write",
+        })
+    }
+}
+
+/// The refusal of `path`, asked to be `kind`, outside every root of its kind: the path shown as a
+/// reader may be shown it, and in the flag that allows it only where a shell takes it as it is,
+/// as a document's `access` is hostile input.
+fn outside(path: &Path, kind: GrantKind) -> String {
+    let (flag, key) = kind.allowed_by();
+    let roots = match kind {
+        GrantKind::Read => "read or write",
+        GrantKind::Write => "write",
+    };
+    let allow = if pasted::path(path) {
+        format!("allow it with `{flag} {}`", path.display())
+    } else {
+        format!("allow a root that holds it with `{flag}`")
+    };
+    format!(
+        "the access asks to {kind} {}, which lies beneath no root this host lets a connector \
+         {roots}: {allow} (`{key}` in the host file)",
+        shown(path.display(), SHOWN_PATH_BYTES)
+    )
+}
+
+/// The refusal of `path`, a root grants to `kind` may be made in, that is not an absolute path
+/// to something this process may open, shown as a reader may be shown it.
+fn unusable(path: &Path, kind: GrantKind) -> String {
+    let (flag, key) = kind.allowed_by();
+    format!(
+        "the root {}, which `{flag}` names (`{key}` in the host file), is not an absolute path \
+         to something this process may open",
+        shown(path.display(), SHOWN_PATH_BYTES)
+    )
 }
 
 /// An error of the operating system's, kept whole as a cause and shared by every copy of the

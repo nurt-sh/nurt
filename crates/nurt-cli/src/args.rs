@@ -1,8 +1,14 @@
 //! The command line's words: the verbs, the host's policy in the operator's words, and output.
 
+#[cfg(test)]
+mod tests;
+
+use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 
 use clap::builder::styling::{AnsiColor, Effects, Style, Styles};
+use clap::builder::{OsStringValueParser, TypedValueParser};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// The look of `--help` and of a usage error, in the palette of the rest of the command line.
@@ -43,6 +49,23 @@ fn examples(lines: &str) -> String {
     format!("{heading}Examples:{heading:#}\n{lines}")
 }
 
+/// `path` from the root: a relative one is taken from the working directory, as any command takes
+/// it, for what the host hands the sandbox and the secret resolver, which take paths from the root
+/// whatever the working directory is where they use them.
+///
+/// Its `.` steps name nothing and are dropped; a `..` is kept, as the links before it decide
+/// where it leads.
+fn from_here(path: OsString) -> io::Result<PathBuf> {
+    std::path::absolute(path)
+}
+
+/// A path the host hands the sandbox or the secret resolver, as [`from_here`] takes it; every
+/// other path the command line takes is kept as it was typed, shown so, and opened from where the
+/// command runs.
+fn path() -> impl TypedValueParser<Value = PathBuf> {
+    OsStringValueParser::new().try_map(from_here)
+}
+
 /// Write, check, run, inspect and certify nurt pipelines and connectors.
 #[derive(Debug, Parser)]
 #[command(name = "nurt", version, styles = STYLES, after_help = examples(EXAMPLES))]
@@ -81,29 +104,30 @@ pub(crate) struct HostArgs {
     pub(crate) file: Option<PathBuf>,
     /// A directory local connectors are found in; by default
     /// `$XDG_DATA_HOME/nurt/connectors`.
-    #[arg(long, value_name = "DIR", global = true)]
+    #[arg(long, value_name = "DIR", global = true, value_parser = path())]
     pub(crate) connectors: Vec<PathBuf>,
     /// Runs local connectors with your own access, in no sandbox.
     #[arg(long, global = true)]
     pub(crate) trust_binaries: bool,
     /// A root a document may let its connectors write beneath; `nurt certify` grants each root to
     /// its connector, so give it roots side by side, none beneath another.
-    #[arg(long, value_name = "PATH", global = true)]
-    pub(crate) writable: Vec<PathBuf>,
+    #[arg(long, value_name = "PATH", global = true, value_parser = path())]
+    pub(crate) allow_write: Vec<PathBuf>,
     /// A root a document may let its connectors read beneath; `nurt certify` grants each root to
     /// its connector, so give it roots side by side, none beneath another.
-    #[arg(long, value_name = "PATH", global = true)]
-    pub(crate) readable: Vec<PathBuf>,
+    #[arg(long, value_name = "PATH", global = true, value_parser = path())]
+    pub(crate) allow_read: Vec<PathBuf>,
     /// Lets a document let its sandboxed connectors share this host's network, its loopback
-    /// services included.
+    /// services included; `nurt certify` grants it to its connector.
     #[arg(long, global = true)]
     pub(crate) allow_network: bool,
     /// An environment variable a configuration's `${env:NAME}` may reach.
     #[arg(long, value_name = "NAME", global = true)]
     pub(crate) allow_env: Vec<String>,
-    /// A private directory a configuration's `${file:/path}` may reach beneath.
-    #[arg(long, value_name = "DIR", global = true)]
-    pub(crate) allow_files: Vec<PathBuf>,
+    /// A private directory a configuration's `${file:/path}` may reach beneath, which the host
+    /// reads, never a connector.
+    #[arg(long, value_name = "DIR", global = true, value_parser = path())]
+    pub(crate) allow_secret_files: Vec<PathBuf>,
     /// The host's certificate chain, in PEM, for remote connectors.
     #[arg(long, value_name = "PATH", global = true, requires_all = ["tls_key", "tls_ca"])]
     pub(crate) tls_cert: Option<PathBuf>,
@@ -218,9 +242,16 @@ pub(crate) enum StateAction {
         /// The pipeline's document.
         document: PathBuf,
         /// The streams reset, each as the pipeline's state shows it: its namespace, a dot and its
-        /// name, or its name alone.
+        /// name, or its name alone; or by its identity, with --namespace or --no-namespace.
         #[arg(required_unless_present = "all")]
         streams: Vec<String>,
+        /// Names each stream given by its identity, a name in this namespace: for one of two
+        /// recorded streams that show alike, as `a.b` + `c` beside `a` + `b.c`.
+        #[arg(long, value_name = "NAMESPACE", conflicts_with_all = ["no_namespace", "all"])]
+        namespace: Option<String>,
+        /// Names each stream given by its identity, a name in no namespace.
+        #[arg(long, conflicts_with = "all")]
+        no_namespace: bool,
         /// Drops the streams' tables too.
         #[arg(long)]
         tables: bool,

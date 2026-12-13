@@ -218,7 +218,7 @@ pub(crate) fn written_within(to: Std, text: String) -> std::io::Result<()> {
         Ok(wrote) => wrote,
         Err(RecvTimeoutError::Timeout) => Err(std::io::Error::new(
             std::io::ErrorKind::TimedOut,
-            format!("not written within {FINISHING:?}"),
+            format!("not written within {}", ui::duration(FINISHING)),
         )),
         Err(RecvTimeoutError::Disconnected) => Ok(()),
     }

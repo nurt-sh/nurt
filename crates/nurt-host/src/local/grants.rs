@@ -26,7 +26,7 @@ use tokio::sync::Notify;
 pub(crate) use opened::{Chain, Opened, located};
 
 use super::binary::Tree;
-use super::sandbox::{Access, SandboxError};
+use super::sandbox::{Access, GrantKind, SandboxError};
 use crate::limits::GRANTS;
 
 /// What a placement holds, by identity.
@@ -224,6 +224,24 @@ fn asked(access: &Access) -> Result<(Vec<PathBuf>, Vec<PathBuf>), SandboxError> 
     Ok((reads, writes))
 }
 
+/// Each of `roots`, of `kind`, that is there, opened, with its path: a root that is not there
+/// holds nothing and admits no grant, so it refuses no placement, that of a connector that asks
+/// for nothing beneath it among them.
+fn roots_opened(roots: &[PathBuf], kind: GrantKind) -> Result<Vec<(&Path, Opened)>, SandboxError> {
+    let mut opened = Vec::with_capacity(roots.len());
+    for root in roots {
+        match Opened::at(root) {
+            Ok(held) => opened.push((root.as_path(), held)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => {
+                let path = root.clone();
+                return Err(SandboxError::Root { path, kind });
+            }
+        }
+    }
+    Ok(opened)
+}
+
 /// Each of `paths`, opened, with its path.
 fn all_opened(paths: &[PathBuf]) -> Result<Vec<(&Path, Opened)>, SandboxError> {
     paths
@@ -299,8 +317,8 @@ impl Leases {
     /// Holds what `claim` asks for, once each path is seen to lie where it may.
     fn claimed(&self, claim: &Claim) -> Result<Lease, Refused> {
         let (asked_reads, asked_writes) = asked(&claim.access)?;
-        let read_roots = all_opened(&claim.roots.read)?;
-        let write_roots = all_opened(&claim.roots.write)?;
+        let read_roots = roots_opened(&claim.roots.read, GrantKind::Read)?;
+        let write_roots = roots_opened(&claim.roots.write, GrantKind::Write)?;
         let mut programs = claim.programs.clone();
         programs.extend(launchers(&claim.guarded.files)?);
         // The tree as it was checked, by its descriptor, not by what its path names now.
@@ -320,15 +338,15 @@ impl Leases {
         let outside = reads
             .iter()
             .find(|(_, read)| !within(read, &readable) && !within(read, &writable))
+            .map(|(path, _)| (*path, GrantKind::Read))
             .or_else(|| {
                 let mut writes = writes.iter();
-                writes.find(|(_, write)| !within(write, &writable))
+                let outside = writes.find(|(_, write)| !within(write, &writable));
+                outside.map(|(path, _)| (*path, GrantKind::Write))
             });
-        if let Some((path, _)) = outside {
-            return Err(SandboxError::Outside {
-                path: path.to_path_buf(),
-            }
-            .into());
+        if let Some((path, kind)) = outside {
+            let path = path.to_path_buf();
+            return Err(SandboxError::Outside { path, kind }.into());
         }
         let shared = all_opened(&claim.shared_reads)?;
         let read_by_all = writes.iter().find(|(_, write)| {

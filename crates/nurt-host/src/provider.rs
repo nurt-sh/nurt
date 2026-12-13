@@ -339,7 +339,7 @@ pub enum ProviderError {
     Secret {
         /// The connector's id.
         id: ConnectorId,
-        /// Why, naming the field and never its value.
+        /// Why, naming the field, and of its value only a reference the host refuses.
         #[source]
         source: crate::secrets::SecretError,
     },

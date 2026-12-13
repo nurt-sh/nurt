@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use super::{Chain, Claim, Guarded, Lease, Leases, Opened, Program, Roots, linked};
 use crate::limits::GRANTS;
-use crate::local::sandbox::{Access, SandboxError};
+use crate::local::sandbox::{Access, GrantKind, SandboxError};
 
 fn dir(root: &Path, name: &str) -> PathBuf {
     let path = root.join(name);
@@ -183,7 +183,7 @@ fn the_process_has_one_registry_of_leases() {
 }
 
 #[test]
-fn a_grant_or_a_root_that_is_relative_or_absent_is_refused() {
+fn a_grant_that_is_relative_or_absent_is_refused() {
     let root = tempfile::tempdir().expect("a temporary directory");
     let leases = Leases::default();
     for path in ["relative", "/nonexistent/granted", ""] {
@@ -195,10 +195,53 @@ fn a_grant_or_a_root_that_is_relative_or_absent_is_refused() {
             "{}",
             path.display()
         );
-        assert_eq!(refused(&leases, &Asked::under(path)), "sandbox_grant");
         let mut shared = Asked::under(root.path());
         shared.shared_reads.push(path.to_owned());
         assert_eq!(refused(&leases, &shared), "sandbox_grant");
+    }
+}
+
+#[test]
+fn a_root_that_is_not_there_admits_nothing_and_refuses_no_placement() {
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let leases = Leases::default();
+    let absent = root.path().join("absent");
+    // A connector that asks for nothing is placed, as a source beside a destination that writes.
+    let mut nothing = Asked::under(&absent);
+    nothing.roots.read.push(absent.clone());
+    drop(
+        nothing
+            .taken(&leases)
+            .expect("asking nothing, refused nothing"),
+    );
+    // One that asks within a root that is there is placed beside a root that is not.
+    let mut beside = Asked::under(root.path()).writing(&dir(root.path(), "data"));
+    beside.roots.write.push(absent.clone());
+    beside.roots.read.push(absent.clone());
+    drop(beside.taken(&leases).expect("within a root that is there"));
+    // And nothing lies within one that is not.
+    let within = Asked::under(&absent).reading(root.path());
+    assert_eq!(refused(&leases, &within), "grant_outside");
+}
+
+#[test]
+fn a_root_that_is_relative_or_cannot_be_opened_is_refused_naming_what_it_allows() {
+    let leases = Leases::default();
+    for (path, kind) in [
+        ("relative", GrantKind::Write),
+        ("", GrantKind::Write),
+        ("relative", GrantKind::Read),
+    ] {
+        let mut asked = Asked::default();
+        let roots = match kind {
+            GrantKind::Read => &mut asked.roots.read,
+            GrantKind::Write => &mut asked.roots.write,
+        };
+        roots.push(PathBuf::from(path));
+        let refused = asked.taken(&leases).expect_err("a root from no root");
+        let root = PathBuf::from(path);
+        assert_eq!(refused, SandboxError::Root { path: root, kind });
+        assert_eq!(refused.code(), "grant_root_unusable");
     }
 }
 
@@ -239,8 +282,13 @@ fn a_grant_lies_within_a_root_its_operator_named_that_lets_it_do_what_it_asks() 
     ] {
         assert_eq!(refused(&leases, &asked), "grant_outside");
     }
+    // The refusal says what was asked of the path, so which of the host's grants allows it.
     let refused = roots().writing(&other).taken(&leases).expect_err("outside");
-    assert_eq!(refused, SandboxError::Outside { path: other });
+    let (path, kind) = (other.clone(), GrantKind::Write);
+    assert_eq!(refused, SandboxError::Outside { path, kind });
+    let refused = roots().reading(&other).taken(&leases).expect_err("outside");
+    let (path, kind) = (other, GrantKind::Read);
+    assert_eq!(refused, SandboxError::Outside { path, kind });
 }
 
 #[test]

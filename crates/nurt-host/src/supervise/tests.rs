@@ -5,7 +5,7 @@ use nurt_connector::{ConnectorError, ConnectorErrorKind};
 
 use super::{Spawned, Words};
 use crate::remote::CONNECTOR_LOST;
-use crate::secrets::{Redactions, SecretError, SecretFault, SecretKind};
+use crate::secrets::{Redactions, SecretError, SecretFault, SecretKind, SecretReference};
 
 #[test]
 fn a_configuration_that_cannot_be_sent_again_says_neither_more_nor_less_than_its_cause() {
@@ -70,7 +70,10 @@ fn a_secret_store_that_fails_as_a_connector_starts_again_may_be_tried_again() {
     }
     let refused = SecretError::Refused {
         field: "password".to_owned(),
-        kind: SecretKind::Env,
+        reference: SecretReference {
+            kind: SecretKind::Env,
+            name: "PGPASSWORD".to_owned(),
+        },
     };
     let error = Spawned::Secret(refused).into_error();
     assert_eq!(error.kind(), ConnectorErrorKind::Config);

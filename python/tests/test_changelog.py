@@ -48,7 +48,7 @@ def config(tmp_path: Path, rows: int = 30, changes: int = 20) -> dict[str, nurt.
 def test_a_source_read_in_phases_loads_its_snapshot_then_its_changes_once(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built = changelog(tmp_path, nurt.local(Changelog, config=config(tmp_path)))
     built.build(host).run()
     assert table(tmp_path) == expected(30, 20)
@@ -60,7 +60,7 @@ def test_a_source_read_in_phases_loads_its_snapshot_then_its_changes_once(
 def test_a_source_read_in_phases_says_how_it_is_read_and_when_each_change_happened(
     tmp_path: Path, connectors: Path
 ) -> None:
-    host = nurt.Host(connectors=connectors, writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(connectors=connectors, allow_write=[tmp_path], trust_binaries=True)
     built = changelog(tmp_path, nurt.local(Changelog, config=config(tmp_path)))
     (found,) = built.build(host).discover().streams
     assert found.read_modes == (nurt.ReadMode.CDC,)
@@ -82,7 +82,9 @@ def test_a_host_spawns_a_served_source_read_in_phases_and_loads_its_changes(
     tmp_path: Path, connectors: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     launchers = changelog_launcher(tmp_path_factory.mktemp("launchers")).parent
-    host = nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    host = nurt.Host(
+        connectors=[connectors, launchers], allow_write=[tmp_path], trust_binaries=True
+    )
     served = nurt.Connector(
         "io.example.changelog", config=config(tmp_path), access=nurt.Access(write=[tmp_path])
     )

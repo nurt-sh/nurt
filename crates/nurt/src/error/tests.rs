@@ -328,7 +328,10 @@ fn a_stream_given_to_an_error_names_it_where_the_error_names_none() {
 fn a_secret_that_does_not_resolve_is_config_coded_as_the_host_codes_it() {
     let refused = nurt_host::SecretError::Refused {
         field: "key".to_owned(),
-        kind: nurt_host::SecretKind::Env,
+        reference: nurt_host::SecretReference {
+            kind: nurt_host::SecretKind::Env,
+            name: "MASK_KEY".to_owned(),
+        },
     };
     let error = Error::secret(refused);
     assert_eq!(error.kind(), ErrorKind::Config);

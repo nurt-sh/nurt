@@ -6,7 +6,7 @@ mod tests;
 use std::path::Path;
 use std::time::Duration;
 
-use indicatif::{HumanBytes, HumanCount, HumanDuration};
+use indicatif::{HumanBytes, HumanCount};
 use nurt::RunStatus;
 
 use super::live::rate;
@@ -114,7 +114,7 @@ pub(crate) fn run_summary(report: &nurt::Report, ui: &Ui) -> String {
         counted(report.rows, "row", "rows"),
         HumanBytes(bytes).to_string(),
         counted(report.commits, "commit", "commits"),
-        took(report.elapsed),
+        duration(report.elapsed),
     ];
     totals.extend(rate(report.rows, report.elapsed));
     lines.push(format!("  {}", totals.join(&format!(" {} ", marks.dot))));
@@ -324,12 +324,30 @@ pub(crate) fn installed(path: &Path, digest: &str, ui: &Ui) -> String {
     text
 }
 
-/// `elapsed` as a summary shows it: to the tenth of a second under a minute.
-pub(super) fn took(elapsed: Duration) -> String {
-    if elapsed < Duration::from_secs(60) {
-        format!("{elapsed:.1?}")
+/// `span` as the command line prints every duration, each part rounded to the nearest:
+/// under a minute in seconds to the tenth, a whole number without its tenth (`0.8s`, `2s`,
+/// `59.9s`); from a minute in minutes and whole seconds (`1m 5s`); from an hour in hours,
+/// minutes and whole seconds (`1h 2m 5s`).
+///
+/// A figure known more coarsely than to the tenth is brought to whole seconds before it is
+/// printed: a clause's time, sampled each quarter-second, is cut to them, and a countdown is
+/// rounded up to them, so it never shows a wait over that is not.
+pub(crate) fn duration(span: Duration) -> String {
+    let tenths = (span.as_millis() + 50) / 100;
+    if tenths < 600 {
+        let (seconds, tenth) = (tenths / 10, tenths % 10);
+        return if tenth == 0 {
+            format!("{seconds}s")
+        } else {
+            format!("{seconds}.{tenth}s")
+        };
+    }
+    let seconds = (span.as_millis() + 500) / 1000;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours == 0 {
+        format!("{minutes}m {seconds}s")
     } else {
-        HumanDuration(elapsed).to_string()
+        format!("{hours}h {minutes}m {seconds}s")
     }
 }
 

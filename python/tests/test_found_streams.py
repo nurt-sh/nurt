@@ -44,7 +44,7 @@ EVERY = [nurt.stream("*")]
 
 
 def host(tmp_path: Path, connectors: Path, *more: Path) -> nurt.Host:
-    return nurt.Host(connectors=[connectors, *more], writable=[tmp_path], trust_binaries=True)
+    return nurt.Host(connectors=[connectors, *more], allow_write=[tmp_path], trust_binaries=True)
 
 
 def into_sqlite(tmp_path: Path) -> nurt.Connector:

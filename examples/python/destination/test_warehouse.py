@@ -90,7 +90,9 @@ def into(path: Path, *, served: bool) -> nurt.Connector | nurt.Local:
 
 
 def host(tmp_path: Path, connectors: Path, launchers: Path) -> nurt.Host:
-    return nurt.Host(connectors=[connectors, launchers], writable=[tmp_path], trust_binaries=True)
+    return nurt.Host(
+        connectors=[connectors, launchers], allow_write=[tmp_path], trust_binaries=True
+    )
 
 
 @pytest.fixture

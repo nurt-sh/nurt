@@ -410,7 +410,7 @@ fn line(item: &Result<Event, Lagged>) -> String {
         EventKind::AttemptStarted => "started".to_owned(),
         EventKind::Committed { rows, took, .. } => {
             let rows = ui::counted(*rows, "row", "rows");
-            format!("committed {rows} in {took:?}")
+            format!("committed {rows} in {}", ui::duration(*took))
         }
         EventKind::Credited { rows, .. } => {
             let rows = ui::counted(*rows, "row", "rows");
@@ -427,7 +427,7 @@ fn line(item: &Result<Event, Lagged>) -> String {
         }
         EventKind::Retrying {
             error, retry_in, ..
-        } => format!("retrying in {retry_in:?}: {}", error.message),
+        } => format!("retrying in {}: {}", ui::duration(*retry_in), error.message),
         EventKind::RunEnded { status } => format!("ended {status:?}"),
     };
     format!("attempt {}: {what}", event.attempt)
@@ -512,7 +512,7 @@ mod tests {
             trigger: nurt::Trigger::Size,
             rows: 1,
             bytes: 10,
-            took: Duration::from_millis(5),
+            took: Duration::from_millis(1_250),
             phases: nurt::CommitPhases::default(),
             streams: std::collections::BTreeMap::new(),
             acks: nurt::Acks::default(),
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(
             said,
             [
-                "attempt 1: committed 1 row in 5ms",
+                "attempt 1: committed 1 row in 1.3s",
                 "attempt 1: found 1 row of an earlier attempt committed",
             ]
         );

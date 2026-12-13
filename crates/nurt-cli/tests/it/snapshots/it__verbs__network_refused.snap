@@ -1,0 +1,5 @@
+---
+source: crates/nurt-cli/tests/it/verbs.rs
+expression: message
+---
+the source connector asks in its `access` for the host's network, which this host does not allow: allow it with `--allow-network` (`allow_network` in the host file)

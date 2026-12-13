@@ -251,7 +251,7 @@ async fn the_starter_loads_for_real_in_the_sandbox() {
         "work/nurt.yaml",
         "--connectors",
         connectors.to_str().unwrap(),
-        "--writable",
+        "--allow-write",
         work.to_str().unwrap(),
     ]);
     let output = output_of(&mut run).await;
@@ -324,7 +324,7 @@ async fn a_destination_beneath_tmp_fails_in_the_sandbox_unless_it_is_granted() {
     );
     let document = into_sqlite(&scratch, "tmp-granted", kept.to_str().unwrap(), &access);
     let mut run = run_sandboxed(&scratch, &document);
-    run.args(["--writable", granted.path().to_str().unwrap()]);
+    run.args(["--allow-write", granted.path().to_str().unwrap()]);
     let output = output_of(&mut run).await;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{stderr}");
@@ -361,7 +361,7 @@ async fn a_document_s_relative_paths_are_its_directory_s_wherever_it_runs_from()
     std::fs::write(pipeline.join("nurt.yaml"), body).unwrap();
     // From the scratch directory, which is not the document's.
     let mut run = run_sandboxed(&scratch, std::path::Path::new("pipeline/nurt.yaml"));
-    run.args(["--writable", data.to_str().unwrap()]);
+    run.args(["--allow-write", data.to_str().unwrap()]);
     let output = output_of(&mut run).await;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{stderr}");
@@ -432,10 +432,9 @@ async fn a_host_file_with_a_flag_over_it_says_what_the_host_allows() {
     let elsewhere = scratch.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     // The file finds no connector; the flag `Scratch::command` passes stands in place of it.
-    let file = scratch.document(
-        "host.yaml",
-        &format!("connectors: [{}]\nreadable: [/data]\n", elsewhere.display()),
-    );
+    let named = elsewhere.display();
+    let text = format!("connectors: [{named}]\nallow_read: [/data]\n");
+    let file = scratch.document("host.yaml", &text);
     let listed = scratch
         .nurt(&[
             "connectors",
@@ -509,6 +508,25 @@ async fn with_no_host_file_or_flag_connectors_come_from_the_default_directory() 
 }
 
 #[tokio::test]
+async fn a_secret_the_host_does_not_allow_is_refused_naming_what_allows_it() {
+    let scratch = reference_connectors();
+    let rows = r#"[{ id: 1, token: "${env:NURT_UNALLOWED_TOKEN}" }]"#;
+    let document = memory_document(&scratch, "unallowed", rows);
+    let document = document.to_str().unwrap();
+    let refused = output_of(&mut scratch.command(&["check", document, "--output", "json"])).await;
+    assert_eq!(
+        refused.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    let said: serde_json::Value = serde_json::from_slice(&refused.stdout).unwrap();
+    // The variable's name is no secret: it is named, with the flag and the key that allow it.
+    let causes = serde_json::to_string_pretty(&said["error"]["causes"]).unwrap();
+    insta::assert_snapshot!("secret_refused", causes);
+}
+
+#[tokio::test]
 async fn a_document_asking_the_network_of_a_host_that_does_not_allow_it_is_refused() {
     let scratch = reference_connectors();
     let database = scratch.path().join("net.db");
@@ -531,6 +549,9 @@ async fn a_document_asking_the_network_of_a_host_that_does_not_allow_it_is_refus
     );
     let said: serde_json::Value = serde_json::from_slice(&refused.stdout).unwrap();
     assert_eq!(said["error"]["code"], "placement_refused", "{said}");
+    // It names the side that asked, and what allows it on the command line and in a host file.
+    let message = said["error"]["message"].as_str().expect("a message");
+    insta::assert_snapshot!("network_refused", message);
     let found = output_of(&mut scratch.command(&["discover", document, "--output", "json"])).await;
     assert_eq!(
         found.status.code(),

@@ -43,7 +43,7 @@ use crate::{Connector, Error, Side, codes};
 /// # #[cfg(feature = "local")] {
 /// let host = nurt::Host::new()
 ///     .connectors("/opt/nurt/bin")
-///     .writable("/data")
+///     .allow_write("/data")
 ///     .allow_env(["DB_PASSWORD"]);
 /// # drop(host);
 /// # }
@@ -81,8 +81,8 @@ struct LocalPolicy {
     trusted: bool,
     network: bool,
     connectors: Vec<PathBuf>,
-    writable: Vec<PathBuf>,
-    readable: Vec<PathBuf>,
+    allow_write: Vec<PathBuf>,
+    allow_read: Vec<PathBuf>,
     always_readable: Vec<PathBuf>,
     /// Directories the host keeps its own files in.
     guarded_dirs: Vec<PathBuf>,
@@ -144,15 +144,15 @@ impl Host {
 
     /// Lets a pipeline let its connectors read and write beneath `root`, an absolute path.
     #[cfg(feature = "local")]
-    pub fn writable(mut self, root: impl Into<PathBuf>) -> Self {
-        self.local.writable.push(root.into());
+    pub fn allow_write(mut self, root: impl Into<PathBuf>) -> Self {
+        self.local.allow_write.push(root.into());
         self
     }
 
     /// Lets a pipeline let its connectors read beneath `root`, an absolute path.
     #[cfg(feature = "local")]
-    pub fn readable(mut self, root: impl Into<PathBuf>) -> Self {
-        self.local.readable.push(root.into());
+    pub fn allow_read(mut self, root: impl Into<PathBuf>) -> Self {
+        self.local.allow_read.push(root.into());
         self
     }
 
@@ -225,11 +225,11 @@ impl Host {
 
     /// Lets a configuration's `${file:/path}` reach private files beneath each of
     /// `directories`, each an absolute path.
-    pub fn allow_files(
+    pub fn allow_secret_files(
         mut self,
         directories: impl IntoIterator<Item = impl Into<PathBuf>>,
     ) -> Self {
-        self.secrets = self.secrets.allow_files(directories);
+        self.secrets = self.secrets.allow_secret_files(directories);
         self
     }
 
@@ -408,6 +408,9 @@ impl Host {
     /// Refuses `side`, the pipeline's `role`, asking to share this host's network where its
     /// connector would run in the sandbox and the host has not allowed that: nothing a document
     /// says widens what its host allows.
+    ///
+    /// The refusal names what allows it on the command line and in a host file, the word
+    /// `Host`'s builder takes.
     #[cfg(feature = "local")]
     pub(crate) fn admits_network(&self, side: &Side, role: Role) -> Result<(), Error> {
         if !side.access.network || self.local.network || !self.confines(&side.connector, role) {
@@ -415,7 +418,8 @@ impl Host {
         }
         Err(Error::refused(
             role,
-            "shares the host's network only where the host allows it, with `allow_network`",
+            "asks in its `access` for the host's network, which this host does not allow: allow \
+             it with `--allow-network` (`allow_network` in the host file)",
         ))
     }
 
@@ -486,11 +490,11 @@ impl Host {
         for dir in &policy.connectors {
             local = local.connectors(dir);
         }
-        for root in &policy.writable {
-            local = local.writable(root);
+        for root in &policy.allow_write {
+            local = local.allow_write(root);
         }
-        for root in &policy.readable {
-            local = local.readable(root);
+        for root in &policy.allow_read {
+            local = local.allow_read(root);
         }
         for path in &policy.always_readable {
             local = local.always_readable(path);

@@ -280,7 +280,7 @@ pub(crate) mod bubblewrap {
         });
         let source = local
             .clone()
-            .writable(&data)
+            .allow_write(&data)
             .working_dir(&pipeline)
             .source(&alone.clone().write(&data), &granted)
             .await
@@ -321,7 +321,7 @@ pub(crate) mod bubblewrap {
         let target = granted.path().join("kept");
         let writing = serde_json::json!({ "writes": target });
         let source = local
-            .writable(granted.path())
+            .allow_write(granted.path())
             .source(&alone.write(granted.path()), &writing)
             .await
             .expect("it starts");
@@ -344,7 +344,7 @@ pub(crate) mod bubblewrap {
         std::fs::create_dir(&write).expect("a directory");
         std::fs::write(read.join("given"), "given").expect("it writes");
         std::fs::write(granted.path().join("other"), "beside both").expect("it writes");
-        let granting = local.clone().always_readable(&read).writable(&write);
+        let granting = local.clone().always_readable(&read).allow_write(&write);
         let reaching = serde_json::json!({
             "readable": [read.join("given")],
             "writes": write.join("made"),
@@ -454,7 +454,7 @@ pub(crate) mod bubblewrap {
             "marker": kept.path().join("crashed"),
         });
         let source = local
-            .writable(kept.path())
+            .allow_write(kept.path())
             .source(&alone.write(kept.path()), &script)
             .await
             .expect("the connector starts")

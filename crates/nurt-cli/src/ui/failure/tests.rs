@@ -37,18 +37,18 @@ fn a_failure_says_who_failed_why_and_a_hint() {
     let text = rendered(report(
         Origin::Destination,
         ErrorKind::Destination,
-        Some("grant_outside"),
+        Some("sandbox_missing"),
     ));
     // The hint wraps at the width standard error reports, whatever the test runs with.
     let unwrapped = text.replace("\n    ", " ");
     assert_eq!(
         unwrapped,
         "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open \
-         database file\n  the host's code: grant_outside\n  hint: the sandbox can write only \
-         what you grant; pass --writable naming a root that holds the path\n"
+         database file\n  the host's code: sandbox_missing\n  hint: install bubblewrap \
+         (`bwrap`), or pass --trust-binaries, which runs connectors with your own access\n"
     );
     assert!(text.starts_with(
-        "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open database file\n  the host's code: grant_outside\n  hint: "
+        "✗ destination failed: opening the database at /x/y.db\n  caused by: unable to open database file\n  the host's code: sandbox_missing\n  hint: "
     ));
 }
 
@@ -249,11 +249,11 @@ fn hints_are_given_only_for_their_codes_and_say_what_a_weakened_default_costs() 
     for code in [
         "connector_not_found",
         "cursor_missing",
-        "grant_outside",
         "sandbox_missing",
         "sandbox_unavailable",
         "sandbox_unsupported",
         "state_invalid",
+        "stream_ambiguous",
     ] {
         assert!(with(code).is_some(), "{code}");
     }

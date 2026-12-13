@@ -78,7 +78,7 @@ async fn ran(scratch: &Scratch, verb: &str, output: &str, case: &Case, files: &P
         &document,
         "--allow-env",
         "NURT_CANARY",
-        "--allow-files",
+        "--allow-secret-files",
         &files,
         "--log-level",
         "trace",

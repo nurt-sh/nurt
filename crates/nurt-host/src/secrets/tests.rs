@@ -658,6 +658,67 @@ async fn by_default_no_reference_of_any_kind_resolves() {
     }
 }
 
+/// The refusal of `reference`, in the field `dsn`.
+fn refusal_of(kind: SecretKind, name: &str) -> String {
+    let reference = SecretReference {
+        kind,
+        name: name.to_owned(),
+    };
+    let field = "dsn".to_owned();
+    SecretError::Refused { field, reference }.to_string()
+}
+
+#[tokio::test]
+async fn a_refusal_suggests_a_flag_only_for_a_name_safe_to_paste_and_shows_the_rest_escaped() {
+    // What a document may name: a command a shell runs, an escape a terminal obeys, and a mark
+    // that reorders what is shown.
+    let hostile = ["$(touch pwned)", "A\u{1b}[2J", "A\u{202e}B"];
+    for name in hostile {
+        let said = refusal_of(SecretKind::Env, name);
+        assert!(
+            said.contains("allow its variable with `--allow-env`"),
+            "{said}"
+        );
+        assert!(!said.contains(&format!("--allow-env {name}")), "{said}");
+        let directory = format!("/run/{name}");
+        let said = refusal_of(SecretKind::File, &format!("{directory}/dsn"));
+        assert!(
+            said.contains("allow its directory with `--allow-secret-files`"),
+            "{said}"
+        );
+        assert!(
+            !said.contains(&format!("--allow-secret-files {directory}")),
+            "{said}"
+        );
+    }
+    for name in hostile.into_iter().chain(["DB_PASSWORD"]) {
+        for kind in [SecretKind::Env, SecretKind::File, SecretKind::Named] {
+            let said = refusal_of(kind, name);
+            let bound = said.len() * 2;
+            let escaped = nurt_connector::text::shown(&said, bound);
+            assert_eq!(said, escaped, "nothing in it acts on a terminal");
+        }
+    }
+    // A name safe to paste is given in the flag that allows it.
+    let said = refusal_of(SecretKind::Env, "DB_PASSWORD");
+    assert!(said.contains("`--allow-env DB_PASSWORD`"), "{said}");
+    let said = refusal_of(SecretKind::File, "/run/secrets/dsn");
+    assert!(
+        said.contains("`--allow-secret-files /run/secrets`"),
+        "{said}"
+    );
+    // A name a document gives is refused so through the resolver too.
+    let document = serde_json::json!({ "dsn": "${env:$(touch pwned)}" });
+    let refused = Config::from(&document)
+        .resolved(&Secrets::new(), &Redactions::new())
+        .await
+        .expect_err("refused");
+    assert_eq!(
+        refused.to_string(),
+        refusal_of(SecretKind::Env, "$(touch pwned)")
+    );
+}
+
 #[tokio::test]
 async fn a_configuration_author_reaches_no_secret_of_the_host_the_operator_did_not_list() {
     let outside = tempfile::tempdir().expect("a temporary directory");
@@ -670,7 +731,7 @@ async fn a_configuration_author_reaches_no_secret_of_the_host_the_operator_did_n
     });
     let scoped = Secrets::new()
         .allow_env(["PGPASSWORD"])
-        .allow_files([listed.path()]);
+        .allow_secret_files([listed.path()]);
     for secrets in [Secrets::new(), scoped.clone()] {
         let redactions = Redactions::new();
         let sent = Config::from(&document)
@@ -678,13 +739,31 @@ async fn a_configuration_author_reaches_no_secret_of_the_host_the_operator_did_n
             .await;
         let error = sent.expect_err("refused");
         assert_eq!(error.code(), "secret_refused");
+        // The reference names what to allow and holds no secret; what it reaches is never said.
+        let SecretError::Refused { field, reference } = &error else {
+            panic!("refused: {error:?}");
+        };
+        assert_eq!(field, "home");
+        let home = SecretReference {
+            kind: SecretKind::Env,
+            name: "HOME".to_owned(),
+        };
+        assert_eq!(reference, &home);
         let said = format!("{error} {error:?}");
-        assert!(said.contains("config field "), "{said}");
-        assert!(
-            !said.contains("top-secret") && !said.contains(&private) && !said.contains("HOME"),
-            "{said}"
-        );
+        assert!(!said.contains("top-secret"), "{said}");
     }
+    let by_file = Config::from(&serde_json::json!({ "password": format!("${{file:{private}}}") }))
+        .resolved(&scoped, &Redactions::new())
+        .await
+        .expect_err("refused");
+    let SecretError::Refused { reference, .. } = &by_file else {
+        panic!("refused: {by_file:?}");
+    };
+    assert_eq!(
+        (reference.kind, reference.name.as_str()),
+        (SecretKind::File, private.as_str())
+    );
+    assert!(!format!("{by_file} {by_file:?}").contains("top-secret"));
     let token = format!("${{file:{}}}", listed.path().join("token").display());
     let sent = Config::from(&serde_json::json!({ "token": token }))
         .resolved(&scoped, &Redactions::new())
@@ -787,7 +866,7 @@ async fn a_private_file_resolves_to_its_text_without_the_line_end_at_its_end() {
         ("empty", b"", ""),
     ] {
         let files = FileSecrets::within([directory.path()]);
-        let secrets = Secrets::new().allow_files([directory.path()]);
+        let secrets = Secrets::new().allow_secret_files([directory.path()]);
         for resolver in [&files as &dyn SecretResolver, &secrets] {
             let found = resolve(resolver, SecretKind::File, &at(name, text)).await;
             assert_eq!(found.expect("it reads"), secret, "{name}");
@@ -1214,7 +1293,7 @@ fn the_resolvers_list_every_directory_they_read_secrets_from() {
     let (listed, stored) = (std::path::PathBuf::from("/files"), "/stored".into());
     let both = Secrets::new()
         .allow_env(["HOME"])
-        .allow_files([listed.clone()])
+        .allow_secret_files([listed.clone()])
         .secret_store(Filed(std::path::PathBuf::from("/stored")));
     assert_eq!(both.directories(), [listed.clone(), stored]);
     assert_eq!(
@@ -1315,7 +1394,7 @@ async fn a_host_reaches_the_variables_files_and_store_it_allows_and_nothing_else
         .allow_env(["NURT_TEST_UNSET_A"])
         .allow_env(["NURT_TEST_UNSET_B"])
         .allow_env_prefix("NURT_TEST_PREFIXED_")
-        .allow_files([files.path()])
+        .allow_secret_files([files.path()])
         .secret_store(EnvSecrets::named("NURT_TEST_STORE_"));
     let absent = files.path().join("absent");
     let reached = [

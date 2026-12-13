@@ -1,19 +1,49 @@
 //! `nurt state reset`, of streams or of a whole pipeline.
 
+#[cfg(test)]
+mod tests;
+
 use std::path::Path;
 
-use nurt::ResetScope;
+use nurt::{ResetScope, StreamName, StreamSelector};
 
 use crate::Exit;
 use crate::args::HostArgs;
 use crate::output::{self, Failure, Mode};
 use crate::ui::{self, Tone, Ui};
 
-/// Resets `streams` of the pipeline `document` describes, each as the pipeline's state shows it:
-/// their positions, or their tables too where `tables` asks; the destination is placed alone.
+/// The streams `names` name: each as the pipeline's state shows it, or by its identity, a name in
+/// `namespace`, or in no namespace where `no_namespace` says.
+///
+/// # Errors
+///
+/// `stream_invalid` for an identity no stream can have, as an empty name or namespace.
+pub(crate) fn selected(
+    names: &[String],
+    namespace: Option<&str>,
+    no_namespace: bool,
+) -> Result<Vec<StreamSelector>, Failure> {
+    let selector = |name: &String| {
+        let identity = match (namespace, no_namespace) {
+            (Some(namespace), _) => StreamName::with_namespace(namespace, name),
+            (None, true) => StreamName::new(name),
+            (None, false) => return Ok(StreamSelector::from(name)),
+        };
+        identity.map(StreamSelector::from).map_err(|error| {
+            let message = format!("a stream's identity is not one: {error}");
+            let code = nurt::codes::STREAM_INVALID.as_str();
+            Failure::coded(Exit::Config, code, message)
+        })
+    };
+    names.iter().map(selector).collect()
+}
+
+/// Resets `streams` of the pipeline `document` describes, each as the pipeline's state shows it or
+/// by its identity: their positions, or their tables too where `tables` asks; the destination is
+/// placed alone.
 pub(crate) async fn reset(
     document: &Path,
-    streams: &[String],
+    streams: &[StreamSelector],
     tables: bool,
     host: &HostArgs,
     mode: Mode,
@@ -27,16 +57,17 @@ pub(crate) async fn reset(
     } else {
         ResetScope::Positions
     };
-    let reset = builder.reset(&host, streams, scope).await?;
+    let reset = builder.reset(&host, streams.iter().cloned(), scope).await?;
     let json = serde_json::json!({
         "streams": reset.streams,
         "dropped": reset.dropped,
         "epoch": reset.epoch.0,
     });
     let plain = || {
+        let named: Vec<String> = streams.iter().map(ToString::to_string).collect();
         vec![format!(
             "reset {} at epoch {}",
-            streams.join(", "),
+            named.join(", "),
             reset.epoch.0
         )]
     };

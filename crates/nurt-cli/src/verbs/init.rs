@@ -18,7 +18,7 @@ const STARTER: &str = "\
 # `nurt check nurt.yaml` builds it; `nurt run nurt.yaml` loads it, with the generator and
 # SQLite connectors where your host finds them (`nurt connectors`). Its paths are relative to
 # this file's directory, wherever you run it from. A sandboxed connector writes only where its
-# host lets it: pass `--writable` naming this directory, or `--trust-binaries`.
+# host lets it: pass `--allow-write` naming this directory, or `--trust-binaries`.
 version: 1
 pipeline: starter
 source:

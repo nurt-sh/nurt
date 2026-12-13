@@ -1,6 +1,8 @@
 //! Secret references in a configuration's text values: found, checked and replaced.
 
+use std::fmt;
 use std::fmt::Write as _;
+use std::path::{Component, Path};
 
 use nurt_connector::text::shown;
 use zeroize::Zeroizing;
@@ -8,9 +10,10 @@ use zeroize::Zeroizing;
 use super::redact::maskable;
 use super::{Redactions, SecretError, SecretFault, SecretKind, SecretReference, SecretResolver};
 use crate::limits::SECRET_NAME_BYTES;
+use crate::pasted;
 
-/// Bytes: bounds the field path an error names.
-const FIELD_BYTES: usize = 256;
+/// Bytes: bounds the field path, or the reference, an error names.
+pub(super) const FIELD_BYTES: usize = 256;
 
 /// What is wrong with a secret reference.
 #[non_exhaustive]
@@ -43,6 +46,67 @@ impl SecretReference {
             [Piece::Reference(reference)] => Ok(reference.clone()),
             _ => Err(ReferenceFault::NotOne),
         }
+    }
+}
+
+/// The reference as a configuration writes it, `${env:NAME}`: where a secret is kept, never the
+/// secret.
+impl fmt::Display for SecretReference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "${{{}:{}}}", self.kind, self.name)
+    }
+}
+
+/// Why the host refuses `reference`, naming it as a reader may be shown it, and what allows it
+/// where an operator may: the variable with `--allow-env`, or the file's directory with
+/// `--allow-secret-files`, each the host file's key of the same name.
+///
+/// A document is hostile input, so the flag is given with its value only where a shell takes the
+/// value as it is: a variable's portable name, or a directory of plain characters.
+pub(super) fn refusal(reference: &SecretReference) -> String {
+    let name = &reference.name;
+    let shown_reference = shown(reference, FIELD_BYTES);
+    match reference.kind {
+        SecretKind::Env => {
+            let allow = if pasted::variable(name) {
+                format!("allow it with `--allow-env {name}`")
+            } else {
+                "allow its variable with `--allow-env`".to_owned()
+            };
+            format!(
+                "its reference `{shown_reference}` names a variable this host lets no \
+                 configuration reach: {allow} (`allow_env` in the host file)"
+            )
+        }
+        SecretKind::File => {
+            let path = Path::new(name);
+            let plain = path
+                .components()
+                .all(|step| matches!(step, Component::RootDir | Component::Normal(_)));
+            match path.parent() {
+                Some(directory) if plain && path.is_absolute() => {
+                    let allow = if pasted::path(directory) {
+                        let directory = directory.display();
+                        format!("allow its directory with `--allow-secret-files {directory}`")
+                    } else {
+                        "allow its directory with `--allow-secret-files`".to_owned()
+                    };
+                    format!(
+                        "its reference `{shown_reference}` names a file beneath no directory \
+                         this host lets a configuration reach: {allow} (`allow_secret_files` in \
+                         the host file)"
+                    )
+                }
+                _ => format!(
+                    "its reference `{shown_reference}` names no file by a plain path from the \
+                     root, with no `.` or `..`, as this host reaches a secret's file"
+                ),
+            }
+        }
+        SecretKind::Named => format!(
+            "its reference `{shown_reference}` is to nothing this host resolves: it resolves \
+             `${{secret:..}}` only through the secret store it is given"
+        ),
     }
 }
 
@@ -119,7 +183,7 @@ pub(super) async fn resolved(
         };
         let secret = match secrets.resolve(reference).await {
             Ok(secret) => secret,
-            Err(fault) => return Some(Err(unresolved(field, reference.kind, fault))),
+            Err(fault) => return Some(Err(unresolved(field, reference, fault))),
         };
         let value = secret.expose();
         if !value.is_empty() && !maskable(value) {
@@ -147,14 +211,18 @@ pub(super) async fn resolved(
     Some(Ok(text))
 }
 
-/// The error of a reference of `kind`, in `field`, that did not resolve for `fault`.
-fn unresolved(field: &str, kind: SecretKind, fault: SecretFault) -> SecretError {
+/// The error of `reference`, in `field`, that did not resolve for `fault`: a refusal names the
+/// reference, which holds no secret.
+fn unresolved(field: &str, reference: &SecretReference, fault: SecretFault) -> SecretError {
     let field = field.to_owned();
     match fault {
-        SecretFault::Refused => SecretError::Refused { field, kind },
+        SecretFault::Refused => SecretError::Refused {
+            field,
+            reference: reference.clone(),
+        },
         source => SecretError::Unresolved {
             field,
-            kind,
+            kind: reference.kind,
             source,
         },
     }
