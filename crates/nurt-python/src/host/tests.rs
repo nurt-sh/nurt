@@ -11,7 +11,7 @@ use crate::pipeline::tests::memory_document;
 
 /// `nurt.Host`'s attributes, as a namespace holds them, allowing `allow_env`, with `build_wait`
 /// and `destinations` written as Python.
-fn settings_holding(
+pub(crate) fn settings_holding(
     py: pyo3::Python<'_>,
     allow_env: &str,
     build_wait: &str,

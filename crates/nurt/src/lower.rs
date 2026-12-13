@@ -11,7 +11,7 @@ mod streams;
 mod tests;
 mod transforms;
 
-pub(crate) use streams::{resolved, unlisted};
+pub(crate) use streams::showable;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -48,15 +48,7 @@ pub(crate) async fn prepare<'a>(
     document: &'a Document,
     host: &Host,
 ) -> Result<Prepared<'a>, Error> {
-    if document.version != 1 {
-        let message = format!("a document's version is 1, not {}", document.version);
-        return Err(Error::config(codes::DOCUMENT_VERSION, message));
-    }
-    let pipeline = PipelineId::parse(&document.pipeline).map_err(|error| {
-        let message = format!("the pipeline's name is not one: {error}");
-        Error::config_caused(codes::REFERENCE_INVALID, message, error)
-    })?;
-    let config = engine_config(document)?;
+    let (pipeline, config) = pipeline(document)?;
     reference(&document.source, Role::Source, document.dir())?;
     reference(&document.destination, Role::Destination, document.dir())?;
     #[cfg(feature = "local")]
@@ -111,6 +103,20 @@ impl Prepared<'_> {
             config: self.config,
         })
     }
+}
+
+/// The pipeline `document` names, its version checked, and the engine's configuration it says:
+/// all a reset needs of it besides its destination.
+pub(crate) fn pipeline(document: &Document) -> Result<(PipelineId, EngineConfig), Error> {
+    if document.version != 1 {
+        let message = format!("a document's version is 1, not {}", document.version);
+        return Err(Error::config(codes::DOCUMENT_VERSION, message));
+    }
+    let pipeline = PipelineId::parse(&document.pipeline).map_err(|error| {
+        let message = format!("the pipeline's name is not one: {error}");
+        Error::config_caused(codes::REFERENCE_INVALID, message, error)
+    })?;
+    Ok((pipeline, engine_config(document)?))
 }
 
 /// The engine's configuration `document`'s commit, resources and retry say.

@@ -128,8 +128,8 @@ class ErrorReport:
 class StreamName:
     """A stream by its identity, its name within its namespace, as the Rust SDK's `StreamName`.
 
-    A source names a stream of a database schema so, and a reset names one neither the pipeline
-    nor the catalog holds now. It shows as `namespace.name`, or its name where it has none.
+    A source names a stream of a database schema so, and a reset names one so where two streams
+    the pipeline recorded show alike. It shows as `namespace.name`, or its name where it has none.
     """
 
     name: str

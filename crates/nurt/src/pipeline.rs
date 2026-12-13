@@ -1,10 +1,8 @@
-//! Pipelines: built from a document on a host, then checked, discovered, reset and run.
+//! Pipelines: reset from their destination alone, or built from a document on a host, then
+//! checked, discovered and run.
 
-mod selector;
 #[cfg(test)]
 mod tests;
-
-pub use selector::StreamSelector;
 
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -12,9 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use nurt_connector::{Catalog, Destination, Role, Source, StreamName};
+use nurt_connector::{Catalog, Destination, Role, Source};
 use nurt_engine::{
-    Engine, EngineConfig, Env, PipelinePlan, ResetAllReport, ResetReport, ResetScope, SystemEnv,
+    Engine, EngineConfig, Env, PipelinePlan, ResetAllReport, ResetReport, ResetScope,
+    StreamSelector, SystemEnv,
 };
 use nurt_host::{Placed, Provider as _, ProviderError};
 use serde::Serialize;
@@ -104,6 +103,98 @@ impl PipelineBuilder {
         let placing = provider.source(&source, &self.document.source.config);
         let placed = placed(Role::Source, host.wait(), placing).await?;
         discovered(placed.connector.as_ref(), host.wait()).await
+    }
+
+    /// Resets `streams` of the pipeline, each by its name as the pipeline's state shows it or by
+    /// its identity, as `scope` says, in one commit, the destination placed alone on `host` as
+    /// [`build`](Self::build) would place it.
+    ///
+    /// The source is neither placed nor asked anything: which streams the pipeline recorded, and
+    /// whether each one's source can read it again, are read from the destination's state, as the
+    /// last run to commit found them. So a pipeline whose source connector is not installed, or
+    /// whose source's server is down, resets all the same. Of the document, a reset reads its
+    /// version, its pipeline's name, its commit, resources and retry, and its destination; its
+    /// streams' entries take no part, and a stream it no longer selects resets too.
+    ///
+    /// The reset opens the destination, which fences every run of the pipeline in progress: a
+    /// reset is a write.
+    ///
+    /// ```no_run
+    /// # async fn example(host: &nurt::Host) -> Result<(), nurt::Error> {
+    /// let builder = nurt::Pipeline::from_path("orders.yaml").await?;
+    /// let reset = builder.reset(host, ["public.orders"], nurt::ResetScope::Positions).await?;
+    /// println!("reset {:?} at epoch {}", reset.streams, reset.epoch.0);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Before the destination opens, fencing nothing: the document's version, name, commit,
+    /// resources or retry error; `stream_invalid` for a name no stream can show as; the
+    /// destination's reference or placement error, or `deadline_exceeded`, retryable, where it is
+    /// not placed within the host's wait; `no_streams` for a reset that names none, and
+    /// `drop_unsupported` for tables the destination cannot drop. Once it opened, which has
+    /// fenced the pipeline's older sessions: `stream_not_found` for a stream the pipeline
+    /// recorded nothing of, `stream_ambiguous` for a name two streams it recorded show as,
+    /// `reset_unreplayable` for one whose source cannot read it again, and the destination's
+    /// failure.
+    pub async fn reset(
+        &self,
+        host: &Host,
+        streams: impl IntoIterator<Item = impl Into<StreamSelector>>,
+        scope: ResetScope,
+    ) -> Result<ResetReport, Error> {
+        let (pipeline, config) = lower::pipeline(&self.document)?;
+        let selected: Vec<StreamSelector> = streams.into_iter().map(Into::into).collect();
+        for selector in &selected {
+            if let StreamSelector::Shown(shown) = selector {
+                lower::showable(shown)?;
+            }
+        }
+        let destination = self.placed_destination(host, &config).await?;
+        let engine = Engine::new(config, host.environment().await? as Arc<dyn Env>);
+        let resetting = engine.reset(&pipeline, &selected, scope, destination);
+        resetting.await.map_err(Error::engine)
+    }
+
+    /// Resets the whole pipeline whose state no run reads in one commit, the destination placed
+    /// alone on `host` as [`reset`](Self::reset) places it: deletes every record of its state,
+    /// whatever the record holds, and drops every table the destination names as its own.
+    ///
+    /// It is how a pipeline whose state no run reads, as state of another format, starts again:
+    /// the next run loads every stream from its beginning. The reset opens the destination, which
+    /// fences every run of the pipeline in progress.
+    ///
+    /// # Errors
+    ///
+    /// The document's or the destination's error, as [`reset`](Self::reset) says; the engine's
+    /// refusal, as `drop_unsupported` where the destination drops no tables, or as
+    /// `reset_readable` where a run reads the state, whose streams [`reset`](Self::reset)
+    /// resets; or the destination's failure.
+    pub async fn reset_all(&self, host: &Host) -> Result<ResetAllReport, Error> {
+        let (pipeline, config) = lower::pipeline(&self.document)?;
+        let destination = self.placed_destination(host, &config).await?;
+        let engine = Engine::new(config, host.environment().await? as Arc<dyn Env>);
+        let resetting = engine.reset_all(&pipeline, destination);
+        resetting.await.map_err(Error::engine)
+    }
+
+    /// The destination, placed alone on `host` as [`build`](Self::build) would place it, told the
+    /// limits `config` admits.
+    async fn placed_destination(
+        &self,
+        host: &Host,
+        config: &EngineConfig,
+    ) -> Result<Arc<dyn Destination>, Error> {
+        let (side, dir) = (&self.document.destination, self.document.dir());
+        let reference = lower::reference(side, Role::Destination, dir)?;
+        #[cfg(feature = "local")]
+        host.admits_network(side, Role::Destination)?;
+        let provider = host.provider(config, dir);
+        let placing = provider.destination(&reference, &side.config);
+        let placed = placed(Role::Destination, host.wait(), placing).await?;
+        Ok(Arc::from(placed.connector))
     }
 
     /// Builds the pipeline on `host`, checking everything that needs no data.
@@ -344,101 +435,6 @@ impl Pipeline {
     /// not answer within the engine's wait for a connector.
     pub async fn discover(&self) -> Result<Catalog, Error> {
         discovered(self.source.as_ref(), self.config.connector_wait()).await
-    }
-
-    /// Resets `streams`, each by its name as the catalog shows it or by its identity, as `scope`
-    /// says, in one commit.
-    ///
-    /// The reset opens the destination, which fences every run of the pipeline in progress: a
-    /// reset is a write. A stream the pipeline no longer selects is named as the source's catalog
-    /// shows it too, and a name two of the catalog's streams show as now is refused, so a reset
-    /// never drops the tables of a stream it did not mean. A namespaced stream neither the
-    /// pipeline nor the catalog holds now is named by its identity, a [`StreamName`].
-    ///
-    /// # Errors
-    ///
-    /// `stream_invalid` for a name that is no stream's, `stream_ambiguous` for one two of the
-    /// catalog's streams show as, one the catalog shows as another stream than the pipeline
-    /// planned, or one that splits into a namespace and a name more than one way with nothing to
-    /// say which, or the engine's refusal, as `stream_not_found` for a stream the pipeline never
-    /// committed.
-    pub async fn reset(
-        &self,
-        streams: impl IntoIterator<Item = impl Into<StreamSelector>>,
-        scope: ResetScope,
-    ) -> Result<ResetReport, Error> {
-        let mut catalog = None;
-        let mut names = Vec::new();
-        for stream in streams {
-            let name = self.selected(stream.into(), &mut catalog).await?;
-            names.push(nurt_engine::StreamSelector::from(name));
-        }
-        let pipeline = self.plan.pipeline();
-        let engine = self.engine();
-        let resetting = engine.reset(pipeline, &names, scope, Arc::clone(&self.destination));
-        resetting.await.map_err(Error::engine)
-    }
-
-    /// Resets the whole pipeline whose state no run reads in one commit: deletes every record of
-    /// its state, whatever the record holds, and drops every table the destination names as its
-    /// own.
-    ///
-    /// It is how a pipeline whose state no run reads, as state of another format, starts again:
-    /// the next run loads every stream from its beginning. The reset opens the destination, which
-    /// fences every run of the pipeline in progress.
-    ///
-    /// # Errors
-    ///
-    /// The engine's refusal, as `drop_unsupported` where the destination drops no tables, or as
-    /// `reset_readable` where a run reads the state, whose streams [`Pipeline::reset`] resets;
-    /// or the destination's failure.
-    pub async fn reset_all(&self) -> Result<ResetAllReport, Error> {
-        let destination = Arc::clone(&self.destination);
-        let engine = self.engine();
-        let resetting = engine.reset_all(self.plan.pipeline(), destination);
-        resetting.await.map_err(Error::engine)
-    }
-
-    /// The stream `selector` selects, any catalog needed discovered once into `catalog`.
-    async fn selected(
-        &self,
-        selector: StreamSelector,
-        catalog: &mut Option<Catalog>,
-    ) -> Result<StreamName, Error> {
-        match selector {
-            StreamSelector::Shown(name) => self.stream(&name, catalog).await,
-            StreamSelector::Identity(identity) => Ok(identity),
-        }
-    }
-
-    /// The stream `name` names, against the source's catalog, discovered once into `catalog`: a
-    /// name two of its streams show as is refused, whatever the pipeline plans, and so is one it
-    /// shows as another stream than the pipeline planned; else the pipeline's stream that shows
-    /// as it, else the catalog's, else a stream of that name where only one can be meant.
-    async fn stream(&self, name: &str, catalog: &mut Option<Catalog>) -> Result<StreamName, Error> {
-        let offered = match catalog {
-            Some(offered) => offered,
-            None => catalog.insert(self.discover().await?),
-        };
-        let shown = lower::resolved(name, offered)?;
-        let mut planned = self
-            .plan
-            .streams()
-            .iter()
-            .map(nurt_engine::StreamPlan::name);
-        match (planned.find(|stream| stream.to_string() == name), shown) {
-            (Some(planned), Some(current)) if *planned != current => {
-                let message = format!(
-                    "stream {name}: the source's catalog now shows another stream as it than the \
-                     pipeline planned: name the stream meant by its identity, a StreamName"
-                );
-                let code = nurt_engine::codes::STREAM_AMBIGUOUS;
-                Err(Error::config(code, message).in_stream(name))
-            }
-            (Some(planned), _) => Ok(planned.clone()),
-            (None, Some(current)) => Ok(current),
-            (None, None) => lower::unlisted(name),
-        }
     }
 }
 

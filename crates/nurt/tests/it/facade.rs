@@ -4,20 +4,21 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use nurt::arrow::array::RecordBatch;
 use nurt::{
     Code, Column, Connector, Document, ErrorKind, Hint, Host, MaskStep, MaskWith, Origin, Pipeline,
-    Placement, ReadMode, ResetScope, Side, Stream, TransformStep, WriteMode,
+    PipelineBuilder, Placement, ReadMode, ResetScope, Side, Stream, TransformStep, WriteMode,
 };
-
 use nurt_connector::{
     self as connector, Catalog, ConnectContext, ConnectorError, ConnectorErrorKind,
     SourceConnector, StreamName, StreamSpec, Streams,
 };
+use nurt_connector_reference::{LogSource, MemoryDestination};
 
-use crate::support::{Vault, memory_host, memory_pipeline};
+use crate::support::{Vault, memory_host, memory_pipeline, within};
 
 #[tokio::test(start_paused = true)]
-async fn a_built_pipeline_checks_discovers_and_refuses_to_reset_what_it_never_committed() {
+async fn a_built_pipeline_checks_and_discovers_and_a_reset_refuses_what_it_never_committed() {
     let rows = serde_json::json!([{ "id": 1 }, { "id": 2 }]);
     let pipeline = memory_pipeline("built", "facade-built", &rows)
         .build(&memory_host())
@@ -33,15 +34,19 @@ async fn a_built_pipeline_checks_discovers_and_refuses_to_reset_what_it_never_co
     assert_eq!(checked.source, *pipeline.source());
     let catalog = pipeline.discover().await.expect("discovered");
     assert_eq!(catalog.iter().count(), 1);
-    let reset = pipeline.reset(["users"], ResetScope::Positions).await;
-    let refused = reset.expect_err("nothing recorded");
+    assert_eq!(pipeline.document().pipeline, "built");
+    let (builder, host) = (
+        Pipeline::from_document(pipeline.document().clone()),
+        memory_host(),
+    );
+    let reset = builder.reset(&host, ["users"], ResetScope::Positions);
+    let refused = reset.await.expect_err("nothing recorded");
     assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
-    let unnamed = pipeline.reset(["bad\u{7}"], ResetScope::Tables).await;
+    let unnamed = builder.reset(&host, ["bad\u{7}"], ResetScope::Tables);
     assert_eq!(
-        unnamed.expect_err("no name").code().map(Code::as_str),
+        unnamed.await.expect_err("no name").code().map(Code::as_str),
         Some("stream_invalid")
     );
-    assert_eq!(pipeline.document().pipeline, "built");
 }
 
 #[tokio::test(start_paused = true)]
@@ -258,27 +263,96 @@ async fn a_mask_key_never_shows_in_the_pipeline_its_document_or_an_error() {
     assert!(!said.contains("CANARY"), "{said}");
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_reset_names_a_stream_the_pipeline_no_longer_selects_as_the_catalog_shows_it() {
+#[tokio::test]
+async fn a_reset_names_a_stream_the_pipeline_no_longer_selects_as_its_state_shows_it() {
     let rows = serde_json::json!([{ "id": 1 }]);
     let streams = serde_json::json!({ "streams": { "users": rows, "legacy": rows } });
     let source = Side::new(Connector::new("sh.nurt.memory")).config(streams);
     let destination = Side::new(Connector::new("sh.nurt.memory"))
         .config(serde_json::json!({ "store": "facade-legacy" }));
-    let pipeline = Pipeline::builder("kept", source, destination)
+    let both = Pipeline::builder("kept", source, destination)
         .stream(Stream::new("users"))
-        .build(&memory_host())
+        .stream(Stream::new("legacy"));
+    let pipeline = within(both.clone().build(&memory_host()))
         .await
         .expect("built");
-    let reset = pipeline
-        .reset(["legacy", "gone"], ResetScope::Positions)
-        .await;
-    let refused = reset.expect_err("never committed");
-    assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
+    let outcome = within(pipeline.start()).await;
+    assert!(outcome.error.is_none(), "{:?}", outcome.error);
     let shown = format!("{pipeline:?}");
     for part in ["\"kept\"", "sh.nurt.memory"] {
         assert!(shown.contains(part), "{shown}");
     }
+    let mut kept = both.document().clone();
+    kept.streams.retain(|stream| stream.name == "users");
+    let (kept, host) = (Pipeline::from_document(kept), memory_host());
+    let refused = within(kept.reset(&host, ["legacy", "gone"], ResetScope::Positions))
+        .await
+        .expect_err("never committed");
+    assert_eq!(refused.code().map(Code::as_str), Some("stream_not_found"));
+    assert_eq!(refused.stream(), Some("gone"));
+    let reset = within(kept.reset(&host, ["legacy"], ResetScope::Positions))
+        .await
+        .expect("a stream the pipeline recorded");
+    assert_eq!(
+        reset.streams,
+        [StreamName::new("legacy").expect("a stream")]
+    );
+}
+
+/// A log of four messages in one partition, `events`, read by the group `group`, which reads
+/// incrementally from wherever the pipeline's state stands.
+fn logged(group: &str) -> PipelineBuilder {
+    let source = Side::new(Connector::new("sh.nurt.log")).config(serde_json::json!({
+        "seed": 3, "group": group,
+        "streams": [{ "name": "events", "partitions": 1, "messages": 4 }],
+    }));
+    let destination =
+        Side::new(Connector::new("sh.nurt.memory")).config(serde_json::json!({ "store": group }));
+    Pipeline::builder(group, source, destination)
+        .stream(Stream::new("events").read(ReadMode::Incremental))
+}
+
+/// The rows the memory store `store` published to `events`.
+fn events(store: &str) -> usize {
+    let published = nurt_connector_reference::published(store, "events");
+    published.iter().map(RecordBatch::num_rows).sum()
+}
+
+#[tokio::test]
+async fn a_pipeline_resets_from_its_destination_alone_with_its_source_unplaceable() {
+    let store = "facade-unsourced";
+    let running = memory_host().source::<LogSource>();
+    let run = || async {
+        let pipeline = within(logged(store).build(&running)).await.expect("built");
+        let outcome = within(pipeline.start()).await;
+        assert!(outcome.error.is_none(), "{:?}", outcome.error);
+    };
+    run().await;
+    assert_eq!(events(store), 4);
+    // A source no host holds, as one not installed, and one whose server never answers.
+    let absent = Side::new(Connector::new("io.test.absent"));
+    let unanswered =
+        Side::new(Connector::new(Cataloged::ID)).config(serde_json::json!([[NEVER_CONNECTS]]));
+    let destination_alone = Host::new().destination::<MemoryDestination>();
+    let never_connecting = memory_host().source::<Cataloged>();
+    for (source, host) in [
+        (absent, &destination_alone),
+        (unanswered, &never_connecting),
+    ] {
+        let mut document = logged(store).document().clone();
+        document.source = source;
+        let builder = Pipeline::from_document(document);
+        let reset = builder.reset(host, ["events"], ResetScope::Positions);
+        let reset = within(reset).await.expect("the destination alone resets");
+        assert_eq!(
+            reset.streams,
+            [StreamName::new("events").expect("a stream")]
+        );
+    }
+    assert!(!RELEASED.load(Ordering::SeqCst), "no source was connected");
+    // Read again from its beginning, the log lands each message once more.
+    run().await;
+    assert_eq!(events(store), 8);
 }
 
 #[tokio::test(start_paused = true)]
@@ -300,15 +374,8 @@ async fn a_destination_refusing_its_configuration_fails_the_build_as_the_destina
     );
 }
 
-/// Whether a [`Cataloged`] source's catalog has since gained a stream shown as `a.b.c`: each test
+/// Whether a [`Cataloged`] source given up while connecting let go of what it held: each test
 /// runs in a process of its own, so the test that sets this reaches no other.
-static GROWN: AtomicBool = AtomicBool::new(false);
-
-/// Whether a [`Cataloged`] source's stream shown as `a.b.c` has since been replaced by another
-/// stream shown alike.
-static REPLACED: AtomicBool = AtomicBool::new(false);
-
-/// Whether a [`Cataloged`] source given up while connecting let go of what it held.
 static RELEASED: AtomicBool = AtomicBool::new(false);
 
 /// What a [`Cataloged`] source holds while it connects.
@@ -368,74 +435,9 @@ impl SourceConnector for Cataloged {
             [name] => StreamName::new(name),
             _ => panic!("a stream is named by one part or two"),
         });
-        if REPLACED.load(Ordering::SeqCst) {
-            let replacing = StreamName::with_namespace("a.b", "c").expect("a stream's name");
-            return Ok(Catalog::new(vec![StreamSpec::new(replacing)]).expect("a catalog"));
-        }
-        let grown = GROWN
-            .load(Ordering::SeqCst)
-            .then(|| StreamName::with_namespace("a.b", "c"));
-        let specs = named
-            .chain(grown)
-            .map(|name| StreamSpec::new(name.expect("a stream's name")));
+        let specs = named.map(|name| StreamSpec::new(name.expect("a stream's name")));
         Ok(Catalog::new(specs.collect()).expect("a catalog"))
     }
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_reset_resolves_a_name_against_the_source_s_catalog() {
-    let listed = serde_json::json!([["users"], ["a.b", "c"], ["a", "b.c"]]);
-    let source = Side::new(Connector::new(Cataloged::ID)).config(listed);
-    let destination = Side::new(Connector::new("sh.nurt.memory"))
-        .config(serde_json::json!({ "store": "facade-cataloged" }));
-    let host = memory_host().source::<Cataloged>();
-    let pipeline = Pipeline::builder("cataloged", source, destination)
-        .stream(Stream::new("users"))
-        .build(&host)
-        .await
-        .expect("built");
-    let reset = pipeline.reset(["a.b.c"], ResetScope::Positions).await;
-    let refused = reset.expect_err("two streams of the catalog show as a.b.c");
-    assert_eq!(refused.code().map(Code::as_str), Some("stream_ambiguous"));
-    assert_eq!(refused.stream(), Some("a.b.c"));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_reset_refuses_a_planned_name_another_stream_of_the_catalog_has_come_to_show_as() {
-    let listed = serde_json::json!([["a", "b.c"]]);
-    let source = Side::new(Connector::new(Cataloged::ID)).config(listed);
-    let destination = Side::new(Connector::new("sh.nurt.memory"))
-        .config(serde_json::json!({ "store": "facade-grown" }));
-    let host = memory_host().source::<Cataloged>();
-    let pipeline = Pipeline::builder("grown", source, destination)
-        .stream(Stream::new("a.b.c"))
-        .build(&host)
-        .await
-        .expect("one stream shows as a.b.c when built");
-    GROWN.store(true, Ordering::SeqCst);
-    let reset = pipeline.reset(["a.b.c"], ResetScope::Tables).await;
-    let refused = reset.expect_err("two streams of the catalog show as a.b.c now");
-    assert_eq!(refused.code().map(Code::as_str), Some("stream_ambiguous"));
-    assert_eq!(refused.stream(), Some("a.b.c"));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_reset_refuses_a_planned_stream_the_catalog_has_replaced_under_its_name() {
-    let listed = serde_json::json!([["a", "b.c"]]);
-    let source = Side::new(Connector::new(Cataloged::ID)).config(listed);
-    let destination = Side::new(Connector::new("sh.nurt.memory"))
-        .config(serde_json::json!({ "store": "facade-replaced" }));
-    let host = memory_host().source::<Cataloged>();
-    let pipeline = Pipeline::builder("replaced", source, destination)
-        .stream(Stream::new("a.b.c"))
-        .build(&host)
-        .await
-        .expect("built");
-    REPLACED.store(true, Ordering::SeqCst);
-    let reset = pipeline.reset(["a.b.c"], ResetScope::Tables).await;
-    let refused = reset.expect_err("the catalog's a.b.c is another stream now");
-    assert_eq!(refused.code().map(Code::as_str), Some("stream_ambiguous"));
-    assert_eq!(refused.stream(), Some("a.b.c"));
 }
 
 #[tokio::test(start_paused = true)]

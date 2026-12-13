@@ -1,7 +1,7 @@
 //! `_native.Host`: the facade's host, built from what `nurt.Host` says its operator allows.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;

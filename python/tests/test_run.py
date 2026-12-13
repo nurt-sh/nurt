@@ -165,11 +165,10 @@ def test_the_status_says_the_phase_and_the_run_so_far(tmp_path: Path, connectors
 
 
 def test_a_reset_after_a_run_answers_what_it_reset(tmp_path: Path, connectors: Path) -> None:
-    built = nurt.Pipeline.from_document(generated("resetting", 10, tmp_path / "out.db")).build(
-        host(tmp_path, connectors)
-    )
-    built.run()
-    reset = built.reset("rows")
+    hosted = host(tmp_path, connectors)
+    document = generated("resetting", 10, tmp_path / "out.db")
+    nurt.Pipeline.from_document(document).build(hosted).run()
+    reset = nurt.Pipeline.from_document(document).reset(hosted, "rows")
     assert reset["streams"] == [{"namespace": None, "name": "rows"}]
     assert reset["dropped"] == []
     assert isinstance(reset["epoch"], int)
@@ -177,14 +176,25 @@ def test_a_reset_after_a_run_answers_what_it_reset(tmp_path: Path, connectors: P
         assert database.execute('SELECT count(*) FROM "rows"').fetchone() == (10,)
 
 
+def test_a_reset_places_the_destination_alone(tmp_path: Path, connectors: Path) -> None:
+    hosted = host(tmp_path, connectors)
+    document = generated("unsourced", 10, tmp_path / "out.db")
+    nurt.Pipeline.from_document(document).build(hosted).run()
+    # A source no connector directory holds: the reset never places it.
+    document["source"] = {"connector": "io.test.absent"}
+    reset = nurt.Pipeline.from_document(document).reset(hosted, "rows")
+    assert reset["streams"] == [{"namespace": None, "name": "rows"}]
+
+
 def test_a_reset_of_tables_drops_them_and_takes_an_identity(
     tmp_path: Path, connectors: Path
 ) -> None:
-    built = nurt.Pipeline.from_document(generated("dropping", 10, tmp_path / "out.db")).build(
-        host(tmp_path, connectors)
+    hosted = host(tmp_path, connectors)
+    document = generated("dropping", 10, tmp_path / "out.db")
+    nurt.Pipeline.from_document(document).build(hosted).run()
+    reset = nurt.Pipeline.from_document(document).reset(
+        hosted, [nurt.StreamName("rows")], tables=True
     )
-    built.run()
-    reset = built.reset([nurt.StreamName("rows")], tables=True)
     assert reset["streams"] == [{"namespace": None, "name": "rows"}]
     assert reset["dropped"] == [["rows"]]
     with sqlite3.connect(tmp_path / "out.db") as database:
@@ -197,20 +207,20 @@ def test_a_reset_of_tables_drops_them_and_takes_an_identity(
 def test_a_reset_of_the_whole_pipeline_drops_its_tables_and_state_no_run_reads(
     tmp_path: Path, connectors: Path
 ) -> None:
-    built = nurt.Pipeline.from_document(generated("whole", 10, tmp_path / "out.db")).build(
-        host(tmp_path, connectors)
-    )
+    hosted = host(tmp_path, connectors)
+    builder = nurt.Pipeline.from_document(generated("whole", 10, tmp_path / "out.db"))
+    built = builder.build(hosted)
     built.run()
     # State a run reads is reset stream by stream.
     with pytest.raises(nurt.ConfigError) as refused:
-        built.reset_all()
+        builder.reset_all(hosted)
     assert refused.value.code == "reset_readable"
     # State of another format, which no run reads.
     with sqlite3.connect(tmp_path / "out.db") as database:
         database.execute(
             "UPDATE _nurt_state SET value = CAST('{\"v\":6}' AS BLOB) WHERE pipeline = 'whole'"
         )
-    reset = built.reset_all()
+    reset = builder.reset_all(hosted)
     assert reset["dropped"] == ["rows"]
     assert reset["deleted"]
     with sqlite3.connect(tmp_path / "out.db") as database:

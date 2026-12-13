@@ -210,10 +210,15 @@ pub(crate) enum Verb {
 pub(crate) enum StateAction {
     /// Resets streams: their positions, or with --tables their tables too; or with --all a whole
     /// pipeline whose state no run reads.
+    ///
+    /// Only the destination is placed: which streams the pipeline recorded, and whether each one's
+    /// source can read it again, are in the pipeline's state there, so a pipeline resets whether
+    /// or not its source connector is installed and its source answers.
     Reset {
         /// The pipeline's document.
         document: PathBuf,
-        /// The streams reset.
+        /// The streams reset, each as the pipeline's state shows it: its namespace, a dot and its
+        /// name, or its name alone.
         #[arg(required_unless_present = "all")]
         streams: Vec<String>,
         /// Drops the streams' tables too.

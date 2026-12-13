@@ -469,7 +469,9 @@ Options:
 ## `nurt state reset`
 
 ```text
-Resets streams: their positions, or with --tables their tables too; or with --all a whole pipeline whose state no run reads
+Resets streams: their positions, or with --tables their tables too; or with --all a whole pipeline whose state no run reads.
+
+Only the destination is placed: which streams the pipeline recorded, and whether each one's source can read it again, are in the pipeline's state there, so a pipeline resets whether or not its source connector is installed and its source answers.
 
 Usage: reset [OPTIONS] <DOCUMENT> [STREAMS]...
 
@@ -478,7 +480,7 @@ Arguments:
           The pipeline's document
 
   [STREAMS]...
-          The streams reset
+          The streams reset, each as the pipeline's state shows it: its namespace, a dot and its name, or its name alone
 
 Options:
       --tables
@@ -542,7 +544,7 @@ Options:
           Prints only results and failures: no progress, notes or event lines
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 
 ```
 
