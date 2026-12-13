@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use indicatif::{HumanBytes, HumanDuration};
+use indicatif::HumanBytes;
 use nurt::{Counters, PipelineId, Report, RunStatus, StreamReport};
 
 use super::{Column, installed, run_summary, table, took};
@@ -44,12 +44,27 @@ fn a_summary_s_bytes_are_those_its_table_adds_up_to() {
 }
 
 #[test]
-fn a_summary_s_time_is_to_the_tenth_under_a_minute() {
-    assert_eq!(took(Duration::from_millis(59_900)), "59.9s");
-    assert_eq!(
-        took(Duration::from_secs(60)),
-        HumanDuration(Duration::from_secs(60)).to_string()
-    );
+fn a_duration_reads_in_seconds_to_the_tenth_then_in_minutes_then_in_hours() {
+    for (millis, shown) in [
+        (0, "0s"),
+        (49, "0s"),
+        (50, "0.1s"),
+        (794, "0.8s"),
+        (2_000, "2s"),
+        (2_049, "2s"),
+        (2_050, "2.1s"),
+        (59_900, "59.9s"),
+        (59_949, "59.9s"),
+        (59_950, "1m 0s"),
+        (65_400, "1m 5s"),
+        (65_500, "1m 6s"),
+        (3_599_499, "59m 59s"),
+        (3_599_500, "1h 0m 0s"),
+        (3_725_000, "1h 2m 5s"),
+        (90_061_000, "25h 1m 1s"),
+    ] {
+        assert_eq!(took(Duration::from_millis(millis)), shown, "{millis} ms");
+    }
 }
 
 #[test]

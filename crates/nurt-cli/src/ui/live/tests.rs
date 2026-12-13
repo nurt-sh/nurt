@@ -232,12 +232,12 @@ fn each_phase_has_its_words() {
     assert_eq!(phase_words(&Phase::Stopping, 1), "Stopping");
     // The seconds round up, and a loaded runner may stall a moment before asking.
     let seconds: u64 = phase_words(&backoff, 3)
-        .strip_prefix("Backing off ")
+        .strip_prefix("Backing off 1m ")
         .and_then(|rest| rest.strip_suffix("s (attempt 3)"))
         .expect("the words of a back-off")
         .parse()
         .expect("whole seconds");
-    assert!((80..=90).contains(&seconds), "{seconds}");
+    assert!((20..=30).contains(&seconds), "{seconds}");
     let moment = Phase::BackingOff {
         until: SystemTime::now() + Duration::from_millis(1),
     };
@@ -327,13 +327,13 @@ fn a_rate_is_scaled_and_none_before_any_time_has_passed() {
 }
 
 #[test]
-fn the_clock_reads_minutes_and_seconds_then_hours() {
-    assert_eq!(clock(Duration::from_secs(12)), "00:12");
-    assert_eq!(clock(Duration::from_secs(95)), "01:35");
-    assert_eq!(clock(Duration::from_secs(60)), "01:00");
-    assert_eq!(clock(Duration::from_secs(3_599)), "59:59");
-    assert_eq!(clock(Duration::from_secs(3_600)), "1:00:00");
-    assert_eq!(clock(Duration::from_secs(3_725)), "1:02:05");
+fn the_clock_reads_as_every_duration_does() {
+    assert_eq!(clock(Duration::from_millis(12_300)), "12.3s");
+    assert_eq!(clock(Duration::from_secs(95)), "1m 35s");
+    assert_eq!(clock(Duration::from_secs(60)), "1m 0s");
+    assert_eq!(clock(Duration::from_secs(3_599)), "59m 59s");
+    assert_eq!(clock(Duration::from_secs(3_600)), "1h 0m 0s");
+    assert_eq!(clock(Duration::from_secs(3_725)), "1h 2m 5s");
 }
 
 #[test]

@@ -512,7 +512,7 @@ mod tests {
             trigger: nurt::Trigger::Size,
             rows: 1,
             bytes: 10,
-            took: Duration::from_millis(5),
+            took: Duration::from_millis(1_250),
             phases: nurt::CommitPhases::default(),
             streams: std::collections::BTreeMap::new(),
             acks: nurt::Acks::default(),
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(
             said,
             [
-                "attempt 1: committed 1 row in 5ms",
+                "attempt 1: committed 1 row in 1.3s",
                 "attempt 1: found 1 row of an earlier attempt committed",
             ]
         );
