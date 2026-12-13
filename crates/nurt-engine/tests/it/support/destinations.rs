@@ -1,7 +1,8 @@
 //! Destinations for tests: one that discards what it stages, one that hides a capability, one
 //! that fails at a chosen step, one whose commits wait until a test lets them go, one whose
 //! writes never return, one that counts the sessions it opens and closes and the writers they
-//! create, and one that answers an open with state it rewrote.
+//! create, one that answers an open with state it rewrote, and one that notes every commit it is
+//! sent.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -652,5 +653,73 @@ impl Destination for Restated {
             (self.restate)(&mut opened.state);
             Ok(opened)
         })
+    }
+}
+
+/// Every commit a [`recording`] destination was sent, in order.
+pub(crate) type Sent = Arc<parking_lot::Mutex<Vec<CommitMeta>>>;
+
+/// `inner`, noting every commit its sessions are sent.
+pub(crate) fn recording(inner: Arc<dyn Destination>) -> (Arc<dyn Destination>, Sent) {
+    let sent = Sent::default();
+    let destination = Recording {
+        inner,
+        sent: Arc::clone(&sent),
+    };
+    (Arc::new(destination), sent)
+}
+
+struct Recording {
+    inner: Arc<dyn Destination>,
+    sent: Sent,
+}
+
+struct RecordingSession {
+    inner: Box<dyn DestinationSession>,
+    sent: Sent,
+}
+
+impl Destination for Recording {
+    fn capabilities(&self) -> &Capabilities {
+        self.inner.capabilities()
+    }
+
+    fn check(&self) -> BoxFuture<'_, Result<()>> {
+        self.inner.check()
+    }
+
+    fn open<'a>(&'a self, context: &'a OpenContext) -> BoxFuture<'a, Result<OpenedSession>> {
+        Box::pin(async move {
+            let opened = self.inner.open(context).await?;
+            Ok(OpenedSession {
+                session: Box::new(RecordingSession {
+                    inner: opened.session,
+                    sent: Arc::clone(&self.sent),
+                }),
+                ..opened
+            })
+        })
+    }
+}
+
+impl DestinationSession for RecordingSession {
+    fn apply_schema<'a>(&'a mut self, change: &'a TableChange) -> BoxFuture<'a, Result<()>> {
+        self.inner.apply_schema(change)
+    }
+
+    fn writer<'a>(
+        &'a mut self,
+        table: &'a TableRef,
+    ) -> BoxFuture<'a, Result<Box<dyn DestinationWriter>>> {
+        self.inner.writer(table)
+    }
+
+    fn commit<'a>(&'a mut self, meta: &'a CommitMeta) -> BoxFuture<'a, Result<Receipt>> {
+        self.sent.lock().push(meta.clone());
+        self.inner.commit(meta)
+    }
+
+    fn close(self: Box<Self>) -> BoxFuture<'static, Result<()>> {
+        self.inner.close()
     }
 }
