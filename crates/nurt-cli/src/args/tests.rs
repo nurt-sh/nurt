@@ -16,7 +16,7 @@ fn parsed(args: &[&str]) -> Cli {
 }
 
 #[test]
-fn every_path_a_host_flag_takes_is_absolute_from_the_working_directory() {
+fn the_host_s_grants_and_connector_directories_are_absolute_from_the_working_directory() {
     let cli = parsed(&[
         "--host",
         "host.yaml",
@@ -37,22 +37,32 @@ fn every_path_a_host_flag_takes_is_absolute_from_the_working_directory() {
         "connectors",
     ]);
     let host = cli.host;
-    assert_eq!(host.file, Some(here("host.yaml")));
+    // What the sandbox and the secret resolver are given, which take paths from the root.
     assert_eq!(host.connectors, [here("bin")]);
     assert_eq!(host.allow_write, [here("out")]);
     assert_eq!(host.allow_read, [here("in")]);
     assert_eq!(host.allow_secret_files, [here("secrets")]);
-    assert_eq!(host.tls_cert, Some(here("pki/host.pem")));
-    assert_eq!(host.tls_key, Some(here("pki/host.key")));
-    assert_eq!(host.tls_ca, Some(here("pki/ca.pem")));
+    // Files the command line opens itself, from where it runs, and names as they were typed.
+    assert_eq!(host.file, Some(PathBuf::from("host.yaml")));
+    assert_eq!(host.tls_cert, Some(PathBuf::from("pki/host.pem")));
+    assert_eq!(host.tls_key, Some(PathBuf::from("pki/host.key")));
+    assert_eq!(host.tls_ca, Some(PathBuf::from("pki/ca.pem")));
     // A path given from the root is kept as it is.
     let rooted = parsed(&["--allow-write", "/srv/out", "connectors"]);
     assert_eq!(rooted.host.allow_write, [PathBuf::from("/srv/out")]);
 }
 
+/// A path as it was typed, which the command line shows so and opens from where it runs.
+fn typed(path: &str) -> PathBuf {
+    PathBuf::from(path)
+}
+
+/// The document a verb names, where it names one.
+type DocumentOf = fn(Verb) -> Option<PathBuf>;
+
 #[test]
-fn every_path_a_verb_takes_is_absolute_from_the_working_directory() {
-    let documents: [(&[&str], fn(Verb) -> Option<PathBuf>); 4] = [
+fn each_verb_s_document_is_kept_as_it_was_typed() {
+    let documents: [(&[&str], DocumentOf); 4] = [
         (&["check", "nurt.yaml"], |verb| match verb {
             Verb::Check { document } => Some(document),
             _ => None,
@@ -78,10 +88,14 @@ fn every_path_a_verb_takes_is_absolute_from_the_working_directory() {
     for (args, document) in documents {
         assert_eq!(
             document(parsed(args).verb),
-            Some(here("nurt.yaml")),
+            Some(typed("nurt.yaml")),
             "{args:?}"
         );
     }
+}
+
+#[test]
+fn every_other_path_a_verb_takes_is_kept_as_it_was_typed() {
     let Verb::Run { events, report, .. } = parsed(&[
         "run",
         "nurt.yaml",
@@ -94,19 +108,19 @@ fn every_path_a_verb_takes_is_absolute_from_the_working_directory() {
     else {
         panic!("run parses as run");
     };
-    assert_eq!(events, Some(here("events.ndjson")));
-    assert_eq!(report, Some(here("out/report.json")));
+    assert_eq!(events, Some(typed("events.ndjson")));
+    assert_eq!(report, Some(typed("out/report.json")));
     let Verb::Init { path } = parsed(&["init"]).verb else {
         panic!("init parses as init");
     };
-    assert_eq!(path, here("nurt.yaml"));
+    assert_eq!(path, typed("nurt.yaml"));
     let Verb::Connector {
         action: ConnectorAction::New { into, .. },
     } = parsed(&["connector", "new", "tickets"]).verb
     else {
         panic!("connector new parses as itself");
     };
-    assert_eq!(into, std::env::current_dir().expect("a working directory"));
+    assert_eq!(into, typed("."));
     let Verb::Connector {
         action: ConnectorAction::Install(install),
     } = parsed(&[
@@ -122,9 +136,9 @@ fn every_path_a_verb_takes_is_absolute_from_the_working_directory() {
     else {
         panic!("connector install parses as itself");
     };
-    assert_eq!(install.path, here("dist/c-0.1.0-py3-none-any.whl"));
-    assert_eq!(install.python, Some(here("venv/bin/python3")));
-    assert_eq!(install.requirements, Some(here("requirements.txt")));
+    assert_eq!(install.path, typed("dist/c-0.1.0-py3-none-any.whl"));
+    assert_eq!(install.python, Some(typed("venv/bin/python3")));
+    assert_eq!(install.requirements, Some(typed("requirements.txt")));
 }
 
 #[test]
