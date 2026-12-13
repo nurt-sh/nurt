@@ -28,7 +28,7 @@ async fn certify(args: &[&str]) -> Output {
     let confined = given.iter().any(|arg| {
         arg.starts_with("--allow-read")
             || arg.starts_with("--allow-write")
-            || *arg == "--network"
+            || *arg == "--allow-network"
             || *arg == "--sandboxed"
     });
     given.retain(|arg| *arg != "--sandboxed");
@@ -110,7 +110,7 @@ async fn a_connector_seen_to_keep_every_clause_exits_zero_and_reports_as_json() 
         "source",
         "--config",
         &config,
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--output",
         "json",
@@ -145,7 +145,7 @@ async fn a_certification_that_could_not_observe_a_clause_exits_one_unless_part_i
         "source",
         "--config",
         r#"{"streams": {"users": []}}"#,
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--kill-seed",
         "515",
@@ -184,7 +184,7 @@ async fn a_connector_that_breaks_a_clause_exits_one_and_says_which() {
         binary,
         "--role",
         "destination",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
     ])
     .await;
@@ -201,7 +201,7 @@ async fn a_role_the_connector_does_not_serve_exits_one() {
         binary,
         "--role",
         "destination",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
     ])
     .await;
@@ -211,7 +211,7 @@ async fn a_role_the_connector_does_not_serve_exits_one() {
         binary,
         "--role",
         "destination",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--output",
         "json",
@@ -227,7 +227,7 @@ async fn a_role_the_connector_does_not_serve_exits_one() {
         binary,
         "--role",
         "destination",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--require",
         "partial",
@@ -240,7 +240,14 @@ async fn a_role_the_connector_does_not_serve_exits_one() {
 async fn a_connector_serving_no_role_is_reported_as_certifying_nothing() {
     let binary = example("serve_nothing");
     let binary = binary.to_str().expect("a UTF-8 path");
-    let output = certify(&[binary, "--env", "LLVM_PROFILE_FILE", "--output", "json"]).await;
+    let output = certify(&[
+        binary,
+        "--pass-env",
+        "LLVM_PROFILE_FILE",
+        "--output",
+        "json",
+    ])
+    .await;
     assert_eq!(code(&output), Some(1));
     let report: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("the report is JSON");
@@ -284,7 +291,13 @@ async fn a_connector_serving_one_role_is_certified_in_it_alone() {
     let binary = example("serve_source");
     let binary = binary.to_str().expect("a UTF-8 path");
     let config = r#"{"seed": 7, "streams": [{"name": "events", "rows": 5}]}"#;
-    let args = [binary, "--config", config, "--env", "LLVM_PROFILE_FILE"];
+    let args = [
+        binary,
+        "--config",
+        config,
+        "--pass-env",
+        "LLVM_PROFILE_FILE",
+    ];
     // Five rows end before a kill lands.
     let output = certify(&[&args[..], &["--require", "partial"]].concat()).await;
     assert_eq!(
@@ -308,7 +321,7 @@ async fn nothing_a_certified_connector_says_shows_a_secret_its_configuration_res
         "--allow-env",
         "NURT_TEST_SAID",
         "--trust-binaries",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--log-level",
         "info",
@@ -340,7 +353,7 @@ async fn a_secret_like_json_punctuation_leaves_the_printed_document_whole() {
         "--allow-env",
         "NURT_TEST_SAID",
         "--trust-binaries",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--require",
         "partial",
@@ -371,7 +384,7 @@ async fn the_help_and_the_reports_read_as_they_did() {
             "source",
             "--config",
             USERS,
-            "--env",
+            "--pass-env",
             "LLVM_PROFILE_FILE",
             // Points a load of two rows, committed once, never reaches: after its third
             // commit, and its fifth.
@@ -410,7 +423,7 @@ async fn a_destination_binary_that_reads_back_is_certified_in_every_clause() {
         "destination",
         "--config",
         &config,
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--output",
         "json",
@@ -448,7 +461,7 @@ async fn a_kill_timeout_from_the_command_line_bounds_the_kill_clauses() {
         "destination",
         "--config",
         &config,
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--kill-timeout",
         "0",
@@ -478,7 +491,7 @@ async fn a_certification_that_outlives_its_timeout_fails_where_it_was_cut_and_ex
         std::fs::remove_file(directory.path().join("members")).ok();
         let args = [
             launched.as_str(),
-            "--env",
+            "--pass-env",
             "LLVM_PROFILE_FILE",
             "--output",
             "json",
@@ -523,7 +536,13 @@ async fn a_certification_asked_for_no_timeout_runs_unbounded_and_takes_no_timeou
     // A stream of no rows: its read ends within its first credit, so nothing waits to see
     // it hold to one.
     let config = r#"{"seed": 7, "streams": [{"name": "events", "rows": 0}]}"#;
-    let args = [binary, "--config", config, "--env", "LLVM_PROFILE_FILE"];
+    let args = [
+        binary,
+        "--config",
+        config,
+        "--pass-env",
+        "LLVM_PROFILE_FILE",
+    ];
     let unbounded = ["--no-timeout", "--require", "partial", "--role", "source"];
     let unbounded = [&unbounded[..], &["--kill-seed", "1"]].concat();
     let output = certify(&[&args[..], &unbounded].concat()).await;
@@ -597,19 +616,18 @@ async fn a_wrong_command_line_exits_sixty_four() {
     let tls_with_binary = ["connector"].into_iter().chain(tls).collect::<Vec<_>>();
     let cert_with_binary = ["connector", "--tls-cert", "cert.pem"];
     let key_with_binary = ["connector", "--tls-key", "key.pem"];
-    let env_with_endpoint = ["grpcs://localhost:1", "--env", "HOME"]
+    let env_with_endpoint = ["grpcs://localhost:1", "--pass-env", "HOME"]
         .into_iter()
         .chain(tls)
         .collect::<Vec<_>>();
-    let cases: [&[&str]; 16] = [
+    let cases: [&[&str]; 15] = [
         &[],
         // A pipeline's host is no connector's to certify: its flags are refused, never ignored.
         &["connector", "--host", "host.yaml"],
         &["connector", "--connectors", "/opt"],
-        &["connector", "--allow-network"],
         // No configuration is taken on the command line, where every user can read it.
         &["connector", "--trust-binaries", "--config", "{}"],
-        &["connector", "--trust-binaries", "--network"],
+        &["connector", "--trust-binaries", "--allow-network"],
         &["connector", "--trust-binaries", "--allow-read", "/usr"],
         &["connector", "--trust-binaries", "--allow-write", "/tmp"],
         &["grpcs://localhost:1"],
@@ -730,7 +748,7 @@ async fn a_report_to_a_pipe_nobody_reads_exits_seventy_four_within_its_bound() {
             "--config-file",
             "-",
             "--trust-binaries",
-            "--env",
+            "--pass-env",
             "LLVM_PROFILE_FILE",
             "--output",
             "json",
@@ -835,7 +853,7 @@ async fn a_certification_that_ends_leaves_nothing_its_connectors_started() {
         launched.as_str(),
         "--config",
         config,
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
     ];
     let output = certify(&[&args[..], &["--require", "partial"]].concat()).await;
@@ -856,7 +874,7 @@ async fn a_certification_cut_at_its_timeout_leaves_nothing_its_connectors_starte
     // Its configuration never answers: the certification is cut as a connector waits.
     let launched = launcher(directory.path(), "serve_hang");
     let args = [launched.as_str(), "--role", "destination", "--timeout", "2"];
-    let output = certify(&[&args[..], &["--env", "LLVM_PROFILE_FILE"]].concat()).await;
+    let output = certify(&[&args[..], &["--pass-env", "LLVM_PROFILE_FILE"]].concat()).await;
     assert_eq!(code(&output), Some(1));
     assert!(directory.path().join("members").exists());
     assert_eq!(surviving(directory.path()), Vec::<i32>::new());
@@ -880,7 +898,7 @@ async fn an_interrupted_or_terminated_certification_stops_its_connectors_before_
                 launched.as_str(),
                 "--role",
                 "destination",
-                "--env",
+                "--pass-env",
                 "LLVM_PROFILE_FILE",
                 "--trust-binaries",
             ])
@@ -1301,7 +1319,7 @@ async fn a_shortened_credit_watch_is_noted_beside_its_pass_and_a_second_is_not()
         "--trust-binaries",
         "--config-file",
         "-",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--kill-seed",
         "515",
@@ -1388,7 +1406,7 @@ async fn a_chosen_clause_memory_is_what_each_source_clause_holds_and_says_it_hol
         "source",
         "--config",
         config,
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--output",
         "json",
@@ -1456,7 +1474,7 @@ async fn a_directory_connector_is_certified_by_its_tree() {
         tree,
         "--config-file",
         "-",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--require",
         "partial",

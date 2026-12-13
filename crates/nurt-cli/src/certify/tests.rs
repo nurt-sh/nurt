@@ -447,3 +447,29 @@ fn a_connector_s_path_and_its_configuration_s_are_absolute_from_the_working_dire
     assert_eq!(target.as_deref(), Some(endpoint));
     assert_eq!(config, Some(std::path::PathBuf::from("-")));
 }
+
+#[test]
+fn certify_takes_the_host_s_grants_in_their_own_words() {
+    use clap::Parser as _;
+    let parsed = |asked: &[&str]| {
+        let args = [&["nurt", "certify", "connector"][..], asked].concat();
+        crate::args::Cli::try_parse_from(args)
+    };
+    let cli = parsed(&[
+        "--allow-network",
+        "--allow-env",
+        "DSN",
+        "--pass-env",
+        "LLVM_PROFILE_FILE",
+    ])
+    .expect("certify takes the host's grants");
+    assert!(cli.host.allow_network);
+    assert_eq!(cli.host.allow_env, ["DSN"]);
+    let crate::args::Verb::Certify(args) = cli.verb else {
+        panic!("certify parses as certify");
+    };
+    assert_eq!(args.pass_env, ["LLVM_PROFILE_FILE"]);
+    // One word for one grant: the words certify had of its own are gone.
+    assert!(parsed(&["--network"]).is_err());
+    assert!(parsed(&["--env", "HOME"]).is_err());
+}

@@ -897,7 +897,7 @@ async fn off_a_terminal_no_verb_writes_an_escape_byte() {
         config,
         "--require",
         "partial",
-        "--env",
+        "--pass-env",
         "LLVM_PROFILE_FILE",
         "--trust-binaries",
     ];
@@ -1043,7 +1043,7 @@ fn certifying_target(
         .arg(target)
         .args(["--role", "source", "--trust-binaries", "--config-file"])
         .arg(file)
-        .args(["--env", "LLVM_PROFILE_FILE"])
+        .args(["--pass-env", "LLVM_PROFILE_FILE"])
         .args(args)
         .env(
             "LLVM_PROFILE_FILE",
@@ -1140,7 +1140,7 @@ async fn a_role_the_connector_does_not_serve_says_nothing_at_a_terminal() {
         .arg(example("serve_source"))
         .args(["--trust-binaries", "--require", "partial", "--config-file"])
         .arg(file)
-        .args(["--env", "LLVM_PROFILE_FILE"])
+        .args(["--pass-env", "LLVM_PROFILE_FILE"])
         .env(
             "LLVM_PROFILE_FILE",
             std::env::var_os("LLVM_PROFILE_FILE").unwrap_or_default(),
