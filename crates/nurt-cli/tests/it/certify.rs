@@ -1142,10 +1142,9 @@ async fn a_secret_that_does_not_resolve_ends_the_certification_before_any_connec
     assert_eq!(code(&output), Some(64));
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("config field path"), "{said}");
-    assert!(
-        !said.contains("hunter2") && !said.contains("NURT_TEST_UNSET"),
-        "{said}"
-    );
+    // Of the value, the reference alone is named: the text written beside it is not.
+    assert!(said.contains("${env:NURT_TEST_UNSET_VARIABLE}"), "{said}");
+    assert!(!said.contains("hunter2"), "{said}");
     assert!(output.stdout.is_empty());
 }
 
@@ -1285,10 +1284,9 @@ async fn a_reference_to_a_secret_the_command_line_does_not_allow_is_refused_unre
         assert_eq!(code(&output), Some(64), "{reference}");
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(said.contains("config field path"), "{said}");
-        assert!(
-            !said.contains("hunter2") && !said.contains("NURT_TEST") && !said.contains("secret"),
-            "{said}"
-        );
+        // The reference, a variable's name or a file's path, is named, and never what it holds.
+        assert!(said.contains(&reference), "{said}");
+        assert!(!said.contains("hunter2"), "{said}");
     }
 }
 

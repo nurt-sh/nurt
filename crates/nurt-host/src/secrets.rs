@@ -10,6 +10,7 @@ mod tests;
 
 use std::{fmt, mem};
 
+use nurt_connector::text::shown;
 use zeroize::{Zeroize as _, Zeroizing};
 
 pub use named::NAMED_BY_SECRET;
@@ -18,6 +19,8 @@ pub(crate) use redact::DROPPED;
 pub use redact::Redactions;
 pub use reference::ReferenceFault;
 pub use resolve::{EnvSecrets, SecretFault, SecretKind, SecretReference, SecretResolver, Secrets};
+
+use reference::{FIELD_BYTES, refusal};
 
 use crate::limits::SECRET_REFERENCES;
 use nurt_wire::limits::{CONFIG_BYTES, count};
@@ -180,8 +183,8 @@ impl Drop for Wiping<'_> {
     }
 }
 
-/// Why a configuration could not be held, or its secrets not resolved: the field, never its
-/// value.
+/// Why a configuration could not be held, or its secrets not resolved: the field, and of its
+/// value only a reference the host refuses, which names where a secret is kept and holds none.
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
@@ -208,13 +211,15 @@ pub enum SecretError {
         /// What is wrong with the reference.
         fault: ReferenceFault,
     },
-    /// A reference names what the host's operator lets no configuration reach.
-    #[error("config field {field}: its {kind} reference is to nothing this host resolves")]
+    /// A reference names what the host's operator lets no configuration reach: the refusal
+    /// names it, and what allows it.
+    #[error("config field {}: {}", shown(.field, FIELD_BYTES), refusal(.reference))]
     Refused {
         /// The field, as a path of keys and indexes.
         field: String,
-        /// The reference's kind.
-        kind: SecretKind,
+        /// The reference: a variable's name, a file's path or a secret's name, which says where a
+        /// secret is kept and holds none.
+        reference: SecretReference,
     },
     /// A reference resolved to a secret of nothing but `*` and whitespace, which the `***` that
     /// replaces a secret in a text would hold.

@@ -16,6 +16,7 @@ mod kills;
 pub mod limits;
 pub mod local;
 pub mod network;
+mod pasted;
 pub mod provider;
 pub mod registry;
 pub mod remote;

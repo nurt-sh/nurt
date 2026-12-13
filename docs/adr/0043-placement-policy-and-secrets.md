@@ -267,8 +267,16 @@ given. A host enforces that only where it closes each of these:
     may write, `..` refused; and for `${secret:..}`
     a store of named secrets (`Secrets::secret_store`; `EnvSecrets::named("NURT_SECRET_")` reads
     `NURT_SECRET_<NAME>`). A reference outside them is refused (`secret_refused`), naming the
-    field, never the reference. An author reaches what the operator listed, and the
-    connector's own configuration; nothing else of the host's.
+    field and the reference with what allows it: a variable's name, which `allow_env` and
+    `--allow-env` allow, or a file's path, whose directory `allow_secret_files` and
+    `--allow-secret-files` allow. A reference holds no secret, and its author wrote it; a file's
+    is refused before anything is opened, so a refusal says nothing of what the host holds. A
+    document is hostile input, so the reference is shown as a connector's text is, and a flag is
+    given with its value only where a shell takes the value as it is: a variable's portable name,
+    `[A-Za-z_][A-Za-z0-9_]*`, or a directory from the root of letters, digits, `/`, `.`, `_` and
+    `-` with no `..` step; any other is refused with the flag alone. An
+    author reaches what the operator listed, and the connector's own configuration; nothing
+    else of the host's.
   - Every resolved value is kept in the `Redactions` of the placement, every start's
     together, and replaced by `***` in its errors, its last words and its output, as it is
     written, as JSON and `{:?}` write it, as `shown` writes each of those, and as

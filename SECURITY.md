@@ -181,7 +181,10 @@ anything runs; none is ignored.
   nothing but `*` and whitespace, which `***` would hold, is refused as it resolves
   (`secret_unredactable`), and no line of a secret, or part of one at a cut, of nothing but
   those is found.
-- A configuration error names the field and what is wrong with it, never the value.
+- A configuration error names the field and what is wrong with it, never the value; a secret
+  reference the host refuses is named, with what allows it, as it holds no secret. It is shown
+  as a connector's text is, and the flag that allows it carries its value only where a shell
+  takes the value as it is.
   `Secret<T>` redacts `Debug`, `Display` and `Serialize`, is wiped when dropped and is not
   `Clone`.
 - Text from a connector, its errors, last words, output, the names it gives streams and
