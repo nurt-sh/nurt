@@ -658,6 +658,67 @@ async fn by_default_no_reference_of_any_kind_resolves() {
     }
 }
 
+/// The refusal of `reference`, in the field `dsn`.
+fn refusal_of(kind: SecretKind, name: &str) -> String {
+    let reference = SecretReference {
+        kind,
+        name: name.to_owned(),
+    };
+    let field = "dsn".to_owned();
+    SecretError::Refused { field, reference }.to_string()
+}
+
+#[tokio::test]
+async fn a_refusal_suggests_a_flag_only_for_a_name_safe_to_paste_and_shows_the_rest_escaped() {
+    // What a document may name: a command a shell runs, an escape a terminal obeys, and a mark
+    // that reorders what is shown.
+    let hostile = ["$(touch pwned)", "A\u{1b}[2J", "A\u{202e}B"];
+    for name in hostile {
+        let said = refusal_of(SecretKind::Env, name);
+        assert!(
+            said.contains("allow its variable with `--allow-env`"),
+            "{said}"
+        );
+        assert!(!said.contains(&format!("--allow-env {name}")), "{said}");
+        let directory = format!("/run/{name}");
+        let said = refusal_of(SecretKind::File, &format!("{directory}/dsn"));
+        assert!(
+            said.contains("allow its directory with `--allow-secret-files`"),
+            "{said}"
+        );
+        assert!(
+            !said.contains(&format!("--allow-secret-files {directory}")),
+            "{said}"
+        );
+    }
+    for name in hostile.into_iter().chain(["DB_PASSWORD"]) {
+        for kind in [SecretKind::Env, SecretKind::File, SecretKind::Named] {
+            let said = refusal_of(kind, name);
+            let bound = said.len() * 2;
+            let escaped = nurt_connector::text::shown(&said, bound);
+            assert_eq!(said, escaped, "nothing in it acts on a terminal");
+        }
+    }
+    // A name safe to paste is given in the flag that allows it.
+    let said = refusal_of(SecretKind::Env, "DB_PASSWORD");
+    assert!(said.contains("`--allow-env DB_PASSWORD`"), "{said}");
+    let said = refusal_of(SecretKind::File, "/run/secrets/dsn");
+    assert!(
+        said.contains("`--allow-secret-files /run/secrets`"),
+        "{said}"
+    );
+    // A name a document gives is refused so through the resolver too.
+    let document = serde_json::json!({ "dsn": "${env:$(touch pwned)}" });
+    let refused = Config::from(&document)
+        .resolved(&Secrets::new(), &Redactions::new())
+        .await
+        .expect_err("refused");
+    assert_eq!(
+        refused.to_string(),
+        refusal_of(SecretKind::Env, "$(touch pwned)")
+    );
+}
+
 #[tokio::test]
 async fn a_configuration_author_reaches_no_secret_of_the_host_the_operator_did_not_list() {
     let outside = tempfile::tempdir().expect("a temporary directory");
@@ -678,13 +739,31 @@ async fn a_configuration_author_reaches_no_secret_of_the_host_the_operator_did_n
             .await;
         let error = sent.expect_err("refused");
         assert_eq!(error.code(), "secret_refused");
+        // The reference names what to allow and holds no secret; what it reaches is never said.
+        let SecretError::Refused { field, reference } = &error else {
+            panic!("refused: {error:?}");
+        };
+        assert_eq!(field, "home");
+        let home = SecretReference {
+            kind: SecretKind::Env,
+            name: "HOME".to_owned(),
+        };
+        assert_eq!(reference, &home);
         let said = format!("{error} {error:?}");
-        assert!(said.contains("config field "), "{said}");
-        assert!(
-            !said.contains("top-secret") && !said.contains(&private) && !said.contains("HOME"),
-            "{said}"
-        );
+        assert!(!said.contains("top-secret"), "{said}");
     }
+    let by_file = Config::from(&serde_json::json!({ "password": format!("${{file:{private}}}") }))
+        .resolved(&scoped, &Redactions::new())
+        .await
+        .expect_err("refused");
+    let SecretError::Refused { reference, .. } = &by_file else {
+        panic!("refused: {by_file:?}");
+    };
+    assert_eq!(
+        (reference.kind, reference.name.as_str()),
+        (SecretKind::File, private.as_str())
+    );
+    assert!(!format!("{by_file} {by_file:?}").contains("top-secret"));
     let token = format!("${{file:{}}}", listed.path().join("token").display());
     let sent = Config::from(&serde_json::json!({ "token": token }))
         .resolved(&scoped, &Redactions::new())
