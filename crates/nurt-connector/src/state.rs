@@ -104,6 +104,12 @@ pub enum StateEntry {
         /// The stream.
         stream: StreamName,
     },
+    /// A stream whose source cannot read again what it acknowledged, as the last run to commit
+    /// found it; a reset reads it here, never asking the source.
+    Unreplayable {
+        /// The stream.
+        stream: StreamName,
+    },
     /// A table's schema.
     Schema {
         /// The table.
@@ -199,6 +205,7 @@ impl StateEntry {
             Self::Generation { stream, .. } => StateKey::Generation(stream.clone()),
             Self::Completed { stream, .. } => StateKey::Completed(stream.clone()),
             Self::Reset { stream } => StateKey::Reset(stream.clone()),
+            Self::Unreplayable { stream } => StateKey::Unreplayable(stream.clone()),
             Self::Schema { table, .. } => StateKey::Schema(table.clone()),
             Self::Names { table, .. } => StateKey::Names(table.clone()),
             Self::Sequences { table, .. } => StateKey::Sequences(table.clone()),
@@ -306,6 +313,9 @@ pub struct PipelineState {
     pub tables: BTreeMap<TablePath, TableState>,
     /// The streams a reset marks, which records each where state holds nothing else of it.
     pub resets: BTreeSet<StreamName>,
+    /// The streams whose source cannot read again what it acknowledged, as the last run to commit
+    /// found each; the mark is no record of where a stream's reads stand.
+    pub unreplayable: BTreeSet<StreamName>,
     /// The epoch of the session whose commit recorded each partition's position, by stream and
     /// partition.
     pub recorded_by: BTreeMap<(StreamName, PartitionId), Epoch>,
