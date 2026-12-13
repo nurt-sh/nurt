@@ -14,6 +14,9 @@ use crate::{Error, Host, codes};
 /// `allow_write`, `allow_read`, `always_readable`, `allow_env`, `allow_secret_files`,
 /// `allow_network` and `remote`.
 ///
+/// A relative path it names is taken from the directory of the file it was read from, as a
+/// document's are from its own.
+///
 /// ```
 /// # async fn example() -> Result<(), nurt::Error> {
 /// let file = nurt::HostFile::parse("connectors: [/opt/nurt/bin]\nallow_write: [/data]\n")?;
@@ -116,14 +119,31 @@ impl HostFile {
     ///
     /// # Errors
     ///
-    /// As [`Document::parse`](crate::Document::parse), saying "the host file".
+    /// As [`Document::parse`](crate::Document::parse), saying "the host file";
+    /// `host_path_relative` for a relative path, which a file read from no file has nothing to
+    /// take from.
     pub fn parse(text: &str) -> Result<Self, Error> {
-        crate::document::hostile_read_or_default(text, HOST_FILE, None)
+        let mut file: Self = crate::document::hostile_read_or_default(text, HOST_FILE, None)?;
+        if let Some((key, path)) = file
+            .paths()
+            .into_iter()
+            .find(|(_, path)| path.is_relative())
+        {
+            let message = format!(
+                "the host file's `{key}` names `{}`, a relative path, but the host file was read \
+                 from no file for it to be relative to: name the path from the root, or read the \
+                 host file from its file",
+                path.display()
+            );
+            return Err(Error::config(codes::HOST_PATH_RELATIVE, message));
+        }
+        Ok(file)
     }
 
     /// The host file at `path`, read as [`Document::from_path`](crate::Document::from_path)
-    /// reads a document, its faults starting with the file's name: the host it allows lets no
-    /// pipeline write where the file lies.
+    /// reads a document, its faults starting with the file's name, and each relative path it
+    /// names taken from the file's directory: the host it allows lets no pipeline write where the
+    /// file lies.
     ///
     /// # Errors
     ///
@@ -142,8 +162,38 @@ impl HostFile {
         // Where it was read from, whatever the working directory is by the time it is guarded.
         let absolute =
             std::path::absolute(path).map_err(|cause| Error::unreadable(HOST_FILE, path, cause))?;
+        if let Some(dir) = absolute.parent() {
+            for (_, named) in file.paths() {
+                if named.is_relative() {
+                    // Its `.` steps name nothing and are dropped; a `..` is kept, as the links
+                    // before it decide where it leads.
+                    *named = dir.join(&*named).components().collect();
+                }
+            }
+        }
         file.read_from = Some(absolute);
         Ok(file)
+    }
+
+    /// Each path the file names, by the key that names it.
+    fn paths(&mut self) -> Vec<(&'static str, &mut PathBuf)> {
+        let lists = [
+            ("connectors", &mut self.connectors),
+            ("allow_write", &mut self.allow_write),
+            ("allow_read", &mut self.allow_read),
+            ("always_readable", &mut self.always_readable),
+            ("allow_secret_files", &mut self.allow_secret_files),
+        ];
+        let mut paths = Vec::new();
+        for (key, list) in lists {
+            paths.extend(list.iter_mut().map(|path| (key, path)));
+        }
+        if let Some(remote) = &mut self.remote {
+            paths.push(("remote.cert", &mut remote.cert));
+            paths.push(("remote.key", &mut remote.key));
+            paths.push(("remote.ca", &mut remote.ca));
+        }
+        paths
     }
 
     /// The host the file allows.

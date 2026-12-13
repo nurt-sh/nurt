@@ -38,6 +38,8 @@ pub const PATTERN_UNMATCHED: Code = Code::new("pattern_unmatched");
 pub const TRANSFORM_UNKNOWN: Code = Code::new("transform_unknown");
 /// A host file sets something that needs a feature this build of the facade lacks.
 pub const HOST_SETTING_UNAVAILABLE: Code = Code::new("host_setting_unavailable");
+/// A host file names a relative path, and was read from no file for it to be relative to.
+pub const HOST_PATH_RELATIVE: Code = Code::new("host_path_relative");
 /// A transform needs a feature this build of the facade lacks.
 pub const TRANSFORM_UNAVAILABLE: Code = Code::new("transform_unavailable");
 /// An `hmac_sha256` mask has no key.

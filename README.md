@@ -479,6 +479,12 @@ its host allows. Both sides use the same words:
 | Compiled-in connectors (trusted) | `.source::<C>()`, `.destination::<C>()` | `connector: <id>` |
 | Code transforms (trusted) | `.transform(name, t)` | `transform: [{ code: name }]` |
 
+The host's paths mean the same wherever it runs from. A relative path a flag names is taken from
+the working directory as the command line parses it, as any command takes one, and one a host file
+names from the host file's directory (`HostFile::from_path`), as a document's are from its own; a
+host file read from text has no directory, and refuses a relative path (`host_path_relative`).
+`Host`'s builders take paths from the root.
+
 `nurt::Pipeline` is the only way to a run. `Pipeline::builder` and `Pipeline::from_path` (or
 `Pipeline::from_document`, `Pipeline::from_text`) make a `PipelineBuilder`, which is a builder over
 a `Document`: the same model, so the same mistake fails with the same error from either, and

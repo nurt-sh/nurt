@@ -93,6 +93,7 @@ pub const nurt::codes::DOCUMENT_UNKNOWN_KEY: nurt_engine::error::codes::Code
 pub const nurt::codes::DOCUMENT_UNREADABLE: nurt_engine::error::codes::Code
 pub const nurt::codes::DOCUMENT_VERSION: nurt_engine::error::codes::Code
 pub const nurt::codes::ENVIRONMENT_UNAVAILABLE: nurt_engine::error::codes::Code
+pub const nurt::codes::HOST_PATH_RELATIVE: nurt_engine::error::codes::Code
 pub const nurt::codes::HOST_SETTING_UNAVAILABLE: nurt_engine::error::codes::Code
 pub const nurt::codes::MASK_KEY_LITERAL: nurt_engine::error::codes::Code
 pub const nurt::codes::MASK_KEY_MISSING: nurt_engine::error::codes::Code

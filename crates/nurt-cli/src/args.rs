@@ -3,9 +3,12 @@
 #[cfg(test)]
 mod tests;
 
+use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 
 use clap::builder::styling::{AnsiColor, Effects, Style, Styles};
+use clap::builder::{OsStringValueParser, TypedValueParser};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// The look of `--help` and of a usage error, in the palette of the rest of the command line.
@@ -46,6 +49,48 @@ fn examples(lines: &str) -> String {
     format!("{heading}Examples:{heading:#}\n{lines}")
 }
 
+/// `path` from the root: a relative one is taken from the working directory, as any command takes
+/// it, so whatever reads it later reads the path the shell that typed it meant. Its `.` steps name
+/// nothing and are dropped; a `..` is kept, as the links before it decide where it leads.
+pub(crate) fn from_here(path: OsString) -> io::Result<PathBuf> {
+    std::path::absolute(path)
+}
+
+/// `path` as [`from_here`] takes it, but `-`, which names a standard stream.
+fn from_here_unless_standard(path: OsString) -> io::Result<PathBuf> {
+    if path == "-" {
+        return Ok(PathBuf::from(path));
+    }
+    from_here(path)
+}
+
+/// `path` as [`from_here`] takes it, but a program named alone, which is looked up on `PATH`
+/// where it runs.
+fn program_from_here(path: OsString) -> io::Result<PathBuf> {
+    let path = PathBuf::from(path);
+    if path.components().count() > 1 {
+        from_here(path.into_os_string())
+    } else {
+        Ok(path)
+    }
+}
+
+/// A path the command line takes, as [`from_here`] takes it.
+fn path() -> impl TypedValueParser<Value = PathBuf> {
+    OsStringValueParser::new().try_map(from_here)
+}
+
+/// A path the command line takes, or `-` for a standard stream, as [`from_here_unless_standard`]
+/// takes it.
+pub(crate) fn path_or_standard() -> impl TypedValueParser<Value = PathBuf> {
+    OsStringValueParser::new().try_map(from_here_unless_standard)
+}
+
+/// A program the command line takes, as [`program_from_here`] takes it.
+fn program() -> impl TypedValueParser<Value = PathBuf> {
+    OsStringValueParser::new().try_map(program_from_here)
+}
+
 /// Write, check, run, inspect and certify nurt pipelines and connectors.
 #[derive(Debug, Parser)]
 #[command(name = "nurt", version, styles = STYLES, after_help = examples(EXAMPLES))]
@@ -80,22 +125,22 @@ pub(crate) struct Cli {
 pub(crate) struct HostArgs {
     /// The operator's host file; by default
     /// `$XDG_CONFIG_HOME/nurt/host.yaml`, where it exists.
-    #[arg(long = "host", value_name = "PATH", global = true)]
+    #[arg(long = "host", value_name = "PATH", global = true, value_parser = path())]
     pub(crate) file: Option<PathBuf>,
     /// A directory local connectors are found in; by default
     /// `$XDG_DATA_HOME/nurt/connectors`.
-    #[arg(long, value_name = "DIR", global = true)]
+    #[arg(long, value_name = "DIR", global = true, value_parser = path())]
     pub(crate) connectors: Vec<PathBuf>,
     /// Runs local connectors with your own access, in no sandbox.
     #[arg(long, global = true)]
     pub(crate) trust_binaries: bool,
     /// A root a document may let its connectors write beneath; `nurt certify` grants each root to
     /// its connector, so give it roots side by side, none beneath another.
-    #[arg(long, value_name = "PATH", global = true)]
+    #[arg(long, value_name = "PATH", global = true, value_parser = path())]
     pub(crate) allow_write: Vec<PathBuf>,
     /// A root a document may let its connectors read beneath; `nurt certify` grants each root to
     /// its connector, so give it roots side by side, none beneath another.
-    #[arg(long, value_name = "PATH", global = true)]
+    #[arg(long, value_name = "PATH", global = true, value_parser = path())]
     pub(crate) allow_read: Vec<PathBuf>,
     /// Lets a document let its sandboxed connectors share this host's network, its loopback
     /// services included.
@@ -106,16 +151,22 @@ pub(crate) struct HostArgs {
     pub(crate) allow_env: Vec<String>,
     /// A private directory a configuration's `${file:/path}` may reach beneath, which the host
     /// reads, never a connector.
-    #[arg(long, value_name = "DIR", global = true)]
+    #[arg(long, value_name = "DIR", global = true, value_parser = path())]
     pub(crate) allow_secret_files: Vec<PathBuf>,
     /// The host's certificate chain, in PEM, for remote connectors.
-    #[arg(long, value_name = "PATH", global = true, requires_all = ["tls_key", "tls_ca"])]
+    #[arg(
+        long,
+        value_name = "PATH",
+        global = true,
+        requires_all = ["tls_key", "tls_ca"],
+        value_parser = path()
+    )]
     pub(crate) tls_cert: Option<PathBuf>,
     /// The host's private key, in PEM.
-    #[arg(long, value_name = "PATH", global = true, requires = "tls_cert")]
+    #[arg(long, value_name = "PATH", global = true, requires = "tls_cert", value_parser = path())]
     pub(crate) tls_key: Option<PathBuf>,
     /// The CA bundle remote connectors' certificates chain to, in PEM.
-    #[arg(long, value_name = "PATH", global = true, requires = "tls_cert")]
+    #[arg(long, value_name = "PATH", global = true, requires = "tls_cert", value_parser = path())]
     pub(crate) tls_ca: Option<PathBuf>,
 }
 
@@ -141,7 +192,7 @@ pub(crate) enum Verb {
     #[command(after_help = examples(EXAMPLES_INIT))]
     Init {
         /// Where the document is written; it must not exist.
-        #[arg(default_value = "nurt.yaml")]
+        #[arg(default_value = "nurt.yaml", value_parser = path())]
         path: PathBuf,
     },
     /// Builds the pipeline a document describes: validates it, places and handshakes its
@@ -149,11 +200,13 @@ pub(crate) enum Verb {
     #[command(after_help = examples(EXAMPLES_CHECK))]
     Check {
         /// The pipeline's document.
+        #[arg(value_parser = path())]
         document: PathBuf,
     },
     /// Prints the source's catalog.
     Discover {
         /// The pipeline's document.
+        #[arg(value_parser = path())]
         document: PathBuf,
     },
     /// Runs the pipeline a document describes; the first SIGINT or SIGTERM stops it after its
@@ -161,12 +214,13 @@ pub(crate) enum Verb {
     #[command(after_help = examples(EXAMPLES_RUN))]
     Run {
         /// The pipeline's document.
+        #[arg(value_parser = path())]
         document: PathBuf,
         /// Writes each event as a line of JSON to PATH, or to standard output for `-`.
-        #[arg(long, value_name = "PATH|-")]
+        #[arg(long, value_name = "PATH|-", value_parser = path_or_standard())]
         events: Option<PathBuf>,
         /// Writes the run's report, as JSON, to PATH.
-        #[arg(long, value_name = "PATH")]
+        #[arg(long, value_name = "PATH", value_parser = path())]
         report: Option<PathBuf>,
     },
     /// Resets what a pipeline committed; it opens a session, which fences a run of the pipeline
@@ -220,6 +274,7 @@ pub(crate) enum StateAction {
     /// or not its source connector is installed and its source answers.
     Reset {
         /// The pipeline's document.
+        #[arg(value_parser = path())]
         document: PathBuf,
         /// The streams reset, each as the pipeline's state shows it: its namespace, a dot and its
         /// name, or its name alone.
@@ -253,7 +308,7 @@ pub(crate) enum ConnectorAction {
         #[arg(long, value_enum, default_value_t = Lang::Rust)]
         lang: Lang,
         /// The directory the project's directory is made in.
-        #[arg(long, value_name = "DIR", default_value = ".")]
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = path())]
         into: PathBuf,
     },
     /// Installs a connector in the first connector directory: a native binary, or a Python
@@ -296,11 +351,11 @@ pub(crate) struct InstallArgs {
     /// The connector: a native binary, `nurt-connector-<name>`, or a wheel, by its `.whl` name,
     /// naming one `nurt.connectors` entry point: its connector's id and what its launcher serves,
     /// a class, or a tuple of a source class and a destination class.
-    #[arg(value_name = "PATH")]
+    #[arg(value_name = "PATH", value_parser = path())]
     pub(crate) path: PathBuf,
     /// The interpreter a wheel's environment is made with, by default `python3` on the path; on
     /// Linux one in the system's directories, which the sandbox shows.
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, value_name = "PATH", value_parser = program())]
     pub(crate) python: Option<PathBuf>,
     /// A requirements file holding, each with its hash, every package a wheel needs: only those
     /// are installed.
@@ -310,7 +365,7 @@ pub(crate) struct InstallArgs {
     /// its own configuration: a wheel at a URL is named by `--find-links` and its version. Any
     /// other line is refused, and no `${...}` is expanded: an index's credentials come from
     /// `.netrc`.
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "FILE", value_parser = path())]
     pub(crate) requirements: Option<PathBuf>,
 }
 

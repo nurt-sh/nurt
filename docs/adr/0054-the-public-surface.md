@@ -49,7 +49,11 @@ operates its host.
   only paths: a secret's file stays named from the root (`${file:/path}`), as the host resolves
   it beneath the operator's directories, through no link, and a document is often kept where
   others read it, which a secret beside it would join. A connector's configuration is its own,
-  and its paths are its own to read, from the directory it starts in.
+  and its paths are its own to read, from the directory it starts in. The host's paths mean the
+  same wherever it runs from too: a host file's relative path is taken from the host file's
+  directory (`HostFile::from_path`), and one read from text refuses it (`host_path_relative`); the
+  command line takes a flag's relative path from its working directory as it parses it, as any
+  command does, so everything after sees a path from the root.
 - **Code is named, never embedded.** A document refers to in-process connectors and code
   transforms by the names the host registered.
 - **A mask key is a secret reference.** It is one `${env:NAME}`, `${file:/path}` or
