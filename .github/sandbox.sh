@@ -7,8 +7,12 @@
 set -eux
 
 # Bubblewrap from Ubuntu's signed archive, at /usr/bin/bwrap, where the host looks for it, and the
-# system Python's venv, which a Python connector a sandbox runs is installed with.
-sudo apt-get update -q
+# system Python's venv, which a Python connector a sandbox runs is installed with. The update
+# reads Ubuntu's sources alone: the runner image lists others of its own, and one that refuses, as
+# packages.microsoft.com can, fails an update of them all.
+ubuntu=/etc/apt/sources.list.d/ubuntu.sources
+test -f "$ubuntu"
+sudo apt-get update -q -o Dir::Etc::SourceList="$ubuntu" -o Dir::Etc::SourceParts=-
 sudo apt-get install -y -q --no-install-recommends bubblewrap python3-venv
 
 # Ubuntu 24.04 lets a program make an unprivileged user namespace only where an AppArmor

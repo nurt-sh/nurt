@@ -317,11 +317,12 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # From Ubuntu's archive, which mise cannot lock (ADR 0048); the gate refuses one older
-      # than 3.22. The runners' archive mirror can take minutes over each package.
+      # than 3.22. The runners' archive mirror can take minutes over each package. The update reads
+      # Ubuntu's sources alone, as `.github/sandbox.sh` says why.
       - name: Install valgrind
         timeout-minutes: 15
         run: |
-          sudo apt-get update
+          sudo apt-get update -o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=-
           sudo apt-get install --yes --no-install-recommends valgrind
           valgrind --version
       - run: just instructions "${BASE}"
