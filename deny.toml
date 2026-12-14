@@ -52,3 +52,5 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = []
+
+# A probe of the code-owner rule. Its pull request is closed unmerged.
