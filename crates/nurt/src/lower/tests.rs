@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use nurt_connector::limits::MAX_STREAM_NAME_BYTES;
 use nurt_connector::{
     BoxFuture, Catalog, ColumnPath, ConnectorId, DecimalType, LogicalType, Role, StreamName,
 };
@@ -765,15 +766,21 @@ async fn an_empty_include_is_a_restriction_and_an_absent_one_is_none() {
 async fn a_shown_name_is_held_to_its_parts_limits() {
     let (namespace, name) = ("n".repeat(200), "t".repeat(200));
     let shown = format!("{namespace}.{name}");
-    let offered = catalog(&[&[namespace.as_str(), name.as_str()]]);
     let entry = document(vec![Stream::new(shown.clone())]);
-    let lowered = lower(&entry, &Host::new(), &offered)
-        .await
-        .expect("lowered");
     let parted = (Some(namespace.as_str()), name.as_str());
-    let stream = lowered.plan.streams()[0].name();
-    assert_eq!((stream.namespace(), stream.name()), parted);
+    // As the catalog shows it, and as it reads where the catalog lacks it.
+    let offered = catalog(&[&[namespace.as_str(), name.as_str()]]);
+    for offered in [offered, catalog(&[&["public", "x"]])] {
+        let lowered = lower(&entry, &Host::new(), &offered)
+            .await
+            .expect("lowered");
+        let stream = lowered.plan.streams()[0].name();
+        assert_eq!((stream.namespace(), stream.name()), parted);
+    }
     super::showable(&shown).expect("one namespace and name");
+    // Its name at its limit: the dot parts the namespace from the name to the byte.
+    let longest = format!("{namespace}.{}", "t".repeat(MAX_STREAM_NAME_BYTES));
+    super::showable(&longest).expect("a namespace and a name at its limit");
     // Which of two namespaces it ends at, the pipeline's state says.
     let twice = ["n".repeat(100), "m".repeat(100), "t".repeat(100)].join(".");
     super::showable(&twice).expect("two namespaces it could end at");

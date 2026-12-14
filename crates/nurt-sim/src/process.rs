@@ -36,6 +36,9 @@ pub(crate) struct Spawning {
     /// The connector directory, holding what the host opens, checks and hashes, which nothing
     /// runs.
     _connectors: tempfile::TempDir,
+    /// The root an operator lets grants write within, beside the connector directory; the root
+    /// they may read within lies in it and is not there.
+    _roots: tempfile::TempDir,
     /// The source's, then the destination's.
     sides: [Side; 2],
     options: Options,
@@ -69,6 +72,9 @@ impl Spawning {
         installed: Installed,
     ) -> Self {
         let connectors = tempfile::tempdir().expect("a connector directory");
+        // As a host file's grants name them: a root that holds nothing the host runs or keeps,
+        // and one that is not there, which refuses no placement.
+        let roots = tempfile::tempdir().expect("a root grants may be made in");
         let source = serving.factory().spec().id.clone();
         let destination = destination_factory::<SimDestination>().spec().id.clone();
         let mut rng = SplitMix64::new(seed.value() ^ PLAYED);
@@ -77,6 +83,8 @@ impl Spawning {
             let (kills, playing) = (Kills::new(), Arc::clone(&script));
             let local = Local::trusting_binaries()
                 .connectors(connectors.path())
+                .allow_write(roots.path())
+                .allow_read(roots.path().join("absent"))
                 .options(*options)
                 .secrets(canary.vault())
                 .kills(&kills)
@@ -90,6 +98,7 @@ impl Spawning {
         });
         Self {
             _connectors: connectors,
+            _roots: roots,
             sides,
             options: *options,
             canary: canary.clone(),

@@ -7,10 +7,11 @@ mod tests;
 
 use std::fmt::{self, Write as _};
 
-use nurt_connector::{BoxFuture, Secret};
+use nurt_connector::{BoxFuture, ConnectorId, DestinationConnector as _, Secret};
 use nurt_engine::RunOutcome;
 use nurt_host::{
-    ProviderError, Registry, SecretFault, SecretKind, SecretReference, SecretResolver,
+    ConnectorRef, Provider as _, ProviderError, Registry, SecretFault, SecretKind, SecretReference,
+    SecretResolver,
 };
 
 pub(crate) use logged::Logged;
@@ -18,8 +19,21 @@ pub(crate) use logged::Logged;
 use crate::changes::SimChangeSource;
 use crate::destination::SimDestination;
 use crate::oracle::aside;
+use crate::rng::SplitMix64;
+use crate::seed::Seed;
 use crate::source::SimSource;
 use crate::world::World;
+
+/// What the draw of a configuration referring to a secret its host withholds mixes into the
+/// seed: "withheld" in ASCII.
+const WITHHELD: u64 = 0x7769_7468_6865_6c64;
+
+/// References to what the vault refuses, as a host that lets no configuration reach a variable or
+/// a file refuses them: a variable, and a file beneath a directory.
+const WITHHELD_REFERENCES: [&str; 2] = [
+    "${env:NURT_SIM_WITHHELD}",
+    "${file:/run/secrets/nurt-sim/withheld}",
+];
 
 /// The secrets one world's configurations refer to.
 ///
@@ -145,6 +159,37 @@ impl Canary {
         }
     }
 
+    /// Checks, in one seed in ten, drawn apart from every other draw, that a configuration
+    /// referring to a secret its host withholds is refused where it is placed, as
+    /// `secret_refused`, once the canary's secrets before the reference have resolved; and that
+    /// the refusal, which names the reference, holds none of them.
+    ///
+    /// # Panics
+    ///
+    /// Panics, naming the seed, where the configuration is placed or refused otherwise, or its
+    /// refusal holds a secret.
+    pub(crate) async fn check_withheld(&self, seed: Seed) {
+        let mut rng = SplitMix64::new(seed.value() ^ WITHHELD);
+        if !rng.chance(100) {
+            return;
+        }
+        let reference = WITHHELD_REFERENCES[usize::from(rng.chance(500))];
+        let mut config = self.config();
+        // Its field comes after the canary's, which resolve first.
+        config["told"]["withheld"] = serde_json::Value::from(reference);
+        let id = ConnectorId::parse(SimDestination::ID)
+            .expect("the simulated connectors' ids are valid");
+        let placed = self
+            .registry()
+            .destination(&ConnectorRef::new(id), &config)
+            .await;
+        let Err(error) = placed else {
+            panic!("seed {seed}: a configuration referring to {reference} was placed");
+        };
+        self.placed("destination", &error);
+        assert_eq!(error.code(), "secret_refused", "seed {seed}: {error}");
+    }
+
     /// Looks for the secrets in every event and span this thread logs until the guard drops.
     ///
     /// Turmoil's hosts all run on the thread, so it sees the connectors' hosts and the engine's
@@ -182,7 +227,8 @@ fn texts(error: &(dyn std::error::Error + 'static)) -> String {
     texts
 }
 
-/// Resolves the secrets of one [`Canary`], and no other reference.
+/// Resolves the secrets of one [`Canary`], and no other reference: it refuses every variable and
+/// file, as a host that lets no configuration reach one does, and finds no other secret.
 #[derive(Clone)]
 pub(crate) struct Vault(Canary);
 
@@ -198,9 +244,9 @@ impl SecretResolver for Vault {
         reference: &'a SecretReference,
     ) -> BoxFuture<'a, Result<Secret<String>, SecretFault>> {
         let value = match reference.kind {
-            SecretKind::Named => self.0.value(&reference.name),
-            SecretKind::Env | SecretKind::File => None,
+            SecretKind::Named => self.0.value(&reference.name).ok_or(SecretFault::Missing),
+            SecretKind::Env | SecretKind::File => Err(SecretFault::Refused),
         };
-        Box::pin(async move { value.map(Secret::new).ok_or(SecretFault::Missing) })
+        Box::pin(async move { value.map(Secret::new) })
     }
 }

@@ -22,14 +22,19 @@ use crate::workload::SimStream;
 /// How many times a reset that faults is tried before faults are turned off for it.
 const TRIES: usize = 8;
 
+/// What naming a drawn reset's stream as it shows mixes into its draw: "shown" in ASCII.
+const SHOWN: u64 = 0x0073_686f_776e;
+
 /// What a reset that faults kept from committing is tried again with.
 type Unfinished = (Engine, Arc<dyn Destination>);
 
-/// A drawn reset: which pipeline's stream, how, and how long after the runs start.
+/// A drawn reset: which pipeline's stream, what the reset names it by, how, and how long after
+/// the runs start.
 #[derive(Clone)]
 struct Drawn {
     pipeline: PipelineId,
     streams: [StreamName; 1],
+    selected: [StreamSelector; 1],
     scope: ResetScope,
     delay: Duration,
 }
@@ -79,6 +84,10 @@ async fn resetting(
 impl Simulation {
     /// Resets a stream the source can read again, drawn with its scope apart from the seed's
     /// generator, while a run of every pipeline loads in `phase`; whether it drew one.
+    ///
+    /// The reset names the stream by its identity, or, in half the seeds, as an operator types
+    /// it: as it shows, its namespace, a dot and its name. No two of a workload's streams show
+    /// alike, so either way it names the same stream.
     ///
     /// Only resets after which the model's rows still hold are drawn, as [`scopes`] says. A reset
     /// of a stream the pipeline's state records nothing of when the reset opens the destination
@@ -175,6 +184,7 @@ impl Simulation {
             pipeline: PipelineId::parse(PIPELINES[index % workload.pipelines])
                 .expect("valid pipeline id"),
             streams: [name.clone()],
+            selected: [StreamSelector::from(name.clone())],
             scope: ResetScope::Tables,
             delay: Duration::ZERO,
         };
@@ -218,27 +228,33 @@ impl Simulation {
         let pipeline =
             PipelineId::parse(PIPELINES[*index % workload.pipelines]).expect("valid pipeline id");
         let stream = workload.streams[*index].stream_name();
+        // Drawn apart, so every other draw stays as it was.
+        let selected = if SplitMix64::new(seed.value() ^ RESET ^ SHOWN).chance(500) {
+            StreamSelector::from(stream.to_string())
+        } else {
+            StreamSelector::from(stream.clone())
+        };
         Some(Drawn {
             pipeline,
             streams: [stream],
+            selected: [selected],
             scope,
             delay: Duration::from_millis(rng.below(40)),
         })
     }
 }
 
-/// Tries `drawn` once, with `engine`, naming its stream by its identity.
+/// Tries `drawn` once, with `engine`, naming its stream as it was drawn to.
 async fn tried(
     engine: &Engine,
     drawn: &Drawn,
     destination: &Arc<dyn Destination>,
     (world, name): (&World, &str),
 ) -> Result<ResetReport, nurt_engine::Error> {
-    let streams = drawn.streams.clone().map(StreamSelector::from);
     let answer = engine
         .reset(
             &drawn.pipeline,
-            &streams,
+            &drawn.selected,
             drawn.scope,
             Arc::clone(destination),
         )
