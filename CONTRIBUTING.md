@@ -11,7 +11,9 @@ this standard, and points here where a rule is already stated.
 ## Workflow
 
 - Work on a branch and open a pull request; `main` accepts changes only through pull requests
-  whose checks pass.
+  whose checks pass. One that changes what the build trusts, as `.github/CODEOWNERS` lists it
+  (CI and its actions, the dependency policy and audits, the pinned tools, the toolchain,
+  cargo's settings, `nurt-fd` and `nurt-connector-macros`), also needs its owner's review.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org) with a crate scope:
   `fix(engine): release reservations on writer errors`. Subjects are imperative, lowercase, at most
   72 characters. Details go in the body.
