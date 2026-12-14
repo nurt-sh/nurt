@@ -115,7 +115,8 @@ pub struct Features {
     /// partition ends; one time in two of the streaming seeds.
     pub churn: bool,
     /// Once every phase converged, a stream the source can read again is reset, from its
-    /// beginning or with its tables, while runs of every pipeline load, and they converge again.
+    /// beginning or with its tables, named by its identity or as it shows, while runs of every
+    /// pipeline load, and they converge again.
     pub reset: bool,
     /// Streams pushing JSON whose every eighth record carries a wide object of JSON, declared
     /// as JSON, so most of what a run holds is data.

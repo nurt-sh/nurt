@@ -150,10 +150,12 @@ generation.
 - **The simulation's `reset` feature**, drawn apart from the seed's generator: once every phase
   converged, a stream is reset, from its beginning or with its tables, its destination placed
   alone, while a run of every pipeline loads, the network disrupted meanwhile where the seed has it
-  and faults, and the phase converges again on what the model says. Only resets after which the
-  model's rows still hold are drawn: streams the source can read again, whose columns and key do
-  not drift, whose partitions share no keys, never appended to again, and whose tables are dropped
-  only where the read is incremental or replaces them.
+  and faults, and the phase converges again on what the model says. The reset names the stream by
+  its identity, or, in half the seeds, as it shows, as an operator types it, which no other stream
+  of the workload shows as. Only resets after which the model's rows still hold are drawn: streams
+  the source can read again, whose columns and key do not drift, whose partitions share no keys,
+  never appended to again, and whose tables are dropped only where the read is incremental or
+  replaces them.
 
 ## Consequences
 
