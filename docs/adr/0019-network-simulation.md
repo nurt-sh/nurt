@@ -110,18 +110,19 @@ seed, with connectors in the engine's process.
   `kills.rs` and `local/grants/opened.rs`), a served binary's entry points, certification (the
   certify crate and the host's connections it uses), the SQL transforms' crate, whose one query
   shape the simulation calls, the Python bindings, which pytest runs, and test and bench code,
-  modules built only for tests or benches among it: references and their comparisons, property-test
-  strategies, generated numbers, counts of serving tasks and an inline environment. The data plane
-  (`nurt_wire::plane`) is hand-written, not generated, and every simulated served read and write
-  runs it, so it counts. In-process seeds place their connectors through the host's registry, as an
-  embedder does, so its resolution of secrets and its scrubbing of what connectors say run in every
-  seed. Played seeds place their connectors through `Local`, so its placement and supervision, the
-  output drains with their scrubbing and the witness run in them, and so do the host's digest and
-  grant checks, within the roots an operator names as a host file does: one grants may write
-  within, which holds nothing the host runs or keeps, and one they may read within, which is not
-  there. The coverage's floor is what 1 000 seeds reach, 80 % of lines and 71 % of branches. A
-  hostile host, in one networked seed in two, reaches the code that refuses a host breaking the
-  protocol. Beside the runs it:
+  modules built only for tests or benches among it: the shredder's, the normalizer's and the
+  lowering's references and their comparisons, property-test strategies, generated numbers, counts
+  of serving tasks and an inline environment. The host's secret references are its own code, which
+  every seed's configuration passes through, so they count. The data plane (`nurt_wire::plane`) is
+  hand-written, not generated, and every simulated served read and write runs it, so it counts.
+  In-process seeds place their connectors through the host's registry, as an embedder does, so its
+  resolution of secrets and its scrubbing of what connectors say run in every seed. Played seeds
+  place their connectors through `Local`, so its placement and supervision, the output drains with
+  their scrubbing and the witness run in them, and so do the host's digest and grant checks, within
+  the roots an operator names as a host file does: one grants may write within, which holds nothing
+  the host runs or keeps, and one they may read within, which is not there. The coverage's floor is
+  what 1 000 seeds reach, 80 % of lines and 71 % of branches. A hostile host, in one networked seed
+  in two, reaches the code that refuses a host breaking the protocol. Beside the runs it:
   - calls before the handshake and the configuration;
   - configures one connection twice at once;
   - gives up on configurations and opens mid-way;
