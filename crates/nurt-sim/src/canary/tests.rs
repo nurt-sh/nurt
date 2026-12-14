@@ -1,7 +1,9 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use nurt_connector::{ConnectorError, ConnectorErrorKind, ConnectorId};
-use nurt_host::{ProviderError, Redactions, SecretKind, SecretReference, SecretResolver as _};
+use nurt_host::{
+    ProviderError, Redactions, SecretFault, SecretKind, SecretReference, SecretResolver as _,
+};
 
 use super::{Canary, texts};
 use crate::rng::SplitMix64;
@@ -54,13 +56,16 @@ async fn the_vault_resolves_the_canarys_secrets_and_nothing_else() {
             .expect("a secret of the canary resolves");
         assert_eq!(Some(secret.expose().clone()), canary.value(name));
     }
-    for (kind, name) in [
-        (SecretKind::Named, "other"),
-        (SecretKind::Env, "canary"),
-        (SecretKind::File, "/canary"),
+    // A host that lets no configuration reach a variable or a file refuses each.
+    for (kind, name, refused) in [
+        (SecretKind::Named, "other", false),
+        (SecretKind::Env, "canary", true),
+        (SecretKind::File, "/canary", true),
     ] {
-        assert!(
-            vault.resolve(&resolved(kind, name)).await.is_err(),
+        let fault = vault.resolve(&resolved(kind, name)).await.err();
+        assert_eq!(
+            fault.map(|fault| matches!(fault, SecretFault::Refused)),
+            Some(refused),
             "{name}"
         );
     }

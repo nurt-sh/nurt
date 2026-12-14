@@ -116,7 +116,11 @@ seed, with connectors in the engine's process.
   every seed's configuration passes through, so they count. The data plane (`nurt_wire::plane`) is
   hand-written, not generated, and every simulated served read and write runs it, so it counts.
   In-process seeds place their connectors through the host's registry, as an embedder does, so its
-  resolution of secrets and its scrubbing of what connectors say run in every seed. Played seeds
+  resolution of secrets and its scrubbing of what connectors say run in every seed. In one seed in
+  ten, drawn apart, the registry is given a configuration that refers, after the canary's secrets,
+  to a variable or a file the host lets no configuration reach: it must refuse it as
+  `secret_refused`, and its refusal, which names the reference, must hold none of the secrets
+  resolved before it. Played seeds
   place their connectors through `Local`, so its placement and supervision, the output drains with
   their scrubbing and the witness run in them, and so do the host's digest and grant checks, within
   the roots an operator names as a host file does: one grants may write within, which holds nothing

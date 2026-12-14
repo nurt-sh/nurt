@@ -151,6 +151,7 @@ async fn simulate(seed: Seed, env: Arc<SimEnv>, net: Option<Arc<Net>>, threaded:
     let canary = Canary::of(&name);
     // Kept until the checks: every event logged on this thread until then is looked at.
     let (logged, logging) = canary.watching();
+    canary.check_withheld(seed).await;
     let registered = World::register(&name, &mut rng);
     let world = Arc::clone(registered.world());
     if threaded {
